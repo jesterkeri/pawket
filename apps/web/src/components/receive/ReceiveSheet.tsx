@@ -15,7 +15,9 @@ import { MY_HANDLE, MY_WALLET, USDC_MINT_DEVNET } from "@/lib/mock";
    - Pay link: permanent (pawket.app/pay/ada). Anyone opens it, picks their network, types an amount
      and pays from their wallet; USDC from Ethereum, Base, Arbitrum and other chains comes over with
      Circle's CCTP. The default, because it works from anywhere.
-   - Address: the Solana wallet itself, for direct USDC transfers on Solana.
+   - Address: the Solana wallet itself. A plain transfer must be USDC on Solana, but a sender on another
+     chain can still reach it through any CCTP app with this address as the destination: payment links
+     and invoices are a convenience, not a CCTP requirement (Joshua, 6 Dec).
    - Invoice: a pay link for an exact amount, for a specific job.
    Everything settles as USDC on Solana. Money from the pay link or the address has no invoice saying
    what it was, so Pawket asks ("Money arrived" on Activity) before splitting it.
@@ -89,7 +91,7 @@ export function ReceiveSheet() {
           <p className="mt-1 text-[12.5px] leading-snug text-muted">
             {isLink
               ? "Any amount, from Solana, Ethereum, Base, Arbitrum, Optimism, Avalanche or Polygon. It never changes, so put it in your bio or email."
-              : "USDC on Solana only. Scanning the code opens a USDC payment in most Solana wallets."}
+              : "Takes USDC on Solana. From another chain, a plain transfer won’t arrive, but any app that uses Circle’s CCTP can send here: they pick Solana and paste this address."}
           </p>
         </div>
       </div>
