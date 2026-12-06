@@ -2,6 +2,8 @@
 
 import { useEffect, useState } from "react";
 import { setShowUsd, useShowUsd } from "@/components/ui/money";
+import { setPet, usePet } from "@/components/brand/pet";
+import { PET_IDS, PETS } from "@/components/brand/pets";
 import { PIN, pinnedTime, pinnedWeather } from "@/lib/preview";
 
 /* The Preview panel, for reviewing the design (like Caracal's prototype bar). It is NOT part of
@@ -56,6 +58,7 @@ export function PreviewBar() {
   const [weather, setWeather] = useState<string>("auto");
   const [state, setState] = useState<string>("ready");
   const usd = useShowUsd();
+  const pet = usePet();
 
   useEffect(() => {
     const q = new URLSearchParams(window.location.search);
@@ -117,6 +120,7 @@ export function PreviewBar() {
             <span className="text-[11px] opacity-45">not part of the app</span>
           </div>
           <Group label="Theme" value={theme} options={THEMES} onPick={pickTheme} />
+          <Group label="Pawket" value={pet} options={PET_IDS.map((id) => ({ value: id, label: PETS[id].name }))} onPick={(v) => setPet(v)} />
           <Group label="Time of day" value={time} options={TIMES} onPick={(v) => pin(PIN.time, v)} />
           <Group label="Weather" value={weather} options={WEATHERS} onPick={(v) => pin(PIN.weather, v)} />
           <Group label="This page" value={state} options={STATES} onPick={(v) => reload({ state: v === "ready" ? null : v })} />

@@ -1,0 +1,361 @@
+"""Generate Pawket's companions: src/components/brand/pets.ts (every animal's own parts) and
+src/components/brand/PeekingCat.tsx (the shared drawing every animal uses).
+
+Joshua, 6 Dec: people choose how their Pawket looks. 5 cats (tuxedo by default, British Shorthair,
+Serval, Maine Coon, white Persian), 5 dogs (Samoyed, Husky, Golden Retriever, Corgi, Border Collie)
+and 2 rabbits (Holland Lop, Dutch).
+
+Same drawing language as the tuxedo tom (round soft head, big glinting eyes, blush, paws on the card
+rim, every edge a hand-wobbled fur line under a pencil filter). Every animal shares the eyes, lids,
+happy eyes, yawn, props and paws, so every mood and emote works for all of them; an animal only
+brings its ears, face, markings, nose and colours. Only the top of the head shows above the card
+(the card hides everything below y 112), so breeds are told apart by ears, forehead and colour.
+
+Run from apps/web:  python3 scripts/gen_pets.py
+"""
+
+import json
+import math
+import random
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent / "src/components/brand"
+STEP = 0.9  # spacing of the points along a fur line (as the original tuxedo drawing)
+# Caracal's squiggly pencil line: a clearly visible wobble on every outline
+SQUIGGLE = {"amp": 1.35, "wave": 3.9}
+
+
+def cubic(p0, p1, p2, p3, t):
+    u = 1 - t
+    return (
+        u**3 * p0[0] + 3 * u * u * t * p1[0] + 3 * u * t * t * p2[0] + t**3 * p3[0],
+        u**3 * p0[1] + 3 * u * u * t * p1[1] + 3 * u * t * t * p2[1] + t**3 * p3[1],
+    )
+
+
+def sample(segments, step=STEP):
+    dense = []
+    for seg in segments:
+        for i in range(200):
+            dense.append(cubic(*seg, i / 200))
+    dense.append(segments[-1][3])
+    pts = [dense[0]]
+    acc = 0.0
+    for a, b in zip(dense, dense[1:]):
+        acc += math.dist(a, b)
+        if acc >= step:
+            pts.append(b)
+            acc = 0.0
+    if math.dist(pts[-1], dense[-1]) > 0.05:
+        pts.append(dense[-1])
+    return pts
+
+
+def ellipse(cx, cy, rx, ry):
+    k = 0.5523
+    return [
+        ((cx - rx, cy), (cx - rx, cy - k * ry), (cx - k * rx, cy - ry), (cx, cy - ry)),
+        ((cx, cy - ry), (cx + k * rx, cy - ry), (cx + rx, cy - k * ry), (cx + rx, cy)),
+        ((cx + rx, cy), (cx + rx, cy + k * ry), (cx + k * rx, cy + ry), (cx, cy + ry)),
+        ((cx, cy + ry), (cx - k * rx, cy + ry), (cx - rx, cy + k * ry), (cx - rx, cy)),
+    ]
+
+
+def fur(segments, amp=0.75, wave=5.5, seed=1, closed=False):
+    """A fur line: the base curve pushed along its normal by a small wiggle plus slow drift."""
+    rnd = random.Random(seed)
+    pts = sample(segments)
+    n = len(pts)
+    drift = [rnd.uniform(-1, 1) for _ in range(n // 12 + 3)]
+    out = []
+    s = 0.0
+    for i, p in enumerate(pts):
+        a = pts[i - 1] if i > 0 else pts[i]
+        b = pts[i + 1] if i < n - 1 else pts[i]
+        dx, dy = b[0] - a[0], b[1] - a[1]
+        ln = math.hypot(dx, dy) or 1
+        nx, ny = dy / ln, -dx / ln
+        if i:
+            s += math.dist(pts[i - 1], p)
+        f = i / 12
+        j = int(f)
+        d = drift[j] * (1 - (f - j)) + drift[j + 1] * (f - j)
+        off = amp * math.sin(2 * math.pi * s / wave + seed) + 0.35 * d
+        taper = 1.0 if closed else min(1.0, i / 6, (n - 1 - i) / 6)
+        out.append((p[0] + nx * off * taper, p[1] + ny * off * taper))
+    d = "M" + " L".join(f"{x:.1f} {y:.1f}" for x, y in out)
+    return d + (" Z" if closed else "")
+
+
+def strand(x0, y0, x1, y1, bend, seed):
+    mx, my = (x0 + x1) / 2 + bend, (y0 + y1) / 2
+    return fur([((x0, y0), (mx, my), (mx, my), (x1, y1))], amp=0.45, wave=3.2, seed=seed)
+
+
+def plain(segments):
+    d = f"M{segments[0][0][0]:.1f} {segments[0][0][1]:.1f}"
+    for _, c1, c2, p in segments:
+        d += f" C{c1[0]:.1f} {c1[1]:.1f} {c2[0]:.1f} {c2[1]:.1f} {p[0]:.1f} {p[1]:.1f}"
+    return d + " Z"
+
+
+def mirror(segments):
+    return [tuple((150 - x, y) for x, y in seg) for seg in segments]
+
+
+def mirror_strand(args):
+    x0, y0, x1, y1, bend, seed = args
+    return (150 - x0, y0, 150 - x1, y1, -bend, seed + 100)
+
+
+# ------------------------------------------------------------------ ears (left side; right is mirrored)
+# each: outline, inner (or None), how much of the outline is drawn as a fur line, floof strands
+EARS = {
+    "cat": dict(
+        outer=[((24, 90), (22, 68), (24, 48), (31, 27)), ((31, 27), (44, 35), (57, 47), (66, 64)), ((66, 64), (50, 70), (36, 80), (24, 90))],
+        inner=[((33, 80), (32, 66), (33, 52), (37, 40)), ((37, 40), (46, 46), (53, 54), (58, 64)), ((58, 64), (48, 68), (40, 73), (33, 80))],
+        floof=[(38, 78, 42, 60, 3, 21), (43, 76, 47, 62, 2.5, 22), (48, 74, 50, 64, 2, 23)],
+    ),
+    "small_round": dict(
+        outer=[((24, 96), (22, 80), (26, 62), (37, 52)), ((37, 52), (48, 50), (57, 58), (63, 70)), ((63, 70), (48, 76), (34, 86), (24, 96))],
+        inner=[((31, 88), (31, 76), (34, 64), (40, 58)), ((40, 58), (47, 58), (53, 64), (57, 71)), ((57, 71), (46, 75), (38, 81), (31, 88))],
+        floof=[(40, 82, 43, 68, 2, 24), (45, 80, 48, 70, 2, 25)],
+    ),
+    "tiny_round": dict(
+        outer=[((28, 98), (27, 86), (30, 72), (39, 64)), ((39, 64), (48, 62), (55, 68), (60, 77)), ((60, 77), (48, 82), (37, 89), (28, 98))],
+        inner=[((34, 91), (34, 82), (37, 73), (42, 69)), ((42, 69), (48, 69), (52, 73), (55, 78)), ((55, 78), (46, 82), (40, 86), (34, 91))],
+        floof=[(42, 86, 44, 75, 1.5, 26)],
+    ),
+    "serval": dict(
+        outer=[((18, 92), (10, 62), (8, 22), (30, 10)), ((30, 10), (50, 4), (62, 34), (66, 66)), ((66, 66), (50, 72), (32, 82), (18, 92))],
+        inner=[((27, 82), (20, 60), (20, 30), (33, 21)), ((33, 21), (47, 16), (55, 40), (58, 64)), ((58, 64), (46, 68), (36, 74), (27, 82))],
+        floof=[(36, 76, 38, 52, 3, 27), (42, 74, 44, 50, 2, 28), (48, 72, 50, 54, 2, 29)],
+    ),
+    "tufted": dict(
+        outer=[((22, 92), (18, 66), (20, 40), (28, 18)), ((28, 18), (44, 30), (58, 46), (66, 64)), ((66, 64), (50, 70), (34, 80), (22, 92))],
+        inner=[((31, 82), (28, 64), (29, 46), (33, 32)), ((33, 32), (44, 40), (52, 50), (58, 63)), ((58, 63), (48, 68), (38, 74), (31, 82))],
+        floof=[(34, 82, 37, 42, 5, 30), (40, 80, 43, 44, 4, 31), (46, 78, 49, 50, 3, 32), (51, 74, 54, 58, 2, 35), (28, 20, 22, -2, -3, 33), (29, 20, 32, 0, 3, 34)],
+    ),
+    "prick": dict(
+        outer=[((24, 90), (26, 62), (28, 40), (34, 20)), ((34, 20), (48, 34), (58, 48), (64, 64)), ((64, 64), (50, 70), (36, 80), (24, 90))],
+        inner=[((32, 80), (33, 62), (35, 46), (38, 33)), ((38, 33), (47, 42), (53, 52), (57, 63)), ((57, 63), (47, 68), (39, 73), (32, 80))],
+        floof=[(38, 76, 41, 56, 2.5, 35), (44, 74, 47, 58, 2, 36)],
+    ),
+    "prick_small": dict(
+        outer=[((26, 90), (26, 68), (28, 50), (36, 34)), ((36, 34), (48, 42), (56, 52), (62, 64)), ((62, 64), (48, 70), (36, 80), (26, 90))],
+        inner=[((33, 82), (33, 68), (35, 56), (39, 45)), ((39, 45), (47, 50), (52, 56), (56, 64)), ((56, 64), (46, 69), (39, 75), (33, 82))],
+        floof=[(39, 78, 42, 62, 2, 37), (44, 76, 47, 64, 2, 38)],
+    ),
+    "corgi": dict(
+        outer=[((22, 92), (12, 60), (12, 26), (20, 6)), ((20, 6), (40, 18), (58, 40), (66, 64)), ((66, 64), (50, 70), (34, 80), (22, 92))],
+        inner=[((30, 82), (22, 58), (22, 32), (26, 18)), ((26, 18), (40, 28), (52, 46), (58, 63)), ((58, 63), (48, 68), (38, 74), (30, 82))],
+        floof=[(36, 78, 37, 48, 3, 39), (42, 76, 44, 52, 2.5, 40)],
+    ),
+    "semi": dict(  # border collie: a broad ear that stands, its top third folded forward and out as a soft flap
+        outer=[((26, 92), (24, 72), (25, 56), (31, 44)), ((31, 44), (23, 44), (14, 50), (11, 59)), ((11, 59), (22, 59), (34, 57), (45, 57)), ((45, 57), (54, 59), (60, 61), (64, 64)), ((64, 64), (50, 70), (38, 80), (26, 92))],
+        inner=[((32, 86), (31, 74), (33, 64), (38, 60)), ((38, 60), (48, 60), (55, 62), (59, 66)), ((59, 66), (48, 70), (39, 77), (32, 86))],
+        # the folded tip shows the pink inside of the ear
+        inner2=[((29, 46), (22, 47), (16, 52), (14, 57)), ((14, 57), (22, 57), (32, 56), (41, 56)), ((41, 56), (37, 52), (33, 48), (29, 46))],
+        floof=[(39, 80, 41, 66, 1.5, 36)],
+        line_parts=4,
+    ),
+    "rabbit_up": dict(
+        outer=[((44, 80), (34, 40), (32, -20), (48, -38)), ((48, -38), (63, -30), (65, 20), (63, 72)), ((63, 72), (57, 76), (50, 78), (44, 80))],
+        inner=[((48, 68), (42, 38), (41, -12), (50, -27)), ((50, -27), (58, -20), (59, 20), (58, 64)), ((58, 64), (55, 66), (51, 67), (48, 68))],
+        floof=[],
+        line_parts=2,
+    ),
+    "rabbit_lop": dict(  # the lop's crown: ears rise into a dome on top of the head, then hang long past the cheeks
+        outer=[((66, 58), (58, 36), (34, 34), (20, 52)), ((20, 52), (8, 70), (4, 104), (10, 126)), ((10, 126), (16, 140), (32, 140), (38, 126)), ((38, 126), (44, 104), (54, 80), (66, 58))],
+        inner=None,
+        floof=[],
+        line_parts=4,
+        front=True,
+    ),
+    "floppy": dict(
+        outer=[((46, 62), (26, 60), (12, 78), (12, 102)), ((12, 102), (12, 122), (26, 128), (37, 122)), ((37, 122), (43, 104), (49, 84), (55, 70)), ((55, 70), (52, 65), (49, 62), (46, 62))],
+        inner=None,
+        floof=[],
+        line_parts=4,
+        front=True,
+    ),
+}
+
+CAT_NOSE = "M71 107 Q75 104.6 79 107 Q77 110.6 75 111 Q73 110.6 71 107 Z"
+DOG_NOSE = "M66.5 105 Q75 100.5 83.5 105 Q82.5 111.5 75 113.5 Q67.5 111.5 66.5 105 Z"
+RABBIT_NOSE = "M72 106.5 Q75 105 78 106.5 Q76.5 109.3 75 109.8 Q73.5 109.3 72 106.5 Z"
+
+FACE = ellipse(75, 110, 57, 49)
+WHISKERS = " ".join(
+    [
+        fur([((52, 110), (40, 106), (30, 106), (20, 108))], amp=0.35, wave=4, seed=31),
+        fur([((52, 113), (40, 113), (30, 115), (21, 118))], amp=0.35, wave=4, seed=32),
+        fur([((98, 110), (110, 106), (120, 106), (130, 108))], amp=0.35, wave=4, seed=33),
+        fur([((98, 113), (110, 113), (120, 115), (129, 118))], amp=0.35, wave=4, seed=34),
+    ]
+)
+
+
+def blob(points, seed, amp=0.55, wave=4.5):
+    """A closed marking from a list of cubic segments, with a soft fur edge."""
+    return fur(points, amp=amp, wave=wave, seed=seed, closed=True)
+
+
+def spot(cx, cy, rx, ry, seed):
+    return blob(ellipse(cx, cy, rx, ry), seed, amp=0.35, wave=3)
+
+
+def stroke(points, seed, amp=0.5):
+    return fur(points, amp=amp, wave=4, seed=seed)
+
+
+# markings, on the visible top of the face
+TUX_BLAZE = blob([((75, 56), (78, 68), (82, 80), (88, 90)), ((88, 90), (95, 100), (94, 114), (75, 117)), ((75, 117), (56, 114), (55, 100), (62, 90)), ((62, 90), (68, 80), (72, 68), (75, 56))], 11, amp=0.6)
+TUX_CHIN = blob(ellipse(75, 124, 34, 17), 13, amp=0.6)
+NARROW_BLAZE = blob([((75, 60), (77, 72), (79, 84), (82, 94)), ((82, 94), (90, 104), (90, 116), (75, 118)), ((75, 118), (60, 116), (60, 104), (68, 94)), ((68, 94), (71, 84), (73, 72), (75, 60))], 14, amp=0.5)
+MUZZLE = blob(ellipse(75, 120, 30, 15), 15, amp=0.5)
+HUSKY_CAP = blob(
+    [((18, 106), (16, 74), (40, 60), (75, 60)), ((75, 60), (110, 60), (134, 74), (132, 106)), ((132, 106), (122, 98), (112, 90), (102, 88)), ((102, 88), (92, 86), (84, 88), (80, 93)), ((80, 93), (78, 96), (76, 98), (75, 99)), ((75, 99), (74, 98), (72, 96), (70, 93)), ((70, 93), (66, 88), (58, 86), (48, 88)), ((48, 88), (38, 90), (28, 98), (18, 106))],
+    16,
+    amp=0.6,
+)
+DUTCH_PATCH_L = blob(ellipse(53, 100, 21, 19), 17, amp=0.5)
+DUTCH_PATCH_R = blob(ellipse(97, 100, 21, 19), 18, amp=0.5)
+TABBY_M = stroke([((58, 82), (60, 76), (62, 72), (64, 69)), ((64, 69), (66, 72), (68, 76), (70, 79)), ((70, 79), (72, 74), (74, 69), (75, 65)), ((75, 65), (76, 69), (78, 74), (80, 79)), ((80, 79), (82, 76), (84, 72), (86, 69)), ((86, 69), (88, 72), (90, 76), (92, 82))], 41)
+TABBY_SIDES = " ".join([
+    stroke([((30, 96), (26, 94), (24, 92), (22, 90))], 42), stroke([((32, 102), (27, 101), (24, 100), (21, 99))], 43),
+    stroke([((120, 96), (124, 94), (126, 92), (128, 90))], 44), stroke([((118, 102), (123, 101), (126, 100), (129, 99))], 45),
+])
+SERVAL_STRIPES = " ".join([
+    stroke([((68, 62), (68, 68), (67, 74), (66, 80))], 46), stroke([((82, 62), (82, 68), (83, 74), (84, 80))], 47),
+    stroke([((75, 61), (75, 66), (75, 70), (75, 74))], 48),
+])
+SERVAL_TEARS = " ".join([stroke([((47, 104), (45, 108), (44, 111), (43, 114))], 49), stroke([((103, 104), (105, 108), (106, 111), (107, 114))], 50)])
+SERVAL_SPOTS = " ".join([spot(56, 76, 3.2, 4.2, 51), spot(94, 76, 3.2, 4.2, 52), spot(47, 86, 2.6, 3.2, 53), spot(103, 86, 2.6, 3.2, 54), spot(62, 66, 2.2, 2.8, 55), spot(88, 66, 2.2, 2.8, 56), spot(34, 98, 2.4, 3, 57), spot(116, 98, 2.4, 3, 58)])
+COON_RUFF = " ".join([
+    strand(22, 98, 4, 90, -3, 81), strand(20, 106, 1, 104, 2, 82), strand(21, 114, 3, 118, -2, 83), strand(26, 92, 12, 80, 3, 84),
+    strand(128, 98, 146, 90, 3, 85), strand(130, 106, 149, 104, -2, 86), strand(129, 114, 147, 118, 2, 87), strand(124, 92, 138, 80, -3, 88),
+    strand(62, 64, 58, 54, -2, 89), strand(75, 61, 75, 50, 1.5, 90), strand(88, 64, 92, 54, 2, 91),
+])
+FLUFF_TOP = " ".join([strand(60, 66, 57, 58, -2, 61), strand(68, 63, 67, 55, -1.5, 62), strand(75, 62, 75, 53, 1, 63), strand(82, 63, 83, 55, 1.5, 64), strand(90, 66, 93, 58, 2, 65)])
+FLUFF_SIDES = " ".join([strand(22, 104, 14, 100, -2, 66), strand(21, 112, 13, 110, 2, 67), strand(128, 104, 136, 100, 2, 68), strand(129, 112, 137, 110, -2, 69)])
+
+
+def ears(kind, seed):
+    e = EARS[kind]
+    outL, outR = e["outer"], mirror(e["outer"])
+    parts = e.get("line_parts", 2)
+    out = {
+        "earL": plain(outL),
+        "earR": plain(outR),
+        "earLineL": fur(outL[:parts], seed=seed, **SQUIGGLE),
+        "earLineR": fur(outR[:parts], seed=seed + 2, **SQUIGGLE),
+        "innerL": (plain(e["inner"]) + (" " + plain(e["inner2"]) if e.get("inner2") else "")) if e["inner"] else "",
+        "innerR": (plain(mirror(e["inner"])) + (" " + plain(mirror(e["inner2"])) if e.get("inner2") else "")) if e["inner"] else "",
+        "floofL": " ".join(strand(*f) for f in e["floof"]),
+        "floofR": " ".join(strand(*mirror_strand(f)) for f in e["floof"]),
+        "earsFront": bool(e.get("front")),
+    }
+    return out
+
+
+def face(rx=57, ry=49, amp=SQUIGGLE["amp"], wave=SQUIGGLE["wave"], seed=7, cy=110):
+    seg = ellipse(75, cy, rx, ry)
+    return {"face": plain(seg), "faceLine": fur(seg, amp=amp, wave=wave, seed=seed, closed=True)}
+
+
+# ------------------------------------------------------------------ the twelve
+# vars: CSS custom properties set on the drawing (unset = the tuxedo tokens in globals.css).
+#   --pc-fur face, --pc-mark light markings, --pc-dark dark markings, --pc-ear inner ear, --pc-eye iris,
+#   --pc-nose, --pc-lid closed-eye lines, --pc-floof ear strands, --pc-paw paws, --pc-whisker
+LIGHT_LID = "#4a3f3a"
+PETS = []
+
+
+def pet(pid, name, kind, breed, vars, ear_kind, marks=(), lines=(), nose=CAT_NOSE, whiskers=True, face_args=None, seed=3):
+    d = {"id": pid, "name": name, "kind": kind, "breed": breed, "vars": vars, "nose": nose, "whiskers": WHISKERS if whiskers else ""}
+    d.update(ears(ear_kind, seed))
+    d.update(face(**(face_args or {})))
+    d["marks"] = [{"d": m, "fill": f} for m, f in marks]
+    d["lines"] = [{"d": l, "stroke": s, "width": w} for l, s, w in lines]
+    PETS.append(d)
+
+
+pet("tuxedo", "Tuxedo", "cat", "Tuxedo cat", {}, "cat", marks=[(TUX_BLAZE, "mark"), (TUX_CHIN, "mark")])
+pet("british", "British Shorthair", "cat", "British Shorthair",
+    {"--pc-fur": "#8d97a8", "--pc-mark": "#a3acbb", "--pc-ear": "#c9a7ad", "--pc-eye": "#e3892b", "--pc-nose": "#6f7787", "--pc-lid": "#3d4350", "--pc-floof": "#c3cad6", "--pc-paw": "#9aa3b3", "--pc-whisker": "rgb(255 255 255 / 0.65)"},
+    "small_round", marks=[(MUZZLE, "mark")], face_args={"rx": 60, "ry": 50}, seed=4)
+pet("serval", "Serval", "cat", "Serval",
+    {"--pc-fur": "#d8a560", "--pc-mark": "#f4e6cc", "--pc-dark": "#2a1d12", "--pc-ear": "#f1e4cf", "--pc-eye": "#c9b03a", "--pc-nose": "#b5705a", "--pc-lid": "#3a2a1a", "--pc-floof": "#ffffff", "--pc-paw": "#e2b574", "--pc-whisker": "rgb(255 255 255 / 0.8)"},
+    "serval", marks=[(MUZZLE, "mark"), (SERVAL_SPOTS, "dark")], lines=[(SERVAL_STRIPES, "dark", 2.6), (SERVAL_TEARS, "dark", 2.2)], seed=5)
+pet("mainecoon", "Maine Coon", "cat", "Maine Coon",
+    {"--pc-fur": "#8a6544", "--pc-mark": "#ecdcc4", "--pc-dark": "#3a2717", "--pc-ear": "#d9a99c", "--pc-eye": "#86b23c", "--pc-nose": "#9a5a4a", "--pc-lid": "#ecdcc4", "--pc-floof": "#efe3d0", "--pc-paw": "#d8c4a6", "--pc-whisker": "rgb(255 255 255 / 0.8)"},
+    "tufted", marks=[(MUZZLE, "mark")], lines=[(COON_RUFF, "fur", 2.6), (TABBY_M, "dark", 2.4), (TABBY_SIDES, "dark", 2.2)],
+    face_args={"rx": 63, "ry": 52, "amp": 2.4, "wave": 6.5}, seed=6)
+pet("persian", "Persian", "cat", "White Persian",
+    {"--pc-fur": "#f7f4ef", "--pc-ear": "#f0b8b4", "--pc-eye": "#4f9be6", "--pc-nose": "#e9a3a0", "--pc-lid": LIGHT_LID, "--pc-floof": "#d9d2c8", "--pc-paw": "#fbf9f5", "--pc-whisker": "rgb(150 140 130 / 0.55)", "--pc-dark": "#d9d2c8"},
+    "small_round", lines=[(FLUFF_TOP, "dark", 1.5), (FLUFF_SIDES, "dark", 1.5)], face_args={"rx": 62, "ry": 51, "amp": 1.9, "wave": 5.5}, seed=7)
+pet("samoyed", "Samoyed", "dog", "Samoyed",
+    {"--pc-fur": "#fbfaf6", "--pc-ear": "#f1d3cf", "--pc-eye": "#3b2a20", "--pc-nose": "#1d1b1c", "--pc-lid": LIGHT_LID, "--pc-floof": "#e1ddd4", "--pc-paw": "#fdfcf9", "--pc-dark": "#dcd6cb"},
+    "prick_small", nose=DOG_NOSE, whiskers=False, lines=[(FLUFF_TOP, "dark", 1.5), (FLUFF_SIDES, "dark", 1.6)], face_args={"rx": 60, "ry": 50, "amp": 2.0, "wave": 5.5}, seed=8)
+pet("husky", "Husky", "dog", "Siberian Husky",
+    {"--pc-fur": "#f5f5f2", "--pc-mark": "#f5f5f2", "--pc-dark": "#41464f", "--pc-ear": "#f3f1ee", "--pc-eye": "#86c4f0", "--pc-nose": "#1b1b1d", "--pc-lid": LIGHT_LID, "--pc-paw": "#f7f7f4"},
+    "prick", nose=DOG_NOSE, whiskers=False, marks=[(HUSKY_CAP, "dark"), (spot(56, 83, 5.2, 3.4, 71), "mark"), (spot(94, 83, 5.2, 3.4, 72), "mark")], seed=9)
+pet("golden", "Golden Retriever", "dog", "Golden Retriever",
+    {"--pc-fur": "#d99a42", "--pc-dark": "#b8752a", "--pc-eye": "#5e3517", "--pc-nose": "#211815", "--pc-lid": "#4a2c14", "--pc-paw": "#e6b468", "--pc-mark": "#ecc37d"},
+    "floppy", nose=DOG_NOSE, whiskers=False, marks=[(MUZZLE, "mark")], seed=10)
+pet("corgi", "Corgi", "dog", "Pembroke Welsh Corgi",
+    {"--pc-fur": "#da8a3e", "--pc-mark": "#fbf6ee", "--pc-ear": "#f3d6bd", "--pc-eye": "#4a2a14", "--pc-nose": "#1d1716", "--pc-lid": "#fbf6ee", "--pc-floof": "#fbf6ee", "--pc-paw": "#fbf6ee"},
+    "corgi", nose=DOG_NOSE, whiskers=False, marks=[(NARROW_BLAZE, "mark"), (MUZZLE, "mark")], seed=11)
+pet("collie", "Border Collie", "dog", "Border Collie",
+    {"--pc-fur": "#1c1c1f", "--pc-mark": "#ffffff", "--pc-ear": "#c99a96", "--pc-eye": "#7a4a22", "--pc-nose": "#121213", "--pc-paw": "#ffffff"},
+    "semi", nose=DOG_NOSE, whiskers=False, marks=[(NARROW_BLAZE, "mark"), (MUZZLE, "mark")], seed=12)
+pet("lop", "Holland Lop", "rabbit", "Holland Lop rabbit",
+    {"--pc-fur": "#f2e3cc", "--pc-dark": "#dcbd94", "--pc-eye": "#3a2418", "--pc-nose": "#e59a9a", "--pc-lid": "#5a4030", "--pc-paw": "#f3e1c6", "--pc-whisker": "rgb(120 90 60 / 0.5)"},
+    "rabbit_lop", nose=RABBIT_NOSE, seed=13)
+pet("dutch", "Dutch Rabbit", "rabbit", "Dutch rabbit",
+    {"--pc-fur": "#ffffff", "--pc-dark": "#1e1e21", "--pc-ear": "#f0b8b4", "--pc-eye": "#3a2a20", "--pc-nose": "#e9a3a0", "--pc-lid": "#ffffff", "--pc-paw": "#ffffff", "--pc-whisker": "rgb(140 140 150 / 0.6)"},
+    "rabbit_up", nose=RABBIT_NOSE, marks=[(DUTCH_PATCH_L, "dark"), (DUTCH_PATCH_R, "dark")], seed=14)
+
+# the rabbit's long ears are dark; the lop's ears are a shade deeper than its face
+for p in PETS:
+    p["earFill"] = "dark" if p["id"] in ("dutch", "lop", "golden") else "fur"
+
+ts = (
+    "// GENERATED by scripts/gen_pets.py. Edit the script, not this file.\n"
+    "// Pawket's companions (Joshua, 6 Dec): 5 cats, 5 dogs, 2 rabbits. Each brings its own ears, face,\n"
+    "// markings, nose and colours; PeekingCat.tsx draws the shared eyes, lids, props and paws for all.\n\n"
+    'export type PetKind = "cat" | "dog" | "rabbit";\n'
+    "export type PetDrawing = {\n"
+    "  id: string; name: string; kind: PetKind; breed: string; vars: Record<string, string>;\n"
+    "  earL: string; earR: string; earLineL: string; earLineR: string; innerL: string; innerR: string;\n"
+    '  floofL: string; floofR: string; earsFront: boolean; earFill: "fur" | "dark";\n'
+    "  face: string; faceLine: string; nose: string; whiskers: string;\n"
+    '  marks: { d: string; fill: "mark" | "dark" }[];\n'
+    '  lines: { d: string; stroke: "dark" | "mark" | "fur"; width: number }[];\n'
+    "};\n\n"
+    f"export const PET_IDS = {json.dumps([p['id'] for p in PETS])} as const;\n"
+    "export type PetId = (typeof PET_IDS)[number];\n\n"
+    "export const PETS: Record<PetId, PetDrawing> = "
+    + json.dumps({p["id"]: p for p in PETS}, separators=(",", ":"))
+    + ";\n"
+)
+(ROOT / "pets.ts").write_text(ts, encoding="utf-8")
+print("wrote pets.ts", len(ts), "bytes")
+
+# ------------------------------------------------------------------ PeekingCat.tsx: the shared drawing
+PAW_L = ellipse(38, 12, 12.5, 8.6)
+PAW_R = ellipse(112, 12, 12.5, 8.6)
+consts = {
+    "pawL": plain(PAW_L),
+    "pawR": plain(PAW_R),
+    "pawLineL": fur(PAW_L, amp=0.95, wave=3.3, seed=41, closed=True),
+    "pawLineR": fur(PAW_R, amp=0.95, wave=3.3, seed=43, closed=True),
+    "toesL": "M34 5 L34 9.8 M42 5 L42 9.8",
+    "toesR": "M108 5 L108 9.8 M116 5 L116 9.8",
+}
+const_src = "\n".join(f'const {k} = "{v}";' for k, v in consts.items())
+
+tsx = (Path(__file__).resolve().parent / "PeekingCat.template.txt").read_text(encoding="utf-8").replace("/*__CONSTS__*/", const_src)
+(ROOT / "PeekingCat.tsx").write_text(tsx, encoding="utf-8")
+print("wrote PeekingCat.tsx", len(tsx), "bytes")
