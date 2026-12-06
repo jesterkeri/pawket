@@ -31,6 +31,14 @@ function Pencil({ id }: { id: string }) {
  *  pet: draw this animal instead of the user's choice (the picker shows them all). */
 type Props = { className?: string; style?: CSSProperties; mood?: CatMood; prop?: string; pet?: PetId };
 
+/* an almond eye for the "aura" style: inner corner low, outer corner tilted up */
+function almond(x: number) {
+  const o = x < 75 ? -1 : 1; // which way is outward
+  const ix = x - 13 * o;
+  const ox = x + 14 * o;
+  return `M${ix} 101 Q${x - 1 * o} 79 ${ox} 94 Q${x + 2 * o} 119 ${ix} 101 Z`;
+}
+
 function Ears({ P, id }: { P: PetDrawing; id: string }) {
   const fill = FILL[P.earFill];
   return (
@@ -38,17 +46,21 @@ function Ears({ P, id }: { P: PetDrawing; id: string }) {
       <g className="cat-ear-l">
         <path d={P.earL} fill={fill} />
         {P.innerL && <path d={P.innerL} fill="var(--pc-ear)" />}
+        {P.tipL && <path d={P.tipL} fill={FILL.dark} />}
         <g filter={`url(#${id})`}>
           <path d={P.earLineL} {...line} stroke="var(--pc-line)" strokeWidth={2.3} />
           {P.floofL && <path d={P.floofL} {...line} stroke="var(--pc-floof, var(--pc-white))" strokeWidth={1.6} />}
+          {P.tipLineL && <path d={P.tipLineL} {...line} stroke="var(--pc-line)" strokeWidth={1.8} />}
         </g>
       </g>
       <g className="cat-ear-r">
         <path d={P.earR} fill={fill} />
         {P.innerR && <path d={P.innerR} fill="var(--pc-ear)" />}
+        {P.tipR && <path d={P.tipR} fill={FILL.dark} />}
         <g filter={`url(#${id})`}>
           <path d={P.earLineR} {...line} stroke="var(--pc-line)" strokeWidth={2.3} />
           {P.floofR && <path d={P.floofR} {...line} stroke="var(--pc-floof, var(--pc-white))" strokeWidth={1.6} />}
+          {P.tipLineR && <path d={P.tipLineR} {...line} stroke="var(--pc-line)" strokeWidth={1.8} />}
         </g>
       </g>
     </>
@@ -81,6 +93,13 @@ export function CatHead({ className = "", style, mood = "peek", prop, pet }: Pro
         <path d="M75 -4 L75 -11" stroke="var(--pc-line)" strokeWidth={2.4} strokeLinecap="round" />
       </g>
       <g className="cat-head">
+        {/* a shaggy mane behind the head (Maine Coon) */}
+        {P.back && (
+          <>
+            <path d={P.back} fill="var(--pc-fur)" />
+            <path d={P.backLine} {...line} stroke="var(--pc-line)" strokeWidth={2.1} filter={`url(#${id})`} />
+          </>
+        )}
         {!P.earsFront && <Ears P={P} id={id} />}
         <path d={P.face} fill="var(--pc-fur)" />
         {P.marks.map((m, i) => (
@@ -94,13 +113,28 @@ export function CatHead({ className = "", style, mood = "peek", prop, pet }: Pro
           {P.whiskers && <path d={P.whiskers} {...line} stroke="var(--pc-whisker)" strokeWidth={1.2} />}
         </g>
         {P.earsFront && <Ears P={P} id={id} />}
+        {P.eyeStyle === "aura" && (
+          <defs>
+            {/* the Maine Coon's glow: gold around the pupil fading out to the iris colour */}
+            <radialGradient id={`${id}-aura`} cx="50%" cy="55%" r="58%">
+              <stop offset="0" style={{ stopColor: "#f6dc56" }} />
+              <stop offset="0.5" style={{ stopColor: "#d2c43c" }} />
+              <stop offset="1" style={{ stopColor: "var(--pc-eye)" }} />
+            </radialGradient>
+          </defs>
+        )}
         <g className="cat-eyes">
           {[54, 96].map((x) => (
             <g key={x} className="cat-eye">
-              <circle cx={x} cy={99} r={11} fill="var(--pc-eye)" />
+              {P.eyeStyle === "aura" ? (
+                // big almond eye, tilted up at the outer corner, with a dark rim like eyeliner
+                <path d={almond(x)} fill={`url(#${id}-aura)`} stroke="var(--pc-pupil)" strokeWidth={2} strokeLinejoin="round" />
+              ) : (
+                <circle cx={x} cy={99} r={11} fill="var(--pc-eye)" />
+              )}
               <g className="cat-pupil">
-                <circle cx={x} cy={99.5} r={7.6} fill="var(--pc-pupil)" />
-                <circle cx={x + 3.6} cy={95} r={3.6} fill="#fff" />
+                <circle cx={x} cy={99.5} r={P.eyeStyle === "aura" ? 6.4 : 7.6} fill="var(--pc-pupil)" />
+                <circle cx={x + 3.6} cy={95} r={P.eyeStyle === "aura" ? 3 : 3.6} fill="#fff" />
                 <circle cx={x - 3} cy={103} r={1.6} fill="#fff" />
               </g>
             </g>
