@@ -6,6 +6,7 @@ import { useEffect, useState, useSyncExternalStore, type FormEvent } from "react
 import { CatTile } from "@/components/brand/TuxedoCat";
 import { Hero } from "@/components/home/Hero";
 import { PocketStack } from "@/components/home/PocketStack";
+import { Shape } from "@/components/ui/Shape";
 import { Button } from "@/components/ui/Button";
 import { ErrorNote } from "@/components/ui/bits";
 import { ArrowUpRight, Calculator, Calendar, ChevronRight, Flag, Invoice, Moon, Spark, Sun } from "@/components/ui/icons";
@@ -143,6 +144,55 @@ function Tiles({ data }: { data: HomeSummary }) {
   const bill = data.nextBill;
   return (
     <div className="grid grid-cols-2 gap-3">
+      {/* phones: one grouped list, a slim row each (the tiles take too much room there) */}
+      <div className="col-span-2 grid gap-[3px] lg:hidden">
+        <QuickRow
+          href="/invoices"
+          first
+          icon={
+            <Shape name="cookie" fill="var(--lavender)" className="size-10">
+              <Invoice size={18} className="text-on-lavender" />
+            </Shape>
+          }
+          title="Unpaid invoices"
+          line={
+            inv.waiting ? (
+              <>
+                {inv.waiting} waiting
+                {inv.overdue > 0 && <span className="font-medium text-error">, {inv.overdue} overdue</span>}
+              </>
+            ) : (
+              "None yet"
+            )
+          }
+          value={inv.waiting ? moneyShort(Math.round(inv.waitingLocal), cur) : undefined}
+        />
+        <QuickRow
+          href="/bills"
+          last
+          icon={
+            <Shape name="sunny" fill="var(--sunken)" className="size-10">
+              <Calendar size={18} />
+            </Shape>
+          }
+          title={bill ? `Next bill: ${bill.name}` : "Your next bill"}
+          line={
+            bill ? (
+              <>
+                {billDate(bill.dueDate)},{" "}
+                <span className={`font-medium ${bill.status === "short" ? "text-error" : "text-good-text"}`}>
+                  {bill.status === "short" ? "short" : "covered"}
+                </span>
+              </>
+            ) : (
+              "Add rent and subscriptions"
+            )
+          }
+          value={bill ? moneyShort(bill.amount, bill.currency) : undefined}
+        />
+      </div>
+
+      <div className="hidden lg:contents">
       <Tile href="/invoices" Icon={Invoice} title="Invoices awaiting payment">
         {inv.waiting ? (
           <>
@@ -175,8 +225,28 @@ function Tiles({ data }: { data: HomeSummary }) {
           </>
         )}
       </Tile>
+      </div>
       <AffordTile currency={cur} />
     </div>
+  );
+}
+
+function QuickRow({ href, icon, title, line, value, first, last }: { href: string; icon: React.ReactNode; title: string; line: React.ReactNode; value?: string; first?: boolean; last?: boolean }) {
+  return (
+    <Link
+      href={href}
+      className={`state flex items-center gap-3 bg-card px-3.5 py-3 shadow-[0_0_0_1px_var(--border)] ${first ? "rounded-t-[20px]" : "rounded-t-[6px]"} ${
+        last ? "rounded-b-[20px]" : "rounded-b-[6px]"
+      }`}
+    >
+      {icon}
+      <span className="min-w-0 flex-1">
+        <span className="block truncate text-[14.5px] font-semibold">{title}</span>
+        <span className="block truncate text-[13px] text-muted">{line}</span>
+      </span>
+      {value && <span className="num whitespace-nowrap text-[14.5px] font-semibold">{value}</span>}
+      <ChevronRight size={16} className="shrink-0 text-muted" />
+    </Link>
   );
 }
 
