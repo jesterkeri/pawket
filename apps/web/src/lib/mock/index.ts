@@ -133,6 +133,17 @@ export type HomeSummary = {
   pockets: Pocket[];
   goalAlert: { goalId: string; text: string } | null;
   digest: { weekOf: string; rateEffectLocal: number; line: string } | null;
+  /** Received per month, oldest first; the last entry is the current month so far. */
+  moneyIn: {
+    months: { label: string; usdc: number }[];
+    thisMonthLabel: string;
+    thisMonthUsdc: number;
+    thisMonthLocal: number;
+    /** Change against last month, in percent (negative = less came in). Null when there is nothing to compare. */
+    changePercent: number | null;
+    year: number;
+    yearUsdc: number;
+  };
 };
 
 /* ------------------------------------------------------- reference data (config) */
@@ -249,6 +260,22 @@ const HOME_READY: HomeSummary = {
   ],
   goalAlert: { goalId: "goal_laptop", text: "A rate change means your laptop goal is now ₦12,000 short." },
   digest: { weekOf: "2026-11-30", rateEffectLocal: 38000, line: "Holding dollars kept you ₦38,000 of value this month." },
+  moneyIn: {
+    months: [
+      { label: "Jul", usdc: 520 },
+      { label: "Aug", usdc: 760 },
+      { label: "Sep", usdc: 410 },
+      { label: "Oct", usdc: 880 },
+      { label: "Nov", usdc: 640 },
+      { label: "Dec", usdc: 1150 },
+    ],
+    thisMonthLabel: "December",
+    thisMonthUsdc: 1150,
+    thisMonthLocal: ng(1150),
+    changePercent: 80,
+    year: 2026,
+    yearUsdc: 8940,
+  },
 };
 
 const HOME_NEW: HomeSummary = {
@@ -264,6 +291,14 @@ const HOME_NEW: HomeSummary = {
   pockets: HOME_READY.pockets.map((p) => ({ ...p, balanceUsdc: 0, localValue: 0 })),
   goalAlert: null,
   digest: null,
+  moneyIn: {
+    ...HOME_READY.moneyIn,
+    months: HOME_READY.moneyIn.months.map((m) => ({ ...m, usdc: 0 })),
+    thisMonthUsdc: 0,
+    thisMonthLocal: 0,
+    changePercent: null,
+    yearUsdc: 0,
+  },
 };
 
 export type HomeState = "ready" | "new" | "error";

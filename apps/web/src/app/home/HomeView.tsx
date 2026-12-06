@@ -5,6 +5,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useState, useSyncExternalStore, type FormEvent } from "react";
 import { CatTile } from "@/components/brand/TuxedoCat";
 import { Hero } from "@/components/home/Hero";
+import { MoneyIn } from "@/components/home/MoneyIn";
 import { PocketStack } from "@/components/home/PocketStack";
 import { Shape } from "@/components/ui/Shape";
 import { Button } from "@/components/ui/Button";
@@ -337,15 +338,22 @@ export function HomeView() {
               <div className="enter" style={{ "--i": 3 } as React.CSSProperties}>
                 <Tiles data={data} />
               </div>
+              {(data.goalAlert || data.digest) && (
+                <div className="enter grid gap-3" style={{ "--i": 4 } as React.CSSProperties}>
+                  {data.goalAlert && (
+                    <RowCard href={`/goals#${data.goalAlert.goalId}`} Icon={Flag} title="Heads up" line={data.goalAlert.text} tone="bg-lavender text-on-lavender" />
+                  )}
+                  {data.digest && <RowCard href="/digest" Icon={Spark} title="Your week" line={data.digest.line} tone="bg-sunken" />}
+                </div>
+              )}
             </div>
 
-            <div className="enter grid min-w-0 grid-cols-[minmax(0,1fr)] content-start gap-3 lg:pt-1" style={{ "--i": 4 } as React.CSSProperties}>
+            <div className="enter grid min-w-0 grid-cols-[minmax(0,1fr)] content-start gap-3 lg:pt-1" style={{ "--i": 5 } as React.CSSProperties}>
               <SectionTitle title="Pockets" count={data.pockets.length} href="/pockets" link="Funding order" />
               <PocketStack pockets={data.pockets} currency={data.profile.currency} />
-              {data.goalAlert && (
-                <RowCard href={`/goals#${data.goalAlert.goalId}`} Icon={Flag} title="Heads up" line={data.goalAlert.text} tone="bg-lavender text-on-lavender" />
-              )}
-              {data.digest && <RowCard href="/digest" Icon={Spark} title="Your week" line={data.digest.line} tone="bg-sunken" />}
+              <div className="mt-2">
+                <MoneyIn data={data.moneyIn} currency={data.profile.currency} />
+              </div>
             </div>
           </div>
         )}

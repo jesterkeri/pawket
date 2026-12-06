@@ -59,6 +59,14 @@
   --pk-buffer: #f5f4f0;
   --pk-buffer-on: #0b0b0c;
 
+  /* Money in card (Home): a soft lavender container; past months pale, this month charcoal */
+  --mi-card: #eeeaf9;
+  --mi-on: #1d1530;
+  --mi-past: rgb(255 255 255 / 0.85);
+  --mi-now-hi: #55555a;
+  --mi-now-lo: #101012;
+  --mi-now-on: #ffffff;
+
   /* Peeking cat (components/brand/PeekingCat.tsx) */
   --pc-fur: #18181b;
   --pc-white: #ffffff;
@@ -119,6 +127,12 @@
     --pk-bills: #3b3d44;
     --pk-tax: #4a3d72;
     --pk-tax-on: #ffffff;
+    --mi-card: #1a1624;
+    --mi-on: #ece6ff;
+    --mi-past: rgb(255 255 255 / 0.07);
+    --mi-now-hi: #e2d9fb;
+    --mi-now-lo: #b3a2ea;
+    --mi-now-on: #1d1530;
     --pk-goals: #d6a204;
     --pk-buffer: #1c1c20;
     --pk-buffer-on: #f5f5f4;
@@ -162,6 +176,12 @@
   --pk-bills: #3b3d44;
   --pk-tax: #4a3d72;
   --pk-tax-on: #ffffff;
+  --mi-card: #1a1624;
+  --mi-on: #ece6ff;
+  --mi-past: rgb(255 255 255 / 0.07);
+  --mi-now-hi: #e2d9fb;
+  --mi-now-lo: #b3a2ea;
+  --mi-now-on: #1d1530;
   --pk-goals: #d6a204;
   --pk-buffer: #1c1c20;
   --pk-buffer-on: #f5f5f4;
@@ -312,6 +332,18 @@ body {
   .state:active::after {
     opacity: 0.1;
   }
+}
+
+/* Money in bars grow from the floor once, staggered */
+@keyframes mi-grow {
+  from {
+    transform: scaleY(0.35);
+    opacity: 0;
+  }
+}
+.mi-bar {
+  transform-origin: bottom;
+  animation: mi-grow 620ms var(--spring-default) both;
 }
 
 /* Money always lines up */
