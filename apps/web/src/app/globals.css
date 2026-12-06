@@ -247,6 +247,11 @@
   --radius-2xl: 32px;
 }
 
+/* every page title leaves room for the updates bell at the top right (AppShell) */
+.app-content main > header:first-child {
+  padding-right: 52px;
+}
+
 /* Modern scrollbars: a thin rounded thumb on a clear track, no arrow buttons */
 ::-webkit-scrollbar {
   width: 10px;

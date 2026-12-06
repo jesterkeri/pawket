@@ -18,11 +18,11 @@ import { StickyColumn } from "@/components/ui/StickyColumn";
 import { billDate, splitFigure } from "@/lib/format";
 import { getInvoices, mockSendReminder, type ExpectedPayment, type HomeState, type Invoice, type InvoicesPage } from "@/lib/mock";
 import { InvoiceSheet } from "./InvoiceSheet";
-import { ClientMark, StatusPill, plural } from "./parts";
+import { ClientMark, StatusPill, plural, statusText } from "./parts";
 
 /* ------------------------------------------------------------------ hero */
 
-function Hero({ d, open, onRemind, reminded, busy }: { d: InvoicesPage; open: Invoice[]; onRemind: () => void; reminded: boolean; busy: boolean }) {
+function Hero({ d, open }: { d: InvoicesPage; open: Invoice[] }) {
   const fmt = useMoney();
   const late = open.filter((i) => i.status === "overdue");
   const sumLocal = open.reduce((a, i) => a + i.totalLocal, 0);
@@ -62,26 +62,45 @@ function Hero({ d, open, onRemind, reminded, busy }: { d: InvoicesPage; open: In
         </div>
       </div>
 
-      <div className="mt-5 flex flex-wrap items-center gap-2">
+      {/* one main action on the card; reminders live with the late invoice (Joshua, 6 Dec: a grey second
+          button that wraps under the first is a design mistake) */}
+      <div className="mt-5">
         <Link
           href="/invoices/new"
           className="state inline-flex h-[52px] items-center gap-2 rounded-[26px] fill-amber px-6 text-[15px] font-medium transition-[border-radius] duration-300 ease-[var(--spring-fast)] active:rounded-[16px]"
         >
           <Plus size={20} /> New invoice
         </Link>
-        {late.length > 0 && (
-          <button
-            type="button"
-            onClick={onRemind}
-            disabled={busy || reminded}
-            className="state frost inline-flex h-[52px] items-center gap-2 rounded-[26px] px-5 text-[15px] font-medium text-white/90 transition-[border-radius] duration-300 ease-[var(--spring-fast)] active:rounded-[16px] disabled:opacity-70"
-          >
-            {reminded ? <Check size={18} /> : <Bell size={18} />}
-            {reminded ? "Reminder sent" : busy ? "Sending" : late.length === 1 ? `Remind ${late[0].client.name}` : "Remind late clients"}
-          </button>
-        )}
       </div>
     </section>
+  );
+}
+
+/* Late invoices: a note above the list with the one thing to do about them. */
+function LateNote({ late, onRemind, reminded, busy, err }: { late: Invoice[]; onRemind: () => void; reminded: boolean; busy: boolean; err: string | null }) {
+  const fmt = useMoney();
+  if (!late.length) return null;
+  const one = late[0];
+  const last = late.map((i) => i.lastReminderAt).filter(Boolean).sort().pop();
+  return (
+    <div className="enter rounded-[20px] bg-amber-soft p-4 text-on-amber-soft" role="status">
+      <p className="text-[14px] leading-relaxed">
+        <b className="font-semibold">
+          {late.length === 1 ? `${one.client.name} is ${statusText(one)} with ${fmt.price(one.total, one.currency)}.` : `${late.length} invoices are late.`}
+        </b>{" "}
+        {reminded ? "Reminder sent just now." : last ? `Last reminder ${billDate(last.slice(0, 10))}.` : "No reminder sent yet."}
+      </p>
+      <div className="mt-3">
+        <Button size="md" icon={reminded ? <Check size={15} /> : <Bell size={16} />} loading={busy} disabled={reminded} onClick={onRemind}>
+          {reminded ? "Reminder sent" : late.length === 1 ? `Remind ${one.client.name}` : "Remind them all"}
+        </Button>
+      </div>
+      {err && (
+        <div className="mt-3">
+          <ErrorNote>{err}</ErrorNote>
+        </div>
+      )}
+    </div>
   );
 }
 
@@ -374,9 +393,8 @@ export function InvoicesPanel() {
           <div className="grid grid-cols-[minmax(0,1fr)] gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)] lg:items-start lg:gap-6">
             <StickyColumn className="grid gap-4">
               <Peek mood="writing" className="mt-14">
-                <Hero d={data} open={waiting} onRemind={remindLate} reminded={reminded} busy={reminding} />
+                <Hero d={data} open={waiting} />
               </Peek>
-              {remindErr && <ErrorNote>{remindErr}</ErrorNote>}
               <EscrowFeature />
               <InfoNote label="How invoices are paid">
                 Each invoice gets a pay link, a QR code and a Blink for X. Your client pays in USDC, USDT or SOL; Pawket covers the network fee and it lands in
@@ -401,6 +419,7 @@ export function InvoicesPanel() {
                 </div>
               ) : (
                 <>
+                  <LateNote late={waiting.filter((i) => i.status === "overdue")} onRemind={remindLate} reminded={reminded} busy={reminding} err={remindErr} />
                   <Section title="Waiting" count list={waiting} i={1} note="Late first" onOpen={setOpen} />
                   {data.expected.length > 0 && (
                     <ExpectedMonth

@@ -350,7 +350,7 @@ export function ActivityPanel() {
                     { value: "out", label: "Money out" },
                   ]}
                 />
-                <div className="-mx-4 flex gap-1.5 overflow-x-auto px-4 pb-1 [scrollbar-width:none] lg:mx-0 lg:flex-wrap lg:px-0" role="group" aria-label="Pocket">
+                <div className="-mx-4 -my-1.5 flex gap-1.5 overflow-x-auto px-4 py-1.5 [scrollbar-width:none] lg:mx-0 lg:flex-wrap lg:overflow-visible lg:px-0" role="group" aria-label="Pocket">
                   {[null, ...POCKETS].map((p) => {
                     const on = pocket === p;
                     return (

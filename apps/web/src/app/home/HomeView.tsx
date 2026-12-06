@@ -5,7 +5,6 @@ import { useSearchParams } from "next/navigation";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { Hero } from "@/components/home/Hero";
 import { MoneyIn } from "@/components/home/MoneyIn";
-import { Notifications } from "@/components/home/Notifications";
 import { PocketStack } from "@/components/home/PocketStack";
 import { RecentActivity } from "@/components/home/RecentActivity";
 import { Button } from "@/components/ui/Button";
@@ -109,7 +108,7 @@ export function HomeView() {
   return (
     <MoneyProvider currency={data?.profile.currency ?? "NGN"} rate={data?.rate.usdcToLocal ?? 1}>
     <main className="mx-auto w-full max-w-[1180px] px-4 pt-10 lg:px-10 lg:pt-12">
-      <Greeting name={data?.user.firstName ?? "Ada"}>{data && <Notifications data={data} />}</Greeting>
+      <Greeting name={data?.user.firstName ?? "Ada"} />
 
       <div className="mt-[52px] lg:mt-8">
         {error ? (

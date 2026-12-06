@@ -111,17 +111,11 @@ function Summary({ d, goals, onAdd }: { d: GoalsPage; goals: Goal[]; onAdd: () =
         </div>
       </div>
 
-      <div className="mt-5 flex flex-wrap items-center gap-2">
+      {/* one main action on the card (Joshua, 6 Dec: a second button wrapping under the first is a design mistake) */}
+      <div className="mt-5">
         <Button variant="amber" icon={<Plus size={20} />} onClick={onAdd}>
           Add a goal
         </Button>
-        {/* the what-if simulator lives in Can I afford this? */}
-        <Link
-          href="/afford?whatif=save-more"
-          className="state frost inline-flex h-[52px] items-center gap-2 rounded-[26px] px-5 text-[15px] font-medium text-white/90 transition-[border-radius] duration-300 ease-[var(--spring-fast)] active:rounded-[16px]"
-        >
-          <Spark size={18} /> What if I save more?
-        </Link>
       </div>
     </section>
   );
@@ -138,6 +132,30 @@ function Skeleton() {
         <div className={`${b} h-[176px]`} />
       </div>
     </div>
+  );
+}
+
+/* The what-if simulator, as its own tile under the Goals card (important features sit outside the main
+   card). It opens in Can I afford this?, where the simulator lives. */
+function WhatIfTile({ monthly }: { monthly: number }) {
+  const fmt = useMoney();
+  return (
+    <Link
+      href="/afford?whatif=save-more"
+      className="state enter flex items-center gap-4 rounded-[24px] bg-card p-4 shadow-[0_0_0_1px_var(--border),var(--shadow-card)] lg:p-5"
+      style={{ "--i": 1 } as React.CSSProperties}
+    >
+      <Shape name="sunny" fill="var(--lavender)" className="size-11 shrink-0">
+        <span className="grid text-on-lavender">
+          <Spark size={20} />
+        </span>
+      </Shape>
+      <span className="min-w-0 flex-1">
+        <span className="block text-[16px] font-semibold">What if I save more?</span>
+        <span className="num block text-[13px] leading-snug text-muted">See how adding to your {fmt.short(monthly)} a month moves every date.</span>
+      </span>
+      <ChevronRight size={18} className="shrink-0 text-muted" />
+    </Link>
   );
 }
 
@@ -220,6 +238,7 @@ export function GoalsPanel() {
               <Peek mood={cheer ? "hooray" : "saving"} className="mt-14">
                 <Summary d={data} goals={goals} onAdd={() => setForm({ open: true, goal: null })} />
               </Peek>
+              {goals.length > 0 && <WhatIfTile monthly={goals.reduce((a, g) => a + g.monthlyLocal, 0)} />}
               <InfoNote label="How goals are counted">
                 Goals are saved as USDC and shown in naira at today’s rate, so a stronger naira can make them look smaller. Pawket tells you when that
                 happens.
