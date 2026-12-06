@@ -348,6 +348,16 @@ body {
   animation: mi-grow 620ms var(--spring-default) both;
 }
 
+/* Can I afford this? ring draws in */
+@keyframes afford-ring {
+  from {
+    stroke-dasharray: 0 163;
+  }
+}
+.afford-ring {
+  animation: afford-ring 700ms var(--ease-enter) both;
+}
+
 /* Money always lines up */
 .num {
   font-variant-numeric: tabular-nums;

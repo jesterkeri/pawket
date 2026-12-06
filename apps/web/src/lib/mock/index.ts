@@ -117,6 +117,18 @@ export type AffordAnswer = {
   coveredBills: boolean;
   goalImpact?: string;
   verdict: "yes" | "yes-goal-slips" | "no";
+  /* display fields (all amounts in the profile's currency) */
+  currency: CurrencyCode;
+  label?: string;
+  /** What's in Spend right now */
+  spendBefore: number;
+  /** The one-line answer the companion gives */
+  sentence: string;
+  /** What stays covered, line by line */
+  checks: { name: string; status: "covered" | "on-track" | "slips" | "short"; detail: string }[];
+  /** Only for "no": how much would be missing */
+  shortBy?: number;
+  rate: { usdcToLocal: number; source: "CoinGecko"; at: string };
 };
 
 export type ActivityItem = {
@@ -335,3 +347,70 @@ export async function getHome(opts: { state?: HomeState } = {}): Promise<HomeSum
   if (opts.state === "error") throw new Error("We couldn't load your money just now.");
   return opts.state === "new" ? HOME_NEW : HOME_READY;
 }
+
+/* ------------------------------------------------------- Can I afford this? */
+// Mock rules (the real answer comes from the ledger): up to ₦400k is fine; up to everything in Spend,
+// the laptop goal slips; more than Spend would dip into money promised to bills.
+
+const fmtNgn = (n: number) => `₦${n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+
+export async function mockCanIAfford(q: { amount: number; label?: string }, opts: { fail?: boolean } = {}): Promise<AffordAnswer> {
+  await wait(800);
+  if (opts.fail) throw new Error("We couldn’t check that just now.");
+  const spend = HOME_READY.availableLocal;
+  const amount = Math.round(q.amount * 100) / 100;
+  const left = Math.round((spend - amount) * 100) / 100;
+  const thing = q.label?.trim() ? q.label.trim() : "this";
+  const base = {
+    amount,
+    currency: "NGN" as const,
+    label: q.label?.trim() || undefined,
+    spendBefore: spend,
+    rate: HOME_READY.rate,
+  };
+  if (left < 0) {
+    return {
+      ...base,
+      verdict: "no",
+      leftAfter: 0,
+      coveredBills: false,
+      shortBy: -left,
+      sentence: `${thing === "this" ? "It" : `The ${thing}`} costs ${fmtNgn(-left)} more than you have to spend, so it would take money set aside for rent.`,
+      checks: [
+        { name: "Rent and subscriptions", status: "short", detail: `Would be ${fmtNgn(-left)} short` },
+        { name: "Tax", status: "covered", detail: "Not touched" },
+        { name: "New laptop goal", status: "slips", detail: "Would stop growing this month" },
+      ],
+    };
+  }
+  if (amount > 400000) {
+    return {
+      ...base,
+      verdict: "yes-goal-slips",
+      leftAfter: left,
+      coveredBills: true,
+      goalImpact: "Your laptop goal slips by about 3 weeks.",
+      sentence: `If you spend ${fmtNgn(amount)} today you’ll have ${fmtNgn(left)} left. Rent and your planned subscriptions are covered, but your laptop goal slips by about 3 weeks.`,
+      checks: [
+        { name: "Rent and subscriptions", status: "covered", detail: "Covered for December" },
+        { name: "Tax", status: "covered", detail: "Not touched" },
+        { name: "New laptop goal", status: "slips", detail: "About 3 weeks later, now mid-March" },
+      ],
+    };
+  }
+  return {
+    ...base,
+    verdict: "yes",
+    leftAfter: left,
+    coveredBills: true,
+    sentence: `If you spend ${fmtNgn(amount)} today you’ll have ${fmtNgn(left)} left. Rent and your planned subscriptions are covered.`,
+    checks: [
+      { name: "Rent and subscriptions", status: "covered", detail: "Covered for December" },
+      { name: "Tax", status: "covered", detail: "Not touched" },
+      { name: "New laptop goal", status: "on-track", detail: "Still on track for 28 Feb" },
+    ],
+  };
+}
+
+/** What Spend holds now, for the question screen before an answer. */
+export const AFFORD_CONTEXT = { spend: HOME_READY.availableLocal, currency: "NGN" as CurrencyCode, rate: HOME_READY.rate };
