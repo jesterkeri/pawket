@@ -498,6 +498,21 @@ body {
   animation: cal-pop 420ms var(--spring-fast) both;
 }
 
+/* Wavy progress: the wave drifts along, one wavelength at a time */
+@keyframes wave-drift {
+  from {
+    translate: -22px 0;
+  }
+}
+.wave-drift {
+  animation: wave-drift 1.8s linear infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .wave-drift {
+    animation: none !important;
+  }
+}
+
 /* Money always lines up */
 .num {
   font-variant-numeric: tabular-nums;

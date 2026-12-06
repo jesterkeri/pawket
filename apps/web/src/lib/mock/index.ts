@@ -43,16 +43,35 @@ export type Bill = {
   payWithCard?: boolean;
 };
 
+export type GoalIcon = "laptop" | "gift" | "plane" | "home" | "heart" | "spark";
+
 export type Goal = {
   id: string;
   name: string;
+  icon: GoalIcon;
+  /** The target, in the profile's currency */
   targetLocal: number;
   currency: CurrencyCode;
-  dueDate: string;
+  dueDate: string; // calendar day
+  startDate: string;
+  /** Saved for it so far, held as USDC in the Goals pocket */
   coveredUsdc: number;
+  /* display fields, worked out by the service */
+  /** What the saved USDC is worth today */
+  coveredLocal: number;
+  /** Still to save, at today's rate */
   shortfallLocal: number;
+  /** USDC that would close it today */
   usdcToClose: number;
-  rateAlert?: string;
+  /** What each month needs from now on to reach it on time */
+  monthlyLocal: number;
+  weeksLeft: number;
+  status: "on-track" | "behind" | "reached";
+  /** How far behind the plan it is right now */
+  behindByLocal?: number;
+  /** When the rate moved the goal: the naira got stronger, so the saved USDC is worth less */
+  rateAlert?: { fromRate: number; toRate: number; since: string; lostLocal: number };
+  reachedAt?: string;
 };
 
 export type Pocket = {
@@ -513,4 +532,139 @@ export async function mockMarkBillPaid(
   if (bill.repeat === "monthly") d.setUTCMonth(d.getUTCMonth() + 1);
   if (bill.repeat === "yearly") d.setUTCFullYear(d.getUTCFullYear() + 1);
   return { ok: true, id: bill.id, nextDueDate: d.toISOString().slice(0, 10) };
+}
+
+/* -------------------------------------------------------------------- Goals */
+
+export type GoalsPage = {
+  currency: CurrencyCode;
+  rate: HomeSummary["rate"];
+  /** The Goals pocket */
+  savedUsdc: number;
+  savedLocal: number;
+  /** Share of each payment that goes to Goals */
+  sharePercent: number;
+  /** What Spend holds now: money can move from there into a goal */
+  spendLocal: number;
+  goals: Goal[];
+  /** Goals already reached (their money has gone to Spend) */
+  reached: Goal[];
+};
+
+type GoalRaw = Pick<Goal, "id" | "name" | "icon" | "targetLocal" | "currency" | "dueDate" | "startDate" | "coveredUsdc" | "rateAlert" | "reachedAt" | "behindByLocal">;
+
+const TODAY = "2026-12-06";
+const dayGap = (a: string, b: string) => Math.round((new Date(`${b}T12:00:00Z`).getTime() - new Date(`${a}T12:00:00Z`).getTime()) / 86400000);
+const r2 = (n: number) => Math.round(n * 100) / 100;
+
+/** Works out a goal's display fields from what is stored. */
+function deriveGoal(g: GoalRaw): Goal {
+  const coveredLocal = r2(g.coveredUsdc * NGN_RATE);
+  const shortfallLocal = Math.max(0, r2(g.targetLocal - coveredLocal));
+  const days = Math.max(0, dayGap(TODAY, g.dueDate));
+  const months = days / 30.44;
+  const reached = !!g.reachedAt || shortfallLocal === 0;
+  return {
+    ...g,
+    coveredLocal,
+    shortfallLocal,
+    usdcToClose: r2(shortfallLocal / NGN_RATE),
+    // whole naira: what to put aside, not an accounting figure
+    monthlyLocal: reached ? 0 : Math.ceil(shortfallLocal / Math.max(1, months)),
+    weeksLeft: Math.floor(days / 7),
+    status: reached ? "reached" : g.behindByLocal ? "behind" : "on-track",
+  };
+}
+
+const GOALS: GoalRaw[] = [
+  {
+    id: "goal_laptop",
+    name: "New laptop",
+    icon: "laptop",
+    targetLocal: 1500000,
+    currency: "NGN",
+    dueDate: "2027-02-28",
+    startDate: "2026-09-01",
+    coveredUsdc: 434,
+    behindByLocal: 12000,
+    // 434 USDC at 1,640.05 was worth 12,000 more than at 1,612.40
+    rateAlert: { fromRate: 1640.05, toRate: NGN_RATE, since: "2026-11-29", lostLocal: 12000 },
+  },
+  { id: "goal_mum", name: "Mum’s 60th", icon: "gift", targetLocal: 200000, currency: "NGN", dueDate: "2027-01-18", startDate: "2026-10-15", coveredUsdc: 56 },
+  { id: "goal_accra", name: "Trip to Accra", icon: "plane", targetLocal: 450000, currency: "NGN", dueDate: "2027-06-12", startDate: "2026-11-20", coveredUsdc: 30 },
+];
+const REACHED: GoalRaw[] = [
+  { id: "goal_headphones", name: "Headphones", icon: "spark", targetLocal: 180000, currency: "NGN", dueDate: "2026-11-30", startDate: "2026-08-10", coveredUsdc: 0, reachedAt: "2026-11-14" },
+];
+
+export async function getGoals(opts: { state?: HomeState } = {}): Promise<GoalsPage> {
+  await wait(600);
+  if (opts.state === "error") throw new Error("We couldn’t load your goals just now.");
+  const goals = opts.state === "new" ? [] : GOALS.map(deriveGoal);
+  const savedUsdc = goals.reduce((a, g) => a + g.coveredUsdc, 0);
+  return {
+    currency: "NGN",
+    rate: HOME_READY.rate,
+    savedUsdc,
+    savedLocal: r2(savedUsdc * NGN_RATE),
+    sharePercent: 10,
+    spendLocal: HOME_READY.availableLocal,
+    goals,
+    reached: opts.state === "new" ? [] : REACHED.map(deriveGoal),
+  };
+}
+
+export type GoalInput = { id?: string; name: string; icon: GoalIcon; targetLocal: number; dueDate: string; coveredUsdc?: number };
+
+/** Adds or edits a goal. The build agent writes it to the ledger and updates the Goals target on chain. */
+export async function mockSaveGoal(input: GoalInput, opts: { fail?: boolean } = {}): Promise<{ ok: true; goal: Goal } | { ok: false; reason: string }> {
+  await wait(700);
+  if (opts.fail) return { ok: false, reason: "We couldn’t save this goal. Nothing changed." };
+  const old = GOALS.find((g) => g.id === input.id);
+  const goal = deriveGoal({
+    id: input.id ?? `goal_${Date.now()}`,
+    name: input.name,
+    icon: input.icon,
+    targetLocal: input.targetLocal,
+    currency: "NGN",
+    dueDate: input.dueDate,
+    startDate: old?.startDate ?? TODAY,
+    coveredUsdc: input.coveredUsdc ?? old?.coveredUsdc ?? 0,
+    behindByLocal: old?.behindByLocal,
+    rateAlert: old?.rateAlert,
+  });
+  return { ok: true, goal };
+}
+
+/** Moves money from Spend into a goal, inside the user's own wallet (Spend pocket to Goals pocket).
+ *  Catching up (moving at least what it is behind by) clears the rate alert. */
+export async function mockMoveToGoal(
+  goal: Goal,
+  amountLocal: number,
+  opts: { fail?: boolean } = {},
+): Promise<{ ok: true; goal: Goal; spendLocal: number } | { ok: false; reason: string }> {
+  await wait(900);
+  if (opts.fail) return { ok: false, reason: "The move didn’t go through. Your money is where it was." };
+  if (amountLocal > HOME_READY.availableLocal) return { ok: false, reason: "That’s more than you have in Spend." };
+  const behind = Math.max(0, (goal.behindByLocal ?? 0) - amountLocal);
+  const next = deriveGoal({
+    ...goal,
+    coveredUsdc: Math.round((goal.coveredUsdc + amountLocal / NGN_RATE) * 1e6) / 1e6, // USDC has 6 decimals
+    behindByLocal: behind || undefined,
+    rateAlert: behind ? goal.rateAlert : undefined,
+  });
+  return { ok: true, goal: next.status === "reached" ? { ...next, reachedAt: TODAY } : next, spendLocal: r2(HOME_READY.availableLocal - amountLocal) };
+}
+
+/** Deletes a goal; what it held goes back to Spend. */
+export async function mockDeleteGoal(goal: Pick<Goal, "id">, opts: { fail?: boolean } = {}): Promise<{ ok: true; id: string } | { ok: false; reason: string }> {
+  await wait(600);
+  if (opts.fail) return { ok: false, reason: "We couldn’t delete it. Try again." };
+  return { ok: true, id: goal.id };
+}
+
+/** What a goal would ask for, before it is saved (the form's preview line). */
+export function goalPlan(targetLocal: number, dueDate: string, coveredUsdc = 0): Pick<Goal, "monthlyLocal" | "usdcToClose" | "shortfallLocal" | "weeksLeft"> {
+  const g = deriveGoal({ id: "preview", name: "", icon: "spark", targetLocal, currency: "NGN", dueDate, startDate: TODAY, coveredUsdc });
+  return { monthlyLocal: g.monthlyLocal, usdcToClose: g.usdcToClose, shortfallLocal: g.shortfallLocal, weeksLeft: g.weeksLeft };
 }

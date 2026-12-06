@@ -8,7 +8,7 @@ import { NAV, phoneTabFor, type NavKey } from "./Sidebar";
 const ACTIONS = [
   { label: "New invoice", href: "/invoices/new", Icon: Invoice },
   { label: "Add a bill", href: "/bills?add=1", Icon: Calendar },
-  { label: "Add a goal", href: "/goals/new", Icon: Flag },
+  { label: "Add a goal", href: "/goals?add=1", Icon: Flag },
   { label: "Can I afford this?", href: "/afford", Icon: Calculator },
 ];
 

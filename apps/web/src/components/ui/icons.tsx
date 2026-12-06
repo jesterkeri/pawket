@@ -111,3 +111,21 @@ export const CreditCard = ({ size = 18, className }: P) => (
 export const TrendUp = ({ size = 16, className }: P) => (
   <svg {...base(size)} className={className}><path d="M4 16l5-5 4 4 7-7M15 8h5v5" /></svg>
 );
+export const Laptop = ({ size = 20, className }: P) => (
+  <svg {...base(size)} className={className}><rect x="4.5" y="5" width="15" height="10.5" rx="1.8" /><path d="M2.5 19h19" /></svg>
+);
+export const Gift = ({ size = 20, className }: P) => (
+  <svg {...base(size)} className={className}>
+    <rect x="3.5" y="8.5" width="17" height="4" rx="1" /><path d="M5 12.5V20h14v-7.5M12 8.5V20" />
+    <path d="M12 8.5C10.6 5 7 4.6 7 6.6S10.3 8.5 12 8.5zM12 8.5c1.4-3.5 5-3.9 5-1.9s-3.3 1.9-5 1.9z" />
+  </svg>
+);
+export const Plane = ({ size = 20, className }: P) => (
+  <svg {...base(size)} className={className}><path d="M21 4.5L3.5 11.2l6.3 2.5 2.5 6.3L21 4.5zM9.8 13.7L21 4.5" /></svg>
+);
+export const Heart = ({ size = 20, className }: P) => (
+  <svg {...base(size)} className={className}><path d="M12 19.5s-7.5-4.4-7.5-10A4.2 4.2 0 0112 7a4.2 4.2 0 017.5 2.5c0 5.6-7.5 10-7.5 10z" /></svg>
+);
+export const Trash = ({ size = 18, className }: P) => (
+  <svg {...base(size)} className={className}><path d="M4.5 7h15M10 7V5h4v2M6.5 7l.9 12.5h9.2L17.5 7M10.2 10.5v6M13.8 10.5v6" /></svg>
+);
