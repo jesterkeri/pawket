@@ -58,7 +58,7 @@ export function RecentActivity({ items, currency }: { items: ActivityItem[]; cur
                 aria-selected={on}
                 aria-controls={`${base}-panel`}
                 onClick={() => setTab(t.key)}
-                className={`relative flex items-center gap-2 rounded-t-[24px] px-4 pb-2.5 pt-3 text-[24px] font-light tracking-[-0.03em] transition-colors lg:px-6 lg:text-[28px] ${
+                className={`relative flex items-center gap-2 rounded-t-[24px] px-4 pb-2 pt-2.5 text-[20px] font-normal tracking-[-0.02em] transition-colors lg:px-5 lg:text-[22px] ${
                   on ? "bg-card text-text" : "text-faint hover:text-muted"
                 }`}
               >
