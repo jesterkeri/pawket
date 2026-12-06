@@ -1,0 +1,107 @@
+@import "tailwindcss";
+
+/* Pawket tokens. Black and white base, one accent (amber, a tuxedo cat's eye).
+   Amber is only ever a fill behind ink text, never text on paper (too little contrast). */
+:root {
+  --ink: #0b0b0c;
+  --paper: #fafaf7;
+  --surface: #ffffff;
+  --muted: #6b6b6b;
+  --line: #e6e6e1;
+  --raised: #f2f2ee;
+  --accent: #f2b705;
+  --accent-ink: #0b0b0c;
+  --good: #2bb673;
+  --good-text: #1d7f50;
+  --bad: #d64545;
+  --text: #0b0b0c;
+  --bg: #fafaf7;
+  --primary: #0b0b0c;
+  --on-primary: #fafaf7;
+  color-scheme: light;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0b0b0c;
+    --surface: #151517;
+    --raised: #1d1d20;
+    --line: #2a2a2e;
+    --text: #fafaf7;
+    --muted: #9a9a9c;
+    --good-text: #5fd39c;
+    --bad: #f07272;
+    --primary: #fafaf7;
+    --on-primary: #0b0b0c;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0b0b0c;
+  --surface: #151517;
+  --raised: #1d1d20;
+  --line: #2a2a2e;
+  --text: #fafaf7;
+  --muted: #9a9a9c;
+  --good-text: #5fd39c;
+  --bad: #f07272;
+  --primary: #fafaf7;
+  --on-primary: #0b0b0c;
+  color-scheme: dark;
+}
+
+@theme inline {
+  --color-ink: var(--ink);
+  --color-paper: var(--paper);
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-raised: var(--raised);
+  --color-text: var(--text);
+  --color-muted: var(--muted);
+  --color-line: var(--line);
+  --color-accent: var(--accent);
+  --color-accent-ink: var(--accent-ink);
+  --color-good: var(--good);
+  --color-good-text: var(--good-text);
+  --color-bad: var(--bad);
+  --color-primary: var(--primary);
+  --color-on-primary: var(--on-primary);
+  --font-sans: var(--font-inter);
+  --ease-out-strong: cubic-bezier(0.23, 1, 0.32, 1);
+}
+
+html,
+body {
+  background: var(--bg);
+  color: var(--text);
+}
+body {
+  font-family: var(--font-inter), system-ui, sans-serif;
+  font-feature-settings: "cv11", "ss01";
+}
+
+/* Money always lines up. */
+.num {
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: "tnum";
+}
+
+/* Step change: content rises in. */
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+}
+.rise {
+  animation: rise 320ms var(--ease-out-strong) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 1ms !important;
+    transition-duration: 1ms !important;
+  }
+}
