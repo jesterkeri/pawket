@@ -513,6 +513,21 @@ body {
   }
 }
 
+/* a live value: a soft ring that breathes out of the dot */
+@keyframes live-dot {
+  from {
+    scale: 1;
+    opacity: 0.7;
+  }
+  to {
+    scale: 2.8;
+    opacity: 0;
+  }
+}
+.live-dot {
+  animation: live-dot 1.8s var(--ease-standard) infinite;
+}
+
 /* Money always lines up */
 .num {
   font-variant-numeric: tabular-nums;
@@ -714,6 +729,161 @@ body {
   outline: 2px solid var(--ink);
   outline-offset: 2px;
   border-radius: 16px;
+}
+
+/* searching (Activity): the glass rises from the pocket held by the right paw, sweeps to the left eye
+   and back; the eye under the glass grows big; a pleased squint, then the glass goes back down */
+.cat .cat-lens {
+  opacity: 0;
+}
+.cat[data-mood="searching"] .cat-lens {
+  animation: cat-lens 4.8s var(--ease-standard) infinite;
+}
+.cat[data-mood="searching"] .cat-eye:first-child {
+  animation: cat-lens-eye-l 4.8s var(--ease-standard) infinite;
+}
+.cat[data-mood="searching"] .cat-eye:last-child {
+  animation: cat-lens-eye-r 4.8s var(--ease-standard) infinite;
+}
+.cat[data-mood="searching"] .cat-pupil {
+  animation: cat-lens-look 4.8s var(--ease-standard) infinite;
+}
+.cat[data-mood="searching"] .cat-eyes {
+  animation: cat-coin-eyes 4.8s infinite;
+}
+.cat[data-mood="searching"] .cat-happy {
+  animation: cat-coin-happy 4.8s infinite;
+}
+.cat[data-mood="searching"] .cat-head {
+  animation: cat-lens-head 4.8s var(--ease-standard) infinite;
+}
+.cat-paws[data-mood="searching"] .cat-paw-r {
+  animation: cat-lens-paw 4.8s var(--ease-standard) infinite;
+}
+@keyframes cat-lens {
+  0%,
+  4% {
+    opacity: 1;
+    translate: 4px 46px;
+  }
+  14% {
+    translate: 0 0;
+  }
+  24%,
+  36% {
+    translate: -42px -1px;
+  }
+  46%,
+  58% {
+    translate: 0 0;
+  }
+  70% {
+    translate: 0 0;
+  }
+  80% {
+    translate: 4px 46px;
+  }
+  100% {
+    opacity: 1;
+    translate: 4px 46px;
+  }
+}
+@keyframes cat-lens-eye-l {
+  0%,
+  20%,
+  40%,
+  100% {
+    scale: 1;
+  }
+  26%,
+  34% {
+    scale: 1.32;
+  }
+}
+@keyframes cat-lens-eye-r {
+  0%,
+  12%,
+  20%,
+  44%,
+  60%,
+  100% {
+    scale: 1;
+  }
+  15%,
+  18%,
+  48%,
+  56% {
+    scale: 1.32;
+  }
+}
+@keyframes cat-lens-look {
+  0%,
+  10% {
+    transform: none;
+  }
+  24%,
+  36% {
+    transform: translate(-2.4px, 0);
+  }
+  46%,
+  56% {
+    transform: translate(2.2px, 0.4px);
+  }
+  62%,
+  100% {
+    transform: none;
+  }
+}
+@keyframes cat-lens-head {
+  0%,
+  12% {
+    transform: none;
+  }
+  26%,
+  34% {
+    transform: rotate(-4deg);
+  }
+  48%,
+  56% {
+    transform: rotate(3deg);
+  }
+  66% {
+    transform: translateY(-5px);
+  }
+  74%,
+  100% {
+    transform: none;
+  }
+}
+/* the paw holding the handle follows the glass */
+@keyframes cat-lens-paw {
+  0%,
+  4% {
+    transform: none;
+  }
+  14% {
+    transform: translateY(-8px) rotate(-8deg);
+  }
+  24%,
+  36% {
+    transform: translate(-40px, -8px) rotate(-8deg);
+  }
+  46%,
+  70% {
+    transform: translateY(-8px) rotate(-8deg);
+  }
+  80%,
+  100% {
+    transform: none;
+  }
+}
+/* morning / night: the glass lies on the rim beside the cat */
+.cat[data-prop="lens"]:is([data-mood="morning"], [data-mood="sleepy"]) .cat-lens {
+  opacity: 1;
+  transform-box: fill-box;
+  transform-origin: center;
+  translate: 22px 2px;
+  rotate: -24deg;
 }
 
 /* checking (Bills, Joshua 6 Dec: "give bill its own emote"): a receipt rises from the pocket, the eyes

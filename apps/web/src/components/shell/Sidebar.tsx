@@ -18,7 +18,7 @@ export const NAV: NavItem[] = [
   { key: "goals", label: "Goals", href: "/goals", Icon: Flag, where: "desktop" },
   { key: "activity", label: "Activity", href: "/activity", Icon: Activity, where: "desktop" },
   // opens Bills until Activity is built; then point it at /activity (the first Money tab)
-  { key: "money", label: "Money", href: "/bills", Icon: Activity, where: "phone" },
+  { key: "money", label: "Money", href: "/activity", Icon: Activity, where: "phone" },
   { key: "tax", label: "Tax", href: "/tax", Icon: Tax, where: "both" },
   { key: "settings", label: "Settings", href: "/settings", Icon: Settings, where: "both" },
 ];

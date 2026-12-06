@@ -668,3 +668,107 @@ export function goalPlan(targetLocal: number, dueDate: string, coveredUsdc = 0):
   const g = deriveGoal({ id: "preview", name: "", icon: "spark", targetLocal, currency: "NGN", dueDate, startDate: TODAY, coveredUsdc });
   return { monthlyLocal: g.monthlyLocal, usdcToClose: g.usdcToClose, shortfallLocal: g.shortfallLocal, weeksLeft: g.weeksLeft };
 }
+
+/* ----------------------------------------------------------------- Activity */
+
+/** One movement of money. "move" = between your own pockets (nothing leaves your wallet). */
+export type Transaction = Omit<ActivityItem, "direction"> & {
+  direction: "in" | "out" | "move";
+  /** CoinGecko USDC price in local currency when it happened */
+  rateAtTime: number;
+  /** Money out and moves: the pocket it came from. Moves: `to` is where it went. */
+  pocket?: PocketKind;
+  to?: PocketKind;
+  /** Money in: USDC that went to each pocket, in the funding order */
+  split?: Partial<Record<PocketKind, number>>;
+  invoiceId?: string;
+  /** Short wallet address of the other side, when there is one */
+  wallet?: string;
+};
+
+export type ActivityPage = {
+  currency: CurrencyCode;
+  rate: HomeSummary["rate"];
+  month: {
+    label: string;
+    inUsdc: number;
+    inLocal: number;
+    outUsdc: number;
+    outLocal: number;
+    /** came in minus went out, at today's rate */
+    keptUsdc: number;
+    keptLocal: number;
+    /** kept this month vs last month, as a percentage (positive = better) */
+    keptChangePercent: number | null;
+    lastMonthLabel: string;
+  };
+  items: Transaction[];
+};
+
+const tx = (id: string) => `https://explorer.solana.com/tx/${id}?cluster=devnet`;
+const at = (usdc: number, rate: number) => r2(usdc * rate);
+
+const ACTIVITY: Transaction[] = [
+  { id: "act_19", direction: "in", counterparty: "Halden Studio", detail: "Invoice INV-0012", invoiceId: "INV-0012", at: "2026-12-06T09:14:00Z", amountUsdc: 500, rateAtTime: 1612.4, localAtTime: 806200, rateSource: "CoinGecko", wallet: "Hx7q...9Lm2", split: { bills: 260, tax: 75, spend: 165 }, txUrl: tx("4hQx9pVd2mLwB7sN3kRf8tYc6zGa1eJu5oPn") },
+  { id: "act_20", direction: "out", counterparty: "Tunde Bakare", detail: "Sent from Spend", at: "2026-12-04T18:22:00Z", amountUsdc: 40, rateAtTime: 1610.4, localAtTime: at(40, 1610.4), rateSource: "CoinGecko", pocket: "spend", wallet: "Tb4k...2Qw8", txUrl: tx("7tBq2kXn5wRm9vLc3pYs8dZa1hGf6eJu4oMi") },
+  { id: "act_18", direction: "in", counterparty: "Northbeam Ltd", detail: "Invoice INV-0010", invoiceId: "INV-0010", at: "2026-12-02T15:40:00Z", amountUsdc: 650, rateAtTime: 1609.9, localAtTime: 1046435, rateSource: "CoinGecko", wallet: "Nb2w...7Kp4", split: { bills: 260, tax: 97.5, goals: 65, buffer: 32.5, spend: 195 }, txUrl: tx("2kZt7wQe4rYb9nVc1mXs6pLd3hGf8jUa5oTi") },
+  { id: "act_17", direction: "out", counterparty: "Spectranet", detail: "Internet bill, from Bills", at: "2026-12-01T08:00:00Z", amountUsdc: 17.37, rateAtTime: 1612, localAtTime: 28000, rateSource: "CoinGecko", pocket: "bills", wallet: "Sp9t...4Ne1", txUrl: tx("5nRc2xTb8vKq4mZw7jYd1sLp9hFa3eGu6oVi") },
+  { id: "act_16", direction: "in", counterparty: "Kola & Co", detail: "Invoice INV-0009", invoiceId: "INV-0009", at: "2026-11-24T11:05:00Z", amountUsdc: 640, rateAtTime: 1602, localAtTime: 1025280, rateSource: "CoinGecko", wallet: "Kc5m...8Rz3", split: { bills: 256, tax: 96, goals: 64, buffer: 32, spend: 192 }, txUrl: tx("3pLw6yRf1nTc8kVb4mQz7sXd2hJa9eGu5oKi") },
+  { id: "act_14", direction: "move", counterparty: "Mum’s 60th", detail: "From Spend into a goal", at: "2026-11-20T19:02:00Z", amountUsdc: 12, rateAtTime: 1604.2, localAtTime: at(12, 1604.2), rateSource: "CoinGecko", pocket: "spend", to: "goals", txUrl: tx("8wKd4mQz1nVb7tXc2pLs9yRa3hGf5eJu6oTi") },
+  { id: "act_13", direction: "out", counterparty: "Vercel", detail: "Subscription, from Bills", at: "2026-11-18T07:30:00Z", amountUsdc: 20, rateAtTime: 1605.1, localAtTime: at(20, 1605.1), rateSource: "CoinGecko", pocket: "bills", wallet: "Vc3x...1Fd7", txUrl: tx("9vMc5nRb2kTw8xLq4pZs1yDa6hGf3eJu7oPi") },
+  { id: "act_12", direction: "out", counterparty: "Mum", detail: "Sent from Spend", at: "2026-11-18T12:40:00Z", amountUsdc: 60, rateAtTime: 1605.1, localAtTime: at(60, 1605.1), rateSource: "CoinGecko", pocket: "spend", wallet: "Mo8r...5Tc2", txUrl: tx("1xNb6kRw3mTq9vLc5pYs2dZa7hGf4eJu8oRi") },
+  { id: "act_11", direction: "move", counterparty: "Headphones", detail: "Goal reached, moved to Spend", at: "2026-11-14T10:20:00Z", amountUsdc: 112.3, rateAtTime: 1602.8, localAtTime: at(112.3, 1602.8), rateSource: "CoinGecko", pocket: "goals", to: "spend", txUrl: tx("6yPd3kVw8nRq2mXc7tLs4bZa9hGf1eJu5oNi") },
+  { id: "act_10", direction: "out", counterparty: "ChatGPT Plus", detail: "Subscription, from Bills", at: "2026-11-14T07:30:00Z", amountUsdc: 20, rateAtTime: 1602.8, localAtTime: at(20, 1602.8), rateSource: "CoinGecko", pocket: "bills", wallet: "Oa1i...6Gp9", txUrl: tx("4zQc8nWb5kRt1mVx9pLs6yDa2hGf7eJu3oWi") },
+  { id: "act_15", direction: "out", counterparty: "Figma", detail: "Subscription, from Bills", at: "2026-11-12T07:30:00Z", amountUsdc: 15, rateAtTime: 1612.4, localAtTime: 24186, rateSource: "CoinGecko", pocket: "bills", wallet: "Fg6a...3Mn5", txUrl: tx("6mVb3zWq9pRt2kNc5jXs8yLd1hGf4eTu7oBi") },
+  { id: "act_09", direction: "in", counterparty: "Brightwater", detail: "Invoice INV-0008", invoiceId: "INV-0008", at: "2026-11-06T16:10:00Z", amountUsdc: 400, rateAtTime: 1598.6, localAtTime: at(400, 1598.6), rateSource: "CoinGecko", wallet: "Bw4e...0Hs6", split: { bills: 160, tax: 60, goals: 40, buffer: 20, spend: 120 }, txUrl: tx("2aRd7kNw4mTq8vXc1pLs5yZb3hGf9eJu6oCi") },
+];
+
+export async function getActivity(opts: { state?: HomeState } = {}): Promise<ActivityPage> {
+  await wait(600);
+  if (opts.state === "error") throw new Error("We couldn’t load your activity just now.");
+  const items = opts.state === "new" ? [] : ACTIVITY;
+  const sum = (month: string, dir: "in" | "out") => items.filter((t) => t.direction === dir && t.at.startsWith(month)).reduce((a, t) => a + t.amountUsdc, 0);
+  const inU = sum("2026-12", "in");
+  const outU = sum("2026-12", "out");
+  const keptU = r2(inU - outU);
+  const lastKept = sum("2026-11", "in") - sum("2026-11", "out");
+  return {
+    currency: "NGN",
+    rate: HOME_READY.rate,
+    month: {
+      label: "December",
+      inUsdc: inU,
+      inLocal: at(inU, NGN_RATE),
+      outUsdc: outU,
+      outLocal: at(outU, NGN_RATE),
+      keptUsdc: keptU,
+      keptLocal: at(keptU, NGN_RATE),
+      keptChangePercent: lastKept > 0 && items.length ? Math.round(((keptU - lastKept) / lastKept) * 100) : null,
+      lastMonthLabel: "November",
+    },
+    items,
+  };
+}
+
+/** The activity as a CSV for an accountant: one row per movement, with the value on the day and its source. */
+export function activityCsv(items: Transaction[], currency: CurrencyCode): string {
+  const head = ["Date", "Type", "Who", "Detail", "USDC", `Value then (${currency})`, `Rate (${currency} per USDC)`, "Rate source", "Pocket", "Transaction"];
+  const cell = (v: string | number) => `"${String(v).replace(/"/g, '""')}"`;
+  const rows = items.map((t) =>
+    [
+      t.at.slice(0, 10),
+      t.direction === "in" ? "Money in" : t.direction === "out" ? "Money out" : "Between pockets",
+      t.counterparty,
+      t.detail,
+      (t.direction === "out" ? -t.amountUsdc : t.amountUsdc).toFixed(2),
+      (t.direction === "out" ? -t.localAtTime : t.localAtTime).toFixed(2),
+      t.rateAtTime.toFixed(2),
+      t.rateSource,
+      t.direction === "in" ? Object.keys(t.split ?? {}).join(" / ") : `${t.pocket ?? ""}${t.to ? ` to ${t.to}` : ""}`,
+      t.txUrl,
+    ]
+      .map(cell)
+      .join(","),
+  );
+  return [head.map(cell).join(","), ...rows].join("\n");
+}

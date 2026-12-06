@@ -6,11 +6,11 @@ import { Peek } from "@/components/brand/Peek";
 import { CatTile } from "@/components/brand/TuxedoCat";
 import { Button } from "@/components/ui/Button";
 import { LoadingHero } from "@/components/ui/LoadingHero";
+import { InfoNote } from "@/components/ui/InfoNote";
+import { CardFeature } from "@/components/features/CardFeature";
 import { MoneyProvider, useMoney, type MoneyFmt } from "@/components/ui/money";
 import { ErrorNote, Note } from "@/components/ui/bits";
 import { ChevronRight, CreditCard, Plus } from "@/components/ui/icons";
-import { Soon } from "@/components/ui/Soon";
-import { isOn } from "@/lib/features";
 import { billDate, money, splitFigure } from "@/lib/format";
 import { getBills, type Bill, type BillsPage, type HomeState } from "@/lib/mock";
 import { BillDetailSheet, BillFormSheet } from "./BillSheets";
@@ -105,7 +105,6 @@ function Row({ b, onOpen, first, last }: { b: Bill; onOpen: () => void; first: b
 function Summary({ d, onAdd }: { d: BillsPage; onAdd: () => void }) {
   const fmt = useMoney();
   const fig = splitFigure(fmt.value(d.setAsideLocal));
-  const cardOn = isOn("card");
   return (
     <section className="hero rounded-[28px] p-6 lg:p-7" aria-label="Set aside for bills">
       <p className="text-[15px] font-medium text-on-tux-muted">Set aside for bills</p>
@@ -133,15 +132,6 @@ function Summary({ d, onAdd }: { d: BillsPage; onAdd: () => void }) {
         <Button variant="amber" icon={<Plus size={20} />} onClick={onAdd}>
           Add a bill
         </Button>
-        <button
-          type="button"
-          disabled={!cardOn}
-          title={cardOn ? undefined : "The Pawket card is coming soon"}
-          className="frost inline-flex h-[52px] items-center gap-2 rounded-full px-5 text-[15px] font-medium text-white/80 disabled:cursor-not-allowed"
-        >
-          <CreditCard size={18} /> Pay with card
-          {!cardOn && <Soon dark className="ml-1" />}
-        </button>
       </div>
     </section>
   );
@@ -231,13 +221,13 @@ export function BillsPanel() {
               <Peek mood="checking" className="mt-14">
                 <Summary d={data} onAdd={() => setForm({ open: true, bill: null })} />
               </Peek>
-              <p className="px-1 text-[12.5px] leading-relaxed text-muted">
+              <div className="enter" style={{ "--i": 1 } as React.CSSProperties}>
+                <CardFeature />
+              </div>
+              <InfoNote label="How bills work">
                 Pawket doesn’t pay bills for you. It keeps the money ready so it’s there when they’re due. Naira at{" "}
-                {money(data.rate.usdcToLocal, data.currency)} per USDC.{" "}
-                <a href="https://www.coingecko.com/en/api" target="_blank" rel="noreferrer" className="underline underline-offset-2 hover:text-text">
-                  Data by Coingecko API
-                </a>
-              </p>
+                {money(data.rate.usdcToLocal, data.currency)} per USDC, from CoinGecko.
+              </InfoNote>
             </div>
 
             <div className="grid min-w-0 gap-6">

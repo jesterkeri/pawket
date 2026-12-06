@@ -1,0 +1,62 @@
+"use client";
+
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+
+/* Long explanations live behind an (i) button (Joshua, 6 Dec: "use an I info icon for long texts").
+   The rate attribution stays visible beside it, as CoinGecko asks. The bubble opens from the icon,
+   closes on Escape or a tap outside. */
+export function InfoNote({ label = "About these numbers", children, attribution = true }: { label?: string; children: ReactNode; attribution?: boolean }) {
+  const [open, setOpen] = useState(false);
+  const box = useRef<HTMLDivElement>(null);
+  const id = useId();
+
+  useEffect(() => {
+    if (!open) return;
+    const away = (e: PointerEvent) => !box.current?.contains(e.target as Node) && setOpen(false);
+    const key = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        setOpen(false);
+      }
+    };
+    document.addEventListener("pointerdown", away);
+    window.addEventListener("keydown", key);
+    return () => {
+      document.removeEventListener("pointerdown", away);
+      window.removeEventListener("keydown", key);
+    };
+  }, [open]);
+
+  return (
+    <div ref={box} className="relative flex items-center gap-2 px-1">
+      <button
+        type="button"
+        aria-label={label}
+        aria-expanded={open}
+        aria-controls={id}
+        onClick={() => setOpen((o) => !o)}
+        className={`state grid size-8 shrink-0 place-items-center rounded-full text-[15px] font-semibold italic transition-[border-radius,background-color] duration-300 ease-[var(--spring-fast)] active:rounded-[10px] ${
+          open ? "fill-lavender not-italic" : "bg-card text-muted shadow-[0_0_0_1px_var(--border)]"
+        }`}
+        style={{ fontFamily: "Georgia, 'Times New Roman', serif" }}
+      >
+        i
+      </button>
+      {attribution && (
+        <a href="https://www.coingecko.com/en/api" target="_blank" rel="noreferrer" className="text-[12.5px] text-muted underline underline-offset-2 hover:text-text">
+          Data by Coingecko API
+        </a>
+      )}
+      <div
+        id={id}
+        role="note"
+        aria-hidden={!open}
+        className={`absolute left-0 top-full z-30 mt-2 w-[min(360px,calc(100vw-32px))] origin-top-left rounded-[20px] bg-surface p-4 text-[13.5px] leading-relaxed text-muted shadow-[0_0_0_1px_var(--border),var(--shadow-float)] transition-[opacity,scale,translate] ${
+          open ? "scale-100 opacity-100 duration-300 ease-[var(--spring-fast)]" : "pointer-events-none -translate-y-1 scale-[0.92] opacity-0 duration-150 ease-[var(--ease-standard)]"
+        }`}
+      >
+        {children}
+      </div>
+    </div>
+  );
+}

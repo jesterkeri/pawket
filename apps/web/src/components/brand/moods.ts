@@ -10,7 +10,8 @@ export type CatMood =
   | "hooray" // money landed: hops with both paws up
   | "oops" // errors: ears down, sweat drop, a small shiver
   | "saving" // Goals: flips a coin, watches it drop behind the card into the pocket, then smiles
-  | "checking"; // Bills: holds up a receipt, ticks it off line by line, nods
+  | "checking" // Bills: holds up a receipt, ticks it off line by line, nods
+  | "searching"; // Activity: sweeps a magnifying glass across its eyes, the eye under it grows
 
 /* Joshua, 6 Dec: the cat follows the time of day on EVERY page, like Home: waking up in the morning
    (until noon), awake from noon until 7 pm, dozing after that. */
@@ -19,14 +20,14 @@ export const dayPart = (hour: number): DayPart => (hour >= 5 && hour < 12 ? "mor
 
 /** A page's resting emote at this time of day. Reactions (happy, hooray, oops, thinking, hello)
  *  always play: something happening wakes the cat up. */
-const RESTING: CatMood[] = ["peek", "watching", "checking", "saving"];
+const RESTING: CatMood[] = ["peek", "watching", "checking", "saving", "searching"];
 export function timeMood(mood: CatMood, part: DayPart | null): CatMood {
   if (!part || part === "day" || !RESTING.includes(mood)) return mood;
   return part === "morning" ? "morning" : "sleepy";
 }
 
 /** The object a page's emote uses, kept in hand while the cat yawns or dozes. */
-export const MOOD_PROP: Partial<Record<CatMood, string>> = { checking: "bill", saving: "coin" };
+export const MOOD_PROP: Partial<Record<CatMood, string>> = { checking: "bill", saving: "coin", searching: "lens" };
 
 /** Peek by day, a yawn in the morning, asleep in the evening (device clock). */
 export function moodForHour(hour: number): CatMood {

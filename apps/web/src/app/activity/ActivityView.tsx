@@ -1,0 +1,408 @@
+"use client";
+
+import Link from "next/link";
+import { useSearchParams } from "next/navigation";
+import { useEffect, useState, type ReactNode } from "react";
+import { Peek } from "@/components/brand/Peek";
+import { CatTile } from "@/components/brand/TuxedoCat";
+import { Button } from "@/components/ui/Button";
+import { LoadingHero } from "@/components/ui/LoadingHero";
+import { InfoNote } from "@/components/ui/InfoNote";
+import { SendFeature } from "@/components/features/SendFeature";
+import { ErrorNote } from "@/components/ui/bits";
+import { ArrowUpRight, ChevronRight, Download, Swap } from "@/components/ui/icons";
+import { MoneyProvider, useMoney } from "@/components/ui/money";
+import { Segmented } from "@/components/ui/Segmented";
+import { Sheet } from "@/components/ui/Sheet";
+import { billDate, clock, splitFigure } from "@/lib/format";
+import { POCKET_INFO, activityCsv, getActivity, type ActivityPage, type HomeState, type PocketKind, type Transaction } from "@/lib/mock";
+
+type Dir = "all" | "in" | "out";
+const POCKETS: PocketKind[] = ["bills", "tax", "goals", "buffer", "spend"];
+
+/* pocket colour dots, matching Home's stack */
+const DOT: Record<PocketKind, string> = {
+  bills: "var(--pk-bills)",
+  tax: "var(--pk-tax)",
+  goals: "var(--pk-goals)",
+  buffer: "var(--pk-buffer)",
+  spend: "var(--amber)",
+};
+
+const initials = (n: string) =>
+  n
+    .replace(/[^\p{L}\s&]/gu, "")
+    .split(/\s+/)
+    .filter(Boolean)
+    .map((w) => w[0])
+    .join("")
+    .slice(0, 2)
+    .toUpperCase();
+
+/** what a row is worth to the pocket being looked at (all of it when no pocket is chosen) */
+function shareFor(t: Transaction, pocket: PocketKind | null): number {
+  if (!pocket || t.direction !== "in") return t.amountUsdc;
+  return t.split?.[pocket] ?? 0;
+}
+const touches = (t: Transaction, p: PocketKind) => (t.direction === "in" ? (t.split?.[p] ?? 0) > 0 : t.pocket === p || t.to === p);
+const monthOf = (iso: string) => new Date(iso).toLocaleDateString("en-GB", { month: "long", year: "numeric", timeZone: "UTC" });
+
+/* ------------------------------------------------------------------ hero */
+
+function Summary({ d, onExport }: { d: ActivityPage; onExport: () => void }) {
+  const fmt = useMoney();
+  const m = d.month;
+  const fig = splitFigure(fmt.value(m.keptLocal, m.keptUsdc));
+  return (
+    <section className="hero rounded-[28px] p-6 lg:p-7" aria-label={`${m.label} so far`}>
+      <p className="text-[15px] font-medium text-on-tux-muted">Kept in {m.label} so far</p>
+      <p className="num mt-3 whitespace-nowrap text-[clamp(2.4rem,11vw,3.25rem)] font-light leading-none tracking-[-0.05em]">
+        {fmt.sym}
+        {fig.whole}
+        <span className="align-top text-[0.42em] text-on-tux-muted">.{fig.cents}</span>
+      </p>
+      <p className="mt-2 text-[13px] text-on-tux-muted">
+        {m.keptChangePercent === null
+          ? "What came in, minus what went out."
+          : m.keptChangePercent >= 0
+            ? `You’ve kept ${m.keptChangePercent}% more than in ${m.lastMonthLabel}.`
+            : `${Math.abs(m.keptChangePercent)}% less than ${m.lastMonthLabel} so far.`}
+      </p>
+
+      <div className="mt-5 grid grid-cols-2 gap-2">
+        <div className="frost rounded-[18px] px-4 py-3">
+          <p className="text-[12px] text-on-tux-muted">Came in</p>
+          <p className="num mt-0.5 text-[17px] font-semibold">{fmt.short(m.inLocal, m.inUsdc)}</p>
+        </div>
+        <div className="frost rounded-[18px] px-4 py-3">
+          <p className="text-[12px] text-on-tux-muted">Went out</p>
+          <p className="num mt-0.5 text-[17px] font-semibold">{fmt.short(m.outLocal, m.outUsdc)}</p>
+        </div>
+      </div>
+
+      <div className="mt-5 flex flex-wrap items-center gap-2">
+        <Button variant="amber" icon={<Download size={19} />} onClick={onExport} disabled={!d.items.length}>
+          Export for your accountant
+        </Button>
+      </div>
+    </section>
+  );
+}
+
+/* ------------------------------------------------------------------ rows */
+
+function Row({ t, pocket, onOpen, first, last }: { t: Transaction; pocket: PocketKind | null; onOpen: () => void; first: boolean; last: boolean }) {
+  const fmt = useMoney();
+  const usdc = shareFor(t, pocket);
+  const local = t.amountUsdc ? (t.localAtTime * usdc) / t.amountUsdc : 0;
+  const sign = t.direction === "in" ? "+" : t.direction === "out" ? "−" : "";
+  const sub =
+    pocket && t.direction === "in"
+      ? `Into ${POCKET_INFO[pocket].name}, ${billDate(t.at.slice(0, 10)).replace(/^\S+ /, "")}`
+      : `${t.detail}, ${billDate(t.at.slice(0, 10)).replace(/^\S+ /, "")}`;
+  return (
+    <button
+      type="button"
+      onClick={onOpen}
+      className={`state flex w-full items-center gap-2.5 bg-card px-3 py-3 text-left lg:gap-3 lg:px-3.5 shadow-[0_0_0_1px_var(--border)] ${first ? "rounded-t-[20px]" : "rounded-t-[6px]"} ${
+        last ? "rounded-b-[20px]" : "rounded-b-[6px]"
+      }`}
+    >
+      <span
+        className={`grid size-11 shrink-0 place-items-center rounded-[14px] text-[13px] font-semibold ${
+          t.direction === "in" ? "bg-lavender text-on-lavender" : t.direction === "move" ? "bg-sunken text-muted" : "bg-card text-muted shadow-[0_0_0_1px_var(--border-strong)]"
+        }`}
+      >
+        {t.direction === "move" ? <Swap size={18} /> : initials(t.counterparty)}
+      </span>
+      <span className="min-w-0 flex-1">
+        <span className="block truncate text-[15px] font-semibold">{t.counterparty}</span>
+        <span className="block truncate text-[13px] text-muted">{sub}</span>
+      </span>
+      <span className="shrink-0 text-right">
+        <span className={`num block whitespace-nowrap text-[15px] font-semibold ${t.direction === "in" ? "text-good-text" : t.direction === "move" ? "text-muted" : ""}`}>
+          {sign}
+          {fmt.m(local, usdc)}
+        </span>
+        <span className="num block whitespace-nowrap text-[12.5px] text-muted">{fmt.other(local, usdc)}</span>
+      </span>
+      <ChevronRight size={16} className="hidden shrink-0 text-muted lg:block" />
+    </button>
+  );
+}
+
+/* ------------------------------------------------------------------ the transaction */
+
+function Line({ k, v, sub }: { k: string; v: ReactNode; sub?: ReactNode }) {
+  return (
+    <div className="flex min-h-[50px] items-center justify-between gap-4 py-2 [&+&]:border-t [&+&]:border-text/10">
+      <span className="text-[14px] text-muted">{k}</span>
+      <span className="text-right text-[14px] font-medium">
+        {v}
+        {sub && <span className="block text-[12.5px] font-normal text-muted">{sub}</span>}
+      </span>
+    </div>
+  );
+}
+
+function TxSheet({ t, onClose }: { t: Transaction | null; onClose: () => void }) {
+  const fmt = useMoney();
+  const two = (n: number) => n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const nowLocal = t ? t.amountUsdc * fmt.rate : 0;
+  const diff = t ? nowLocal - t.localAtTime : 0;
+  const title = !t ? "Transaction" : t.direction === "in" ? `From ${t.counterparty}` : t.direction === "out" ? `To ${t.counterparty}` : t.counterparty;
+  return (
+    <Sheet open={!!t} onClose={onClose} title={title}>
+      {t && (
+        <div>
+          <p className="text-[13px] text-muted">
+            {billDate(t.at.slice(0, 10))}, {clock(t.at)}. {t.detail}.
+          </p>
+          <p className={`num mt-3 text-[34px] font-light tracking-[-0.04em] ${t.direction === "in" ? "text-good-text" : ""}`}>
+            {t.direction === "in" ? "+" : t.direction === "out" ? "−" : ""}
+            {fmt.m(t.localAtTime, t.amountUsdc)}
+          </p>
+          <p className="num text-[14px] text-muted">{fmt.other(t.localAtTime, t.amountUsdc)}</p>
+
+          <div className="mt-4 rounded-[20px] bg-sunken/70 px-4">
+            <Line k="Worth on the day" v={<span className="num">₦{two(t.localAtTime)}</span>} sub={`at ₦${two(t.rateAtTime)} per USDC, ${t.rateSource} ${clock(t.at)}`} />
+            <Line
+              k="Worth today"
+              v={<span className="num">₦{two(nowLocal)}</span>}
+              sub={
+                Math.abs(diff) < 1 ? (
+                  "The same as on the day"
+                ) : (
+                  <span className={diff > 0 ? "text-good-text" : "text-error"}>
+                    {diff > 0 ? "Up" : "Down"} ₦{two(Math.abs(diff))} since then
+                  </span>
+                )
+              }
+            />
+            {t.direction === "out" && t.pocket && <Line k="Paid from" v={`Your ${POCKET_INFO[t.pocket].name} pocket`} />}
+            {t.direction === "move" && t.pocket && t.to && <Line k="Moved" v={`${POCKET_INFO[t.pocket].name} to ${POCKET_INFO[t.to].name}`} sub="Inside your wallet: nothing left it" />}
+            {t.wallet && <Line k={t.direction === "in" ? "Sent from" : "Sent to"} v={<span className="num">{t.wallet}</span>} />}
+            <Line k="Network fee" v="Paid by Pawket" />
+          </div>
+
+          {t.direction === "in" && t.split && (
+            <>
+              <p className="mt-5 text-[12px] font-semibold text-muted">Where it went, in your funding order</p>
+              <div className="mt-2 rounded-[20px] bg-sunken/70 px-4">
+                {POCKETS.filter((p) => (t.split?.[p] ?? 0) > 0).map((p) => (
+                  <div key={p} className="flex min-h-[48px] items-center gap-3 py-2 [&+&]:border-t [&+&]:border-text/10">
+                    <span className="size-3 shrink-0 rounded-full shadow-[inset_0_0_0_1px_rgb(0_0_0/0.12)]" style={{ background: DOT[p] }} />
+                    <span className="flex-1 text-[14px] font-medium">{POCKET_INFO[p].name}</span>
+                    <span className="num text-right text-[14px] font-medium">
+                      {fmt.m((t.split![p]! * t.localAtTime) / t.amountUsdc, t.split![p]!)}
+                      <span className="block text-[12.5px] font-normal text-muted">{fmt.other((t.split![p]! * t.localAtTime) / t.amountUsdc, t.split![p]!)}</span>
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </>
+          )}
+
+          <div className="mt-5 grid gap-2">
+            <a
+              href={t.txUrl}
+              target="_blank"
+              rel="noreferrer"
+              className="state inline-flex h-[52px] items-center justify-center gap-2 rounded-[26px] fill-ink text-[15px] font-medium transition-[border-radius] duration-300 ease-[var(--spring-fast)] active:rounded-[16px]"
+            >
+              View on Solana Explorer <ArrowUpRight size={17} />
+            </a>
+            {t.invoiceId && (
+              <Link
+                href={`/invoices#${t.invoiceId}`}
+                className="state inline-flex h-[52px] items-center justify-center gap-1 rounded-[26px] bg-sunken text-[15px] font-medium transition-[border-radius] duration-300 ease-[var(--spring-fast)] active:rounded-[16px]"
+              >
+                See invoice {t.invoiceId} <ChevronRight size={16} />
+              </Link>
+            )}
+          </div>
+          <p className="mt-4 text-center text-[12px] text-muted">
+            <a href="https://www.coingecko.com/en/api" target="_blank" rel="noreferrer" className="underline underline-offset-2 hover:text-text">
+              Data by Coingecko API
+            </a>
+          </p>
+        </div>
+      )}
+    </Sheet>
+  );
+}
+
+/* ------------------------------------------------------------------ page */
+
+function Skeleton() {
+  const b = "shimmer rounded-[24px]";
+  return (
+    <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)]" aria-busy="true" aria-label="Loading your activity">
+      <LoadingHero className="mt-14 h-[330px] rounded-[28px]">Going through your payments</LoadingHero>
+      <div className="grid content-start gap-3">
+        <div className={`${b} h-12 rounded-full`} />
+        <div className={`${b} h-[300px]`} />
+      </div>
+    </div>
+  );
+}
+
+/* Activity: its own page on desktop, the first tab of Money on phones. ?pocket=spend (from a
+   pocket on Home) opens it filtered to that pocket. */
+export function ActivityPanel() {
+  const params = useSearchParams();
+  const demo = params.get("state") as HomeState | "loading" | null;
+  const fromUrl = params.get("pocket") as PocketKind | null;
+  const [attempt, setAttempt] = useState(0);
+  const [data, setData] = useState<ActivityPage | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [dir, setDir] = useState<Dir>("all");
+  const [pocket, setPocket] = useState<PocketKind | null>(fromUrl && POCKETS.includes(fromUrl) ? fromUrl : null);
+  const [open, setOpen] = useState<Transaction | null>(null);
+
+  useEffect(() => {
+    if (demo === "loading") return;
+    let live = true;
+    getActivity({ state: demo ?? "ready" })
+      .then((d) => live && setData(d))
+      .catch((e: Error) => live && setError(e.message));
+    return () => {
+      live = false;
+    };
+  }, [demo, attempt]);
+
+  // keep the chosen pocket in the address, so a link or a reload lands on the same view
+  const choosePocket = (p: PocketKind | null) => {
+    setPocket(p);
+    const u = new URL(window.location.href);
+    if (p) u.searchParams.set("pocket", p);
+    else u.searchParams.delete("pocket");
+    window.history.replaceState(null, "", u.pathname + u.search);
+  };
+
+  const retry = () => {
+    setError(null);
+    setData(null);
+    if (demo === "error") window.history.replaceState(null, "", "/activity");
+    setAttempt((a) => a + 1);
+  };
+
+  const exportCsv = () => {
+    if (!data) return;
+    const blob = new Blob([activityCsv(data.items, data.currency)], { type: "text/csv;charset=utf-8" });
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = `pawket-activity-${data.month.label.toLowerCase()}.csv`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+  };
+
+  const money = data ? { currency: data.currency, rate: data.rate.usdcToLocal } : { currency: "NGN" as const, rate: 1 };
+  const shown = (data?.items ?? [])
+    .filter((t) => (dir === "all" ? true : t.direction === dir))
+    .filter((t) => (pocket ? touches(t, pocket) : true))
+    .sort((a, b) => b.at.localeCompare(a.at));
+  const months = [...new Set(shown.map((t) => monthOf(t.at)))];
+
+  return (
+    <MoneyProvider {...money}>
+      <div className="mt-2">
+        {error ? (
+          <div className="card mx-auto max-w-[480px] p-6">
+            <ErrorNote>{error} Your money is safe: this only affects what you see.</ErrorNote>
+            <Button className="mt-4" onClick={retry}>
+              Try again
+            </Button>
+          </div>
+        ) : !data ? (
+          <Skeleton />
+        ) : (
+          <div className="grid grid-cols-[minmax(0,1fr)] gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)] lg:items-start lg:gap-6">
+            <div className="grid gap-4 lg:sticky lg:top-24">
+              <Peek mood="searching" className="mt-14">
+                <Summary d={data} onExport={exportCsv} />
+              </Peek>
+              <div className="enter" style={{ "--i": 1 } as React.CSSProperties}>
+                <SendFeature />
+              </div>
+              <InfoNote label="How amounts are shown">
+                Each amount is what it was worth on the day, at the CoinGecko rate then. Your money stays in USDC in your own wallet.
+              </InfoNote>
+            </div>
+
+            <div className="grid min-w-0 content-start gap-5">
+              {/* filters */}
+              <div className="enter grid gap-3" style={{ "--i": 1 } as React.CSSProperties}>
+                <Segmented
+                  label="Show"
+                  value={dir}
+                  onChange={setDir}
+                  options={[
+                    { value: "all", label: "All" },
+                    { value: "in", label: "Money in" },
+                    { value: "out", label: "Money out" },
+                  ]}
+                />
+                <div className="-mx-4 flex gap-1.5 overflow-x-auto px-4 pb-1 [scrollbar-width:none] lg:mx-0 lg:flex-wrap lg:px-0" role="group" aria-label="Pocket">
+                  {[null, ...POCKETS].map((p) => {
+                    const on = pocket === p;
+                    return (
+                      <button
+                        key={p ?? "all"}
+                        type="button"
+                        aria-pressed={on}
+                        onClick={() => choosePocket(p)}
+                        className={`state inline-flex h-9 shrink-0 items-center gap-2 rounded-full px-3.5 text-[13px] font-medium transition-[border-radius] duration-300 active:rounded-[10px] ${
+                          on ? "fill-lavender" : "bg-card text-muted shadow-[0_0_0_1px_var(--border)]"
+                        }`}
+                      >
+                        {p && <span className="size-2.5 rounded-full shadow-[inset_0_0_0_1px_rgb(0_0_0/0.15)]" style={{ background: DOT[p] }} />}
+                        {p ? POCKET_INFO[p].name : "All pockets"}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {data.items.length === 0 ? (
+                <div className="card enter flex flex-col items-center gap-3 p-8 text-center">
+                  <CatTile size={48} />
+                  <p className="text-[17px] font-semibold">Nothing yet</p>
+                  <p className="max-w-[340px] text-[14px] text-muted">Payments from your clients and the bills you pay show up here, worth what they were on the day.</p>
+                  <Link href="/invoices/new" className="mt-2 inline-flex h-[52px] items-center rounded-[26px] fill-ink px-6 text-[15px] font-medium">
+                    Send your first invoice
+                  </Link>
+                </div>
+              ) : shown.length === 0 ? (
+                <p className="card px-5 py-8 text-center text-[14px] text-muted">
+                  Nothing {dir === "in" ? "came in" : dir === "out" ? "went out" : "moved"}
+                  {pocket ? ` through ${POCKET_INFO[pocket].name}` : ""} yet.
+                </p>
+              ) : (
+                months.map((mo, mi) => {
+                  const list = shown.filter((t) => monthOf(t.at) === mo);
+                  return (
+                    <section key={`${mo}-${dir}-${pocket}`} className="enter" style={{ "--i": mi + 2 } as React.CSSProperties} aria-label={mo}>
+                      <h2 className="mb-2.5 flex items-center gap-2 px-1 text-[22px] font-normal tracking-[-0.02em]">
+                        {mo.split(" ")[0]}
+                        <span className="grid h-6 min-w-6 place-items-center rounded-[8px] bg-sunken px-1.5 text-[12px] font-semibold tracking-normal text-muted">
+                          {list.length}
+                        </span>
+                      </h2>
+                      <div className="cascade grid gap-[3px]">
+                        {list.map((t, i) => (
+                          <Row key={t.id} t={t} pocket={pocket} first={i === 0} last={i === list.length - 1} onOpen={() => setOpen(t)} />
+                        ))}
+                      </div>
+                    </section>
+                  );
+                })
+              )}
+            </div>
+          </div>
+        )}
+      </div>
+      <TxSheet t={open} onClose={() => setOpen(null)} />
+    </MoneyProvider>
+  );
+}

@@ -132,3 +132,12 @@ export const Heart = ({ size = 20, className }: P) => (
 export const Trash = ({ size = 18, className }: P) => (
   <svg {...base(size)} className={className}><path d="M4.5 7h15M10 7V5h4v2M6.5 7l.9 12.5h9.2L17.5 7M10.2 10.5v6M13.8 10.5v6" /></svg>
 );
+export const Swap = ({ size = 18, className }: P) => (
+  <svg {...base(size)} className={className}><path d="M7 4.5L4 7.5l3 3M4 7.5h13M17 13.5l3 3-3 3M20 16.5H7" /></svg>
+);
+export const Download = ({ size = 18, className }: P) => (
+  <svg {...base(size)} className={className}><path d="M12 4v11M7.5 10.5L12 15l4.5-4.5M5 19.5h14" /></svg>
+);
+export const Send = ({ size = 18, className }: P) => (
+  <svg {...base(size)} className={className}><path d="M5 12h12M12.5 6.5L18 12l-5.5 5.5" /></svg>
+);

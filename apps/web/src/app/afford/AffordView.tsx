@@ -7,6 +7,7 @@ import { Peek } from "@/components/brand/Peek";
 import { CatTile } from "@/components/brand/TuxedoCat";
 import { Button } from "@/components/ui/Button";
 import { LoadingHero } from "@/components/ui/LoadingHero";
+import { InfoNote } from "@/components/ui/InfoNote";
 import { useMoney } from "@/components/ui/money";
 import { ErrorNote } from "@/components/ui/bits";
 import { Alert, Calendar, Check, ChevronRight, Flag, Tax, Wallet } from "@/components/ui/icons";
@@ -125,13 +126,11 @@ function Answer({ a, onAgain }: { a: AffordAnswer; onAgain: () => void }) {
         </div>
       </section>
 
-      <p className="px-1 text-[12px] leading-relaxed text-muted">
-        A check against your own plan, not financial advice. Amounts in {fmt.usd ? "US dollars" : "naira"} at{" "}
-        {money(a.rate.usdcToLocal, a.currency)} per USDC.{" "}
-        <a href="https://www.coingecko.com/en/api" target="_blank" rel="noreferrer" className="underline underline-offset-2 hover:text-text">
-          Data by Coingecko API
-        </a>
-      </p>
+      <p className="px-1 text-[12.5px] text-muted">Not financial advice: a check against your own plan.</p>
+      <InfoNote label="How this was worked out">
+        Amounts in {fmt.usd ? "US dollars" : "naira"} at {money(a.rate.usdcToLocal, a.currency)} per USDC, from CoinGecko. Pawket looks at what’s in Spend
+        after your bills, tax and goals are covered.
+      </InfoNote>
     </div>
   );
 }

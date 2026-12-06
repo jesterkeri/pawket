@@ -7,6 +7,7 @@ import { Peek } from "@/components/brand/Peek";
 import { CatTile } from "@/components/brand/TuxedoCat";
 import { Button } from "@/components/ui/Button";
 import { LoadingHero } from "@/components/ui/LoadingHero";
+import { InfoNote } from "@/components/ui/InfoNote";
 import { ErrorNote } from "@/components/ui/bits";
 import { Check, ChevronRight, Gift, Heart, Home, Laptop, Plane, Plus, Spark } from "@/components/ui/icons";
 import { MoneyProvider, useMoney } from "@/components/ui/money";
@@ -218,13 +219,10 @@ export function GoalsPanel() {
               <Peek mood={cheer ? "hooray" : "saving"} className="mt-14">
                 <Summary d={data} goals={goals} onAdd={() => setForm({ open: true, goal: null })} />
               </Peek>
-              <p className="px-1 text-[12.5px] leading-relaxed text-muted">
+              <InfoNote label="How goals are counted">
                 Goals are saved as USDC and shown in naira at today’s rate, so a stronger naira can make them look smaller. Pawket tells you when that
-                happens.{" "}
-                <a href="https://www.coingecko.com/en/api" target="_blank" rel="noreferrer" className="underline underline-offset-2 hover:text-text">
-                  Data by Coingecko API
-                </a>
-              </p>
+                happens.
+              </InfoNote>
             </div>
 
             <div className="grid min-w-0 gap-6">

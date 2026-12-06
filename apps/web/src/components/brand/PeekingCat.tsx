@@ -105,6 +105,13 @@ export function CatHead({ className = "", style, mood = "peek", prop }: Props) {
         <text x={142} y={31} fontSize={9}>z</text>
       </g>
       <text className="cat-q" x={128} y={40} fontSize={26} fontWeight={700} fill="var(--pc-z)">?</text>
+      {/* Activity: a magnifying glass the cat sweeps across its eyes, checking the list */}
+      <g className="cat-lens">
+        <path d="M105.5 108.5 L117 121" stroke="var(--pc-line)" strokeWidth={6} strokeLinecap="round" />
+        <path d="M106.5 109.5 L116 120" stroke="var(--amber)" strokeWidth={3.2} strokeLinecap="round" />
+        <circle cx={96} cy={99} r={13.5} fill="rgb(220 235 255 / 0.32)" stroke="var(--pc-line)" strokeWidth={3.2} />
+        <path d="M87.5 93.5 Q90 89 95 88" fill="none" stroke="#fff" strokeWidth={2} strokeLinecap="round" />
+      </g>
       {/* Bills: a receipt the cat holds up and ticks off line by line */}
       <g className="cat-bill">
         <path d="M126 62 H150 V98 L147 101 L144 98 L141 101 L138 98 L135 101 L132 98 L129 101 L126 98 Z" fill="#fff" stroke="var(--pc-line)" strokeWidth={1.5} strokeLinejoin="round" />
