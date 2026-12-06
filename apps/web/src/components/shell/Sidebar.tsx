@@ -1,14 +1,15 @@
 import Link from "next/link";
 import { Wordmark } from "@/components/brand/TuxedoCat";
 import { NetworkPill } from "@/components/ui/bits";
-import { Activity, Calendar, Flag, Home, Invoice, Plus, Pockets, Settings, Tax } from "@/components/ui/icons";
+import { Activity, Calculator, Calendar, Flag, Home, Invoice, Plus, Pockets, Settings, Tax } from "@/components/ui/icons";
 
-export type NavKey = "home" | "invoices" | "bills" | "goals" | "pockets" | "activity" | "tax" | "settings";
+export type NavKey = "home" | "afford" | "invoices" | "bills" | "goals" | "pockets" | "activity" | "tax" | "settings";
 
 /* Pawket has more sections than Caracal. Desktop lists them all; the phone tab bar keeps five
    (phone: true) and reaches Bills, Goals and Activity from Home and Pockets. */
 export const NAV: { key: NavKey; label: string; href: string; Icon: typeof Home; phone: boolean }[] = [
   { key: "home", label: "Home", href: "/home", Icon: Home, phone: true },
+  { key: "afford", label: "Can I afford this?", href: "/afford", Icon: Calculator, phone: false },
   { key: "invoices", label: "Invoices", href: "/invoices", Icon: Invoice, phone: true },
   { key: "bills", label: "Bills", href: "/bills", Icon: Calendar, phone: false },
   { key: "goals", label: "Goals", href: "/goals", Icon: Flag, phone: false },

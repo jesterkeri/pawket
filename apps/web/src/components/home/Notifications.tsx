@@ -5,16 +5,28 @@ import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { CatTile } from "@/components/brand/TuxedoCat";
 import { Bell, Calendar, ChevronRight, Flag, Invoice, Spark } from "@/components/ui/icons";
 import { Shape, type ShapeName } from "@/components/ui/Shape";
-import { billDate, moneyShort } from "@/lib/format";
+import { billDate, clock, moneyShort } from "@/lib/format";
 import type { HomeSummary } from "@/lib/mock";
 
-type Item = { key: string; href: string; shape: ShapeName; fill: string; ink: string; Icon: typeof Bell; title: string; line: ReactNode; value?: string };
+type Item = { key: string; href: string; shape?: ShapeName; fill?: string; ink?: string; Icon?: typeof Bell; avatar?: boolean; title: string; meta?: string; line: ReactNode; value?: string };
 
 /* Things that need a look (unpaid invoices, the next bill, rate alerts, the weekly digest) live behind
    a bell at the top of Home, so the page itself stays calm. */
 function itemsFor(d: HomeSummary): Item[] {
   const cur = d.profile.currency;
   const out: Item[] = [];
+  // the companion: what happened to the latest payment (or a welcome before the first one)
+  out.push(
+    d.companion
+      ? { key: "pawket", href: "/activity", avatar: true, title: "Pawket", meta: `Today, ${clock(d.companion.at)}`, line: d.companion.text }
+      : {
+          key: "pawket",
+          href: "/invoices/new",
+          avatar: true,
+          title: "Pawket",
+          line: `Hi ${d.user.firstName}. Send your first invoice, and when the money arrives I’ll show you where every dollar went.`,
+        },
+  );
   if (d.invoices.waiting) {
     out.push({
       key: "inv",
@@ -118,13 +130,23 @@ export function Notifications({ data }: { data: HomeSummary }) {
                     i === items.length - 1 ? "rounded-b-[18px]" : "rounded-b-[6px]"
                   }`}
                 >
-                  <Shape name={it.shape} fill={it.fill} className="size-10">
-                    <span className="grid" style={{ color: it.ink }}>
-                      <it.Icon size={18} />
-                    </span>
-                  </Shape>
+                  {it.avatar ? (
+                    <CatTile size={40} className="self-start" />
+                  ) : (
+                    it.shape &&
+                    it.Icon && (
+                      <Shape name={it.shape} fill={it.fill ?? "var(--sunken)"} className="size-10">
+                        <span className="grid" style={{ color: it.ink }}>
+                          <it.Icon size={18} />
+                        </span>
+                      </Shape>
+                    )
+                  )}
                   <span className="min-w-0 flex-1">
-                    <span className="block truncate text-[14.5px] font-semibold">{it.title}</span>
+                    <span className="flex items-baseline gap-2">
+                      <span className="truncate text-[14.5px] font-semibold">{it.title}</span>
+                      {it.meta && <span className="shrink-0 text-[12px] text-muted">{it.meta}</span>}
+                    </span>
                     <span className="block text-[13px] leading-snug text-muted">{it.line}</span>
                   </span>
                   {it.value && <span className="num whitespace-nowrap text-[14px] font-semibold">{it.value}</span>}
