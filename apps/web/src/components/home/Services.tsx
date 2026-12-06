@@ -44,7 +44,8 @@ const ALL: Record<string, Tile> = {
 const ROW = ["send", "receive", "escrow", "debts", "savings", "yield", "bills"];
 /* responsive to the card's own width: phones show 4 + More, wider cards up to 7 + More */
 const SHOW = ["", "", "", "", "hidden @[26rem]:block", "hidden @[32rem]:block", "hidden @[38rem]:block"];
-const MORE = ["send", "receive", "escrow", "debts", "bills", "savings", "yield", "referrals", "afford", "card"];
+// "Can I afford this?" lives in the + menu and the sidebar, not here (Joshua, 7 Dec)
+const MORE = ["send", "receive", "escrow", "debts", "bills", "savings", "yield", "referrals", "card"];
 
 const MoreIcon = ({ size = 22 }: { size?: number }) => (
   <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden fill="currentColor">
