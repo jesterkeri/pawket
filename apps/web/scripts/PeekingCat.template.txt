@@ -250,95 +250,109 @@ export function CatPaws({ className = "", style, mood = "peek", prop, pet }: Pro
     >
       <Pencil id={id} />
       {/* What if: an hourglass held between the paws, in front of the card (runway: how long money lasts) */}
-      <g className="cat-glass" strokeLinejoin="round" strokeLinecap="round">
-        <g className="cat-glass-body">
-          <path d="M65.5 1.8 Q65.5 10 75 13 Q84.5 10 84.5 1.8 Z M65.5 24.2 Q65.5 16 75 13 Q84.5 16 84.5 24.2 Z" fill="rgb(214 232 255 / 0.85)" stroke="var(--pc-line)" strokeWidth={1.2} />
-          <path className="cat-sand-top" d="M67.6 4.2 Q68.4 9.6 75 12.4 Q81.6 9.6 82.4 4.2 Z" fill="var(--amber)" />
-          <path className="cat-sand-bottom" d="M67.2 23.8 Q68 19 75 17.4 Q82 19 82.8 23.8 Z" fill="var(--amber)" />
-          <path className="cat-sand-stream" d="M75 12.6 V23" stroke="var(--amber)" strokeWidth={1.1} />
-          <rect x={62} y={-1.6} width={26} height={3.6} rx={1.4} fill="#8a5a3c" stroke="var(--pc-line)" strokeWidth={1.2} />
-          <rect x={62} y={24} width={26} height={3.6} rx={1.4} fill="#8a5a3c" stroke="var(--pc-line)" strokeWidth={1.2} />
-        </g>
-      </g>
-      {/* Digest: a little kakeibo notebook held open between the paws, in front of the card */}
-      <g className="cat-book" strokeLinejoin="round" strokeLinecap="round">
-        <path d="M49 3.5 Q62 0.5 75 4.5 Q88 0.5 101 3.5 V26 Q88 23 75 26.5 Q62 23 49 26 Z" fill="var(--amber)" stroke="var(--pc-line)" strokeWidth={1.4} />
-        <path d="M52 3.4 Q63.5 0.8 75 4.4 V24.5 Q63.5 21 52 23.6 Z" fill="#fbf7ee" stroke="var(--pc-line)" strokeWidth={1.2} />
-        <path d="M98 3.4 Q86.5 0.8 75 4.4 V24.5 Q86.5 21 98 23.6 Z" fill="#fbf7ee" stroke="var(--pc-line)" strokeWidth={1.2} />
-        <path d="M56 8.5 H71 M56 12 H71 M56 15.5 H68 M79 8.5 H94 M79 12 H91 M79 15.5 H94" stroke="#a89f8a" strokeWidth={1.2} />
-        <path d="M56 19.5 H63 M79 19.5 H86" stroke="#1d9a5c" strokeWidth={1.7} />
-        <path className="cat-page" d="M98 3.4 Q86.5 0.8 75 4.4 V24.5 Q86.5 21 98 23.6 Z" fill="#f3ede0" stroke="var(--pc-line)" strokeWidth={1.2} />
-      </g>
-      {/* Send: a paper plane held between the paws, in front of the card; Pawket throws it */}
-      <g className="cat-plane" strokeLinejoin="round" strokeLinecap="round">
-        <path d="M58 14 L94 1.5 L79 20.5 Z" fill="#f6f4fb" stroke="var(--pc-line)" strokeWidth={1.4} />
-        <path d="M94 1.5 L71 15.5 L73.5 22.5 Z" fill="var(--lavender)" stroke="var(--pc-line)" strokeWidth={1.3} />
-        <path d="M71 15.5 L79 20.5" fill="none" stroke="var(--pc-line)" strokeWidth={1.1} />
-      </g>
-      {/* Split: a pie cut into the five pockets' shares, held between the paws, in front of the card */}
-      <g className="cat-pie" strokeLinejoin="round">
-        {/* a dark rim so the pie reads on white fur too */}
-        <circle cx={75} cy={13} r={16.2} fill="#2b2c33" stroke="var(--pc-line)" strokeWidth={1.3} />
-        <path className="cat-slice" style={{ "--dx": "3.04px", "--dy": "-0.99px" } as CSSProperties} d="M75 13 L75.00 -1.00 A14 14 0 0 1 83.23 24.33 Z" fill="#8d93a1" stroke="var(--pc-line)" strokeWidth={1.3} />
-        <path className="cat-slice" style={{ "--dx": "0.50px", "--dy": "3.16px" } as CSSProperties} d="M75 13 L83.23 24.33 A14 14 0 0 1 70.67 26.31 Z" fill="#b3a3ee" stroke="var(--pc-line)" strokeWidth={1.3} />
-        <path className="cat-slice" style={{ "--dx": "-1.88px", "--dy": "2.59px" } as CSSProperties} d="M75 13 L70.67 26.31 A14 14 0 0 1 63.67 21.23 Z" fill="#f2b705" stroke="var(--pc-line)" strokeWidth={1.3} />
-        <path className="cat-slice" style={{ "--dx": "-2.85px", "--dy": "1.45px" } as CSSProperties} d="M75 13 L63.67 21.23 A14 14 0 0 1 61.69 17.33 Z" fill="#c9ccd6" stroke="var(--pc-line)" strokeWidth={1.3} />
-        <path className="cat-slice" style={{ "--dx": "-2.59px", "--dy": "-1.88px" } as CSSProperties} d="M75 13 L61.69 17.33 A14 14 0 0 1 75.00 -1.00 Z" fill="#fbf7ee" stroke="var(--pc-line)" strokeWidth={1.3} />
-        <path d="M67.2 4.6 Q70 2.6 73.4 2.2" fill="none" stroke="#fff" strokeWidth={1.3} strokeLinecap="round" opacity={0.8} />
-      </g>
-      {/* Tax: a little calculator held up between the paws, in front of the card */}
-      <g className="cat-calc" transform="translate(0 4)" strokeLinejoin="round">
-        <rect x={56} y={-5} width={38} height={32} rx={4} fill="#4a4f63" stroke="var(--pc-line)" strokeWidth={1.5} />
-        <rect x={59} y={-2.2} width={32} height={7.6} rx={1.4} fill="#cfe3c6" stroke="var(--pc-line)" strokeWidth={0.9} />
-        <g className="cat-calc-digits" fontSize={5.6} fontWeight={700} textAnchor="end" fill="#26352a">
-          <text className="cat-calc-d1" x={88.6} y={4}>8,950</text>
-          <text className="cat-calc-d2" x={88.6} y={4}>× 15%</text>
-          <text className="cat-calc-d3" x={88.6} y={4}>1,342.5</text>
-        </g>
-        <rect x={59.5} y={7.5} width={6.6} height={3.4} rx={1.1} fill="#f4f2fa" stroke="var(--pc-line)" strokeWidth={0.8} />
-        <rect x={67.7} y={7.5} width={6.6} height={3.4} rx={1.1} fill="#f4f2fa" stroke="var(--pc-line)" strokeWidth={0.8} />
-        <rect x={75.9} y={7.5} width={6.6} height={3.4} rx={1.1} fill="#f4f2fa" stroke="var(--pc-line)" strokeWidth={0.8} />
-        <rect x={84.1} y={7.5} width={6.6} height={3.4} rx={1.1} fill="var(--lavender)" stroke="var(--pc-line)" strokeWidth={0.8} />
-        <rect x={59.5} y={11.9} width={6.6} height={3.4} rx={1.1} fill="#f4f2fa" stroke="var(--pc-line)" strokeWidth={0.8} />
-        <rect x={67.7} y={11.9} width={6.6} height={3.4} rx={1.1} fill="#f4f2fa" stroke="var(--pc-line)" strokeWidth={0.8} />
-        <rect x={75.9} y={11.9} width={6.6} height={3.4} rx={1.1} fill="#f4f2fa" stroke="var(--pc-line)" strokeWidth={0.8} />
-        <rect x={84.1} y={11.9} width={6.6} height={3.4} rx={1.1} fill="var(--lavender)" stroke="var(--pc-line)" strokeWidth={0.8} />
-        <rect x={59.5} y={16.3} width={6.6} height={3.4} rx={1.1} fill="#f4f2fa" stroke="var(--pc-line)" strokeWidth={0.8} />
-        <rect x={67.7} y={16.3} width={6.6} height={3.4} rx={1.1} fill="#f4f2fa" stroke="var(--pc-line)" strokeWidth={0.8} />
-        <rect x={75.9} y={16.3} width={6.6} height={3.4} rx={1.1} fill="#f4f2fa" stroke="var(--pc-line)" strokeWidth={0.8} />
-        <rect x={84.1} y={16.3} width={6.6} height={3.4} rx={1.1} fill="var(--lavender)" stroke="var(--pc-line)" strokeWidth={0.8} />
-        <rect x={59.5} y={20.7} width={6.6} height={3.4} rx={1.1} fill="#f4f2fa" stroke="var(--pc-line)" strokeWidth={0.8} />
-        <rect x={67.7} y={20.7} width={6.6} height={3.4} rx={1.1} fill="#f4f2fa" stroke="var(--pc-line)" strokeWidth={0.8} />
-        <rect x={75.9} y={20.7} width={6.6} height={3.4} rx={1.1} fill="#f4f2fa" stroke="var(--pc-line)" strokeWidth={0.8} />
-        <rect x={84.1} y={20.7} width={6.6} height={3.4} rx={1.1} fill="var(--amber)" stroke="var(--pc-line)" strokeWidth={0.8} />
-        <rect className="cat-key-hit" x={75.9} y={11.9} width={6.6} height={3.4} rx={1.1} fill="var(--pc-line)" />
-        <rect className="cat-key-hit" x={84.1} y={7.5} width={6.6} height={3.4} rx={1.1} fill="var(--pc-line)" />
-        <rect className="cat-key-hit" x={67.7} y={16.3} width={6.6} height={3.4} rx={1.1} fill="var(--pc-line)" />
-        <rect className="cat-key-hit" x={84.1} y={20.7} width={6.6} height={3.4} rx={1.1} fill="var(--pc-line)" />
-      </g>
-      {/* Invoices: a little invoice held up between the paws (after Caracal's), in front of the card */}
-      <g className="cat-paper" transform="rotate(-5 75 18) translate(75 18) scale(1.25) translate(-75 -15)" strokeLinejoin="round" strokeLinecap="round">
-        <path d="M51 2 H93 L99 8 V28 H51 Z" fill="#fbf7ee" stroke="var(--pc-line)" strokeWidth={1.6} />
-        <path d="M93 2 V8 H99" fill="#ece4d2" stroke="var(--pc-line)" strokeWidth={1.3} />
-        <path d="M56 8 H70" stroke="#3a3a40" strokeWidth={2.2} />
-        <path d="M56 13.5 H88 M56 18 H82" stroke="#cfc8b8" strokeWidth={1.6} />
-        <circle cx={60.5} cy={23.4} r={3.4} fill="none" stroke="#1d9a5c" strokeWidth={1.2} strokeDasharray="1.6 1.4" />
-        <path className="cat-paper-ink" d="M72 23.4 H92" stroke="#1d9a5c" strokeWidth={2.2} pathLength={1} />
-      </g>
-      {/* Yield: a sprout in a little pot on the rim, which grows a coin */}
-      <g className="cat-sprout" strokeLinejoin="round" strokeLinecap="round">
-        <g className="cat-sprout-stem">
-          <path d="M136 4 C136 -4 135 -12 136 -20" fill="none" stroke="#2f8a4f" strokeWidth={2.2} />
-          <path d="M136 -6 C130 -8 127 -13 128 -17 C133 -16 136 -12 136 -6 Z" fill="#4cb36c" stroke="var(--pc-line)" strokeWidth={1.1} />
-          <path d="M136 -12 C142 -14 145 -19 144 -23 C139 -22 136 -18 136 -12 Z" fill="#4cb36c" stroke="var(--pc-line)" strokeWidth={1.1} />
-          <g className="cat-sprout-coin">
-            <circle cx={136} cy={-25} r={5} fill="var(--amber)" stroke="var(--pc-line)" strokeWidth={1.2} />
-            <path d="M134.2 -26.6 Q135 -27.6 136.2 -27.8" fill="none" stroke="#fff" strokeWidth={1.1} />
+      {prop === "hourglass" && (
+        <g className="cat-glass" strokeLinejoin="round" strokeLinecap="round">
+          <g className="cat-glass-body">
+            <path d="M65.5 1.8 Q65.5 10 75 13 Q84.5 10 84.5 1.8 Z M65.5 24.2 Q65.5 16 75 13 Q84.5 16 84.5 24.2 Z" fill="rgb(214 232 255 / 0.85)" stroke="var(--pc-line)" strokeWidth={1.2} />
+            <path className="cat-sand-top" d="M67.6 4.2 Q68.4 9.6 75 12.4 Q81.6 9.6 82.4 4.2 Z" fill="var(--amber)" />
+            <path className="cat-sand-bottom" d="M67.2 23.8 Q68 19 75 17.4 Q82 19 82.8 23.8 Z" fill="var(--amber)" />
+            <path className="cat-sand-stream" d="M75 12.6 V23" stroke="var(--amber)" strokeWidth={1.1} />
+            <rect x={62} y={-1.6} width={26} height={3.6} rx={1.4} fill="#8a5a3c" stroke="var(--pc-line)" strokeWidth={1.2} />
+            <rect x={62} y={24} width={26} height={3.6} rx={1.4} fill="#8a5a3c" stroke="var(--pc-line)" strokeWidth={1.2} />
           </g>
         </g>
-        <path d="M126 4 H146 L143.5 17 Q143 19 141 19 H131 Q129 19 128.5 17 Z" fill="#c8794a" stroke="var(--pc-line)" strokeWidth={1.4} />
-        <path d="M125 2.5 H147 V6 H125 Z" fill="#d98b5c" stroke="var(--pc-line)" strokeWidth={1.4} />
-      </g>
+      )}
+      {/* Digest: a little kakeibo notebook held open between the paws, in front of the card */}
+      {prop === "book" && (
+        <g className="cat-book" strokeLinejoin="round" strokeLinecap="round">
+          <path d="M49 3.5 Q62 0.5 75 4.5 Q88 0.5 101 3.5 V26 Q88 23 75 26.5 Q62 23 49 26 Z" fill="var(--amber)" stroke="var(--pc-line)" strokeWidth={1.4} />
+          <path d="M52 3.4 Q63.5 0.8 75 4.4 V24.5 Q63.5 21 52 23.6 Z" fill="#fbf7ee" stroke="var(--pc-line)" strokeWidth={1.2} />
+          <path d="M98 3.4 Q86.5 0.8 75 4.4 V24.5 Q86.5 21 98 23.6 Z" fill="#fbf7ee" stroke="var(--pc-line)" strokeWidth={1.2} />
+          <path d="M56 8.5 H71 M56 12 H71 M56 15.5 H68 M79 8.5 H94 M79 12 H91 M79 15.5 H94" stroke="#a89f8a" strokeWidth={1.2} />
+          <path d="M56 19.5 H63 M79 19.5 H86" stroke="#1d9a5c" strokeWidth={1.7} />
+          <path className="cat-page" d="M98 3.4 Q86.5 0.8 75 4.4 V24.5 Q86.5 21 98 23.6 Z" fill="#f3ede0" stroke="var(--pc-line)" strokeWidth={1.2} />
+        </g>
+      )}
+      {/* Send: a paper plane held between the paws, in front of the card; Pawket throws it */}
+      {prop === "plane" && (
+        <g className="cat-plane" strokeLinejoin="round" strokeLinecap="round">
+          <path d="M58 14 L94 1.5 L79 20.5 Z" fill="#f6f4fb" stroke="var(--pc-line)" strokeWidth={1.4} />
+          <path d="M94 1.5 L71 15.5 L73.5 22.5 Z" fill="var(--lavender)" stroke="var(--pc-line)" strokeWidth={1.3} />
+          <path d="M71 15.5 L79 20.5" fill="none" stroke="var(--pc-line)" strokeWidth={1.1} />
+        </g>
+      )}
+      {/* Split: a pie cut into the five pockets' shares, held between the paws, in front of the card */}
+      {prop === "pie" && (
+        <g className="cat-pie" strokeLinejoin="round">
+          {/* a dark rim so the pie reads on white fur too */}
+          <circle cx={75} cy={13} r={16.2} fill="#2b2c33" stroke="var(--pc-line)" strokeWidth={1.3} />
+          <path className="cat-slice" style={{ "--dx": "3.04px", "--dy": "-0.99px" } as CSSProperties} d="M75 13 L75.00 -1.00 A14 14 0 0 1 83.23 24.33 Z" fill="#8d93a1" stroke="var(--pc-line)" strokeWidth={1.3} />
+          <path className="cat-slice" style={{ "--dx": "0.50px", "--dy": "3.16px" } as CSSProperties} d="M75 13 L83.23 24.33 A14 14 0 0 1 70.67 26.31 Z" fill="#b3a3ee" stroke="var(--pc-line)" strokeWidth={1.3} />
+          <path className="cat-slice" style={{ "--dx": "-1.88px", "--dy": "2.59px" } as CSSProperties} d="M75 13 L70.67 26.31 A14 14 0 0 1 63.67 21.23 Z" fill="#f2b705" stroke="var(--pc-line)" strokeWidth={1.3} />
+          <path className="cat-slice" style={{ "--dx": "-2.85px", "--dy": "1.45px" } as CSSProperties} d="M75 13 L63.67 21.23 A14 14 0 0 1 61.69 17.33 Z" fill="#c9ccd6" stroke="var(--pc-line)" strokeWidth={1.3} />
+          <path className="cat-slice" style={{ "--dx": "-2.59px", "--dy": "-1.88px" } as CSSProperties} d="M75 13 L61.69 17.33 A14 14 0 0 1 75.00 -1.00 Z" fill="#fbf7ee" stroke="var(--pc-line)" strokeWidth={1.3} />
+          <path d="M67.2 4.6 Q70 2.6 73.4 2.2" fill="none" stroke="#fff" strokeWidth={1.3} strokeLinecap="round" opacity={0.8} />
+        </g>
+      )}
+      {/* Tax: a little calculator held up between the paws, in front of the card */}
+      {prop === "calculator" && (
+        <g className="cat-calc" transform="translate(0 4)" strokeLinejoin="round">
+          <rect x={56} y={-5} width={38} height={32} rx={4} fill="#4a4f63" stroke="var(--pc-line)" strokeWidth={1.5} />
+          <rect x={59} y={-2.2} width={32} height={7.6} rx={1.4} fill="#cfe3c6" stroke="var(--pc-line)" strokeWidth={0.9} />
+          <g className="cat-calc-digits" fontSize={5.6} fontWeight={700} textAnchor="end" fill="#26352a">
+            <text className="cat-calc-d1" x={88.6} y={4}>8,950</text>
+            <text className="cat-calc-d2" x={88.6} y={4}>× 15%</text>
+            <text className="cat-calc-d3" x={88.6} y={4}>1,342.5</text>
+          </g>
+          <rect x={59.5} y={7.5} width={6.6} height={3.4} rx={1.1} fill="#f4f2fa" stroke="var(--pc-line)" strokeWidth={0.8} />
+          <rect x={67.7} y={7.5} width={6.6} height={3.4} rx={1.1} fill="#f4f2fa" stroke="var(--pc-line)" strokeWidth={0.8} />
+          <rect x={75.9} y={7.5} width={6.6} height={3.4} rx={1.1} fill="#f4f2fa" stroke="var(--pc-line)" strokeWidth={0.8} />
+          <rect x={84.1} y={7.5} width={6.6} height={3.4} rx={1.1} fill="var(--lavender)" stroke="var(--pc-line)" strokeWidth={0.8} />
+          <rect x={59.5} y={11.9} width={6.6} height={3.4} rx={1.1} fill="#f4f2fa" stroke="var(--pc-line)" strokeWidth={0.8} />
+          <rect x={67.7} y={11.9} width={6.6} height={3.4} rx={1.1} fill="#f4f2fa" stroke="var(--pc-line)" strokeWidth={0.8} />
+          <rect x={75.9} y={11.9} width={6.6} height={3.4} rx={1.1} fill="#f4f2fa" stroke="var(--pc-line)" strokeWidth={0.8} />
+          <rect x={84.1} y={11.9} width={6.6} height={3.4} rx={1.1} fill="var(--lavender)" stroke="var(--pc-line)" strokeWidth={0.8} />
+          <rect x={59.5} y={16.3} width={6.6} height={3.4} rx={1.1} fill="#f4f2fa" stroke="var(--pc-line)" strokeWidth={0.8} />
+          <rect x={67.7} y={16.3} width={6.6} height={3.4} rx={1.1} fill="#f4f2fa" stroke="var(--pc-line)" strokeWidth={0.8} />
+          <rect x={75.9} y={16.3} width={6.6} height={3.4} rx={1.1} fill="#f4f2fa" stroke="var(--pc-line)" strokeWidth={0.8} />
+          <rect x={84.1} y={16.3} width={6.6} height={3.4} rx={1.1} fill="var(--lavender)" stroke="var(--pc-line)" strokeWidth={0.8} />
+          <rect x={59.5} y={20.7} width={6.6} height={3.4} rx={1.1} fill="#f4f2fa" stroke="var(--pc-line)" strokeWidth={0.8} />
+          <rect x={67.7} y={20.7} width={6.6} height={3.4} rx={1.1} fill="#f4f2fa" stroke="var(--pc-line)" strokeWidth={0.8} />
+          <rect x={75.9} y={20.7} width={6.6} height={3.4} rx={1.1} fill="#f4f2fa" stroke="var(--pc-line)" strokeWidth={0.8} />
+          <rect x={84.1} y={20.7} width={6.6} height={3.4} rx={1.1} fill="var(--amber)" stroke="var(--pc-line)" strokeWidth={0.8} />
+          <rect className="cat-key-hit" x={75.9} y={11.9} width={6.6} height={3.4} rx={1.1} fill="var(--pc-line)" />
+          <rect className="cat-key-hit" x={84.1} y={7.5} width={6.6} height={3.4} rx={1.1} fill="var(--pc-line)" />
+          <rect className="cat-key-hit" x={67.7} y={16.3} width={6.6} height={3.4} rx={1.1} fill="var(--pc-line)" />
+          <rect className="cat-key-hit" x={84.1} y={20.7} width={6.6} height={3.4} rx={1.1} fill="var(--pc-line)" />
+        </g>
+      )}
+      {/* Invoices: a little invoice held up between the paws (after Caracal's), in front of the card */}
+      {prop === "pencil" && (
+        <g className="cat-paper" transform="rotate(-5 75 18) translate(75 18) scale(1.25) translate(-75 -15)" strokeLinejoin="round" strokeLinecap="round">
+          <path d="M51 2 H93 L99 8 V28 H51 Z" fill="#fbf7ee" stroke="var(--pc-line)" strokeWidth={1.6} />
+          <path d="M93 2 V8 H99" fill="#ece4d2" stroke="var(--pc-line)" strokeWidth={1.3} />
+          <path d="M56 8 H70" stroke="#3a3a40" strokeWidth={2.2} />
+          <path d="M56 13.5 H88 M56 18 H82" stroke="#cfc8b8" strokeWidth={1.6} />
+          <circle cx={60.5} cy={23.4} r={3.4} fill="none" stroke="#1d9a5c" strokeWidth={1.2} strokeDasharray="1.6 1.4" />
+          <path className="cat-paper-ink" d="M72 23.4 H92" stroke="#1d9a5c" strokeWidth={2.2} pathLength={1} />
+        </g>
+      )}
+      {/* Yield: a sprout in a little pot on the rim, which grows a coin */}
+      {prop === "sprout" && (
+        <g className="cat-sprout" strokeLinejoin="round" strokeLinecap="round">
+          <g className="cat-sprout-stem">
+            <path d="M136 4 C136 -4 135 -12 136 -20" fill="none" stroke="#2f8a4f" strokeWidth={2.2} />
+            <path d="M136 -6 C130 -8 127 -13 128 -17 C133 -16 136 -12 136 -6 Z" fill="#4cb36c" stroke="var(--pc-line)" strokeWidth={1.1} />
+            <path d="M136 -12 C142 -14 145 -19 144 -23 C139 -22 136 -18 136 -12 Z" fill="#4cb36c" stroke="var(--pc-line)" strokeWidth={1.1} />
+            <g className="cat-sprout-coin">
+              <circle cx={136} cy={-25} r={5} fill="var(--amber)" stroke="var(--pc-line)" strokeWidth={1.2} />
+              <path d="M134.2 -26.6 Q135 -27.6 136.2 -27.8" fill="none" stroke="#fff" strokeWidth={1.1} />
+            </g>
+          </g>
+          <path d="M126 4 H146 L143.5 17 Q143 19 141 19 H131 Q129 19 128.5 17 Z" fill="#c8794a" stroke="var(--pc-line)" strokeWidth={1.4} />
+          <path d="M125 2.5 H147 V6 H125 Z" fill="#d98b5c" stroke="var(--pc-line)" strokeWidth={1.4} />
+        </g>
+      )}
       {/* Pay page: the red mark the stamp leaves on the card */}
       <g className="cat-stamp-mark" transform="rotate(-8 123 17)" fill="none" stroke="#d64545">
         <rect x={110} y={11.5} width={26} height={11} rx={2.6} strokeWidth={1.4} />
@@ -351,14 +365,16 @@ export function CatPaws({ className = "", style, mood = "peek", prop, pet }: Pro
       </g>
       <g className="cat-paw-r">
         {/* Invoices: the pencil in the paw, tip on the invoice */}
-        <g className="cat-pencil" transform="translate(99 21) rotate(34) scale(1.1)" strokeLinejoin="round">
-          <path d="M0 0 L-3.3 -9 L3.3 -9 Z" fill="#ecd2a8" stroke="var(--pc-line)" strokeWidth={1.2} />
-          <path d="M0 0 L-1.3 -3.6 L1.3 -3.6 Z" fill="#3a3a40" />
-          <rect x={-3.3} y={-37} width={6.6} height={28} fill="var(--amber)" stroke="var(--pc-line)" strokeWidth={1.2} />
-          <path d="M0 -36 V-10" stroke="#c98f00" strokeWidth={1} />
-          <rect x={-3.3} y={-41.5} width={6.6} height={4.5} fill="#c4c7d0" stroke="var(--pc-line)" strokeWidth={1.2} />
-          <rect x={-3.3} y={-47.5} width={6.6} height={6} rx={2.4} fill="#f4a3a8" stroke="var(--pc-line)" strokeWidth={1.2} />
-        </g>
+        {prop === "pencil" && (
+          <g className="cat-pencil" transform="translate(99 21) rotate(34) scale(1.1)" strokeLinejoin="round">
+            <path d="M0 0 L-3.3 -9 L3.3 -9 Z" fill="#ecd2a8" stroke="var(--pc-line)" strokeWidth={1.2} />
+            <path d="M0 0 L-1.3 -3.6 L1.3 -3.6 Z" fill="#3a3a40" />
+            <rect x={-3.3} y={-37} width={6.6} height={28} fill="var(--amber)" stroke="var(--pc-line)" strokeWidth={1.2} />
+            <path d="M0 -36 V-10" stroke="#c98f00" strokeWidth={1} />
+            <rect x={-3.3} y={-41.5} width={6.6} height={4.5} fill="#c4c7d0" stroke="var(--pc-line)" strokeWidth={1.2} />
+            <rect x={-3.3} y={-47.5} width={6.6} height={6} rx={2.4} fill="#f4a3a8" stroke="var(--pc-line)" strokeWidth={1.2} />
+          </g>
+        )}
         <path d={pawR} fill="var(--pc-paw, var(--pc-white))" />
         <path d={pawLineR} {...line} stroke="var(--pc-paw-line)" strokeWidth={2.1} filter={`url(#${id})`} />
         <path d={toesR} {...line} stroke="var(--pc-toe)" strokeWidth={1.3} />
