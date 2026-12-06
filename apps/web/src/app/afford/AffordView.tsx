@@ -252,7 +252,7 @@ export function AffordView() {
             </span>
           </p>
 
-          <Button variant="lavender" type="submit" block className="mt-4" disabled={!ok} loading={busy}>
+          <Button type="submit" block className="mt-4" disabled={!ok} loading={busy}>
             Check
           </Button>
         </form>

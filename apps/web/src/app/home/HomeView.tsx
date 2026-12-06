@@ -111,7 +111,7 @@ export function HomeView() {
         {error ? (
           <div className="card mx-auto mt-10 max-w-[480px] p-6">
             <ErrorNote>{error} Your money is safe: this only affects what you see.</ErrorNote>
-            <Button variant="lavender" className="mt-4" onClick={retry}>
+            <Button className="mt-4" onClick={retry}>
               Try again
             </Button>
           </div>

@@ -88,7 +88,7 @@ export function SetupFlow() {
                 <Button variant="tonal" icon={<ArrowLeft />} onClick={() => setStep(step - 1)} className="shadow-[var(--shadow-float)]">
                   Back
                 </Button>
-                <Button variant="lavender" onClick={next} disabled={!canNext} className="min-w-[132px] shadow-[var(--shadow-float)]">
+                <Button onClick={next} disabled={!canNext} className="min-w-[132px] shadow-[var(--shadow-float)]">
                   {step === 2 ? "Go to Home" : "Next"}
                 </Button>
               </div>
@@ -124,7 +124,7 @@ function Overview({ done, onStart }: { done: boolean[]; onStart: () => void }) {
             </li>
           ))}
         </ol>
-        <Button variant="lavender" onClick={onStart} className="enter mt-6 min-w-[132px]" style={{ "--i": 4 } as React.CSSProperties}>
+        <Button onClick={onStart} className="enter mt-6 min-w-[132px]" style={{ "--i": 4 } as React.CSSProperties}>
           Start
         </Button>
       </div>

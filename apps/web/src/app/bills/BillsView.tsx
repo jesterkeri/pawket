@@ -202,7 +202,7 @@ export function BillsPanel() {
         {error ? (
           <div className="card mx-auto max-w-[480px] p-6">
             <ErrorNote>{error} Nothing about your bills has changed.</ErrorNote>
-            <Button variant="lavender" className="mt-4" onClick={retry}>
+            <Button className="mt-4" onClick={retry}>
               Try again
             </Button>
           </div>
@@ -241,7 +241,7 @@ export function BillsPanel() {
                   <CatTile size={48} />
                   <p className="text-[17px] font-semibold">No bills yet</p>
                   <p className="max-w-[340px] text-[14px] text-muted">Add rent, subscriptions and yearly bills, and Pawket covers them before anything reaches Spend.</p>
-                  <Button variant="lavender" className="mt-2" icon={<Plus size={20} />} onClick={() => setForm({ open: true, bill: null })}>
+                  <Button className="mt-2" icon={<Plus size={20} />} onClick={() => setForm({ open: true, bill: null })}>
                     Add your first bill
                   </Button>
                 </div>

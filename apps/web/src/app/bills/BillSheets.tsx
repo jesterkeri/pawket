@@ -108,7 +108,7 @@ export function BillDetailSheet({
             <Button variant="tonal" onClick={() => onEdit(b)}>
               Edit
             </Button>
-            <Button variant="lavender" block onClick={markPaid} loading={busy} disabled={b.status === "paid"}>
+            <Button block onClick={markPaid} loading={busy} disabled={b.status === "paid"}>
               {b.status === "paid" ? "Paid" : "Mark as paid"}
             </Button>
           </div>
@@ -313,7 +313,7 @@ export function BillFormSheet({
           <Button type="button" variant="tonal" onClick={onClose} disabled={busy}>
             Cancel
           </Button>
-          <Button variant="lavender" type="submit" block disabled={!ok} loading={busy}>
+          <Button type="submit" block disabled={!ok} loading={busy}>
             {bill ? "Save changes" : "Add bill"}
           </Button>
         </div>
