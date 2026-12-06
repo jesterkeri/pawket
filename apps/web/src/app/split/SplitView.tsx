@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
 import { Peek } from "@/components/brand/Peek";
-import { LOOK } from "@/components/pockets/look";
+import { BAR, LOOK } from "@/components/pockets/look";
 import { OrderContent, segRadius } from "@/components/pockets/OrderList";
 import { Button } from "@/components/ui/Button";
 import { InfoNote } from "@/components/ui/InfoNote";
@@ -26,15 +26,6 @@ type Shares = Record<PocketKind, number>;
 const STEP = 5;
 const spendOf = (s: Shares, order: FundedPocket[]) => 100 - order.reduce((a, k) => a + s[k], 0);
 
-/* the bar's own colours: the pocket colours go dark in dark mode and vanish on the charcoal card, so
-   the bar keeps one set that reads on both; Spend is hatched, since it's simply what's left */
-const BAR: Record<PocketKind, string> = {
-  bills: "#8d93a1",
-  tax: "#b3a3ee",
-  goals: "#f2b705",
-  buffer: "#ecebe6",
-  spend: "repeating-linear-gradient(135deg, color-mix(in srgb, currentColor 55%, transparent) 0 1.5px, transparent 1.5px 4.5px)",
-};
 
 /* the five shares as one bar: pocket colours, a 2px gap between, rounded ends */
 function SplitBar({ shares, order }: { shares: Shares; order: FundedPocket[] }) {

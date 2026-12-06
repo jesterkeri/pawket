@@ -241,11 +241,6 @@ function TxSheet({ t, onClose, onSort }: { t: Transaction | null; onClose: () =>
               </Link>
             )}
           </div>
-          <p className="mt-4 text-center text-[12px] text-muted">
-            <a href="https://www.coingecko.com/en/api" target="_blank" rel="noreferrer" className="underline underline-offset-2 hover:text-text">
-              Data by Coingecko API
-            </a>
-          </p>
         </div>
       )}
     </Sheet>

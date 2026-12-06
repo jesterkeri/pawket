@@ -3,9 +3,10 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 
 /* Long explanations live behind an (i) button (Joshua, 6 Dec: "use an I info icon for long texts").
-   Its title shows beside it; the rate attribution stays visible at the row's end, as CoinGecko asks. The bubble opens from the icon,
+   Its title shows beside it. The CoinGecko credit lives once, at the bottom of Home (Joshua, 6 Dec:
+   "home is enough"); pass attribution only if a page ever needs it again. The bubble opens from the icon,
    closes on Escape or a tap outside. */
-export function InfoNote({ label = "About these numbers", children, attribution = true }: { label?: string; children: ReactNode; attribution?: boolean }) {
+export function InfoNote({ label = "About these numbers", children, attribution = false }: { label?: string; children: ReactNode; attribution?: boolean }) {
   const [open, setOpen] = useState(false);
   // the bubble only exists while open (and while it fades out): a hidden one still stretched the page
   // below its background, so the bottom of short pages scrolled into plain black (Joshua's "ui bug")

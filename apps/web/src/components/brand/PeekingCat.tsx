@@ -32,7 +32,7 @@ function Pencil({ id }: { id: string }) {
   );
 }
 
-/** prop: the page's object the cat keeps holding while it dozes or yawns ("bill", "coin", "lens", "mirror", "pencil", "stamp", "padlock", "sprout", "calculator", "pie", "plane").
+/** prop: the page's object the cat keeps holding while it dozes or yawns ("bill", "coin", "lens", "mirror", "pencil", "stamp", "padlock", "sprout", "calculator", "pie", "plane", "book").
  *  pet: draw this animal instead of the user's choice (the picker shows them all). */
 type Props = { className?: string; style?: CSSProperties; mood?: CatMood; prop?: string; pet?: PetId };
 
@@ -254,6 +254,15 @@ export function CatPaws({ className = "", style, mood = "peek", prop, pet }: Pro
       aria-hidden
     >
       <Pencil id={id} />
+      {/* Digest: a little kakeibo notebook held open between the paws, in front of the card */}
+      <g className="cat-book" strokeLinejoin="round" strokeLinecap="round">
+        <path d="M49 3.5 Q62 0.5 75 4.5 Q88 0.5 101 3.5 V26 Q88 23 75 26.5 Q62 23 49 26 Z" fill="var(--amber)" stroke="var(--pc-line)" strokeWidth={1.4} />
+        <path d="M52 3.4 Q63.5 0.8 75 4.4 V24.5 Q63.5 21 52 23.6 Z" fill="#fbf7ee" stroke="var(--pc-line)" strokeWidth={1.2} />
+        <path d="M98 3.4 Q86.5 0.8 75 4.4 V24.5 Q86.5 21 98 23.6 Z" fill="#fbf7ee" stroke="var(--pc-line)" strokeWidth={1.2} />
+        <path d="M56 8.5 H71 M56 12 H71 M56 15.5 H68 M79 8.5 H94 M79 12 H91 M79 15.5 H94" stroke="#a89f8a" strokeWidth={1.2} />
+        <path d="M56 19.5 H63 M79 19.5 H86" stroke="#1d9a5c" strokeWidth={1.7} />
+        <path className="cat-page" d="M98 3.4 Q86.5 0.8 75 4.4 V24.5 Q86.5 21 98 23.6 Z" fill="#f3ede0" stroke="var(--pc-line)" strokeWidth={1.2} />
+      </g>
       {/* Send: a paper plane held between the paws, in front of the card; Pawket throws it */}
       <g className="cat-plane" strokeLinejoin="round" strokeLinecap="round">
         <path d="M58 14 L94 1.5 L79 20.5 Z" fill="#f6f4fb" stroke="var(--pc-line)" strokeWidth={1.4} />

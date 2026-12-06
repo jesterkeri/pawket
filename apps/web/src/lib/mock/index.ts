@@ -1293,6 +1293,103 @@ export async function getSendPage(opts: { state?: HomeState } = {}): Promise<Sen
   };
 }
 
+/* --------------------------------------------------------------------- Digest */
+// The weekly look back (kakeibo's weekly review): who paid, what's still owed, where it went, and
+// what the exchange rate did to the dollars you hold ("dollar shield").
+
+export type DigestPayment = { id: string; from: string; what: string; usdc: number; local: number; at: string };
+export type DigestOwed = { id: string; client: string; local: number; currency: CurrencyCode; usd?: number; due: string; daysLate: number; lastReminder?: string };
+export type DigestPage = {
+  week: "this" | "last";
+  from: string;
+  to: string;
+  currency: CurrencyCode;
+  rate: number;
+  paid: DigestPayment[];
+  unsorted: { count: number; local: number };
+  owed: DigestOwed[];
+  pockets: Record<PocketKind, number>; // what went into each pocket this week, in USDC
+  wentOutUsdc: number;
+  wentOut: { what: string; usdc: number; from: PocketKind }[];
+  shield: { monthStart: string; rateStart: number; rateEnd: number; keptLocal: number; points: { day: string; rate: number }[] };
+  note: string;
+  everySunday: boolean;
+};
+
+const splitOf = (usdc: number): Record<PocketKind, number> => ({ bills: r2(usdc * 0.4), tax: r2(usdc * 0.15), goals: r2(usdc * 0.1), buffer: r2(usdc * 0.05), spend: r2(usdc * 0.3) });
+// the naira per dollar over the last 30 days (CoinGecko), ending at today's rate
+const RATE_POINTS = Array.from({ length: 30 }, (_, i) => {
+  const d = new Date(Date.UTC(2026, 10, 7 + i));
+  const rate = i === 29 ? 1612.4 : r2(1588.6 + (i / 29) * 23.8 + Math.sin(i * 1.7) * 2.6 + Math.sin(i * 0.6) * 1.8);
+  return { day: d.toISOString().slice(0, 10), rate };
+});
+
+export async function getDigest(opts: { week?: "this" | "last"; state?: HomeState } = {}): Promise<DigestPage> {
+  await wait(650);
+  if (opts.state === "error") throw new Error("We couldn’t put your week together just now.");
+  const week = opts.week ?? "this";
+  const shield = { monthStart: "2026-11-07", rateStart: 1588.6, rateEnd: 1612.4, keptLocal: 38000, points: RATE_POINTS };
+  const base = { currency: "NGN" as CurrencyCode, rate: 1612.4, shield, note: "", everySunday: true };
+  if (opts.state === "new")
+    return { ...base, week, from: "2026-11-30", to: "2026-12-06", paid: [], unsorted: { count: 0, local: 0 }, owed: [], pockets: splitOf(0), wentOutUsdc: 0, wentOut: [], shield: { ...shield, keptLocal: 0 } };
+  if (week === "last")
+    return {
+      ...base,
+      week,
+      from: "2026-11-23",
+      to: "2026-11-29",
+      paid: [{ id: "act_16", from: "Kola & Co", what: "Invoice INV-0009", usdc: 640, local: 1025280, at: "2026-11-24T11:05:00Z" }],
+      unsorted: { count: 0, local: 0 },
+      owed: [{ id: "INV-0011", client: "Okoro Foods", local: 480000, currency: "NGN", due: "2026-11-30", daysLate: 0 }],
+      pockets: splitOf(640),
+      wentOutUsdc: 0,
+      wentOut: [],
+      note: "Ask Okoro Foods for a date before the invoice is due.",
+    };
+  const paid = [
+    { id: "act_19", from: "Halden Studio", what: "Invoice INV-0012", usdc: 500, local: 806200, at: "2026-12-06T09:14:00Z" },
+    { id: "act_18", from: "Northbeam Ltd", what: "Invoice INV-0010", usdc: 650, local: 1046435, at: "2026-12-02T15:40:00Z" },
+  ];
+  return {
+    ...base,
+    week,
+    from: "2026-11-30",
+    to: "2026-12-06",
+    paid,
+    unsorted: { count: 2, local: at(200, 1612.4) },
+    owed: [
+      { id: "INV-0011", client: "Okoro Foods", local: 480000, currency: "NGN", due: "2026-11-30", daysLate: 6, lastReminder: "2026-12-03" },
+      { id: "INV-0013", client: "Halden Studio", local: at(750, 1612.4), currency: "USD", usd: 750, due: "2026-12-15", daysLate: 0 },
+    ],
+    pockets: splitOf(1150),
+    wentOutUsdc: 57.37,
+    wentOut: [
+      { what: "Tunde Bakare", usdc: 40, from: "spend" },
+      { what: "Spectranet, internet", usdc: 17.37, from: "bills" },
+    ],
+  };
+}
+
+/** Saves the user's note for next week (kakeibo's last question). */
+export async function mockSaveDigestNote(note: string): Promise<{ ok: true; note: string }> {
+  await wait(500);
+  return { ok: true, note };
+}
+
+/** The week's money as CSV: each payment with its local value at the time. */
+export function digestCsv(d: DigestPage): string {
+  const rows: (string | number)[][] = [
+    ["Pawket week", `${d.from} to ${d.to}`],
+    [],
+    ["Date", "From", "What", "USDC", `Value then (${d.currency})`],
+    ...d.paid.map((p) => [p.at.slice(0, 10), p.from, p.what, p.usdc.toFixed(2), p.local.toFixed(2)]),
+    [],
+    ["Went out", "USDC", "From pocket"],
+    ...d.wentOut.map((o) => [o.what, o.usdc.toFixed(2), o.from]),
+  ];
+  return rows.map((r) => r.map((c) => (/[",\n]/.test(String(c)) ? `"${String(c).replace(/"/g, '""')}"` : String(c))).join(",")).join("\n");
+}
+
 /* ---------------------------------------------------------------------- Yield */
 // USDC only, no staking (Joshua, 6 Dec: "just yield since we only deal with usdc"). Opt-in and
 // non-custodial: the user's own wallet lends savings USDC to a Solana lending protocol; Pawket shows

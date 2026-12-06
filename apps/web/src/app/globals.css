@@ -2486,6 +2486,104 @@ body {
   58% { opacity: 1; }
 }
 
+/* reflecting (Your week; kakeibo's weekly look back): Pawket holds a little notebook open between its
+   paws, reads down the left page and the right, turns a page, then another, nods and gives a pleased
+   squint. At night it dozes with the notebook open. */
+.cat-paws .cat-book {
+  display: none;
+}
+.cat-paws[data-prop="book"] .cat-book {
+  display: inline;
+}
+.cat-paws .cat-page {
+  transform-box: fill-box;
+  transform-origin: 100% 50%;
+  opacity: 0;
+}
+.cat-paws[data-prop="book"] .cat-paw-l {
+  transform: translate(11px, 4px);
+}
+.cat-paws[data-prop="book"] .cat-paw-r {
+  transform: translate(-11px, 4px);
+}
+.cat-paws[data-mood="reflecting"] .cat-page {
+  animation: cat-page 5s var(--ease-standard) infinite;
+}
+.cat-paws[data-mood="reflecting"] .cat-paw-r {
+  animation: cat-read-paw 5s var(--ease-standard) infinite;
+}
+.cat[data-mood="reflecting"] .cat-pupil {
+  animation: cat-read-look 5s var(--ease-standard) infinite;
+}
+.cat[data-mood="reflecting"] .cat-head {
+  animation: cat-read-head 5s var(--ease-standard) infinite;
+}
+.cat[data-mood="reflecting"] .cat-eyes {
+  animation: cat-read-eyes 5s infinite;
+}
+.cat[data-mood="reflecting"] .cat-happy {
+  animation: cat-read-happy 5s infinite;
+}
+/* a page lifts off the right side and lands on the left (scaled across the spine), twice */
+@keyframes cat-page {
+  0%,
+  24% { transform: scaleX(1); opacity: 0; }
+  25% { transform: scaleX(1); opacity: 1; }
+  33% { transform: scaleX(-1); opacity: 1; }
+  34%,
+  38% { transform: scaleX(-1); opacity: 0; }
+  39% { transform: scaleX(1); opacity: 1; }
+  47% { transform: scaleX(-1); opacity: 1; }
+  48%,
+  100% { transform: scaleX(-1); opacity: 0; }
+}
+/* the right paw nudges each page over */
+@keyframes cat-read-paw {
+  0%,
+  22% { transform: translate(-11px, 4px); }
+  27% { transform: translate(-17px, 1px); }
+  33% { transform: translate(-11px, 4px); }
+  41% { transform: translate(-17px, 1px); }
+  47%,
+  100% { transform: translate(-11px, 4px); }
+}
+@keyframes cat-read-look {
+  0%,
+  4% { transform: translate(-2.5px, 3px); }
+  10% { transform: translate(-0.5px, 3.5px); }
+  14% { transform: translate(1px, 3px); }
+  20% { transform: translate(2.5px, 3.5px); }
+  30% { transform: translate(-1px, 3px); }
+  44% { transform: translate(1.5px, 3px); }
+  54%,
+  100% { transform: none; }
+}
+@keyframes cat-read-head {
+  0%,
+  50% { transform: none; }
+  54% { transform: translateY(2px) rotate(-1deg); }
+  58% { transform: none; }
+  62% { transform: translateY(2px) rotate(1deg); }
+  66%,
+  100% { transform: none; }
+}
+@keyframes cat-read-eyes {
+  0%,
+  67%,
+  80%,
+  100% { opacity: 1; }
+  69%,
+  78% { opacity: 0; }
+}
+@keyframes cat-read-happy {
+  0%,
+  67%,
+  80%,
+  100% { opacity: 0; }
+  69%,
+  78% { opacity: 1; }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .cat *,
   .cat-paws * {

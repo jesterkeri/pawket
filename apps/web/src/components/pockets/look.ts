@@ -24,3 +24,12 @@ export const NEXT: Record<PocketKind, { href: string; label: string }> = {
 export const sheen = (v: string) =>
   `linear-gradient(155deg, color-mix(in srgb, var(${v}) 82%, #fff) 0%, var(${v}) 50%, color-mix(in srgb, var(${v}) 88%, #000) 100%)`;
 
+/* chart colours for the pockets (a bar of shares): the pocket tokens go near-black in dark mode and vanish
+   on dark cards, so charts use one set that reads on both; Spend is hatched, since it's what's left */
+export const BAR: Record<PocketKind, string> = {
+  bills: "#8d93a1",
+  tax: "#b3a3ee",
+  goals: "#f2b705",
+  buffer: "#ecebe6",
+  spend: "repeating-linear-gradient(135deg, color-mix(in srgb, currentColor 55%, transparent) 0 1.5px, transparent 1.5px 4.5px)",
+};
