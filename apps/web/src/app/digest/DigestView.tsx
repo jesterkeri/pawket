@@ -4,15 +4,16 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useEffect, useId, useState } from "react";
 import { Peek } from "@/components/brand/Peek";
-import { BAR } from "@/components/pockets/look";
+import { BAR, LOOK } from "@/components/pockets/look";
 import { segRadius } from "@/components/pockets/OrderList";
 import { Button } from "@/components/ui/Button";
+import { CardStack } from "@/components/ui/CardStack";
 import { InfoNote } from "@/components/ui/InfoNote";
 import { LoadingHero } from "@/components/ui/LoadingHero";
 import { Segmented } from "@/components/ui/Segmented";
 import { StickyColumn } from "@/components/ui/StickyColumn";
 import { ErrorNote } from "@/components/ui/bits";
-import { ChevronRight, Download } from "@/components/ui/icons";
+import { ChevronRight, Download, Flag, Pockets, TrendUp } from "@/components/ui/icons";
 import { MoneyProvider, useMoney } from "@/components/ui/money";
 import { billDate, splitFigure } from "@/lib/format";
 import { POCKET_INFO, digestCsv, getDigest, mockSaveDigestNote, type DigestPage, type HomeState, type PocketKind } from "@/lib/mock";
@@ -143,17 +144,20 @@ function Owed({ d }: { d: DigestPage }) {
   );
 }
 
+/* Where it went, the exchange rate and next week, folded into one stack of cards (Joshua, 7 Dec: "use
+   the stacked cards to shorten these 3"). Closed, each card shows one number; tap to open. Inside, text
+   takes the card's own colour, quieter parts at lower opacity. */
 function WentTo({ d }: { d: DigestPage }) {
   const fmt = useMoney();
   const total = KINDS.reduce((a, k) => a + d.pockets[k], 0);
-  if (!total) return <p className="card p-5 text-[14px] text-muted">Nothing went into your pockets this week.</p>;
+  if (!total) return <p className="text-[14px] opacity-75">Nothing went into your pockets this week.</p>;
   return (
-    <div className="rounded-[24px] bg-card p-4 shadow-[0_0_0_1px_var(--border),var(--shadow-card)] lg:p-5">
+    <div>
       <div className="flex h-3.5 gap-[2px]" role="img" aria-label={KINDS.map((k) => `${POCKET_INFO[k].name} ${Math.round((d.pockets[k] / total) * 100)}%`).join(", ")}>
         {KINDS.map((k, i) => (
           <span
             key={k}
-            className={`h-full shadow-[inset_0_0_0_1px_color-mix(in_srgb,currentColor_22%,transparent)] ${i === 0 ? "rounded-l-full" : "rounded-l-[3px]"} ${i === KINDS.length - 1 ? "rounded-r-full" : "rounded-r-[3px]"}`}
+            className={`h-full shadow-[inset_0_0_0_1px_color-mix(in_srgb,currentColor_25%,transparent)] ${i === 0 ? "rounded-l-full" : "rounded-l-[3px]"} ${i === KINDS.length - 1 ? "rounded-r-full" : "rounded-r-[3px]"}`}
             style={{ flexGrow: d.pockets[k], flexBasis: 0, background: BAR[k] }}
           />
         ))}
@@ -161,14 +165,14 @@ function WentTo({ d }: { d: DigestPage }) {
       <ul className="mt-4 grid gap-2.5">
         {KINDS.map((k) => (
           <li key={k} className="flex items-center gap-3 text-[14px]">
-            <span className="size-3 shrink-0 rounded-full shadow-[inset_0_0_0_1px_var(--border-strong)]" style={{ background: BAR[k] }} />
+            <span className="size-3 shrink-0 rounded-full shadow-[inset_0_0_0_1px_color-mix(in_srgb,currentColor_35%,transparent)]" style={{ background: BAR[k] }} />
             <span className="flex-1">{POCKET_INFO[k].name}</span>
             <span className="num font-semibold">{fmt.short(d.pockets[k] * d.rate, d.pockets[k])}</span>
           </li>
         ))}
       </ul>
       {d.wentOut.length > 0 && (
-        <p className="mt-4 border-t border-text/10 pt-3 text-[13px] leading-snug text-muted">
+        <p className="mt-4 border-t border-current/15 pt-3 text-[13px] leading-snug opacity-75">
           Went out: {d.wentOut.map((o) => `${o.what} ${fmt.short(o.usdc * d.rate, o.usdc)} from ${POCKET_INFO[o.from].name}`).join("; ")}.
         </p>
       )}
@@ -176,7 +180,7 @@ function WentTo({ d }: { d: DigestPage }) {
   );
 }
 
-/* the naira per dollar over the month, one line; hover or tap for any day */
+/* the naira per dollar over the month, one line; hover or drag for any day */
 function RateChart({ d }: { d: DigestPage }) {
   const pts = d.shield.points;
   const W = 320;
@@ -193,12 +197,12 @@ function RateChart({ d }: { d: DigestPage }) {
   return (
     <div>
       <div className="flex items-baseline justify-between gap-3 text-[13px]">
-        <span className="text-muted">{billDate(pts[cur].day)}</span>
+        <span className="opacity-75">{billDate(pts[cur].day)}</span>
         <span className="num font-semibold">₦{pts[cur].rate.toLocaleString("en-US", { minimumFractionDigits: 2 })} per $1</span>
       </div>
       <svg
         viewBox={`0 0 ${W} ${H}`}
-        className="mt-2 h-[120px] w-full touch-none overflow-visible"
+        className="mt-2 h-[110px] w-full touch-none overflow-visible"
         role="img"
         aria-labelledby={id}
         onPointerMove={(e) => {
@@ -209,12 +213,12 @@ function RateChart({ d }: { d: DigestPage }) {
         onPointerLeave={() => setAt(null)}
       >
         <title id={id}>{`The naira went from ₦${d.shield.rateStart} to ₦${d.shield.rateEnd} per dollar over the month`}</title>
-        <path d={`M${pad} ${H - pad} H${W - pad}`} stroke="var(--border)" strokeWidth={1} />
-        <path d={path} fill="none" stroke="var(--text)" strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" vectorEffect="non-scaling-stroke" />
-        <line x1={x(cur)} x2={x(cur)} y1={pad} y2={H - pad} stroke="var(--border-strong)" strokeWidth={1} vectorEffect="non-scaling-stroke" />
-        <circle cx={x(cur)} cy={y(pts[cur].rate)} r={4.5} fill="var(--amber)" stroke="var(--card)" strokeWidth={2} />
+        <path d={`M${pad} ${H - pad} H${W - pad}`} stroke="currentColor" strokeOpacity={0.2} strokeWidth={1} />
+        <path d={path} fill="none" stroke="currentColor" strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" vectorEffect="non-scaling-stroke" />
+        <line x1={x(cur)} x2={x(cur)} y1={pad} y2={H - pad} stroke="currentColor" strokeOpacity={0.3} strokeWidth={1} vectorEffect="non-scaling-stroke" />
+        <circle cx={x(cur)} cy={y(pts[cur].rate)} r={4.5} fill="var(--amber)" stroke="currentColor" strokeWidth={1.5} />
       </svg>
-      <div className="mt-1 flex justify-between text-[12px] text-muted">
+      <div className="mt-1 flex justify-between text-[12px] opacity-70">
         <span>{billDate(pts[0].day)}</span>
         <span>Today</span>
       </div>
@@ -227,18 +231,15 @@ function Shield({ d }: { d: DigestPage }) {
   const s = d.shield;
   const up = s.rateEnd > s.rateStart;
   return (
-    <div className="rounded-[24px] bg-card p-4 shadow-[0_0_0_1px_var(--border),var(--shadow-card)] lg:p-5">
-      <p className="text-[15px] leading-snug">
-        {s.keptLocal > 0 ? (
-          <>
-            Holding dollars kept you <b className="num font-semibold">{fmt.short(s.keptLocal)}</b> of value this month.
-          </>
-        ) : (
-          "Nothing to show yet: you haven’t held dollars long enough this month."
-        )}
-      </p>
-      <p className="mt-1 text-[13px] text-muted">
-        The naira {up ? "weakened" : "strengthened"} from ₦{s.rateStart.toLocaleString("en-US")} to ₦{s.rateEnd.toLocaleString("en-US")} per dollar since {billDate(s.monthStart)}.
+    <div>
+      {s.keptLocal > 0 && (
+        <p className="text-[15px] leading-snug">
+          Holding dollars kept you <b className="num font-semibold">{fmt.short(s.keptLocal)}</b> of value this month.
+        </p>
+      )}
+      <p className="mt-1 text-[13.5px] leading-snug opacity-80">
+        The naira {up ? "weakened" : "strengthened"} from ₦{s.rateStart.toLocaleString("en-US")} to ₦{s.rateEnd.toLocaleString("en-US")} per dollar since {billDate(s.monthStart)}, so the
+        dollars you held are worth more in naira.
       </p>
       <div className="mt-4">
         <RateChart d={d} />
@@ -261,11 +262,10 @@ function LookAhead({ d }: { d: DigestPage }) {
     setSaved(r.note);
   };
   return (
-    <div className="rounded-[24px] bg-card p-4 shadow-[0_0_0_1px_var(--border),var(--shadow-card)] lg:p-5">
-      <label htmlFor={`${uid}-note`} className="block text-[15px] font-semibold">
+    <div>
+      <label htmlFor={`${uid}-note`} className="sr-only">
         What will you do differently next week?
       </label>
-      <p className="mt-0.5 text-[13px] text-muted">Kakeibo’s last question. Only you see it, and it comes back with next week’s look back.</p>
       <textarea
         id={`${uid}-note`}
         value={note}
@@ -273,20 +273,25 @@ function LookAhead({ d }: { d: DigestPage }) {
         rows={3}
         maxLength={280}
         placeholder="Chase Okoro Foods on Monday. Eat out once, not three times."
-        className="mt-3 w-full resize-none rounded-[18px] bg-sunken px-4 py-3 text-[15px] leading-relaxed outline-none placeholder:text-faint focus:ring-2 focus:ring-ink"
+        className="w-full resize-none rounded-[18px] bg-[color-mix(in_srgb,currentColor_9%,transparent)] px-4 py-3 text-[15px] leading-relaxed outline-none placeholder:text-current placeholder:opacity-50 focus:ring-2 focus:ring-current"
       />
       <div className="mt-2 flex items-center justify-between gap-3">
-        <span className="text-[12.5px] text-muted" role="status">
-          {saved && saved === note.trim() ? "Saved" : `${note.length}/280`}
+        <span className="text-[12.5px] opacity-70" role="status">
+          {saved && saved === note.trim() ? "Saved. Only you see it." : `${note.length}/280. Only you see it.`}
         </span>
-        <Button size="md" type="button" loading={busy} disabled={!note.trim() || note.trim() === saved} onClick={save}>
-          Save note
-        </Button>
+        <button
+          type="button"
+          disabled={busy || !note.trim() || note.trim() === saved}
+          onClick={save}
+          className="state h-10 shrink-0 rounded-full bg-[color-mix(in_srgb,currentColor_14%,transparent)] px-4 text-[14px] font-semibold transition-opacity disabled:opacity-45"
+        >
+          {busy ? "Saving" : "Save note"}
+        </button>
       </div>
-      <div className="mt-4 flex items-center gap-3 border-t border-text/10 pt-4">
+      <div className="mt-4 flex items-center gap-3 border-t border-current/15 pt-3">
         <span className="min-w-0 flex-1">
           <span className="block text-[14.5px] font-medium">Every Sunday evening</span>
-          <span className="block text-[12.5px] text-muted">Your week arrives in your updates.</span>
+          <span className="block text-[12.5px] opacity-70">Your week arrives in your updates.</span>
         </span>
         <button
           type="button"
@@ -294,12 +299,36 @@ function LookAhead({ d }: { d: DigestPage }) {
           aria-checked={sunday}
           aria-label="Get your week every Sunday evening"
           onClick={() => setSunday(!sunday)}
-          className={`relative h-8 w-[52px] shrink-0 rounded-full transition-colors duration-200 ${sunday ? "bg-ink" : "bg-border-strong"}`}
+          className={`relative h-8 w-[52px] shrink-0 rounded-full transition-colors duration-200 ${sunday ? "bg-current" : "bg-[color-mix(in_srgb,currentColor_25%,transparent)]"}`}
         >
-          <span className={`absolute left-0 top-1 size-6 rounded-full bg-card transition-[translate] duration-300 ease-[var(--spring-fast)] ${sunday ? "translate-x-[24px]" : "translate-x-1"}`} />
+          <span className={`absolute left-0 top-1 size-6 rounded-full bg-white shadow-sm transition-[translate] duration-300 ease-[var(--spring-fast)] ${sunday ? "translate-x-[24px]" : "translate-x-1"}`} />
         </button>
       </div>
     </div>
+  );
+}
+
+function More({ d }: { d: DigestPage }) {
+  const fmt = useMoney();
+  const totalUsdc = KINDS.reduce((a, k) => a + d.pockets[k], 0);
+  return (
+    <section className="enter" style={{ "--i": 3 } as React.CSSProperties} aria-label="More about your week">
+      <CardStack
+        label="More about your week"
+        items={[
+          { key: "went", look: { ...LOOK.bills, Icon: Pockets }, title: "Where it went", line: "Into your five pockets", aside: fmt.short(totalUsdc * d.rate, totalUsdc), children: <WentTo d={d} /> },
+          {
+            key: "rate",
+            look: { ...LOOK.tax, Icon: TrendUp },
+            title: "The exchange rate",
+            line: d.shield.keptLocal > 0 ? "Kept by holding dollars this month" : "Nothing to show yet",
+            aside: d.shield.keptLocal > 0 ? `+${fmt.short(d.shield.keptLocal)}` : undefined,
+            children: <Shield d={d} />,
+          },
+          { key: "next", look: { ...LOOK.goals, Icon: Flag }, title: "Next week", line: "What will you do differently?", children: <LookAhead key={d.week} d={d} /> },
+        ]}
+      />
+    </section>
   );
 }
 
@@ -409,15 +438,7 @@ export function DigestPanel() {
               >
                 <Owed d={data} />
               </Section>
-              <Section title="Where it went" i={3}>
-                <WentTo d={data} />
-              </Section>
-              <Section title="The exchange rate" i={4}>
-                <Shield d={data} />
-              </Section>
-              <Section title="Next week" i={5}>
-                <LookAhead key={data.week} d={data} />
-              </Section>
+<More d={data} />
             </div>
           </div>
         )}
