@@ -8,7 +8,6 @@ import { CatTile } from "@/components/brand/TuxedoCat";
 import { Button } from "@/components/ui/Button";
 import { LoadingHero } from "@/components/ui/LoadingHero";
 import { InfoNote } from "@/components/ui/InfoNote";
-import { SendFeature } from "@/components/features/SendFeature";
 import { ErrorNote } from "@/components/ui/bits";
 import { ArrowUpRight, ChevronRight, Download, Swap } from "@/components/ui/icons";
 import { MoneyProvider, useMoney } from "@/components/ui/money";
@@ -351,9 +350,6 @@ export function ActivityPanel() {
               <Peek mood="searching" className="mt-14">
                 <Summary d={data} onExport={exportCsv} />
               </Peek>
-              <div className="enter" style={{ "--i": 1 } as React.CSSProperties}>
-                <SendFeature />
-              </div>
               <InfoNote label="How amounts are shown">
                 Each amount is what it was worth on the day, at the CoinGecko rate then. Your money stays in USDC in your own wallet.
               </InfoNote>

@@ -136,7 +136,7 @@ export function HomeView() {
               <Services />
             </div>
             <div className="enter flex min-w-0 flex-col gap-3 lg:col-start-2 lg:row-start-1" style={{ "--i": 2 } as React.CSSProperties}>
-              <SectionTitle title="Pockets" count={data.pockets.length} href="/me#funding-order" link="Funding order" />
+              <SectionTitle title="Pockets" count={data.pockets.length} href="/split" link="Your split" />
               <PocketStack pockets={data.pockets} currency={data.profile.currency} rate={data.rate.usdcToLocal} />
             </div>
             <div className="enter min-w-0 lg:col-start-2 lg:row-start-2" style={{ "--i": 3 } as React.CSSProperties}>

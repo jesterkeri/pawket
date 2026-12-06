@@ -17,6 +17,7 @@ export type CatMood =
   | "stamping" // Pay page: lifts a rubber stamp and stamps the invoice twice, a happy squint each time
   | "guarding" // Escrow: holds a padlock, keeps watch side to side, then it pops open and a happy squint
   | "growing" // Yield: pats a little sprout on the rim; it grows and a coin pops up on top
+  | "sharing" // Split: holds a pie of the five pockets; the slices ease apart one by one, then back together
   | "counting"; // Tax: taps a sum into a little calculator, eyes on the keys, then a pleased squint at the answer
 
 /* Joshua, 6 Dec: the cat follows the time of day on EVERY page, like Home: waking up in the morning
@@ -26,14 +27,14 @@ export const dayPart = (hour: number): DayPart => (hour >= 5 && hour < 12 ? "mor
 
 /** A page's resting emote at this time of day. Reactions (happy, hooray, oops, thinking, hello)
  *  always play: something happening wakes the cat up. */
-const RESTING: CatMood[] = ["peek", "watching", "checking", "saving", "searching", "preening", "writing", "stamping", "guarding", "growing", "counting"];
+const RESTING: CatMood[] = ["peek", "watching", "checking", "saving", "searching", "preening", "writing", "stamping", "guarding", "growing", "counting", "sharing"];
 export function timeMood(mood: CatMood, part: DayPart | null): CatMood {
   if (!part || part === "day" || !RESTING.includes(mood)) return mood;
   return part === "morning" ? "morning" : "sleepy";
 }
 
 /** The object a page's emote uses, kept in hand while the cat yawns or dozes. */
-export const MOOD_PROP: Partial<Record<CatMood, string>> = { checking: "bill", saving: "coin", searching: "lens", preening: "mirror", writing: "pencil", stamping: "stamp", guarding: "padlock", growing: "sprout", counting: "calculator" };
+export const MOOD_PROP: Partial<Record<CatMood, string>> = { checking: "bill", saving: "coin", searching: "lens", preening: "mirror", writing: "pencil", stamping: "stamp", guarding: "padlock", growing: "sprout", counting: "calculator", sharing: "pie" };
 
 /** Peek by day, a yawn in the morning, asleep in the evening (device clock). */
 export function moodForHour(hour: number): CatMood {

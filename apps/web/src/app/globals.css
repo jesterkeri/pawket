@@ -2307,6 +2307,94 @@ body {
   100% { transform: none; }
 }
 
+/* sharing (Split; Joshua 6 Dec: the split lives under Money): Pawket holds up a pie cut into its five
+   pockets' shares; the slices ease apart one at a time (Bills, Tax, Goals, Buffer, Spend), eyes
+   following round, then it lifts it proudly with a pleased squint and the pie closes up again. At
+   night it dozes holding it. */
+.cat-paws .cat-pie {
+  display: none;
+}
+.cat-paws[data-prop="pie"] .cat-pie {
+  display: inline;
+}
+.cat-paws[data-prop="pie"] .cat-paw-l {
+  transform: translate(13px, 4px);
+}
+.cat-paws[data-prop="pie"] .cat-paw-r {
+  transform: translate(-13px, 4px);
+}
+.cat-paws[data-mood="sharing"] .cat-slice {
+  animation: cat-slice 5s var(--ease-standard) infinite;
+}
+.cat-paws[data-mood="sharing"] .cat-slice:nth-of-type(2) { animation-delay: 0.25s; }
+.cat-paws[data-mood="sharing"] .cat-slice:nth-of-type(3) { animation-delay: 0.5s; }
+.cat-paws[data-mood="sharing"] .cat-slice:nth-of-type(4) { animation-delay: 0.75s; }
+.cat-paws[data-mood="sharing"] .cat-slice:nth-of-type(5) { animation-delay: 1s; }
+.cat-paws[data-mood="sharing"] .cat-pie {
+  animation: cat-pie-lift 5s var(--ease-standard) infinite;
+}
+.cat-paws[data-mood="sharing"] .cat-paw-l {
+  animation: cat-share-paw-l 5s var(--ease-standard) infinite;
+}
+.cat-paws[data-mood="sharing"] .cat-paw-r {
+  animation: cat-share-paw-r 5s var(--ease-standard) infinite;
+}
+.cat[data-mood="sharing"] .cat-pupil {
+  animation: cat-share-look 5s var(--ease-standard) infinite;
+}
+.cat[data-mood="sharing"] .cat-eyes {
+  animation: cat-count-eyes 5s infinite;
+}
+.cat[data-mood="sharing"] .cat-happy {
+  animation: cat-count-happy 5s infinite;
+}
+@keyframes cat-slice {
+  0%,
+  6% { translate: 0 0; }
+  12%,
+  56% { translate: var(--dx) var(--dy); }
+  64%,
+  100% { translate: 0 0; }
+}
+@keyframes cat-pie-lift {
+  0%,
+  36% { translate: 0 0; }
+  44%,
+  54% { translate: 0 -2.5px; }
+  62%,
+  100% { translate: 0 0; }
+}
+@keyframes cat-share-paw-l {
+  0%,
+  36% { transform: translate(13px, 4px); }
+  44%,
+  54% { transform: translate(13px, 1.5px); }
+  62%,
+  100% { transform: translate(13px, 4px); }
+}
+@keyframes cat-share-paw-r {
+  0%,
+  36% { transform: translate(-13px, 4px); }
+  44%,
+  54% { transform: translate(-13px, 1.5px); }
+  62%,
+  100% { transform: translate(-13px, 4px); }
+}
+/* eyes go round the pie with the slices */
+@keyframes cat-share-look {
+  0%,
+  6% { transform: translate(0, 3px); }
+  12% { transform: translate(2px, 2px); }
+  18% { transform: translate(2.5px, 3.5px); }
+  24% { transform: translate(0.5px, 4px); }
+  30% { transform: translate(-2px, 3.5px); }
+  36% { transform: translate(-2px, 2px); }
+  44%,
+  70% { transform: none; }
+  78%,
+  100% { transform: translate(0, 1px); }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .cat *,
   .cat-paws * {

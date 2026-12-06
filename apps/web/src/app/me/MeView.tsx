@@ -7,7 +7,7 @@ import { PetAvatar } from "@/components/brand/PetAvatar";
 import { CatHead, CatPaws } from "@/components/brand/PeekingCat";
 import { setPet, usePet } from "@/components/brand/pet";
 import { PET_IDS, PETS, type PetId, type PetKind } from "@/components/brand/pets";
-import { OrderContent, segRadius } from "@/components/pockets/OrderList";
+import { segRadius } from "@/components/pockets/OrderList";
 import { Button } from "@/components/ui/Button";
 import { LoadingHero } from "@/components/ui/LoadingHero";
 import { Segmented } from "@/components/ui/Segmented";
@@ -24,10 +24,8 @@ import {
   getMe,
   getWeather,
   mockSaveCountry,
-  mockSaveFundingOrder,
   mockSignOut,
   type CountryCode,
-  type FundedPocket,
   type HomeState,
   type MePage,
 } from "@/lib/mock";
@@ -125,9 +123,9 @@ export function MePanel() {
               fill="var(--lavender)"
               ink="var(--on-lavender)"
               Icon={Layers}
-              title="Funding order"
-              line={`${data.profile.fundingOrder.map((k) => POCKET_INFO[k].name).join(", ")}, then Spend`}
-              onClick={() => setSheet("order")}
+              title="Your split"
+              line={`${data.profile.fundingOrder.map((k) => POCKET_INFO[k].name).join(", ")}, then Spend. Lives under Money.`}
+              onClick={() => router.push("/split")}
             />
             <ShowAmounts i={2} n={3} plural={country.currencyName} symbol={country.symbol} usd={country.currency === "USD"} />
           </Group>
@@ -161,19 +159,6 @@ export function MePanel() {
           Done
         </Button>
       </Sheet>
-      <OrderSheet
-        open={sheet === "order"}
-        order={data.profile.fundingOrder}
-        fail={fail === "order"}
-        onClose={() => {
-          setSheet(null);
-          if (window.location.hash) window.history.replaceState(null, "", window.location.pathname + window.location.search);
-        }}
-        onSaved={(order) => {
-          setData({ ...data, profile: { ...data.profile, fundingOrder: order } });
-          setSheet(null);
-        }}
-      />
     </>
   );
 }
@@ -594,48 +579,6 @@ function CountrySheet({ open, current, fail, onClose, onSaved }: { open: boolean
   );
 }
 
-function OrderSheet({ open, order, fail, onClose, onSaved }: { open: boolean; order: FundedPocket[]; fail: boolean; onClose: () => void; onSaved: (o: FundedPocket[]) => void }) {
-  const [draft, setDraft] = useState(order);
-  const [busy, setBusy] = useState(false);
-  const [err, setErr] = useState<string | null>(null);
-  useEffect(() => {
-    if (!open) return;
-    /* eslint-disable react-hooks/set-state-in-effect */
-    setDraft(order);
-    setErr(null);
-    /* eslint-enable react-hooks/set-state-in-effect */
-  }, [open, order]);
-
-  const changed = draft.join() !== order.join();
-  const save = async () => {
-    setBusy(true);
-    setErr(null);
-    const r = await mockSaveFundingOrder(draft, { fail });
-    setBusy(false);
-    if (r.ok) onSaved(r.order);
-    else setErr(r.reason);
-  };
-
-  return (
-    <Sheet open={open} onClose={() => !busy && onClose()} title="Funding order">
-      <p className="mb-4 text-[14px] text-muted">Each payment fills your pockets in this order. Whatever is left goes to Spend.</p>
-      <OrderContent order={draft} onChange={setDraft} />
-      {err && (
-        <div className="mt-4">
-          <ErrorNote>{err}</ErrorNote>
-        </div>
-      )}
-      <div className="mt-5 flex gap-2">
-        <Button type="button" variant="tonal" onClick={onClose} disabled={busy}>
-          Cancel
-        </Button>
-        <Button type="button" block disabled={!changed} loading={busy} onClick={save}>
-          Save order
-        </Button>
-      </div>
-    </Sheet>
-  );
-}
 
 /* ---------------------------------------------------------------- loading */
 

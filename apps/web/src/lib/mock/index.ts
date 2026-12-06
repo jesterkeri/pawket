@@ -490,6 +490,31 @@ export async function mockSaveFundingOrder(order: FundedPocket[], opts: { fail?:
   return { ok: true, order };
 }
 
+/* -------------------------------------------------------------------- Split */
+
+/** How every payment is split: each pocket's share (Spend gets what's left) and the order they fill. */
+export type SplitPage = {
+  currency: CurrencyCode;
+  rate: number;
+  shares: Record<PocketKind, number>;
+  order: FundedPocket[];
+  last: { usdc: number; from: string; at: string };
+};
+
+export async function getSplit(opts: { state?: HomeState } = {}): Promise<SplitPage> {
+  await wait(600);
+  if (opts.state === "error") throw new Error("We couldn’t load your split just now.");
+  const shares = Object.fromEntries(HOME_READY.pockets.map((p) => [p.kind, p.sharePercent])) as Record<PocketKind, number>;
+  return { currency: "NGN", rate: HOME_READY.rate.usdcToLocal, shares, order: [...HOME_READY.profile.fundingOrder], last: { usdc: 500, from: "Halden Studio", at: "2026-12-06" } };
+}
+
+/** Saves every pocket's share at once. Spend is always whatever is left. */
+export async function mockSaveSplit(shares: Record<PocketKind, number>, opts: { fail?: boolean } = {}): Promise<{ ok: true; shares: Record<PocketKind, number> } | { ok: false; reason: string }> {
+  await wait(800);
+  if (opts.fail) return { ok: false, reason: "We couldn’t change your split. Your old split still applies." };
+  return { ok: true, shares };
+}
+
 /* ----------------------------------------------------------------------- Me */
 
 export type MePage = {

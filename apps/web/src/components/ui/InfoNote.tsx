@@ -3,7 +3,7 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 
 /* Long explanations live behind an (i) button (Joshua, 6 Dec: "use an I info icon for long texts").
-   The rate attribution stays visible beside it, as CoinGecko asks. The bubble opens from the icon,
+   Its title shows beside it; the rate attribution stays visible at the row's end, as CoinGecko asks. The bubble opens from the icon,
    closes on Escape or a tap outside. */
 export function InfoNote({ label = "About these numbers", children, attribution = true }: { label?: string; children: ReactNode; attribution?: boolean }) {
   const [open, setOpen] = useState(false);
@@ -42,9 +42,14 @@ export function InfoNote({ label = "About these numbers", children, attribution 
       >
         i
       </button>
+      {/* Joshua 6 Dec: the (i) says what's inside, not "Data by Coingecko API" ("if people see that
+          they wont read it"). The credit stays visible, small, at the end of the row. */}
+      <button type="button" tabIndex={-1} aria-hidden onClick={() => setOpen((o) => !o)} className="min-w-0 truncate text-left text-[13px] font-medium text-text">
+        {label}
+      </button>
       {attribution && (
-        <a href="https://www.coingecko.com/en/api" target="_blank" rel="noreferrer" className="text-[12.5px] text-muted underline underline-offset-2 hover:text-text">
-          Data by Coingecko API
+        <a href="https://www.coingecko.com/en/api" target="_blank" rel="noreferrer" className="ml-auto shrink-0 text-[11.5px] text-muted underline underline-offset-2 hover:text-text">
+          Rates by CoinGecko
         </a>
       )}
       <div

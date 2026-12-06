@@ -376,7 +376,12 @@ function ShareSheet({ open, t, fail, onClose, onSaved }: { open: boolean; t: Est
           { value: "25", label: "25%" },
         ]}
       />
-      <p className="mt-3 px-1 text-[12.5px] text-muted">Changes apply to the next payment. What’s already in the pocket stays.</p>
+      <p className="mt-3 px-1 text-[12.5px] text-muted">
+        Changes apply to the next payment and come out of Spend. What’s already in the pocket stays.{" "}
+        <Link href="/split" className="font-medium text-text underline underline-offset-2">
+          See your whole split
+        </Link>
+      </p>
       {err && (
         <div className="mt-3">
           <ErrorNote>{err}</ErrorNote>

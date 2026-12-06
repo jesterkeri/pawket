@@ -4,10 +4,10 @@ import Link from "next/link";
 import { PetAvatar } from "@/components/brand/PetAvatar";
 import { Wordmark } from "@/components/brand/TuxedoCat";
 import { NetworkPill } from "@/components/ui/bits";
-import { Activity, Calculator, Calendar, Flag, Home, Invoice, Person, Plus, QrCode, Tax, TrendUp } from "@/components/ui/icons";
+import { Activity, Calculator, Calendar, Flag, Home, Invoice, Person, Plus, Pockets, QrCode, Tax, TrendUp } from "@/components/ui/icons";
 import { openReceive } from "@/components/receive/ReceiveSheet";
 
-export type NavKey = "home" | "agent" | "afford" | "invoices" | "bills" | "goals" | "activity" | "tax" | "me" | "escrow" | "yield";
+export type NavKey = "home" | "agent" | "afford" | "invoices" | "bills" | "goals" | "activity" | "tax" | "me" | "escrow" | "yield" | "split";
 
 /* Where an item shows: "both", "desktop" (sidebar only) or "phone" (tab bar only).
    Desktop lists every section. Phones keep five tabs: Bills, Goals and Activity sit under one
@@ -22,6 +22,7 @@ export const NAV: NavItem[] = [
   { key: "goals", label: "Goals", href: "/goals", Icon: Flag, where: "desktop" },
   { key: "activity", label: "Activity", href: "/activity", Icon: Activity, where: "desktop" },
   { key: "yield", label: "Yield", href: "/yield", Icon: TrendUp, where: "desktop" },
+  { key: "split", label: "Split", href: "/split", Icon: Pockets, where: "desktop" },
   // opens Activity, the first Money tab
   { key: "money", label: "Money", href: "/activity", Icon: Activity, where: "phone" },
   { key: "tax", label: "Tax", href: "/tax", Icon: Tax, where: "both" },
@@ -30,7 +31,7 @@ export const NAV: NavItem[] = [
 ];
 
 /** The phone tab that holds a page (Bills, Goals and Activity live under Money). */
-export const phoneTabFor = (k?: NavKey) => (k === "bills" || k === "goals" || k === "activity" || k === "yield" ? "money" : k);
+export const phoneTabFor = (k?: NavKey) => (k === "bills" || k === "goals" || k === "activity" || k === "yield" || k === "split" ? "money" : k);
 
 /* Desktop sidebar: a dark panel in both modes.
    During setup no item is active and the items are locked (none of those pages can open yet). */
