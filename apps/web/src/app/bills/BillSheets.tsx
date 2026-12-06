@@ -187,13 +187,13 @@ export function BillFormSheet({
     else setErr(r.reason);
   };
 
-  const field = "mt-2 h-[52px] w-full rounded-full bg-sunken px-5 text-[15px] outline-none placeholder:text-faint focus:ring-2 focus:ring-ink";
+  const field = "mt-2 h-[52px] w-full min-w-0 rounded-full bg-sunken px-5 text-[15px] outline-none placeholder:text-faint focus:ring-2 focus:ring-ink";
   const label = "block text-[13px] font-medium text-muted";
   const cardOn = isOn("card");
 
   return (
     <Sheet open={open} onClose={() => !busy && onClose()} title={bill ? `Edit ${bill.name}` : "Add a bill"}>
-      <form onSubmit={save} className="grid gap-5">
+      <form onSubmit={save} className="grid grid-cols-[minmax(0,1fr)] gap-5">
         <div>
           <label htmlFor="bill-name" className={label}>
             Name
