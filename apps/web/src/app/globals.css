@@ -57,12 +57,12 @@
   --pc-paw-line: #0b0b0c;
   --pc-toe: rgb(11 11 12 / 0.55);
 
-  /* Page wash: Caracal's exact recipe (full-height vertical gradient, tinted top, near-white middle,
-     warm bottom, plus a glow low on the left), with Caracal's mint top as cool tuxedo grey and its
-     brown bottom as amber. */
+  /* Page wash: Caracal's layering (full-height vertical gradient, tinted top, near-white middle,
+     tinted bottom, plus a glow low on the left) in Pawket's tuxedo greys. No amber in the wash:
+     amber stays a small accent (dots, ticks, the cat's eyes). */
   --wash:
-    radial-gradient(80% 22% at 15% 100%, rgb(242 183 5 / 0.3) 0%, rgb(242 183 5 / 0) 100%),
-    linear-gradient(180deg, #d5d7dc 0%, #e4e5e8 18%, #f3f3f2 42%, #f7f6f1 70%, #f6ecd2 92%, #f3e2b4 100%);
+    radial-gradient(80% 22% at 15% 100%, rgb(150 155 166 / 0.3) 0%, rgb(150 155 166 / 0) 100%),
+    linear-gradient(180deg, #d5d7dc 0%, #e4e5e8 18%, #f3f3f2 42%, #f6f6f5 70%, #e8e9ec 92%, #dddfe3 100%);
 
   --shadow-card: 0 1px 2px rgb(0 0 0 / 0.04), 0 6px 20px -12px rgb(0 0 0 / 0.1);
   --shadow-float: 0 1px 2px rgb(0 0 0 / 0.06), 0 16px 40px -12px rgb(0 0 0 / 0.22);
@@ -107,8 +107,8 @@
     --pc-blush: rgb(255 150 140 / 0.45);
     --pc-paw-line: rgb(255 255 255 / 0.5);
     --wash:
-      radial-gradient(80% 22% at 15% 100%, rgb(242 183 5 / 0.2) 0%, rgb(242 183 5 / 0) 100%),
-      linear-gradient(180deg, #1d1e23 0%, #131418 18%, #060607 42%, #030303 70%, #140f04 92%, #1e1605 100%);
+      radial-gradient(80% 22% at 15% 100%, rgb(255 255 255 / 0.06) 0%, rgb(255 255 255 / 0) 100%),
+      linear-gradient(180deg, #1d1e23 0%, #131418 18%, #060607 42%, #030303 70%, #0e0f11 92%, #16171b 100%);
     --shadow-card: none;
     --shadow-float: 0 1px 2px rgb(0 0 0 / 0.5), 0 16px 40px -12px rgb(0 0 0 / 0.8);
     --shadow-hero: inset 0 0 0 1.5px rgb(255 255 255 / 0.12), 0 22px 34px -8px rgb(0 0 0 / 0.6);
@@ -126,7 +126,9 @@
   --faint: #8f8d88;
   --ink: #ffffff;
   --on-ink: #000000;
-
+  --tux: #1d1d21;
+  --tux-hi: #5a5a5d;
+  --tux-lo: #151518;
   --amber-soft: #241c04;
   --on-amber-soft: #f6d77a;
   --amber-text: #f2c43a;
@@ -142,8 +144,8 @@
   --pc-blush: rgb(255 150 140 / 0.45);
   --pc-paw-line: rgb(255 255 255 / 0.5);
   --wash:
-    radial-gradient(80% 22% at 15% 100%, rgb(242 183 5 / 0.2) 0%, rgb(242 183 5 / 0) 100%),
-    linear-gradient(180deg, #1d1e23 0%, #131418 18%, #060607 42%, #030303 70%, #140f04 92%, #1e1605 100%);
+    radial-gradient(80% 22% at 15% 100%, rgb(255 255 255 / 0.06) 0%, rgb(255 255 255 / 0) 100%),
+    linear-gradient(180deg, #1d1e23 0%, #131418 18%, #060607 42%, #030303 70%, #0e0f11 92%, #16171b 100%);
   --shadow-card: none;
   --shadow-float: 0 1px 2px rgb(0 0 0 / 0.5), 0 16px 40px -12px rgb(0 0 0 / 0.8);
   --shadow-hero: inset 0 0 0 1.5px rgb(255 255 255 / 0.12), 0 22px 34px -8px rgb(0 0 0 / 0.6);
