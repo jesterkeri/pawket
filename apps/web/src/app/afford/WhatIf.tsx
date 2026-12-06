@@ -7,6 +7,15 @@ import { Segmented } from "@/components/ui/Segmented";
 import { Shape, type ShapeName } from "@/components/ui/Shape";
 import { StickyColumn } from "@/components/ui/StickyColumn";
 import { Alert, Calendar, Check, Flag, Gift, Piggy, Tax, Wallet } from "@/components/ui/icons";
+
+/* scissors for "Spend less" (not in the shared icon set) */
+const Scissors = ({ size = 18 }: { size?: number }) => (
+  <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+    <circle cx="6" cy="6" r="2.6" />
+    <circle cx="6" cy="18" r="2.6" />
+    <path d="M8.2 7.4 20 17M8.2 16.6 20 7" />
+  </svg>
+);
 import { MoneyProvider, useMoney } from "@/components/ui/money";
 import { billDate } from "@/lib/format";
 import { TWIN, runwayDays, whatIf, type WhatIf, type WhatIfResult } from "@/lib/mock";
@@ -22,6 +31,7 @@ const KINDS: { kind: Kind; title: string; line: string; shape: ShapeName; Icon: 
   { kind: "stop", title: "Income stops", line: "For a few months", shape: "clover", Icon: Wallet },
   { kind: "cost", title: "A new monthly cost", line: "Rent, a plan, a habit", shape: "flower", Icon: Calendar },
   { kind: "save", title: "Save more", line: "A bigger Goals share", shape: "sunny", Icon: Piggy },
+  { kind: "cut", title: "Spend less", line: "On one thing, every month", shape: "burst", Icon: Scissors },
 ];
 const VERDICT: Record<WhatIfResult["verdict"], { chip: string; tone: string }> = {
   fine: { chip: "Looks fine", tone: "bg-[color-mix(in_srgb,var(--good)_18%,transparent)] text-good-text" },
@@ -58,6 +68,59 @@ function Runway({ r }: { r: WhatIfResult }) {
           <p className="num mt-0.5 text-[17px] font-semibold">{runwayDays(TWIN, 0, true)} days</p>
         </div>
       </div>
+    </section>
+  );
+}
+
+/* what the averages come from (Joshua 7 Dec: "Yes, show it"): the last three months and spending by
+   category, from Bills and the "What was it for?" tags */
+function Basis() {
+  const fmt = useMoney();
+  const b = TWIN.basis;
+  const max = Math.max(...b.categories.map((c) => c.monthlyLocal));
+  const monthName = (m: string) => new Date(`${m}-01T12:00:00Z`).toLocaleDateString("en-GB", { month: "short", timeZone: "UTC" });
+  return (
+    <section className="card p-5 lg:p-6" aria-label="Based on your last 3 months">
+      <h2 className="text-[17px] font-semibold">Based on your last 3 months</h2>
+      <p className="mt-0.5 text-[13px] text-muted">
+        {billDate(b.from)} to {billDate(b.to)}
+      </p>
+      <div className="mt-4 grid grid-cols-2 gap-2">
+        <div className="rounded-[18px] bg-sunken px-4 py-3">
+          <p className="text-[12px] text-muted">Usually comes in</p>
+          <p className="num mt-0.5 text-[17px] font-semibold">{fmt.short(TWIN.monthlyIncomeLocal)}</p>
+          <p className="text-[11.5px] text-muted">a month</p>
+        </div>
+        <div className="rounded-[18px] bg-sunken px-4 py-3">
+          <p className="text-[12px] text-muted">Usually goes out</p>
+          <p className="num mt-0.5 text-[17px] font-semibold">{fmt.short(TWIN.monthlyCostsLocal)}</p>
+          <p className="text-[11.5px] text-muted">a month</p>
+        </div>
+      </div>
+      <p className="mt-3 text-[12.5px] text-muted">
+        {b.months.map((m) => `${monthName(m.month)}: ${fmt.short(m.inLocal)} in, ${fmt.short(m.outLocal)} out`).join(". ")}.
+      </p>
+      <p className="mt-4 text-[13px] font-semibold">Where a month goes</p>
+      <ul className="mt-2 grid gap-2">
+        {b.categories.map((c) => (
+          <li key={c.name} className="grid grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)_76px] items-center gap-3 text-[13.5px]">
+            <span className="truncate">{c.name}</span>
+            <span className="h-2 rounded-full bg-sunken">
+              <span className={`block h-full rounded-full ${c.kind === "bill" ? "bg-text/35" : "bg-[color-mix(in_srgb,var(--lavender)_85%,var(--text))]"}`} style={{ width: `${Math.max(4, (c.monthlyLocal / max) * 100)}%` }} />
+            </span>
+            <span className="num text-right font-medium">{fmt.short(c.monthlyLocal)}</span>
+          </li>
+        ))}
+      </ul>
+      <ul className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-[12px] text-muted" aria-hidden>
+        <li className="flex items-center gap-1.5">
+          <span className="size-2.5 rounded-full bg-text/35" /> Bills
+        </li>
+        <li className="flex items-center gap-1.5">
+          <span className="size-2.5 rounded-full bg-[color-mix(in_srgb,var(--lavender)_85%,var(--text))]" /> Everyday spending
+        </li>
+      </ul>
+      <p className="mt-3 text-[12.5px] leading-snug text-muted">Categories come from your bills and the “What was it for?” tags on what you send. Anything untagged is Other.</p>
     </section>
   );
 }
@@ -183,6 +246,10 @@ function WhatIfInner() {
   const [costAmt, setCostAmt] = useState("40,000");
   const [costLabel, setCostLabel] = useState("");
   const [extra, setExtra] = useState<"5" | "10" | "15">("5");
+  const cuttable = TWIN.basis.categories.filter((c) => c.kind === "spend");
+  const [cutCat, setCutCat] = useState(cuttable[0].name);
+  const [cutAmt, setCutAmt] = useState("30,000");
+  const cutMax = cuttable.find((c) => c.name === cutCat)?.monthlyLocal ?? 0;
 
   const s: WhatIf =
     kind === "buy"
@@ -191,9 +258,11 @@ function WhatIfInner() {
         ? { kind, months: Number(stopMonths), useGoals }
         : kind === "cost"
           ? { kind, monthlyLocal: num(costAmt), label: costLabel.trim() }
-          : { kind, extra: Number(extra) / 100 };
+          : kind === "save"
+            ? { kind, extra: Number(extra) / 100 }
+            : { kind, category: cutCat, lessLocal: Math.min(num(cutAmt), cutMax) };
   const r = whatIf(s);
-  const ready = (kind !== "buy" || num(buyAmt) > 0) && (kind !== "cost" || num(costAmt) > 0);
+  const ready = (kind !== "buy" || num(buyAmt) > 0) && (kind !== "cost" || num(costAmt) > 0) && (kind !== "cut" || num(cutAmt) > 0);
 
   const field = "mt-2 h-[52px] w-full min-w-0 rounded-full bg-sunken px-5 text-[15px] outline-none placeholder:text-faint focus:ring-2 focus:ring-ink";
   const label = "block text-[13px] font-medium text-muted";
@@ -210,6 +279,7 @@ function WhatIfInner() {
         <Peek mood="forecasting" className="mt-14">
           <Runway r={r} />
         </Peek>
+        <Basis />
         <InfoNote label="How this is worked out">
           <span className="grid gap-2">
             <span className="block">Pawket uses your last three months: what usually comes in, what bills and everyday spending usually cost, and your split.</span>
@@ -221,7 +291,7 @@ function WhatIfInner() {
 
       <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] content-start gap-5">
         <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)] gap-2" role="radiogroup" aria-label="What if">
-          {KINDS.map((k) => {
+          {KINDS.map((k, i) => {
             const on = kind === k.kind;
             return (
               <button
@@ -230,7 +300,7 @@ function WhatIfInner() {
                 role="radio"
                 aria-checked={on}
                 onClick={() => setKind(k.kind)}
-                className={`state flex min-w-0 items-center gap-3 rounded-[22px] p-3 text-left transition-[background-color,box-shadow] duration-200 ${
+                className={`state flex min-w-0 items-center gap-3 rounded-[22px] p-3 text-left ${KINDS.length % 2 && i === KINDS.length - 1 ? "col-span-2" : ""} transition-[background-color,box-shadow] duration-200 ${
                   on ? "fill-lavender" : "bg-card shadow-[0_0_0_1px_var(--border)]"
                 }`}
               >
@@ -356,6 +426,38 @@ function WhatIfInner() {
               />
               <p className="mt-2 px-1 text-[12.5px] text-muted">It comes out of Spend. Today {Math.round(TWIN.goalsShare * 100)}% of each payment goes to Goals.</p>
             </div>
+          )}
+          {kind === "cut" && (
+            <>
+              <div>
+                <span className={label}>On what?</span>
+                <div className="mt-2 flex flex-wrap gap-1.5" role="radiogroup" aria-label="On what">
+                  {cuttable.map((c) => (
+                    <button
+                      key={c.name}
+                      type="button"
+                      role="radio"
+                      aria-checked={cutCat === c.name}
+                      onClick={() => setCutCat(c.name)}
+                      className={`state h-9 rounded-full px-3.5 text-[13px] font-medium ${cutCat === c.name ? "fill-lavender" : "bg-sunken text-muted"}`}
+                    >
+                      {c.name}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <div>
+                <label htmlFor={`${uid}-cut`} className={label}>
+                  How much less a month?
+                </label>
+                {money(`${uid}-cut`, cutAmt, setCutAmt)}
+                <p className={`mt-2 px-1 text-[12.5px] ${num(cutAmt) > cutMax ? "text-error" : "text-muted"}`}>
+                  {num(cutAmt) > cutMax
+                    ? `You only spend about ${fmt.short(cutMax)} a month on ${cutCat.toLowerCase()}, so Pawket uses that.`
+                    : `You spend about ${fmt.short(cutMax)} a month on ${cutCat.toLowerCase()}.`}
+                </p>
+              </div>
+            </>
           )}
         </section>
 

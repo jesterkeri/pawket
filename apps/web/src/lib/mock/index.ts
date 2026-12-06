@@ -499,6 +499,14 @@ export type Twin = {
   spendShare: number;
   goal: { name: string; leftLocal: number; date: string };
   today: string;
+  /** what the averages come from (Joshua 7 Dec: "Yes, show it"): the last three months, and monthly
+   *  spending by category from Bills and the "What was it for?" tags (untagged goes under Other) */
+  basis: {
+    from: string;
+    to: string;
+    months: { month: string; inLocal: number; outLocal: number }[];
+    categories: { name: string; monthlyLocal: number; kind: "bill" | "spend" }[];
+  };
 };
 export const TWIN: Twin = {
   currency: "NGN",
@@ -512,13 +520,32 @@ export const TWIN: Twin = {
   spendShare: 0.3,
   goal: { name: "New laptop", leftLocal: 690000, date: "2027-02-28" },
   today: "2026-12-07",
+  basis: {
+    from: "2026-09-01",
+    to: "2026-11-30",
+    months: [
+      { month: "2026-09", inLocal: 2410000, outLocal: 745000 },
+      { month: "2026-10", inLocal: 2860000, outLocal: 812000 },
+      { month: "2026-11", inLocal: 2530000, outLocal: 783000 },
+    ],
+    categories: [
+      { name: "Rent", monthlyLocal: 300000, kind: "bill" },
+      { name: "Other bills", monthlyLocal: 150000, kind: "bill" },
+      { name: "Food", monthlyLocal: 140000, kind: "spend" },
+      { name: "Transport", monthlyLocal: 70000, kind: "spend" },
+      { name: "Family", monthlyLocal: 60000, kind: "spend" },
+      { name: "Shopping", monthlyLocal: 40000, kind: "spend" },
+      { name: "Other", monthlyLocal: 20000, kind: "spend" },
+    ],
+  },
 };
 
 export type WhatIf =
   | { kind: "buy"; amountLocal: number; months: number; label: string }
   | { kind: "stop"; months: number; useGoals: boolean }
   | { kind: "cost"; monthlyLocal: number; label: string }
-  | { kind: "save"; extra: number };
+  | { kind: "save"; extra: number }
+  | { kind: "cut"; category: string; lessLocal: number };
 export type WhatIfResult = {
   verdict: "fine" | "tight" | "no";
   headline: string;
@@ -555,6 +582,7 @@ export function whatIf(s: WhatIf, t: Twin = TWIN): WhatIfResult {
     if (s.kind === "stop" && m <= s.months) change = -t.monthlyCostsLocal;
     if (s.kind === "cost") change = monthly - s.monthlyLocal;
     if (s.kind === "save") change = monthly - t.monthlyIncomeLocal * s.extra;
+    if (s.kind === "cut") change = monthly + s.lessLocal;
     if (s.kind === "buy" && m === s.months) change = monthly - s.amountLocal;
     then += change;
     months.push({ month: addMonths(t.today, m).slice(0, 7), now: Math.round(now), then: Math.round(then) });
@@ -619,6 +647,23 @@ export function whatIf(s: WhatIf, t: Twin = TWIN): WhatIfResult {
         { name: "Rent and subscriptions", status: "covered", detail: "Still covered every month" },
         tax,
         { name: t.goal.name, status: "on-track", detail: `${dayLabel(date)} instead of ${dayLabel(t.goal.date)}` },
+      ],
+    };
+  }
+  if (s.kind === "cut") {
+    const days = runwayDays(t, -s.lessLocal);
+    const cat = s.category.toLowerCase();
+    return {
+      verdict: "fine",
+      headline: `${days - runwayBefore} more ${days - runwayBefore === 1 ? "day" : "days"} of runway`,
+      sentence: `Spending ${ngnShort(s.lessLocal)} less on ${cat} a month leaves that much more in Spend, about ${ngnShort(s.lessLocal * 12)} over a year, and stretches your runway from ${runwayBefore} to ${days} days.`,
+      runwayDays: days,
+      runwayBefore,
+      months,
+      checks: [
+        { name: "Rent and subscriptions", status: "covered", detail: "Still covered every month" },
+        tax,
+        { name: t.goal.name, status: "on-track", detail: `On track for ${dayLabel(t.goal.date)}, sooner if you move the difference to Goals` },
       ],
     };
   }
