@@ -1,13 +1,11 @@
 "use client";
 
-import Link from "next/link";
 import { useEffect, useState, useSyncExternalStore } from "react";
-import { Shape } from "@/components/ui/Shape";
 import { Sheet } from "@/components/ui/Sheet";
 import { QR } from "@/components/ui/QR";
 import { Button } from "@/components/ui/Button";
 import { Segmented } from "@/components/ui/Segmented";
-import { Check, ChevronRight, Copy, Invoice, Send } from "@/components/ui/icons";
+import { Check, Copy, Send } from "@/components/ui/icons";
 import { MY_HANDLE, MY_WALLET, USDC_MINT_DEVNET } from "@/lib/mock";
 
 /* Receive USDC (Joshua, 6 Dec: "users can receive money from both invoices and address", then a
@@ -18,7 +16,7 @@ import { MY_HANDLE, MY_WALLET, USDC_MINT_DEVNET } from "@/lib/mock";
    - Address: the Solana wallet itself. A plain transfer must be USDC on Solana, but a sender on another
      chain can still reach it through any CCTP app with this address as the destination: payment links
      and invoices are a convenience, not a CCTP requirement (Joshua, 6 Dec).
-   - Invoice: a pay link for an exact amount, for a specific job.
+   Invoices live on the Invoices page (Joshua, 6 Dec: not in Receive).
    Everything settles as USDC on Solana. Money from the pay link or the address has no invoice saying
    what it was, so Pawket asks ("Money arrived" on Activity) before splitting it.
    Opens from the + menu, the round button in the sidebar, or any #receive link. */
@@ -121,22 +119,6 @@ export function ReceiveSheet() {
         )}
       </div>
 
-      <Link
-        href="/invoices/new"
-        onClick={close}
-        className="state mt-4 flex items-center gap-4 rounded-[24px] bg-card p-4 shadow-[0_0_0_1px_var(--border)]"
-      >
-        <Shape name="cookie" fill="var(--lavender)" className="size-11 shrink-0">
-          <span className="grid text-on-lavender">
-            <Invoice size={20} />
-          </span>
-        </Shape>
-        <span className="min-w-0 flex-1">
-          <span className="block text-[16px] font-semibold">Create an invoice</span>
-          <span className="block text-[13px] leading-snug text-muted">Ask for an exact amount for a job. Paid invoices are split into your pockets straight away.</span>
-        </span>
-        <ChevronRight size={18} className="shrink-0 text-muted" />
-      </Link>
 
       <p className="mt-4 rounded-[18px] bg-amber-soft px-4 py-3 text-[13px] leading-snug text-on-amber-soft">
         <b className="font-semibold">Money without an invoice waits for you.</b> Pawket asks what it was (pay for work, your own money, a refund) before splitting it into
