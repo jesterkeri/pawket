@@ -16,7 +16,8 @@ import { Segmented } from "@/components/ui/Segmented";
 import { Sheet } from "@/components/ui/Sheet";
 import { StickyColumn } from "@/components/ui/StickyColumn";
 import { billDate, clock, splitFigure } from "@/lib/format";
-import { POCKET_INFO, activityCsv, getActivity, type ActivityPage, type HomeState, type PocketKind, type Transaction } from "@/lib/mock";
+import { ARRIVAL_INFO, POCKET_INFO, activityCsv, getActivity, type ActivityPage, type HomeState, type PocketKind, type Transaction } from "@/lib/mock";
+import { ArrivedNote, SortSheet } from "./Arrived";
 
 type Dir = "all" | "in" | "out";
 const POCKETS: PocketKind[] = ["bills", "tax", "goals", "buffer", "spend"];
@@ -97,8 +98,9 @@ function Row({ t, pocket, onOpen, first, last }: { t: Transaction; pocket: Pocke
   const usdc = shareFor(t, pocket);
   const local = t.amountUsdc ? (t.localAtTime * usdc) / t.amountUsdc : 0;
   const sign = t.direction === "in" ? "+" : t.direction === "out" ? "−" : "";
-  const sub =
-    pocket && t.direction === "in"
+  const sub = t.unsorted
+    ? "Not sorted yet"
+    : pocket && t.direction === "in"
       ? `Into ${POCKET_INFO[pocket].name}, ${billDate(t.at.slice(0, 10)).replace(/^\S+ /, "")}`
       : `${t.detail}, ${billDate(t.at.slice(0, 10)).replace(/^\S+ /, "")}`;
   return (
@@ -146,7 +148,7 @@ function Line({ k, v, sub }: { k: string; v: ReactNode; sub?: ReactNode }) {
   );
 }
 
-function TxSheet({ t, onClose }: { t: Transaction | null; onClose: () => void }) {
+function TxSheet({ t, onClose, onSort }: { t: Transaction | null; onClose: () => void; onSort: (t: Transaction) => void }) {
   const fmt = useMoney();
   const two = (n: number) => n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const nowLocal = t ? t.amountUsdc * fmt.rate : 0;
@@ -186,6 +188,24 @@ function TxSheet({ t, onClose }: { t: Transaction | null; onClose: () => void })
             <Line k="Network fee" v="Paid by Pawket" />
           </div>
 
+          {t.unsorted && (
+            <div className="mt-5 rounded-[20px] bg-amber-soft p-4 text-on-amber-soft">
+              <p className="text-[14px] leading-relaxed">
+                <b className="font-semibold">Not in your pockets yet.</b> It came straight to your address without an invoice, so Pawket waits for you to say what it was.
+              </p>
+              <Button className="mt-3" size="md" onClick={() => onSort(t)}>
+                What is it?
+              </Button>
+            </div>
+          )}
+          {t.sortedAs && (
+            <p className="mt-5 px-1 text-[13px] text-muted">
+              You said: {ARRIVAL_INFO[t.sortedAs].label.toLowerCase()}. {ARRIVAL_INFO[t.sortedAs].income ? "Counted as income." : "Not counted as income."}{" "}
+              <button type="button" onClick={() => onSort(t)} className="font-medium text-text underline underline-offset-2">
+                Change
+              </button>
+            </p>
+          )}
           {t.direction === "in" && t.split && (
             <>
               <p className="mt-5 text-[12px] font-semibold text-muted">Where it went, in your funding order</p>
@@ -260,6 +280,7 @@ export function ActivityPanel() {
   const [dir, setDir] = useState<Dir>("all");
   const [pocket, setPocket] = useState<PocketKind | null>(fromUrl && POCKETS.includes(fromUrl) ? fromUrl : null);
   const [open, setOpen] = useState<Transaction | null>(null);
+  const [sorting, setSorting] = useState<Transaction | null>(null);
 
   useEffect(() => {
     if (demo === "loading") return;
@@ -269,8 +290,9 @@ export function ActivityPanel() {
         if (!live) return;
         setData(d);
         // /activity#act_19 (from a paid invoice) opens that payment
+        // (an unsorted one, from the bell's "Money arrived", opens the question instead)
         const hit = d.items.find((t) => `#${t.id}` === window.location.hash);
-        if (hit) setOpen(hit);
+        if (hit) (hit.unsorted ? setSorting : setOpen)(hit);
       })
       .catch((e: Error) => live && setError(e.message));
     return () => {
@@ -338,6 +360,7 @@ export function ActivityPanel() {
             </StickyColumn>
 
             <div className="grid min-w-0 content-start gap-5">
+              <ArrivedNote items={data.items.filter((t) => t.unsorted)} onSort={setSorting} />
               {/* filters */}
               <div className="enter grid gap-3" style={{ "--i": 1 } as React.CSSProperties}>
                 <Segmented
@@ -409,7 +432,27 @@ export function ActivityPanel() {
           </div>
         )}
       </div>
-      <TxSheet t={open} onClose={() => setOpen(null)} />
+      <TxSheet
+        t={open}
+        onClose={() => setOpen(null)}
+        onSort={(t) => {
+          setOpen(null);
+          setSorting(t);
+        }}
+      />
+      <SortSheet
+        t={sorting}
+        fail={params.get("fail") === "sort"}
+        onClose={() => {
+          setSorting(null);
+          if (window.location.hash) window.history.replaceState(null, "", window.location.pathname + window.location.search);
+        }}
+        onSorted={(t) => {
+          setData((d) => (d ? { ...d, items: d.items.map((x) => (x.id === t.id ? t : x)) } : d));
+          setSorting(null);
+          setOpen(t);
+        }}
+      />
     </MoneyProvider>
   );
 }

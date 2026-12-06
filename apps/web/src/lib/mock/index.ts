@@ -206,6 +206,8 @@ export type HomeSummary = {
   setAsideLocal: number;
   companion: { text: string; at: string; paymentId?: string } | null;
   invoices: { waiting: number; overdue: number; waitingUsdc: number; waitingLocal: number };
+  /** money sent straight to the address that the user hasn't sorted yet (no invoice said what it was) */
+  arrived: { count: number; id: string; amountUsdc: number; amountLocal: number; at: string } | null;
   nextBill: (Pick<Bill, "id" | "name" | "amount" | "currency" | "dueDate" | "status"> & { daysUntil: number }) | null;
   billsLeftThisMonth: number;
   pockets: Pocket[];
@@ -329,6 +331,7 @@ const HOME_READY: HomeSummary = {
     paymentId: "pay_0142",
   },
   invoices: { waiting: 2, overdue: 1, waitingUsdc: 1047.69, waitingLocal: ng(1047.69) },
+  arrived: { count: 1, id: "act_21", amountUsdc: 120, amountLocal: ng(120), at: "2026-12-06T11:02:00Z" },
   nextBill: { id: "bill_internet", name: "Internet", amount: 28000, currency: "NGN", dueDate: "2026-12-09", status: "covered", daysUntil: 3 },
   billsLeftThisMonth: 4,
   pockets: [
@@ -373,6 +376,7 @@ const HOME_NEW: HomeSummary = {
   setAsideLocal: 0,
   companion: null,
   invoices: { waiting: 0, overdue: 0, waitingUsdc: 0, waitingLocal: 0 },
+  arrived: null,
   nextBill: null,
   billsLeftThisMonth: 0,
   pockets: HOME_READY.pockets.map((p) => ({ ...p, balanceUsdc: 0, localValue: 0 })),
@@ -390,6 +394,11 @@ const HOME_NEW: HomeSummary = {
 };
 
 export type HomeState = "ready" | "new" | "error";
+
+/** the user's own Solana wallet (devnet) and Circle's devnet USDC mint */
+export const MY_WALLET = "7xKp3QvNfW2mR8tLcY9dJ4hB6sE1aZqU5gT0nV3pM2kD";
+export const USDC_MINT_DEVNET = "4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU";
+
 
 /** Home data. state: "new" = signed up, nothing received yet; "error" = the request fails. */
 export async function getHome(opts: { state?: HomeState } = {}): Promise<HomeSummary> {
@@ -495,7 +504,7 @@ export async function getMe(opts: { state?: HomeState } = {}): Promise<MePage> {
   return {
     user: mockSession.get(),
     profile: { ...HOME_READY.profile, fundingOrder: [...HOME_READY.profile.fundingOrder] },
-    wallet: "7xKp3QvNfW2mR8tLcY9dJ4hB6sE1aZqU5gT0nV3pM2kD",
+    wallet: MY_WALLET,
     network: "devnet",
     joined: "2026-10-02",
     rate: HOME_READY.rate,
@@ -744,7 +753,14 @@ export type Transaction = Omit<ActivityItem, "direction"> & {
   invoiceId?: string;
   /** Short wallet address of the other side, when there is one */
   wallet?: string;
+  /** Money in straight to the address (no invoice): not split until the user says what it is */
+  unsorted?: boolean;
+  /** what the user said it was, once sorted */
+  sortedAs?: ArrivalKind;
 };
+
+/** What a payment straight to the address was (Caracal's "Money arrived" sorting). */
+export type ArrivalKind = "work" | "own" | "refund" | "other";
 
 export type ActivityPage = {
   currency: CurrencyCode;
@@ -769,6 +785,7 @@ const tx = (id: string) => `https://explorer.solana.com/tx/${id}?cluster=devnet`
 const at = (usdc: number, rate: number) => r2(usdc * rate);
 
 const ACTIVITY: Transaction[] = [
+  { id: "act_21", direction: "in", counterparty: "An address Pawket doesn’t know", detail: "Sent straight to your address", at: "2026-12-06T11:02:00Z", amountUsdc: 120, rateAtTime: 1612.4, localAtTime: at(120, 1612.4), rateSource: "CoinGecko", wallet: "9fQk...Wd3E", unsorted: true, txUrl: tx("5nRw8kTq3mXb7vLc2pYs9dZa4hGf1eJu6oQi") },
   { id: "act_19", direction: "in", counterparty: "Halden Studio", detail: "Invoice INV-0012", invoiceId: "INV-0012", at: "2026-12-06T09:14:00Z", amountUsdc: 500, rateAtTime: 1612.4, localAtTime: 806200, rateSource: "CoinGecko", wallet: "Hx7q...9Lm2", split: { bills: 260, tax: 75, spend: 165 }, txUrl: tx("4hQx9pVd2mLwB7sN3kRf8tYc6zGa1eJu5oPn") },
   { id: "act_20", direction: "out", counterparty: "Tunde Bakare", detail: "Sent from Spend", at: "2026-12-04T18:22:00Z", amountUsdc: 40, rateAtTime: 1610.4, localAtTime: at(40, 1610.4), rateSource: "CoinGecko", pocket: "spend", wallet: "Tb4k...2Qw8", txUrl: tx("7tBq2kXn5wRm9vLc3pYs8dZa1hGf6eJu4oMi") },
   { id: "act_18", direction: "in", counterparty: "Northbeam Ltd", detail: "Invoice INV-0010", invoiceId: "INV-0010", at: "2026-12-02T15:40:00Z", amountUsdc: 650, rateAtTime: 1609.9, localAtTime: 1046435, rateSource: "CoinGecko", wallet: "Nb2w...7Kp4", split: { bills: 260, tax: 97.5, goals: 65, buffer: 32.5, spend: 195 }, txUrl: tx("2kZt7wQe4rYb9nVc1mXs6pLd3hGf8jUa5oTi") },
@@ -1057,4 +1074,79 @@ export async function mockCancelInvoice(id: string, opts: { fail?: boolean } = {
 export async function getInvoice(id: string): Promise<Invoice | null> {
   await wait(400);
   return INVOICES.find((i) => i.id === id) ?? null;
+}
+
+/* ------------------------------------------------------- Money arrived (sorting) */
+
+/** Where a sorted payment goes and whether it counts as income (for tax). */
+export const ARRIVAL_INFO: Record<ArrivalKind, { label: string; line: string; income: boolean }> = {
+  work: { label: "Payment for my work", line: "Split into your pockets like an invoice, and counted as income.", income: true },
+  own: { label: "My own money", line: "From another wallet of yours. Goes to Spend, not counted as income.", income: false },
+  refund: { label: "A refund", line: "Money coming back to you. Goes to Spend, not counted as income.", income: false },
+  other: { label: "Something else", line: "A gift or anything else. Goes to Spend, not counted as income.", income: false },
+};
+
+/** Sorts a payment that came straight to the address. "work" splits it by the funding order. */
+export async function mockSortPayment(t: Transaction, kind: ArrivalKind, opts: { fail?: boolean } = {}): Promise<{ ok: true; tx: Transaction } | { ok: false; reason: string }> {
+  await wait(900);
+  if (opts.fail) return { ok: false, reason: "We couldn’t sort it just now. The money is safe in your wallet." };
+  const u = t.amountUsdc;
+  const split: Partial<Record<PocketKind, number>> =
+    kind === "work" ? { bills: r2(u * 0.4), tax: r2(u * 0.15), goals: r2(u * 0.1), buffer: r2(u * 0.05), spend: r2(u * 0.3) } : { spend: u };
+  return {
+    ok: true,
+    tx: { ...t, unsorted: false, sortedAs: kind, split, detail: kind === "work" ? "Payment for work, no invoice" : ARRIVAL_INFO[kind].label },
+  };
+}
+
+/* ------------------------------------------------------------- Pay page (public) */
+
+export type PublicInvoiceState = "open" | "paid" | "cancelled" | "missing";
+export type PublicInvoice = {
+  state: PublicInvoiceState;
+  invoice: Invoice | null;
+  /** who is asking to be paid (shown to the client: the pay page never leaves them guessing) */
+  from: { name: string; city: string; wallet: string };
+  quotes: PayQuote[];
+  rate: HomeSummary["rate"];
+  /** a token in the payer's wallet that looks like one we accept but isn't (scam-token flag) */
+  lookalike?: { symbol: string; mint: string; reason: string };
+};
+
+const PAYER_QUOTES = (usdcAmount: number): PayQuote[] => [
+  { token: "USDC", payAmount: usdcAmount, networkFee: 0, feeSponsored: true, freelancerReceivesUsdc: usdcAmount, safety: { verdict: "safe", reasons: ["Circle’s USDC, the verified mint", "CoinGecko price $1.00"] }, expiresAt: "2026-12-06T14:30:00Z" },
+  { token: "USDT", payAmount: r2(usdcAmount * 1.0004), networkFee: 0, feeSponsored: true, freelancerReceivesUsdc: usdcAmount, safety: { verdict: "safe", reasons: ["Tether’s USDT, the verified mint", "Swapped to USDC on the way, at the CoinGecko price"] }, expiresAt: "2026-12-06T14:30:00Z" },
+  { token: "SOL", payAmount: Math.round((usdcAmount / 228.4) * 1.005 * 10000) / 10000, networkFee: 0, feeSponsored: true, freelancerReceivesUsdc: usdcAmount, safety: { verdict: "caution", reasons: ["SOL’s price moves, so the amount is fixed for 10 minutes", "Up to 0.5% extra covers the swap; anything unused comes back"] }, expiresAt: "2026-12-06T14:15:00Z" },
+];
+
+/** The invoice a client opens from a pay link. ?state= previews: paid, cancelled, missing, scam (a lookalike token in the payer's wallet). */
+export async function getPublicInvoice(id: string, opts: { state?: string } = {}): Promise<PublicInvoice> {
+  await wait(700);
+  const inv = INVOICES.find((i) => i.id === id) ?? null;
+  const from = { name: "Ada Okafor", city: "Lagos", wallet: "7xKp...pM2kD" };
+  let state: PublicInvoiceState = !inv ? "missing" : inv.status === "paid" ? "paid" : inv.status === "cancelled" ? "cancelled" : inv.status === "draft" ? "missing" : "open";
+  if (opts.state === "paid" || opts.state === "cancelled" || opts.state === "missing") state = opts.state;
+  return {
+    state,
+    invoice: inv,
+    from,
+    quotes: inv ? PAYER_QUOTES(inv.quoteUsdc) : [],
+    rate: HOME_READY.rate,
+    lookalike: opts.state === "scam" ? { symbol: "USDC", mint: "UsDCx...k91P", reason: "Same name as USDC, but not Circle’s token: no CoinGecko listing and no real price." } : undefined,
+  };
+}
+
+export type PayResult = { ok: true; txUrl: string; paidAt: string } | { ok: false; reason: string; cancelled?: boolean };
+
+/** Chains a client can pay USDC from: Circle's CCTP burns it there and mints it on Solana (Joshua, 6 Dec). */
+export const CCTP_CHAINS = ["Ethereum", "Base", "Arbitrum", "Optimism", "Avalanche", "Polygon"] as const;
+export type CctpChain = (typeof CCTP_CHAINS)[number];
+
+/** The client pays from their own wallet: a Solana token, or USDC from another chain over CCTP.
+ *  fail = network error, reject = they cancelled in their wallet. */
+export async function mockPayInvoice(id: string, token: PayToken | { cctp: CctpChain }, opts: { fail?: boolean; reject?: boolean } = {}): Promise<PayResult> {
+  await wait(1800);
+  if (opts.reject) return { ok: false, cancelled: true, reason: "Payment not sent. Nothing left your wallet." };
+  if (opts.fail) return { ok: false, reason: "The network didn’t answer, so nothing was sent. Try again in a moment." };
+  return { ok: true, txUrl: tx("3uYw9kPq2nXb8vLc5pRs1dZa7hGf4eJu6oTi"), paidAt: "2026-12-06T14:05:00Z" };
 }

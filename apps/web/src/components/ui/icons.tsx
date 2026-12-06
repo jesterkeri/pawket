@@ -106,6 +106,9 @@ export const SignOut = ({ size = 18, className }: P) => (
 export const Palette = ({ size = 20, className }: P) => (
   <svg {...base(size)} className={className}><path d="M12 3.5a8.5 8.5 0 000 17c1.2 0 1.8-.8 1.8-1.7 0-1.2-1-1.5-1-2.6 0-.9.7-1.6 1.6-1.6h2.1a3.9 3.9 0 003.9-3.9C20.4 6.6 16.6 3.5 12 3.5z" /><circle cx="7.8" cy="11.2" r="1.1" fill="currentColor" stroke="none" /><circle cx="10.4" cy="7.4" r="1.1" fill="currentColor" stroke="none" /><circle cx="15" cy="7.6" r="1.1" fill="currentColor" stroke="none" /></svg>
 );
+export const QrCode = ({ size = 20, className }: P) => (
+  <svg {...base(size)} className={className}><rect x="4" y="4" width="6" height="6" rx="1.2" /><rect x="14" y="4" width="6" height="6" rx="1.2" /><rect x="4" y="14" width="6" height="6" rx="1.2" /><path d="M14 14h2.5v2.5H14zM17.5 17.5H20V20h-2.5zM14 19.5v.5M19.5 14h.5" /></svg>
+);
 export const Cloud = ({ size = 20, className }: P) => (
   <svg {...base(size)} className={className}><path d="M7 18.5h10a4 4 0 00.6-7.95A5.5 5.5 0 006.9 9.6 4.5 4.5 0 007 18.5z" /></svg>
 );

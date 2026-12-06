@@ -1535,22 +1535,39 @@ body {
   rotate: 16deg;
 }
 
-/* writing (Invoices, Joshua 6 Dec: every page with the main card gets its own emote): a pencil rises
-   in the right paw; the cat looks down at the card, tongue out in concentration, and writes in quick
-   little strokes; a last flourish, a pleased squint, then the pencil goes back down */
-.cat .cat-pencil,
-.cat .cat-blep {
-  opacity: 0;
+/* writing (Invoices, Joshua 6 Dec: "use the invoice caracal paper along with the pencil"): Pawket holds
+   a little invoice up between its paws, in front of the card, and writes the amount on it with the
+   pencil; eyes down on the paper, a last flourish, a pleased squint. At night it dozes holding them. */
+.cat-paws .cat-paper,
+.cat-paws .cat-pencil {
+  display: none;
 }
-.cat .cat-pencil {
+.cat-paws[data-prop="pencil"] :is(.cat-paper, .cat-pencil) {
+  display: inline;
+}
+.cat-paws .cat-paper {
   transform-box: fill-box;
-  transform-origin: 20% 100%;
+  transform-origin: 50% 100%;
 }
-.cat[data-mood="writing"] .cat-pencil {
-  animation: cat-pencil 5.2s infinite;
+.cat-paws .cat-paper-ink {
+  stroke-dasharray: 1;
+  stroke-dashoffset: 0;
 }
-.cat[data-mood="writing"] .cat-blep {
-  animation: cat-blep 5.2s infinite;
+/* holding it: the left paw on the paper's edge, the right one on the pencil */
+.cat-paws[data-prop="pencil"] .cat-paw-l {
+  transform: translate(12px, 1px);
+}
+.cat-paws[data-prop="pencil"] .cat-paw-r {
+  transform: translate(-6px, 4px);
+}
+.cat-paws[data-mood="writing"] .cat-paw-r {
+  animation: cat-write-paw 5.2s var(--ease-standard) infinite;
+}
+.cat-paws[data-mood="writing"] .cat-paper-ink {
+  animation: cat-write-ink 5.2s linear infinite;
+}
+.cat-paws[data-mood="writing"] .cat-paper {
+  animation: cat-write-paper 5.2s var(--ease-standard) infinite;
 }
 .cat[data-mood="writing"] .cat-pupil {
   animation: cat-write-look 5.2s var(--ease-standard) infinite;
@@ -1564,160 +1581,289 @@ body {
 .cat[data-mood="writing"] .cat-head {
   animation: cat-write-head 5.2s var(--ease-standard) infinite;
 }
-.cat-paws[data-mood="writing"] .cat-paw-r {
-  animation: cat-write-paw 5.2s var(--ease-standard) infinite;
+/* the paw moves the pencil along the amount line in quick little strokes, then a flourish */
+@keyframes cat-write-paw {
+  0%,
+  8% { transform: translate(-6px, 4px); }
+  14% { transform: translate(-27px, 8px) rotate(-4deg); }
+  18% { transform: translate(-24px, 7px) rotate(-4deg); }
+  21% { transform: translate(-22px, 8.5px) rotate(-4deg); }
+  24% { transform: translate(-19px, 7px) rotate(-4deg); }
+  27% { transform: translate(-17px, 8.5px) rotate(-4deg); }
+  30% { transform: translate(-14px, 7px) rotate(-4deg); }
+  33% { transform: translate(-12px, 8.5px) rotate(-4deg); }
+  36% { transform: translate(-9px, 7px) rotate(-4deg); }
+  39% { transform: translate(-7px, 8.5px) rotate(-4deg); }
+  44% { transform: translate(-3px, 1px) rotate(-10deg); }
+  48% { transform: translate(-1px, 7px) rotate(-2deg); }
+  54%,
+  100% { transform: translate(-6px, 4px); }
 }
-@keyframes cat-pencil {
+/* the amount appears as it's written, stays a moment, then a fresh page */
+@keyframes cat-write-ink {
+  0%,
+  12% { stroke-dashoffset: 1; }
+  40%,
+  88% { stroke-dashoffset: 0; }
+  92%,
+  100% { stroke-dashoffset: 1; }
+}
+@keyframes cat-write-paper {
+  0%,
+  44% { rotate: 0deg; }
+  50% { rotate: -3deg; }
+  56%,
+  100% { rotate: 0deg; }
+}
+/* eyes down on the paper, following the pencil along */
+@keyframes cat-write-look {
+  0%,
+  8% { transform: none; }
+  14% { transform: translate(-2px, 3px); }
+  40% { transform: translate(2px, 3px); }
+  52%,
+  100% { transform: none; }
+}
+@keyframes cat-write-eyes {
+  0%,
+  51%,
+  66%,
+  100% { opacity: 1; }
+  53%,
+  64% { opacity: 0; }
+}
+@keyframes cat-write-happy {
+  0%,
+  51%,
+  66%,
+  100% { opacity: 0; }
+  53%,
+  64% { opacity: 1; }
+}
+@keyframes cat-write-head {
+  0%,
+  10% { transform: none; }
+  16%,
+  40% { transform: rotate(-3deg) translateY(1px); }
+  48% { transform: none; }
+  56% { transform: translateY(-5px); }
+  62%,
+  100% { transform: none; }
+}
+/* asleep: the invoice slumps a little in its paws */
+.cat-paws[data-prop="pencil"][data-mood="sleepy"] .cat-paper {
+  translate: 0 4px;
+  rotate: 5deg;
+}
+
+/* stamping (the public pay page): a rubber stamp rises in the right paw and hovers in view, lifts, and
+   thunks down onto the card twice; each thunk leaves a red PAID mark on the card, the head bobs and the
+   eyes squeeze happily; then the stamp goes back down and the mark fades */
+.cat .cat-stamp {
+  opacity: 0;
+}
+.cat-paws .cat-stamp-mark {
+  display: none;
+}
+.cat-paws[data-mood="stamping"] .cat-stamp-mark {
+  display: inline;
+  opacity: 0;
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: cat-stamp-mark 4.8s infinite;
+}
+.cat[data-mood="stamping"] .cat-stamp {
+  animation: cat-stamp 4.8s infinite;
+}
+.cat[data-mood="stamping"] .cat-eyes {
+  animation: cat-stamp-eyes 4.8s infinite;
+}
+.cat[data-mood="stamping"] .cat-happy {
+  animation: cat-stamp-happy 4.8s infinite;
+}
+.cat[data-mood="stamping"] .cat-pupil {
+  animation: cat-stamp-look 4.8s var(--ease-standard) infinite;
+}
+.cat[data-mood="stamping"] .cat-head {
+  animation: cat-stamp-head 4.8s var(--ease-standard) infinite;
+}
+.cat-paws[data-mood="stamping"] .cat-paw-r {
+  animation: cat-stamp-paw 4.8s var(--ease-standard) infinite;
+}
+@keyframes cat-stamp {
   0%,
   3% {
     opacity: 1;
-    translate: 0 52px;
-    rotate: 0deg;
+    translate: 0 56px;
     animation-timing-function: cubic-bezier(0.2, 0.9, 0.3, 1.15);
   }
-  12% {
+  12%,
+  18% {
+    translate: 0 -14px;
+  }
+  24% {
+    translate: 0 -24px;
+    animation-timing-function: cubic-bezier(0.6, 0, 1, 0.6);
+  }
+  28% {
     translate: 0 0;
   }
-  /* quick little strokes, moving along the line */
-  18% { translate: -3px 1px; }
-  21% { translate: 1px -1px; }
-  24% { translate: -5px 1px; }
-  27% { translate: -1px -1px; }
-  30% { translate: -7px 1px; }
-  33% { translate: -3px -1px; }
-  36% { translate: -9px 1px; }
-  39% { translate: -5px -1px; }
-  42% { translate: -11px 1px; }
-  45% { translate: -7px -1px; }
-  /* the flourish: lift and a quick tick */
-  50% {
-    translate: -2px -6px;
-    rotate: -8deg;
+  34% {
+    translate: 0 -3px;
   }
-  54% {
-    translate: 2px 1px;
-    rotate: 4deg;
+  42% {
+    translate: 0 -24px;
+    animation-timing-function: cubic-bezier(0.6, 0, 1, 0.6);
   }
-  58%,
+  46% {
+    translate: 0 0;
+  }
+  52% {
+    translate: 0 -3px;
+  }
+  60%,
   72% {
     opacity: 1;
-    translate: 0 -2px;
-    rotate: 0deg;
+    translate: 0 -14px;
     animation-timing-function: cubic-bezier(0.5, 0, 0.9, 0.4);
   }
   82%,
   100% {
     opacity: 1;
-    translate: 0 52px;
-    rotate: 0deg;
+    translate: 0 56px;
   }
 }
-@keyframes cat-blep {
+@keyframes cat-stamp-mark {
   0%,
-  15%,
-  49%,
+  27% {
+    opacity: 0;
+    scale: 1.15;
+  }
+  29% {
+    opacity: 0.7;
+    scale: 1;
+  }
+  45% {
+    opacity: 0.7;
+  }
+  47%,
+  78% {
+    opacity: 1;
+    scale: 1;
+  }
+  90%,
+  100% {
+    opacity: 0;
+    scale: 1;
+  }
+}
+@keyframes cat-stamp-eyes {
+  0%,
+  27%,
+  36%,
+  45%,
+  54%,
+  100% {
+    opacity: 1;
+  }
+  28%,
+  34%,
+  46%,
+  52% {
+    opacity: 0;
+  }
+}
+@keyframes cat-stamp-happy {
+  0%,
+  27%,
+  36%,
+  45%,
+  54%,
   100% {
     opacity: 0;
   }
-  17%,
-  47% {
+  28%,
+  34%,
+  46%,
+  52% {
     opacity: 1;
   }
 }
-/* eyes down on the writing, following the pencil along */
-@keyframes cat-write-look {
+@keyframes cat-stamp-look {
   0%,
   10% {
     transform: none;
   }
-  16% {
-    transform: translate(1px, 3px);
+  16%,
+  56% {
+    transform: translate(2.5px, 2.5px);
   }
-  46% {
-    transform: translate(-2.5px, 3px);
-  }
-  56%,
+  64%,
   100% {
     transform: none;
   }
 }
-@keyframes cat-write-eyes {
+@keyframes cat-stamp-head {
   0%,
-  57%,
-  72%,
-  100% {
-    opacity: 1;
-  }
-  59%,
-  70% {
-    opacity: 0;
-  }
-}
-@keyframes cat-write-happy {
-  0%,
-  57%,
-  72%,
-  100% {
-    opacity: 0;
-  }
-  59%,
-  70% {
-    opacity: 1;
-  }
-}
-@keyframes cat-write-head {
-  0%,
-  12% {
+  26% {
     transform: none;
   }
-  18%,
-  46% {
-    transform: rotate(-4deg) translateY(-7px);
+  29% {
+    transform: translateY(3px) rotate(2deg);
   }
-  54% {
+  36%,
+  44% {
     transform: none;
   }
-  60% {
-    transform: translateY(-5px);
+  47% {
+    transform: translateY(3px) rotate(2deg);
   }
-  66%,
+  54%,
   100% {
     transform: none;
   }
 }
-/* the paw holding the pencil writes with it */
-@keyframes cat-write-paw {
+/* the paw grips the stamp's base and moves with it */
+@keyframes cat-stamp-paw {
   0%,
   3% {
     transform: none;
   }
-  12% { transform: translate(6px, -7px) rotate(-8deg); }
-  18% { transform: translate(3px, -6px) rotate(-8deg); }
-  21% { transform: translate(7px, -8px) rotate(-8deg); }
-  24% { transform: translate(1px, -6px) rotate(-8deg); }
-  27% { transform: translate(5px, -8px) rotate(-8deg); }
-  30% { transform: translate(-1px, -6px) rotate(-8deg); }
-  33% { transform: translate(3px, -8px) rotate(-8deg); }
-  36% { transform: translate(-3px, -6px) rotate(-8deg); }
-  39% { transform: translate(1px, -8px) rotate(-8deg); }
-  42% { transform: translate(-5px, -6px) rotate(-8deg); }
-  45% { transform: translate(-1px, -8px) rotate(-8deg); }
-  50% { transform: translate(4px, -13px) rotate(-14deg); }
-  54% { transform: translate(8px, -6px) rotate(-4deg); }
-  58%,
+  12%,
+  18% {
+    transform: translate(24px, -12px) rotate(-6deg);
+  }
+  24% {
+    transform: translate(24px, -21px) rotate(-6deg);
+  }
+  28% {
+    transform: translate(24px, -1px) rotate(-3deg);
+  }
+  34% {
+    transform: translate(24px, -4px) rotate(-4deg);
+  }
+  42% {
+    transform: translate(24px, -21px) rotate(-6deg);
+  }
+  46% {
+    transform: translate(24px, -1px) rotate(-3deg);
+  }
+  52% {
+    transform: translate(24px, -4px) rotate(-4deg);
+  }
+  60%,
   72% {
-    transform: translate(6px, -9px) rotate(-8deg);
+    transform: translate(24px, -12px) rotate(-6deg);
   }
   82%,
   100% {
     transform: none;
   }
 }
-/* morning / night: the pencil tucked behind its ear */
-.cat[data-prop="pencil"]:is([data-mood="morning"], [data-mood="sleepy"]) .cat-pencil {
+/* morning / night: the stamp stands on the rim beside the cat */
+.cat[data-prop="stamp"]:is([data-mood="morning"], [data-mood="sleepy"]) .cat-stamp {
   opacity: 1;
-  translate: -6px -52px;
-  rotate: -62deg;
+  translate: 8px -12px;
 }
 
 @media (prefers-reduced-motion: reduce) {

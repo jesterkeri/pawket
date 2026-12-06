@@ -27,6 +27,19 @@ function itemsFor(d: HomeSummary, fmt: MoneyFmt): Item[] {
           line: `Hi ${d.user.firstName}. Send your first invoice, and when the money arrives I’ll show you where every dollar went.`,
         },
   );
+  if (d.arrived) {
+    out.push({
+      key: "arrived",
+      href: `/activity#${d.arrived.id}`,
+      shape: "burst",
+      fill: "var(--amber)",
+      ink: "#0b0b0c",
+      Icon: Spark,
+      title: "Money arrived",
+      line: "Sent straight to your address. Tell Pawket what it was.",
+      value: fmt.short(d.arrived.amountLocal, d.arrived.amountUsdc),
+    });
+  }
   if (d.invoices.waiting) {
     out.push({
       key: "inv",

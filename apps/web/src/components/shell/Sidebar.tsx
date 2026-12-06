@@ -1,8 +1,11 @@
+"use client";
+
 import Link from "next/link";
 import { PetAvatar } from "@/components/brand/PetAvatar";
 import { Wordmark } from "@/components/brand/TuxedoCat";
 import { NetworkPill } from "@/components/ui/bits";
-import { Activity, Calculator, Calendar, Flag, Home, Invoice, Person, Plus, Tax } from "@/components/ui/icons";
+import { Activity, Calculator, Calendar, Flag, Home, Invoice, Person, Plus, QrCode, Tax } from "@/components/ui/icons";
+import { openReceive } from "@/components/receive/ReceiveSheet";
 
 export type NavKey = "home" | "agent" | "afford" | "invoices" | "bills" | "goals" | "activity" | "tax" | "me";
 
@@ -37,12 +40,24 @@ export function Sidebar({ active, locked = false, user }: { active?: NavKey; loc
         <Wordmark size={34} tone="light" />
       </div>
       {!locked && (
-        <Link
-          href="/invoices/new"
-          className="state mt-7 inline-flex h-12 items-center gap-2.5 self-start rounded-[18px] bg-white px-5 text-[14px] font-semibold text-[#0b0b0c] transition-[border-radius] duration-300 ease-[var(--spring-fast)] active:rounded-[26px]"
-        >
-          <Plus size={20} /> New invoice
-        </Link>
+        <div className="mt-7 flex items-center gap-2">
+          <Link
+            href="/invoices/new"
+            className="state inline-flex h-12 items-center gap-2.5 rounded-[18px] bg-white px-5 text-[14px] font-semibold text-[#0b0b0c] transition-[border-radius] duration-300 ease-[var(--spring-fast)] active:rounded-[26px]"
+          >
+            <Plus size={20} /> New invoice
+          </Link>
+          {/* receive to your address, or by invoice */}
+          <button
+            type="button"
+            onClick={openReceive}
+            aria-label="Receive money"
+            title="Receive money"
+            className="state grid size-12 place-items-center rounded-full bg-white/12 text-on-tux transition-[border-radius] duration-300 ease-[var(--spring-fast)] active:rounded-[16px]"
+          >
+            <QrCode size={20} />
+          </button>
+        </div>
       )}
       <nav className={`${locked ? "mt-9" : "mt-5"} flex flex-col gap-1`} aria-label="Main">
         {NAV.filter((n) => n.where !== "phone").map(({ key, label, href, Icon }) => {

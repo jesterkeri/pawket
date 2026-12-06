@@ -32,7 +32,7 @@ function Pencil({ id }: { id: string }) {
   );
 }
 
-/** prop: the page's object the cat keeps holding while it dozes or yawns ("bill", "coin", "lens", "mirror", "pencil").
+/** prop: the page's object the cat keeps holding while it dozes or yawns ("bill", "coin", "lens", "mirror", "pencil", "stamp").
  *  pet: draw this animal instead of the user's choice (the picker shows them all). */
 type Props = { className?: string; style?: CSSProperties; mood?: CatMood; prop?: string; pet?: PetId };
 
@@ -162,7 +162,6 @@ export function CatHead({ className = "", style, mood = "peek", prop, pet }: Pro
         <ellipse cx={36} cy={113} rx={8} ry={4.6} fill="var(--pc-blush)" />
         <ellipse cx={114} cy={113} rx={8} ry={4.6} fill="var(--pc-blush)" />
         <path d={P.nose} fill="var(--pc-nose)" />
-        <path className="cat-blep" d="M72.2 112.6 Q75 111.4 77.8 112.6 Q78 117.4 75 117.8 Q72 117.4 72.2 112.6 Z" fill="#f08a9a" stroke="var(--pc-line)" strokeWidth={1} />
         <g className="cat-yawn">
           <ellipse cx={75} cy={117} rx={6} ry={7} fill="#3a1717" />
           <ellipse cx={75} cy={121} rx={3.8} ry={2.4} fill="var(--pc-ear)" />
@@ -205,15 +204,14 @@ export function CatHead({ className = "", style, mood = "peek", prop, pet }: Pro
           <path d="M116.4 106.4 Q117.8 105.2 119.4 105" fill="none" stroke="#fff" strokeWidth={1.4} strokeLinecap="round" />
         </g>
       </g>
-      {/* Invoices: a pencil the cat writes with (tip toward the card, eraser up) */}
-      <g className="cat-pencil">
-        <g transform="translate(113 122) rotate(26) scale(1.35)" strokeLinejoin="round">
-          <path d="M0 0 L-3.3 -9 L3.3 -9 Z" fill="#ecd2a8" stroke="var(--pc-line)" strokeWidth={1.3} />
-          <path d="M0 0 L-1.3 -3.6 L1.3 -3.6 Z" fill="#3a3a40" />
-          <rect x={-3.3} y={-37} width={6.6} height={28} fill="var(--amber)" stroke="var(--pc-line)" strokeWidth={1.3} />
-          <path d="M0 -36 V-10" stroke="#c98f00" strokeWidth={1.1} />
-          <rect x={-3.3} y={-41.5} width={6.6} height={4.5} fill="#c4c7d0" stroke="var(--pc-line)" strokeWidth={1.3} />
-          <rect x={-3.3} y={-47.5} width={6.6} height={6} rx={2.4} fill="#f4a3a8" stroke="var(--pc-line)" strokeWidth={1.3} />
+      {/* Pay page: a rubber stamp the cat presses onto the invoice */}
+      <g className="cat-stamp">
+        <g transform="translate(121 119) scale(1.15)" strokeLinejoin="round">
+          <circle cx={0} cy={-39} r={6.6} fill="var(--lavender)" stroke="var(--pc-line)" strokeWidth={1.5} />
+          <path d="M-3.4 -40.6 Q-1.6 -43 1 -43.2" fill="none" stroke="#fff" strokeWidth={1.4} strokeLinecap="round" />
+          <rect x={-2.8} y={-33} width={5.6} height={12.5} fill="var(--lavender)" stroke="var(--pc-line)" strokeWidth={1.5} />
+          <rect x={-12} y={-21.5} width={24} height={12.5} rx={3.2} fill="#3a3a40" stroke="var(--pc-line)" strokeWidth={1.5} />
+          <rect x={-11} y={-9.5} width={22} height={4.5} rx={1.4} fill="#d64545" stroke="var(--pc-line)" strokeWidth={1.2} />
         </g>
       </g>
       {/* Me: a hand mirror the cat holds up to check itself out */}
@@ -247,12 +245,35 @@ export function CatPaws({ className = "", style, mood = "peek", prop, pet }: Pro
       aria-hidden
     >
       <Pencil id={id} />
+      {/* Invoices: a little invoice held up between the paws (after Caracal's), in front of the card */}
+      <g className="cat-paper" transform="rotate(-5 75 18) translate(75 18) scale(1.25) translate(-75 -15)" strokeLinejoin="round" strokeLinecap="round">
+        <path d="M51 2 H93 L99 8 V28 H51 Z" fill="#fbf7ee" stroke="var(--pc-line)" strokeWidth={1.6} />
+        <path d="M93 2 V8 H99" fill="#ece4d2" stroke="var(--pc-line)" strokeWidth={1.3} />
+        <path d="M56 8 H70" stroke="#3a3a40" strokeWidth={2.2} />
+        <path d="M56 13.5 H88 M56 18 H82" stroke="#cfc8b8" strokeWidth={1.6} />
+        <circle cx={60.5} cy={23.4} r={3.4} fill="none" stroke="#1d9a5c" strokeWidth={1.2} strokeDasharray="1.6 1.4" />
+        <path className="cat-paper-ink" d="M72 23.4 H92" stroke="#1d9a5c" strokeWidth={2.2} pathLength={1} />
+      </g>
+      {/* Pay page: the red mark the stamp leaves on the card */}
+      <g className="cat-stamp-mark" transform="rotate(-8 123 17)" fill="none" stroke="#d64545">
+        <rect x={110} y={11.5} width={26} height={11} rx={2.6} strokeWidth={1.4} />
+        <text x={123} y={19.6} textAnchor="middle" fontSize={7} fontWeight={800} fill="#d64545" stroke="none" letterSpacing={0.6}>PAID</text>
+      </g>
       <g className="cat-paw-l">
         <path d={pawL} fill="var(--pc-paw, var(--pc-white))" />
         <path d={pawLineL} {...line} stroke="var(--pc-paw-line)" strokeWidth={2.1} filter={`url(#${id})`} />
         <path d={toesL} {...line} stroke="var(--pc-toe)" strokeWidth={1.3} />
       </g>
       <g className="cat-paw-r">
+        {/* Invoices: the pencil in the paw, tip on the invoice */}
+        <g className="cat-pencil" transform="translate(99 21) rotate(34) scale(1.1)" strokeLinejoin="round">
+          <path d="M0 0 L-3.3 -9 L3.3 -9 Z" fill="#ecd2a8" stroke="var(--pc-line)" strokeWidth={1.2} />
+          <path d="M0 0 L-1.3 -3.6 L1.3 -3.6 Z" fill="#3a3a40" />
+          <rect x={-3.3} y={-37} width={6.6} height={28} fill="var(--amber)" stroke="var(--pc-line)" strokeWidth={1.2} />
+          <path d="M0 -36 V-10" stroke="#c98f00" strokeWidth={1} />
+          <rect x={-3.3} y={-41.5} width={6.6} height={4.5} fill="#c4c7d0" stroke="var(--pc-line)" strokeWidth={1.2} />
+          <rect x={-3.3} y={-47.5} width={6.6} height={6} rx={2.4} fill="#f4a3a8" stroke="var(--pc-line)" strokeWidth={1.2} />
+        </g>
         <path d={pawR} fill="var(--pc-paw, var(--pc-white))" />
         <path d={pawLineR} {...line} stroke="var(--pc-paw-line)" strokeWidth={2.1} filter={`url(#${id})`} />
         <path d={toesR} {...line} stroke="var(--pc-toe)" strokeWidth={1.3} />

@@ -171,11 +171,17 @@ export function InvoiceSheet({ inv, fail, onClose, onChange }: { inv: Invoice | 
               <p className="num mt-1 text-[13.5px] text-muted">
                 {usdc(inv.quoteUsdc)} arrived{inv.receivedLocal ? `, worth ${money(inv.receivedLocal, "NGN")} then` : ""}. Already split into your pockets.
               </p>
-              {inv.paymentId && (
-                <Link href={`/activity#${inv.paymentId}`} className="mt-2 inline-flex items-center gap-1 text-[14px] font-semibold underline underline-offset-4">
-                  See the payment <ArrowUpRight size={15} />
+              <div className="mt-2 flex flex-wrap gap-x-5 gap-y-1">
+                {inv.paymentId && (
+                  <Link href={`/activity#${inv.paymentId}`} className="inline-flex items-center gap-1 text-[14px] font-semibold underline underline-offset-4">
+                    See the payment <ArrowUpRight size={15} />
+                  </Link>
+                )}
+                {/* the client's receipt, on the public pay page */}
+                <Link href={inv.payLink} target="_blank" className="inline-flex items-center gap-1 text-[14px] font-semibold underline underline-offset-4">
+                  Client’s receipt <ArrowUpRight size={15} />
                 </Link>
-              )}
+              </div>
             </div>
           )}
 

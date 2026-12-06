@@ -17,7 +17,7 @@ export function QR({ value, size = 168, label }: { value: string; size?: number;
   }, [value]);
   const pad = 3;
   return (
-    <svg role="img" aria-label={label} width={size} height={size} viewBox={`${-pad} ${-pad} ${n + pad * 2} ${n + pad * 2}`} className="block rounded-[18px] bg-white" shapeRendering="crispEdges">
+    <svg role="img" aria-label={label} width={size} height={size} viewBox={`${-pad} ${-pad} ${n + pad * 2} ${n + pad * 2}`} className="block shrink-0 rounded-[18px] bg-white" shapeRendering="crispEdges">
       <path d={d} fill="#0b0b0c" />
     </svg>
   );

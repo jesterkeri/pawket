@@ -26,6 +26,7 @@ const MOODS: { mood: CatMood; label: string; prop?: string }[] = [
   { mood: "searching", label: "Activity", prop: "lens" },
   { mood: "preening", label: "Me", prop: "mirror" },
   { mood: "writing", label: "Invoices", prop: "pencil" },
+  { mood: "stamping", label: "Pay page", prop: "stamp" },
 ];
 
 const GROUPS: { title: string; kind: "cat" | "dog" | "rabbit" }[] = [

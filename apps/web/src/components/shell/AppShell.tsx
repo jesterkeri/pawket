@@ -4,6 +4,7 @@ import { useSyncExternalStore, type ReactNode } from "react";
 import { mockSession, type SessionUser } from "@/lib/mock";
 import { NightSky } from "./NightSky";
 import { PageBell } from "./PageBell";
+import { ReceiveSheet } from "@/components/receive/ReceiveSheet";
 import { WeatherSky } from "./WeatherSky";
 import { Sidebar, type NavKey } from "./Sidebar";
 import { TabBar } from "./TabBar";
@@ -33,6 +34,7 @@ export function AppShell({ active, children }: { active: NavKey; children: React
         {children}
       </div>
       <TabBar active={active} />
+      <ReceiveSheet />
     </div>
   );
 }
