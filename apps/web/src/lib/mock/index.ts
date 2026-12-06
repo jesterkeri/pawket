@@ -87,16 +87,35 @@ export type Pocket = {
 };
 
 export type InvoiceLine = { label: string; qty: number; unitPrice: number };
+export type InvoiceStatus = "draft" | "waiting" | "paid" | "overdue" | "cancelled";
 export type Invoice = {
   id: string;
+  client: { name: string; email: string };
   lineItems: InvoiceLine[];
+  /** the currency the invoice is priced in: US dollars (paid as USDC 1:1) or the user's own */
   currency: CurrencyCode;
+  /** total in `currency` */
+  total: number;
+  /** total in the user's currency at today's rate (for lists and sums) */
   totalLocal: number;
+  /** what the client pays in USDC: fixed for dollar invoices, re-quoted when the client opens the link for local ones */
   quoteUsdc: number;
   quoteExpiresAt: string;
+  issuedAt: string;
   dueDate: string;
-  status: "draft" | "waiting" | "paid" | "overdue" | "cancelled";
+  status: InvoiceStatus;
+  note?: string;
+  /** automatic reminders: 3 days before, on the day, 3 days after */
+  reminders: boolean;
+  lastReminderAt?: string;
+  paidAt?: string;
+  /** the Activity transaction this invoice was paid by */
+  paymentId?: string;
+  /** what it was worth in the user's currency when it arrived */
+  receivedLocal?: number;
+  /** "/pay/INV-0013": the public pay page (the app adds its own address) */
   payLink: string;
+  /** Solana Action behind the Blink: shared on X it shows a Pay button */
   blinkUrl: string;
   qrData: string;
 };
@@ -309,7 +328,7 @@ const HOME_READY: HomeSummary = {
     at: "2026-12-06T09:14:00Z",
     paymentId: "pay_0142",
   },
-  invoices: { waiting: 2, overdue: 1, waitingUsdc: 1250, waitingLocal: ng(1250) },
+  invoices: { waiting: 2, overdue: 1, waitingUsdc: 1047.69, waitingLocal: ng(1047.69) },
   nextBill: { id: "bill_internet", name: "Internet", amount: 28000, currency: "NGN", dueDate: "2026-12-09", status: "covered", daysUntil: 3 },
   billsLeftThisMonth: 4,
   pockets: [
@@ -826,4 +845,216 @@ export type Weather = { kind: WeatherKind; city: string; tempC: number; source: 
 export async function getWeather(): Promise<Weather> {
   await wait(300);
   return { kind: "clear", city: "Lagos", tempC: 31, source: "Open-Meteo" };
+}
+
+/* ----------------------------------------------------------------- Invoices */
+
+/** A regular client's payment Pawket expects this month (expected income calendar). */
+export type ExpectedPayment = {
+  id: string;
+  client: string;
+  day: string;
+  amountUsdc: number;
+  amountLocal: number;
+  status: "received" | "invoiced" | "expected";
+  /** why Pawket expects it: "Pays around the 24th, 3 months running" */
+  basis: string;
+  invoiceId?: string;
+};
+
+export type InvoicesPage = {
+  currency: CurrencyCode;
+  rate: HomeSummary["rate"];
+  invoices: Invoice[];
+  month: string;
+  expected: ExpectedPayment[];
+};
+
+const payPath = (id: string) => `/pay/${id}`;
+const blink = (id: string) => `https://dial.to/?action=solana-action:https://pawket.app/api/actions/pay/${id}&cluster=devnet`;
+
+function makeInvoice(x: Omit<Invoice, "total" | "totalLocal" | "quoteUsdc" | "quoteExpiresAt" | "payLink" | "blinkUrl" | "qrData">): Invoice {
+  const total = r2(x.lineItems.reduce((a, l) => a + l.qty * l.unitPrice, 0));
+  const usd = x.currency === "USD";
+  const quoteUsdc = usd ? total : r2(total / NGN_RATE);
+  return {
+    ...x,
+    total,
+    totalLocal: usd ? r2(total * NGN_RATE) : total,
+    quoteUsdc,
+    quoteExpiresAt: "2026-12-06T14:30:00Z",
+    payLink: payPath(x.id),
+    blinkUrl: blink(x.id),
+    qrData: payPath(x.id),
+  };
+}
+
+const INVOICES: Invoice[] = [
+  makeInvoice({
+    id: "INV-0014",
+    client: { name: "Lumen Labs", email: "hello@lumenlabs.io" },
+    lineItems: [{ label: "Landing page copy", qty: 1, unitPrice: 300 }],
+    currency: "USD",
+    issuedAt: "2026-12-05",
+    dueDate: "2026-12-20",
+    status: "draft",
+    reminders: true,
+  }),
+  makeInvoice({
+    id: "INV-0013",
+    client: { name: "Halden Studio", email: "accounts@haldenstudio.com" },
+    lineItems: [
+      { label: "Brand refresh, phase 2", qty: 1, unitPrice: 600 },
+      { label: "Icon set (24 icons)", qty: 1, unitPrice: 150 },
+    ],
+    currency: "USD",
+    issuedAt: "2026-12-01",
+    dueDate: "2026-12-15",
+    status: "waiting",
+    reminders: true,
+    note: "Thanks for the smooth project. Phase 3 kicks off in January.",
+  }),
+  makeInvoice({
+    id: "INV-0011",
+    client: { name: "Okoro Foods", email: "ops@okorofoods.ng" },
+    lineItems: [
+      { label: "Menu design", qty: 1, unitPrice: 330000 },
+      { label: "Social media posts", qty: 6, unitPrice: 25000 },
+    ],
+    currency: "NGN",
+    issuedAt: "2026-11-10",
+    dueDate: "2026-11-30",
+    status: "overdue",
+    reminders: true,
+    lastReminderAt: "2026-12-03T09:00:00Z",
+  }),
+  makeInvoice({
+    id: "INV-0012",
+    client: { name: "Halden Studio", email: "accounts@haldenstudio.com" },
+    lineItems: [{ label: "Monthly design retainer, December", qty: 1, unitPrice: 500 }],
+    currency: "USD",
+    issuedAt: "2026-11-28",
+    dueDate: "2026-12-08",
+    status: "paid",
+    reminders: true,
+    paidAt: "2026-12-06T09:14:00Z",
+    paymentId: "act_19",
+    receivedLocal: 806200,
+  }),
+  makeInvoice({
+    id: "INV-0010",
+    client: { name: "Northbeam Ltd", email: "finance@northbeam.co.uk" },
+    lineItems: [{ label: "Pitch deck design", qty: 1, unitPrice: 650 }],
+    currency: "USD",
+    issuedAt: "2026-11-20",
+    dueDate: "2026-12-04",
+    status: "paid",
+    reminders: true,
+    paidAt: "2026-12-02T15:40:00Z",
+    paymentId: "act_18",
+    receivedLocal: 1046435,
+  }),
+  makeInvoice({
+    id: "INV-0009",
+    client: { name: "Kola & Co", email: "kola@kolaandco.com" },
+    lineItems: [{ label: "Product photos, 32 edits", qty: 32, unitPrice: 20 }],
+    currency: "USD",
+    issuedAt: "2026-11-14",
+    dueDate: "2026-11-28",
+    status: "paid",
+    reminders: false,
+    paidAt: "2026-11-24T11:05:00Z",
+    paymentId: "act_16",
+    receivedLocal: 1025280,
+  }),
+  makeInvoice({
+    id: "INV-0008",
+    client: { name: "Brightwater", email: "team@brightwater.dev" },
+    lineItems: [{ label: "App store screenshots", qty: 1, unitPrice: 400 }],
+    currency: "USD",
+    issuedAt: "2026-10-30",
+    dueDate: "2026-11-10",
+    status: "paid",
+    reminders: true,
+    paidAt: "2026-11-06T16:10:00Z",
+    paymentId: "act_09",
+    receivedLocal: at(400, 1598.6),
+  }),
+];
+
+const EXPECTED: ExpectedPayment[] = [
+  { id: "exp_northbeam", client: "Northbeam Ltd", day: "2026-12-02", amountUsdc: 650, amountLocal: 1046435, status: "received", basis: "Paid on 2 Dec", invoiceId: "INV-0010" },
+  { id: "exp_halden", client: "Halden Studio", day: "2026-12-06", amountUsdc: 500, amountLocal: 806200, status: "received", basis: "Retainer, paid on 6 Dec", invoiceId: "INV-0012" },
+  { id: "exp_brightwater", client: "Brightwater", day: "2026-12-08", amountUsdc: 400, amountLocal: ng(400), status: "expected", basis: "Pays in the first week, 3 months running" },
+  { id: "exp_halden2", client: "Halden Studio", day: "2026-12-15", amountUsdc: 750, amountLocal: ng(750), status: "invoiced", basis: "INV-0013 is due that day", invoiceId: "INV-0013" },
+  { id: "exp_kola", client: "Kola & Co", day: "2026-12-24", amountUsdc: 640, amountLocal: ng(640), status: "expected", basis: "Pays around the 24th, 3 months running" },
+];
+
+/** Invoices and this month's expected income. state "new" = none yet; "error" = the request fails. */
+export async function getInvoices(opts: { state?: HomeState } = {}): Promise<InvoicesPage> {
+  await wait(650);
+  if (opts.state === "error") throw new Error("We couldn’t load your invoices just now.");
+  const none = opts.state === "new";
+  return {
+    currency: "NGN",
+    rate: HOME_READY.rate,
+    invoices: none ? [] : INVOICES.map((i) => ({ ...i })),
+    month: "2026-12",
+    expected: none ? [] : EXPECTED,
+  };
+}
+
+export type InvoiceInput = {
+  id?: string;
+  client: { name: string; email: string };
+  lineItems: InvoiceLine[];
+  currency: CurrencyCode;
+  dueDate: string;
+  note?: string;
+  reminders: boolean;
+  /** false = keep as a draft */
+  send: boolean;
+};
+
+let nextInvoice = 15;
+
+/** Saves an invoice. send: true makes the pay link live and emails the client. */
+export async function mockSaveInvoice(input: InvoiceInput, opts: { fail?: boolean } = {}): Promise<{ ok: true; invoice: Invoice } | { ok: false; reason: string }> {
+  await wait(1000);
+  if (opts.fail) return { ok: false, reason: input.send ? "We couldn’t create the pay link. Nothing was sent." : "We couldn’t save the draft." };
+  const id = input.id ?? `INV-${String(nextInvoice++).padStart(4, "0")}`;
+  return {
+    ok: true,
+    invoice: makeInvoice({
+      id,
+      client: input.client,
+      lineItems: input.lineItems,
+      currency: input.currency,
+      issuedAt: "2026-12-06",
+      dueDate: input.dueDate,
+      status: input.send ? "waiting" : "draft",
+      note: input.note,
+      reminders: input.reminders,
+    }),
+  };
+}
+
+/** Emails the client a reminder with the pay link. */
+export async function mockSendReminder(id: string, opts: { fail?: boolean } = {}): Promise<{ ok: true; at: string } | { ok: false; reason: string }> {
+  await wait(800);
+  if (opts.fail) return { ok: false, reason: "The reminder didn’t go out. Try again in a moment." };
+  return { ok: true, at: "2026-12-06T14:05:00Z" };
+}
+
+/** Cancels an unpaid invoice: the pay link stops working. */
+export async function mockCancelInvoice(id: string, opts: { fail?: boolean } = {}): Promise<{ ok: true; id: string } | { ok: false; reason: string }> {
+  await wait(700);
+  if (opts.fail) return { ok: false, reason: "We couldn’t cancel the invoice. The pay link still works." };
+  return { ok: true, id };
+}
+
+/** One invoice, for its edit page. */
+export async function getInvoice(id: string): Promise<Invoice | null> {
+  await wait(400);
+  return INVOICES.find((i) => i.id === id) ?? null;
 }

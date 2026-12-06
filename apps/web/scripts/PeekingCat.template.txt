@@ -27,7 +27,7 @@ function Pencil({ id }: { id: string }) {
   );
 }
 
-/** prop: the page's object the cat keeps holding while it dozes or yawns ("bill", "coin", "lens", "mirror").
+/** prop: the page's object the cat keeps holding while it dozes or yawns ("bill", "coin", "lens", "mirror", "pencil").
  *  pet: draw this animal instead of the user's choice (the picker shows them all). */
 type Props = { className?: string; style?: CSSProperties; mood?: CatMood; prop?: string; pet?: PetId };
 
@@ -157,6 +157,7 @@ export function CatHead({ className = "", style, mood = "peek", prop, pet }: Pro
         <ellipse cx={36} cy={113} rx={8} ry={4.6} fill="var(--pc-blush)" />
         <ellipse cx={114} cy={113} rx={8} ry={4.6} fill="var(--pc-blush)" />
         <path d={P.nose} fill="var(--pc-nose)" />
+        <path className="cat-blep" d="M72.2 112.6 Q75 111.4 77.8 112.6 Q78 117.4 75 117.8 Q72 117.4 72.2 112.6 Z" fill="#f08a9a" stroke="var(--pc-line)" strokeWidth={1} />
         <g className="cat-yawn">
           <ellipse cx={75} cy={117} rx={6} ry={7} fill="#3a1717" />
           <ellipse cx={75} cy={121} rx={3.8} ry={2.4} fill="var(--pc-ear)" />
@@ -197,6 +198,17 @@ export function CatHead({ className = "", style, mood = "peek", prop, pet }: Pro
           <circle cx={120} cy={110} r={8.5} fill="var(--amber)" stroke="var(--pc-line)" strokeWidth={1.6} />
           <circle cx={120} cy={110} r={5.2} fill="none" stroke="#b07d00" strokeWidth={1.3} />
           <path d="M116.4 106.4 Q117.8 105.2 119.4 105" fill="none" stroke="#fff" strokeWidth={1.4} strokeLinecap="round" />
+        </g>
+      </g>
+      {/* Invoices: a pencil the cat writes with (tip toward the card, eraser up) */}
+      <g className="cat-pencil">
+        <g transform="translate(113 122) rotate(26) scale(1.35)" strokeLinejoin="round">
+          <path d="M0 0 L-3.3 -9 L3.3 -9 Z" fill="#ecd2a8" stroke="var(--pc-line)" strokeWidth={1.3} />
+          <path d="M0 0 L-1.3 -3.6 L1.3 -3.6 Z" fill="#3a3a40" />
+          <rect x={-3.3} y={-37} width={6.6} height={28} fill="var(--amber)" stroke="var(--pc-line)" strokeWidth={1.3} />
+          <path d="M0 -36 V-10" stroke="#c98f00" strokeWidth={1.1} />
+          <rect x={-3.3} y={-41.5} width={6.6} height={4.5} fill="#c4c7d0" stroke="var(--pc-line)" strokeWidth={1.3} />
+          <rect x={-3.3} y={-47.5} width={6.6} height={6} rx={2.4} fill="#f4a3a8" stroke="var(--pc-line)" strokeWidth={1.3} />
         </g>
       </g>
       {/* Me: a hand mirror the cat holds up to check itself out */}
