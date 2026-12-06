@@ -68,3 +68,37 @@ export const GoogleG = ({ size = 20 }: { size?: number }) => (
     <path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.2-.1-2.3-.4-3.5z" />
   </svg>
 );
+
+export const Plus = ({ size = 22, className }: P) => (
+  <svg {...base(size)} className={className}><path d="M12 5v14M5 12h14" /></svg>
+);
+export const ChevronRight = ({ size = 18, className }: P) => (
+  <svg {...base(size)} className={className}><path d="M9.5 6l6 6-6 6" /></svg>
+);
+export const ArrowUpRight = ({ size = 18, className }: P) => (
+  <svg {...base(size)} className={className}><path d="M7 17L17 7M9 7h8v8" /></svg>
+);
+export const Calendar = ({ size = 20, className }: P) => (
+  <svg {...base(size)} className={className}><rect x="4" y="5.5" width="16" height="14.5" rx="2.5" /><path d="M8 3.5v4M16 3.5v4M4 10h16" /></svg>
+);
+export const Flag = ({ size = 20, className }: P) => (
+  <svg {...base(size)} className={className}><path d="M5.5 21V4.5M5.5 5h11l-2 3.5 2 3.5h-11" /></svg>
+);
+export const Activity = ({ size = 20, className }: P) => (
+  <svg {...base(size)} className={className}><path d="M3.5 12.5h4l2.5-6 4 12 2.5-6h4" /></svg>
+);
+export const Calculator = ({ size = 22, className }: P) => (
+  <svg {...base(size)} className={className}><rect x="5.5" y="3.5" width="13" height="17" rx="2.5" /><path d="M8.5 7.5h7M9 12h.01M12 12h.01M15 12h.01M9 15.5h.01M12 15.5h.01M15 15.5h.01" strokeWidth={2.2} /></svg>
+);
+export const Sun = ({ size = 26, className }: P) => (
+  <svg {...base(size)} className={className}><circle cx="12" cy="12" r="4" /><path d="M12 2.8v1.8M12 19.4v1.8M2.8 12h1.8M19.4 12h1.8M5.5 5.5l1.3 1.3M17.2 17.2l1.3 1.3M5.5 18.5l1.3-1.3M17.2 6.8l1.3-1.3" /></svg>
+);
+export const Moon = ({ size = 26, className }: P) => (
+  <svg {...base(size)} className={className}><path d="M19.5 14.5A7.5 7.5 0 019.5 4.5a7.5 7.5 0 1010 10z" /><path d="M17 3.5v3M15.5 5h3" /></svg>
+);
+export const Close = ({ size = 20, className }: P) => (
+  <svg {...base(size)} className={className}><path d="M6 6l12 12M18 6L6 18" /></svg>
+);
+export const Spark = ({ size = 18, className }: P) => (
+  <svg {...base(size)} className={className}><path d="M12 3.5l1.9 5.6 5.6 1.9-5.6 1.9L12 18.5l-1.9-5.6L4.5 11l5.6-1.9z" /></svg>
+);

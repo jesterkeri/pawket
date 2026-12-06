@@ -43,7 +43,15 @@ export type Goal = {
   rateAlert?: string;
 };
 
-export type Pocket = { kind: PocketKind; balanceUsdc: number; localValue: number };
+export type Pocket = {
+  kind: PocketKind;
+  balanceUsdc: number;
+  localValue: number;
+  /** What the pocket is aiming for right now (bills due this month, this quarter's tax...). None for Spend. */
+  targetUsdc?: number;
+  /** Share of each payment, as set by the funding order and the bills/goals it covers. */
+  sharePercent: number;
+};
 
 export type InvoiceLine = { label: string; qty: number; unitPrice: number };
 export type Invoice = {
@@ -107,6 +115,24 @@ export type AffordAnswer = {
   coveredBills: boolean;
   goalImpact?: string;
   verdict: "yes" | "yes-goal-slips" | "no";
+};
+
+/** Everything Home shows. The server composes the companion message; the UI only lays it out. */
+export type HomeSummary = {
+  user: { firstName: string };
+  profile: Profile;
+  rate: { usdcToLocal: number; source: "CoinGecko"; at: string };
+  availableUsdc: number;
+  availableLocal: number;
+  setAsideUsdc: number;
+  setAsideLocal: number;
+  companion: { text: string; at: string; paymentId?: string } | null;
+  invoices: { waiting: number; overdue: number; waitingUsdc: number; waitingLocal: number };
+  nextBill: (Pick<Bill, "id" | "name" | "amount" | "currency" | "dueDate" | "status"> & { daysUntil: number }) | null;
+  billsLeftThisMonth: number;
+  pockets: Pocket[];
+  goalAlert: { goalId: string; text: string } | null;
+  digest: { weekOf: string; rateEffectLocal: number; line: string } | null;
 };
 
 /* ------------------------------------------------------- reference data (config) */
@@ -191,4 +217,60 @@ export async function mockCreateWallet(_profile: Profile, opts: { fail?: boolean
   await wait(1600);
   if (opts.fail) return { ok: false, reason: "Setting up your wallet took too long." };
   return { ok: true, address: "7xKp3QvNfW2mR8tLcY9dJ4hB6sE1aZqU5gT0nV3pM2kD" };
+}
+
+/* ------------------------------------------------------------------- Home */
+
+const NGN_RATE = 1612.4;
+const ng = (usdc: number) => Math.round(usdc * NGN_RATE * 100) / 100;
+
+const HOME_READY: HomeSummary = {
+  user: { firstName: "Ada" },
+  profile: { country: "NG", currency: "NGN", fundingOrder: [...DEFAULT_FUNDING_ORDER] },
+  rate: { usdcToLocal: NGN_RATE, source: "CoinGecko", at: "2026-12-06T14:00:00Z" },
+  availableUsdc: 412.8,
+  availableLocal: ng(412.8),
+  setAsideUsdc: 2090,
+  setAsideLocal: ng(2090),
+  companion: {
+    text: "You received 500 USDC from Halden Studio. Rent took 200, subscriptions 60 and tax 75, so 165 went to Spend.",
+    at: "2026-12-06T09:14:00Z",
+    paymentId: "pay_0142",
+  },
+  invoices: { waiting: 2, overdue: 1, waitingUsdc: 1250, waitingLocal: ng(1250) },
+  nextBill: { id: "bill_internet", name: "Internet", amount: 28000, currency: "NGN", dueDate: "2026-12-09", status: "covered", daysUntil: 3 },
+  billsLeftThisMonth: 4,
+  pockets: [
+    { kind: "bills", balanceUsdc: 860, localValue: ng(860), targetUsdc: 1020, sharePercent: 40 },
+    { kind: "tax", balanceUsdc: 410, localValue: ng(410), targetUsdc: 600, sharePercent: 15 },
+    { kind: "goals", balanceUsdc: 520, localValue: ng(520), targetUsdc: 900, sharePercent: 10 },
+    { kind: "buffer", balanceUsdc: 300, localValue: ng(300), targetUsdc: 1200, sharePercent: 5 },
+    { kind: "spend", balanceUsdc: 412.8, localValue: ng(412.8), sharePercent: 30 },
+  ],
+  goalAlert: { goalId: "goal_laptop", text: "A rate change means your laptop goal is now ₦12,000 short." },
+  digest: { weekOf: "2026-11-30", rateEffectLocal: 38000, line: "Holding dollars kept you ₦38,000 of value this month." },
+};
+
+const HOME_NEW: HomeSummary = {
+  ...HOME_READY,
+  availableUsdc: 0,
+  availableLocal: 0,
+  setAsideUsdc: 0,
+  setAsideLocal: 0,
+  companion: null,
+  invoices: { waiting: 0, overdue: 0, waitingUsdc: 0, waitingLocal: 0 },
+  nextBill: null,
+  billsLeftThisMonth: 0,
+  pockets: HOME_READY.pockets.map((p) => ({ ...p, balanceUsdc: 0, localValue: 0 })),
+  goalAlert: null,
+  digest: null,
+};
+
+export type HomeState = "ready" | "new" | "error";
+
+/** Home data. state: "new" = signed up, nothing received yet; "error" = the request fails. */
+export async function getHome(opts: { state?: HomeState } = {}): Promise<HomeSummary> {
+  await wait(700);
+  if (opts.state === "error") throw new Error("We couldn't load your money just now.");
+  return opts.state === "new" ? HOME_NEW : HOME_READY;
 }

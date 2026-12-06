@@ -83,13 +83,13 @@ export function SetupFlow() {
               {step === 2 && <WalletContent user={user} wallet={wallet} country={country} onRetry={() => createWallet(false)} />}
             </div>
 
-            {/* frosted bar: Back on the left, the step's action on the right, aligned to the content */}
-            <div className="glass sticky bottom-0 z-10 mt-auto px-4 py-3 lg:px-10 lg:py-4">
-              <div className="mx-auto flex w-full max-w-[560px] items-center justify-between gap-3">
-                <Button variant="tonal" icon={<ArrowLeft />} onClick={() => setStep(step - 1)}>
+            {/* just the buttons, floating at the bottom (no bar behind them): Back left, the step's action right */}
+            <div className="pointer-events-none sticky bottom-0 z-10 mt-auto px-4 pb-4 pt-3 lg:px-10 lg:pb-6">
+              <div className="mx-auto flex w-full max-w-[560px] items-center justify-between gap-3 [&>*]:pointer-events-auto">
+                <Button variant="tonal" icon={<ArrowLeft />} onClick={() => setStep(step - 1)} className="shadow-[var(--shadow-float)]">
                   Back
                 </Button>
-                <Button onClick={next} disabled={!canNext} className="min-w-[132px]">
+                <Button onClick={next} disabled={!canNext} className="min-w-[132px] shadow-[var(--shadow-float)]">
                   {step === 2 ? "Go to Home" : "Next"}
                 </Button>
               </div>

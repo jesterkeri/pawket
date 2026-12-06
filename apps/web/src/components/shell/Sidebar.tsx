@@ -1,28 +1,40 @@
 import Link from "next/link";
 import { Wordmark } from "@/components/brand/TuxedoCat";
 import { NetworkPill } from "@/components/ui/bits";
-import { Home, Invoice, Pockets, Settings, Tax } from "@/components/ui/icons";
+import { Activity, Calendar, Flag, Home, Invoice, Plus, Pockets, Settings, Tax } from "@/components/ui/icons";
 
-export type NavKey = "home" | "invoices" | "pockets" | "tax" | "settings";
+export type NavKey = "home" | "invoices" | "bills" | "goals" | "pockets" | "activity" | "tax" | "settings";
 
-export const NAV: { key: NavKey; label: string; href: string; Icon: typeof Home }[] = [
-  { key: "home", label: "Home", href: "/home", Icon: Home },
-  { key: "invoices", label: "Invoices", href: "/invoices", Icon: Invoice },
-  { key: "pockets", label: "Pockets", href: "/pockets", Icon: Pockets },
-  { key: "tax", label: "Tax", href: "/tax", Icon: Tax },
-  { key: "settings", label: "Settings", href: "/settings", Icon: Settings },
+/* Pawket has more sections than Caracal. Desktop lists them all; the phone tab bar keeps five
+   (phone: true) and reaches Bills, Goals and Activity from Home and Pockets. */
+export const NAV: { key: NavKey; label: string; href: string; Icon: typeof Home; phone: boolean }[] = [
+  { key: "home", label: "Home", href: "/home", Icon: Home, phone: true },
+  { key: "invoices", label: "Invoices", href: "/invoices", Icon: Invoice, phone: true },
+  { key: "bills", label: "Bills", href: "/bills", Icon: Calendar, phone: false },
+  { key: "goals", label: "Goals", href: "/goals", Icon: Flag, phone: false },
+  { key: "pockets", label: "Pockets", href: "/pockets", Icon: Pockets, phone: true },
+  { key: "activity", label: "Activity", href: "/activity", Icon: Activity, phone: false },
+  { key: "tax", label: "Tax", href: "/tax", Icon: Tax, phone: true },
+  { key: "settings", label: "Settings", href: "/settings", Icon: Settings, phone: true },
 ];
 
-/* Desktop sidebar: a dark panel in both modes (as in Caracal).
-   Fix over Caracal: during setup no item is shown as active and the items are locked,
-   because none of those pages can open until setup is done. */
+/* Desktop sidebar: a dark panel in both modes.
+   During setup no item is active and the items are locked (none of those pages can open yet). */
 export function Sidebar({ active, locked = false, user }: { active?: NavKey; locked?: boolean; user?: { name: string; email: string } }) {
   return (
     <aside className="sticky top-0 hidden h-dvh w-[240px] shrink-0 flex-col bg-[#0b0b0c] px-4 py-6 text-on-tux lg:flex">
       <div className="px-2">
         <Wordmark size={34} tone="light" />
       </div>
-      <nav className="mt-9 flex flex-col gap-1" aria-label="Main">
+      {!locked && (
+        <Link
+          href="/invoices/new"
+          className="state mt-7 inline-flex h-12 items-center gap-2.5 self-start rounded-[18px] bg-white px-5 text-[14px] font-semibold text-[#0b0b0c] transition-[border-radius] duration-300 ease-[var(--spring-fast)] active:rounded-[26px]"
+        >
+          <Plus size={20} /> New invoice
+        </Link>
+      )}
+      <nav className={`${locked ? "mt-9" : "mt-5"} flex flex-col gap-1`} aria-label="Main">
         {NAV.map(({ key, label, href, Icon }) => {
           const on = key === active && !locked;
           const cls = `flex h-11 items-center gap-3 rounded-full px-4 text-[14px] font-medium transition-colors ${

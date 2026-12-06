@@ -44,6 +44,11 @@
   --bar: rgb(14 14 14 / 0.82);
 
 
+  /* Pocket cards on Home (stacked) */
+  --pk-tax: #e6e7eb;
+  --pk-goals: #e9e2f7;
+  --pk-buffer: #dce2ec;
+
   /* Peeking cat (components/brand/PeekingCat.tsx) */
   --pc-fur: #18181b;
   --pc-white: #ffffff;
@@ -101,6 +106,9 @@
     --glass: rgb(13 13 14 / 0.72);
     --glass-line: rgb(255 255 255 / 0.08);
     --bar: rgb(34 34 36 / 0.72);
+    --pk-tax: #1a1b1f;
+    --pk-goals: #1e1829;
+    --pk-buffer: #161d28;
     --pc-fur: #1c1c20;
     --pc-line: rgb(255 255 255 / 0.5);
     --pc-ear: #d9958f;
@@ -138,6 +146,9 @@
   --glass: rgb(13 13 14 / 0.72);
   --glass-line: rgb(255 255 255 / 0.08);
   --bar: rgb(34 34 36 / 0.72);
+  --pk-tax: #1a1b1f;
+  --pk-goals: #1e1829;
+  --pk-buffer: #161d28;
   --pc-fur: #1c1c20;
   --pc-line: rgb(255 255 255 / 0.5);
   --pc-ear: #d9958f;
