@@ -91,11 +91,11 @@ export function Hero({ data }: { data: HomeSummary }) {
   const rateLine = `${currencySymbol(cur)}${data.rate.usdcToLocal.toLocaleString("en-US", { minimumFractionDigits: 2 })}`;
 
   return (
-    <div className="relative">
+    <div className="relative h-full">
       {/* the cat peeks over the hero: head behind it, paws on its rim */}
       <CatHead className="pointer-events-none absolute -top-[84px] right-[34px] z-0 h-[90px] w-[107px]" />
 
-      <div ref={box} className="relative isolate z-[1] min-h-[264px] p-6 text-on-tux lg:min-h-[300px] lg:p-8">
+      <div ref={box} className="relative isolate z-[1] flex h-full min-h-[264px] flex-col p-6 text-on-tux lg:min-h-[300px] lg:p-8">
         <Surface w={size.w} h={size.h} />
 
         <div className="flex items-center justify-between gap-3">
@@ -117,6 +117,8 @@ export function Hero({ data }: { data: HomeSummary }) {
           )}
         </div>
 
+        {/* on wide screens the figure sits in the middle of the card, the split at the bottom */}
+        <div className="lg:my-auto lg:py-6">
         <p className="num mt-6 whitespace-nowrap text-[clamp(2.6rem,12.4vw,4.75rem)] font-light leading-[1.02] tracking-[-0.05em] lg:mt-8">
           <span className="sr-only">{showUsd ? `${fig.whole}.${fig.cents} US dollars` : money(data.availableLocal, cur)}</span>
           <span aria-hidden>
@@ -138,6 +140,7 @@ export function Hero({ data }: { data: HomeSummary }) {
             </>
           )}
         </p>
+        </div>
 
         {/* what's free vs what's set aside, leaving room for the button */}
         <div className="mr-[84px] mt-6 flex h-2 gap-1" aria-hidden>

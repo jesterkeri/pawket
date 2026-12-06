@@ -9,7 +9,7 @@ import { POCKET_INFO, type CurrencyCode, type Pocket, type PocketKind } from "@/
 
 /* Caracal's stacked pot cards with Pawket's five pockets: bold solid cards that overlap, each lit
    softly from the top left, with an expressive shape behind its icon. Tapping a card opens it in
-   place (one open at a time, Spend first): the full amount, how full it is, and one link onward. */
+   place (one open at a time, all closed to start): the full amount, how full it is, and one link onward. */
 type Look = { bg: string; on: string; shape: ShapeName; shapeFill: string; iconColor: string; Icon: typeof Tax; ring?: boolean; edge?: string };
 const LOOK: Record<PocketKind, Look> = {
   bills: { bg: "--pk-bills", on: "--pk-bills-on", shape: "cookie", shapeFill: "rgb(255 255 255 / 0.16)", iconColor: "currentColor", Icon: Calendar },
@@ -32,7 +32,7 @@ const sheen = (v: string) =>
   `linear-gradient(155deg, color-mix(in srgb, var(${v}) 82%, #fff) 0%, var(${v}) 50%, color-mix(in srgb, var(${v}) 88%, #000) 100%)`;
 
 export function PocketStack({ pockets, currency, rate }: { pockets: Pocket[]; currency: CurrencyCode; rate: number }) {
-  const [open, setOpen] = useState<PocketKind>("spend");
+  const [open, setOpen] = useState<PocketKind | null>(null);
   const base = useId();
   const sym = currencySymbol(currency);
 
@@ -53,11 +53,11 @@ export function PocketStack({ pockets, currency, rate }: { pockets: Pocket[]; cu
           >
             <button
               type="button"
-              onClick={() => setOpen(p.kind)}
+              onClick={() => setOpen(isOpen ? null : p.kind)}
               aria-expanded={isOpen}
               aria-controls={panel}
               className={`group flex w-full items-center gap-3.5 rounded-[28px] px-4 pt-3.5 text-left transition-[padding] duration-300 ${
-                isOpen ? "cursor-default pb-1" : isLast ? "pb-3.5" : "pb-10"
+                isOpen ? "pb-1" : isLast ? "pb-3.5" : "pb-10"
               }`}
             >
               <Shape name={L.shape} fill={L.shapeFill}>

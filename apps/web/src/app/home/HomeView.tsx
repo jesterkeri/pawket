@@ -118,25 +118,21 @@ export function HomeView() {
         ) : !data ? (
           <Skeleton />
         ) : (
-          /* phones: hero, Pockets, Money in, Recent activity (CSS order); desktop: two columns,
-             hero + Recent activity on the left, Pockets + Money in on the right */
-          <div className="grid grid-cols-[minmax(0,1fr)] gap-5 lg:grid-cols-[minmax(0,1.45fr)_minmax(320px,1fr)] lg:items-start lg:gap-6">
-            <div className="contents lg:grid lg:min-w-0 lg:grid-cols-[minmax(0,1fr)] lg:gap-6">
-              <div className="enter order-1 min-w-0 lg:order-none" style={{ "--i": 1 } as React.CSSProperties}>
-                <Hero data={data} />
-              </div>
-              <div className="enter order-4 min-w-0 lg:order-none" style={{ "--i": 4 } as React.CSSProperties}>
-                <RecentActivity items={data.recentActivity} currency={data.profile.currency} />
-              </div>
+          /* Caracal's layout: two aligned rows on wide screens (hero | Pockets, Recent activity | Money in),
+             each pair sharing top and bottom edges. Phones: hero, Pockets, Money in, Recent activity. */
+          <div className="grid grid-cols-[minmax(0,1fr)] gap-5 lg:grid-cols-[minmax(0,1.45fr)_minmax(340px,1fr)] lg:gap-6">
+            <div className="enter min-w-0 lg:col-start-1 lg:row-start-1" style={{ "--i": 1 } as React.CSSProperties}>
+              <Hero data={data} />
             </div>
-            <div className="contents lg:grid lg:min-w-0 lg:grid-cols-[minmax(0,1fr)] lg:gap-6 lg:pt-1">
-              <div className="enter order-2 grid min-w-0 grid-cols-[minmax(0,1fr)] gap-3 lg:order-none" style={{ "--i": 2 } as React.CSSProperties}>
-                <SectionTitle title="Pockets" count={data.pockets.length} href="/pockets" link="Funding order" />
-                <PocketStack pockets={data.pockets} currency={data.profile.currency} rate={data.rate.usdcToLocal} />
-              </div>
-              <div className="enter order-3 min-w-0 lg:order-none" style={{ "--i": 3 } as React.CSSProperties}>
-                <MoneyIn data={data.moneyIn} currency={data.profile.currency} />
-              </div>
+            <div className="enter flex min-w-0 flex-col gap-3 lg:col-start-2 lg:row-start-1" style={{ "--i": 2 } as React.CSSProperties}>
+              <SectionTitle title="Pockets" count={data.pockets.length} href="/pockets" link="Funding order" />
+              <PocketStack pockets={data.pockets} currency={data.profile.currency} rate={data.rate.usdcToLocal} />
+            </div>
+            <div className="enter min-w-0 lg:col-start-2 lg:row-start-2" style={{ "--i": 3 } as React.CSSProperties}>
+              <MoneyIn data={data.moneyIn} currency={data.profile.currency} />
+            </div>
+            <div className="enter min-w-0 lg:col-start-1 lg:row-start-2" style={{ "--i": 4 } as React.CSSProperties}>
+              <RecentActivity items={data.recentActivity} currency={data.profile.currency} />
             </div>
           </div>
         )}

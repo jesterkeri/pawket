@@ -43,7 +43,7 @@ export function RecentActivity({ items, currency }: { items: ActivityItem[]; cur
   const list = items.filter((i) => i.direction === tab);
 
   return (
-    <section aria-label="Recent activity">
+    <section aria-label="Recent activity" className="flex h-full flex-col">
       {/* folder tabs */}
       <div className="flex items-end justify-between" role="tablist" aria-label="Recent activity">
         <div className="flex items-end">
@@ -82,7 +82,7 @@ export function RecentActivity({ items, currency }: { items: ActivityItem[]; cur
         id={`${base}-panel`}
         role="tabpanel"
         aria-labelledby={`${base}-${tab}`}
-        className={`rounded-[24px] bg-card p-2 pb-3 lg:p-3 ${tab === "in" ? "rounded-tl-none" : ""}`}
+        className={`flex flex-1 flex-col rounded-[24px] bg-card p-2 pb-3 lg:p-3 ${tab === "in" ? "rounded-tl-none" : ""}`}
       >
         {/* column labels, wide screens */}
         <div className="hidden grid-cols-[minmax(0,1.6fr)_minmax(0,1.3fr)_90px_minmax(0,1.1fr)] gap-3 px-4 pb-2 pt-2 text-[13px] text-muted lg:grid">
@@ -137,7 +137,7 @@ export function RecentActivity({ items, currency }: { items: ActivityItem[]; cur
           </p>
         )}
 
-        <p className="px-4 pt-3 text-[12px] text-muted">Each amount uses the CoinGecko rate on the day it moved.</p>
+        <p className="mt-auto px-4 pt-3 text-[12px] text-muted">Each amount uses the CoinGecko rate on the day it moved.</p>
       </div>
     </section>
   );

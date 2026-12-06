@@ -29,7 +29,7 @@ export function MoneyIn({ data, currency }: { data: HomeSummary["moneyIn"]; curr
   const empty = data.yearUsdc === 0;
 
   return (
-    <section className="overflow-hidden rounded-[28px] bg-[var(--mi-card)] text-[var(--mi-on)]" aria-label="Money in">
+    <section className="h-full overflow-hidden rounded-[28px] bg-[var(--mi-card)] text-[var(--mi-on)]" aria-label="Money in">
       <button
         type="button"
         onClick={() => setOpen((o) => !o)}
