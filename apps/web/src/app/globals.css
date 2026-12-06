@@ -1537,16 +1537,16 @@ body {
   :root:not([data-theme="light"]) {
     --rain: rgb(196 208 255 / 0.32);
     --overcast: rgb(6 8 16 / 0.4);
-    --haze: rgb(150 108 58 / 0.26);
-    --dust: rgb(214 170 110 / 0.5);
+    --haze: rgb(150 112 66 / 0.14);
+    --dust: rgb(214 176 124 / 0.38);
     --flake: rgb(240 244 255 / 0.95);
   }
 }
 :root[data-theme="dark"] {
   --rain: rgb(196 208 255 / 0.32);
   --overcast: rgb(6 8 16 / 0.4);
-  --haze: rgb(150 108 58 / 0.26);
-  --dust: rgb(214 170 110 / 0.5);
+  --haze: rgb(150 112 66 / 0.14);
+  --dust: rgb(214 176 124 / 0.38);
   --flake: rgb(240 244 255 / 0.95);
 }
 
