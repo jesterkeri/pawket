@@ -451,41 +451,27 @@ function BankForm({ d }: { d: SendPage }) {
             ? `More than your Spend pocket has (${usdc(d.spendUsdc)}).`
             : tooSmall || tooBig
               ? `The partner takes ${PARTNER.min} to ${PARTNER.max.toLocaleString("en-US")} USDC per send (about ${ngn(PARTNER.min * d.rate)} to ${ngn(PARTNER.max * d.rate)}).`
-              : `From your Spend pocket: ${usdc(d.spendUsdc)} free to send.`}
+              : `${usdc(d.spendUsdc)} free to send.`}
         </p>
       </div>
 
-      {/* the quote */}
+      {/* the quote: label and number only; the why lives behind the (i) (Joshua: "way too much to read") */}
       <div className="mt-4 rounded-[20px] bg-sunken/70 px-4">
         {[
-          { k: "From your Spend pocket", sub: "Leaves as USDC", v: usdc(ok ? v : 0) },
-          { k: "Rate", sub: "Live from CoinGecko. The partner sets the final rate", v: `${ngn(d.rate)} per USDC` },
-          { k: "Partner fee", sub: "The partner shows it before you confirm", v: "On their page" },
-          {
-            k: "Stamp duty, 1.5%",
-            sub: (
-              <>
-                Reported to apply when USDC becomes naira. The partner takes it.{" "}
-                <a href={STAMP_SRC} target="_blank" rel="noreferrer" className="underline underline-offset-2">
-                  Source
-                </a>
-              </>
-            ),
-            v: `−${ngn(ok ? duty : 0)}`,
-          },
-        ].map((r) => (
-          <div key={r.k} className="flex min-h-[52px] items-center justify-between gap-4 py-2.5 text-[14px] [&+&]:border-t [&+&]:border-text/10">
-            <span className="min-w-0">
-              <span className="block">{r.k}</span>
-              <span className="block text-[12px] leading-snug text-muted">{r.sub}</span>
-            </span>
-            <span className="num shrink-0 text-right font-medium">{r.v}</span>
+          ["From your Spend pocket", usdc(ok ? v : 0)],
+          ["Rate", `${ngn(d.rate)} per USDC`],
+          ["Partner fee", "On their page"],
+          ["Stamp duty, 1.5%", `−${ngn(ok ? duty : 0)}`],
+        ].map(([k, val]) => (
+          <div key={k} className="flex min-h-[46px] items-center justify-between gap-4 py-2 text-[14px] [&+&]:border-t [&+&]:border-text/10">
+            <span className="text-muted">{k}</span>
+            <span className="num text-right font-medium">{val}</span>
           </div>
         ))}
-        <div className="flex min-h-[56px] items-center justify-between gap-4 border-t border-text/10 py-2.5">
+        <div className="flex min-h-[52px] items-center justify-between gap-4 border-t border-text/10 py-2.5">
           <span>
             <span className="block text-[15px] font-semibold">You get about</span>
-            <span className="block text-[12px] text-muted">To {PARTNER.bank}, the account the partner holds for you</span>
+            <span className="block text-[12px] text-muted">To {PARTNER.bank}</span>
           </span>
           <span className="num text-[17px] font-semibold">{ngn(ok ? local - duty : 0)}</span>
         </div>
@@ -494,13 +480,21 @@ function BankForm({ d }: { d: SendPage }) {
       <Button type="button" block className="mt-4" disabled={!on || !ok}>
         Continue to the partner
       </Button>
-      <p className="mt-2 px-1 text-center text-[12.5px] text-muted">You check the exact amount on the partner’s page before anything is sent.</p>
-
-      <ul className="mt-4 grid gap-2 border-t border-text/10 pt-4 text-[13px] leading-snug text-muted">
-        <li>A licensed partner changes your USDC to naira and pays your bank. Pawket never holds the money.</li>
-        <li>The partner checks your ID once (your BVN) and keeps your bank details. You add or change them on their page.</li>
-        <li>Partners usually pay within minutes. Once sent it can’t be cancelled; if the partner can’t pay, it sends the USDC back to your Spend pocket.</li>
-      </ul>
+      <div className="mt-3 -ml-1">
+        <InfoNote label="How it works">
+          <span className="grid gap-2">
+            <span className="block">A licensed partner changes your USDC to naira and pays your bank. Pawket never holds the money.</span>
+            <span className="block">The rate is live from CoinGecko; the partner sets the final rate and shows its fee. You check the exact amount on its page before anything is sent.</span>
+            <span className="block">
+              Stamp duty of 1.5% is reported to apply when USDC becomes naira, and the partner takes it.{" "}
+              <a href={STAMP_SRC} target="_blank" rel="noreferrer" className="font-medium text-text underline underline-offset-2">
+                Source
+              </a>
+            </span>
+            <span className="block">The partner checks your ID once (your BVN) and keeps your bank details. Partners usually pay within minutes. Once sent it can’t be cancelled; if the partner can’t pay, it sends the USDC back to your Spend pocket.</span>
+          </span>
+        </InfoNote>
+      </div>
     </section>
   );
 }
