@@ -107,9 +107,15 @@ export function CatHead({ className = "", style, mood = "peek", prop, pet }: Pro
         )}
         {!P.earsFront && <Ears P={P} id={id} />}
         <path d={P.face} fill="var(--pc-fur)" />
-        {P.marks.map((m, i) => (
-          <path key={i} d={m.d} fill={FILL[m.fill]} />
-        ))}
+        {/* markings stay inside the face, whatever its shape */}
+        <clipPath id={`${id}-face`}>
+          <path d={P.face} />
+        </clipPath>
+        <g clipPath={`url(#${id}-face)`}>
+          {P.marks.map((m, i) => (
+            <path key={i} d={m.d} fill={FILL[m.fill]} />
+          ))}
+        </g>
         <g filter={`url(#${id})`}>
           <path d={P.faceLine} {...line} stroke="var(--pc-line)" strokeWidth={2.3} />
           {P.lines.map((l, i) => (

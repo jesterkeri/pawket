@@ -157,7 +157,8 @@ EARS = {
         outer=[((24, 92), (22, 72), (24, 56), (28, 48)), ((28, 48), (36, 43), (48, 42), (58, 47)), ((58, 47), (61, 56), (63, 61), (64, 66)), ((64, 66), (50, 72), (36, 82), (24, 92))],
         inner=[((32, 84), (31, 74), (33, 65), (38, 60)), ((38, 60), (46, 61), (53, 63), (58, 67)), ((58, 67), (48, 71), (40, 77), (32, 84))],
         # the folded-over top: the back of the ear, a shade lighter so the fold reads
-        tip=[((28, 49), (38, 52), (50, 52), (58, 48)), ((58, 48), (55, 57), (50, 64), (45, 70)), ((45, 70), (39, 63), (33, 56), (28, 49))],
+        tip=[((29, 50), (38, 54), (50, 55), (58, 49)), ((58, 49), (57, 58), (51, 66), (46, 69)), ((46, 69), (41, 68), (35, 62), (31, 56)), ((31, 56), (29.5, 54), (29, 52), (29, 50))],
+        crease=[((30, 51), (38, 55.5), (49, 56), (57, 50))],
         floof=[],
         line_parts=3,
     ),
@@ -222,6 +223,13 @@ HUSKY_CAP = blob(
     16,
     amp=0.6,
 )
+HUSKY_MASK = blob(
+    [((20, 120), (22, 105), (27, 97), (34, 93)), ((34, 93), (38, 84), (50, 79), (62, 84)), ((62, 84), (67, 86), (70, 92), (72, 98)),
+     ((72, 98), (73, 101), (74, 103), (75, 104)), ((75, 104), (76, 103), (77, 101), (78, 98)), ((78, 98), (80, 92), (83, 86), (88, 84)),
+     ((88, 84), (100, 79), (112, 84), (116, 93)), ((116, 93), (123, 97), (128, 105), (130, 120)), ((130, 120), (110, 126), (40, 126), (20, 120))],
+    19,
+    amp=0.55,
+)
 DUTCH_BLAZE = blob([((75, 60), (80, 74), (86, 90), (92, 104)), ((92, 104), (97, 114), (89, 123), (75, 123)), ((75, 123), (61, 123), (53, 114), (58, 104)), ((58, 104), (64, 90), (70, 74), (75, 60))], 17, amp=0.5)
 TABBY_M = stroke([((58, 82), (60, 76), (62, 72), (64, 69)), ((64, 69), (66, 72), (68, 76), (70, 79)), ((70, 79), (72, 74), (74, 69), (75, 65)), ((75, 65), (76, 69), (78, 74), (80, 79)), ((80, 79), (82, 76), (84, 72), (86, 69)), ((86, 69), (88, 72), (90, 76), (92, 82))], 41)
 TABBY_CROWN = " ".join([
@@ -246,8 +254,17 @@ FLUFF_TOP = " ".join([strand(60, 66, 57, 58, -2, 61), strand(68, 63, 67, 55, -1.
 FLUFF_SIDES = " ".join([strand(22, 104, 14, 100, -2, 66), strand(21, 112, 13, 110, 2, 67), strand(128, 104, 136, 100, 2, 68), strand(129, 112, 137, 110, -2, 69)])
 
 
-def ears(kind, seed):
-    e = EARS[kind]
+def shift(segs, dx):
+    return [tuple((x + dx, y) for x, y in seg) for seg in segs]
+
+
+def ears(kind, seed, dx=0):
+    e = dict(EARS[kind])
+    if dx:
+        for k in ("outer", "inner", "inner2", "tip", "crease"):
+            if e.get(k):
+                e[k] = shift(e[k], dx)
+        e["floof"] = [(x0 + dx, y0, x1 + dx, y1, b, sd) for x0, y0, x1, y1, b, sd in e["floof"]]
     outL, outR = e["outer"], mirror(e["outer"])
     parts = e.get("line_parts", 2)
     out = {
@@ -262,8 +279,8 @@ def ears(kind, seed):
         "earsFront": bool(e.get("front")),
         "tipL": plain(e["tip"]) if e.get("tip") else "",
         "tipR": plain(mirror(e["tip"])) if e.get("tip") else "",
-        "tipLineL": fur(e["tip"], amp=0.8, wave=3.6, seed=seed + 5, closed=True) if e.get("tip") else "",
-        "tipLineR": fur(mirror(e["tip"]), amp=0.8, wave=3.6, seed=seed + 6, closed=True) if e.get("tip") else "",
+        "tipLineL": fur(e["crease"], amp=0.45, wave=6.5, seed=seed + 5) if e.get("crease") else "",
+        "tipLineR": fur(mirror(e["crease"]), amp=0.45, wave=6.5, seed=seed + 6) if e.get("crease") else "",
     }
     return out
 
@@ -282,8 +299,20 @@ def mane(cx=75, cy=108, rx=70, ry=58, spikes=26, seed=120):
     return {"back": plain(segs), "backLine": fur(segs, amp=0.9, wave=3.4, seed=seed, closed=True)}
 
 
-def face(rx=57, ry=49, amp=SQUIGGLE["amp"], wave=SQUIGGLE["wave"], seed=7, cy=110):
-    seg = ellipse(75, cy, rx, ry)
+def wedge(w=47, top=62, chin_w=28, chin_y=136):
+    """A slimmer, tapered face (Joshua, 6 Dec: "some have slim faces"): w = half-width at the brow."""
+    L, R = 75 - w, 75 + w
+    return [
+        ((75, top), (75 + w * 0.55, top), (R - 2, top + 9), (R, top + 28)),
+        ((R, top + 28), (R + 1, top + 44), (75 + chin_w + 10, chin_y - 16), (75 + chin_w, chin_y - 8)),
+        ((75 + chin_w, chin_y - 8), (75 + chin_w * 0.5, chin_y), (75 - chin_w * 0.5, chin_y), (75 - chin_w, chin_y - 8)),
+        ((75 - chin_w, chin_y - 8), (75 - chin_w - 10, chin_y - 16), (L - 1, top + 44), (L, top + 28)),
+        ((L, top + 28), (L + 2, top + 9), (75 - w * 0.55, top), (75, top)),
+    ]
+
+
+def face(rx=57, ry=49, amp=SQUIGGLE["amp"], wave=SQUIGGLE["wave"], seed=7, cy=110, shape=None):
+    seg = shape or ellipse(75, cy, rx, ry)
     return {"face": plain(seg), "faceLine": fur(seg, amp=amp, wave=wave, seed=seed, closed=True)}
 
 
@@ -295,11 +324,11 @@ LIGHT_LID = "#4a3f3a"
 PETS = []
 
 
-def pet(pid, name, kind, breed, vars, ear_kind, marks=(), lines=(), nose=CAT_NOSE, whiskers=True, face_args=None, seed=3, back=None, eye_style="round"):
+def pet(pid, name, kind, breed, vars, ear_kind, marks=(), lines=(), nose=CAT_NOSE, whiskers=True, face_args=None, seed=3, back=None, eye_style="round", ear_dx=0):
     d = {"id": pid, "name": name, "kind": kind, "breed": breed, "vars": vars, "nose": nose, "whiskers": WHISKERS if whiskers else ""}
     d.update(back or {"back": "", "backLine": ""})
     d["eyeStyle"] = eye_style
-    d.update(ears(ear_kind, seed))
+    d.update(ears(ear_kind, seed, ear_dx))
     d.update(face(**(face_args or {})))
     d["marks"] = [{"d": m, "fill": f} for m, f in marks]
     d["lines"] = [{"d": l, "stroke": s, "width": w} for l, s, w in lines]
@@ -312,11 +341,12 @@ pet("british", "British Shorthair", "cat", "British Shorthair",
     "small_round", marks=[(MUZZLE, "mark")], face_args={"rx": 65, "ry": 50}, seed=4)
 pet("serval", "Serval", "cat", "Serval",
     {"--pc-fur": "#d8a560", "--pc-mark": "#f4e6cc", "--pc-dark": "#2a1d12", "--pc-ear": "#fbf7ef", "--pc-eye": "#d4b13a", "--pc-nose": "#b5705a", "--pc-lid": "#3a2a1a", "--pc-floof": "#ffffff", "--pc-paw": "#e2b574", "--pc-whisker": "rgb(255 255 255 / 0.8)"},
-    "serval", marks=[(MUZZLE, "mark"), (SERVAL_SPOTS, "dark")], lines=[(SERVAL_STRIPES, "dark", 2.6), (SERVAL_TEARS, "dark", 2.2)], seed=5)
-pet("mainecoon", "Maine Coon", "cat", "Maine Coon",
-    {"--pc-fur": "#93694a", "--pc-mark": "#efe0c8", "--pc-dark": "#2e1e12", "--pc-ear": "#d9a99c", "--pc-eye": "#86b23c", "--pc-nose": "#9a5a4a", "--pc-lid": "#ecdcc4", "--pc-floof": "#efe3d0", "--pc-paw": "#d8c4a6", "--pc-whisker": "rgb(255 255 255 / 0.8)"},
+    "serval", marks=[(MUZZLE, "mark"), (SERVAL_SPOTS, "dark")], lines=[(SERVAL_STRIPES, "dark", 2.6), (SERVAL_TEARS, "dark", 2.2)],
+    face_args={"shape": wedge(w=43, top=60, chin_w=22)}, seed=5, ear_dx=10)
+pet("mainecoon", "Maine Coon", "cat", "Silver tabby Maine Coon",
+    {"--pc-fur": "#8e9298", "--pc-mark": "#eef0f2", "--pc-dark": "#2c2f34", "--pc-ear": "#dcb3ae", "--pc-eye": "#7fae3a", "--pc-nose": "#b97a74", "--pc-lid": "#eef0f2", "--pc-floof": "#f3f4f6", "--pc-paw": "#e2e4e7", "--pc-whisker": "rgb(255 255 255 / 0.85)"},
     "tufted", marks=[(MUZZLE, "mark")], lines=[(TABBY_M, "dark", 2.6), (TABBY_CROWN, "dark", 2.3), (TABBY_SIDES, "dark", 2.3)],
-    face_args={"rx": 60, "ry": 51}, seed=6, back=mane(), eye_style="aura")
+    face_args={"shape": wedge(w=52, top=60, chin_w=34, chin_y=140)}, seed=6, back=mane(), eye_style="aura", ear_dx=4)
 pet("persian", "Persian", "cat", "White Persian",
     {"--pc-fur": "#f7f4ef", "--pc-ear": "#f0b8b4", "--pc-eye": "#4f9be6", "--pc-nose": "#e9a3a0", "--pc-lid": LIGHT_LID, "--pc-floof": "#d9d2c8", "--pc-paw": "#fbf9f5", "--pc-whisker": "rgb(150 140 130 / 0.55)", "--pc-dark": "#d9d2c8"},
     "small_round", lines=[(FLUFF_TOP, "dark", 1.5), (FLUFF_SIDES, "dark", 1.5)], face_args={"rx": 62, "ry": 51, "amp": 1.9, "wave": 5.5}, seed=7)
@@ -324,17 +354,20 @@ pet("samoyed", "Samoyed", "dog", "Samoyed",
     {"--pc-fur": "#fbfaf6", "--pc-ear": "#f1d3cf", "--pc-eye": "#3b2a20", "--pc-nose": "#1d1b1c", "--pc-lid": LIGHT_LID, "--pc-floof": "#e1ddd4", "--pc-paw": "#fdfcf9", "--pc-dark": "#dcd6cb"},
     "prick_small", nose=DOG_NOSE, whiskers=False, lines=[(FLUFF_TOP, "dark", 1.5), (FLUFF_SIDES, "dark", 1.6)], face_args={"rx": 60, "ry": 50, "amp": 2.0, "wave": 5.5}, seed=8)
 pet("husky", "Husky", "dog", "Siberian Husky",
-    {"--pc-fur": "#f5f5f2", "--pc-mark": "#f5f5f2", "--pc-dark": "#41464f", "--pc-ear": "#f3f1ee", "--pc-eye": "#86c4f0", "--pc-nose": "#1b1b1d", "--pc-lid": LIGHT_LID, "--pc-paw": "#f7f7f4"},
-    "prick", nose=DOG_NOSE, whiskers=False, marks=[(HUSKY_CAP, "dark"), (spot(56, 83, 5.2, 3.4, 71), "mark"), (spot(94, 83, 5.2, 3.4, 72), "mark")], seed=9)
+    {"--pc-fur": "#464b54", "--pc-mark": "#f5f5f2", "--pc-ear": "#f3f1ee", "--pc-eye": "#86c4f0", "--pc-nose": "#1b1b1d", "--pc-lid": LIGHT_LID, "--pc-paw": "#f7f7f4", "--pc-floof": "#f3f1ee"},
+    "prick", nose=DOG_NOSE, whiskers=False, marks=[(HUSKY_MASK, "mark")],
+    face_args={"shape": wedge(w=50, top=61, chin_w=26)}, seed=9, ear_dx=5)
 pet("golden", "Golden Retriever", "dog", "Golden Retriever",
     {"--pc-fur": "#e3ab5a", "--pc-dark": "#c98b3c", "--pc-eye": "#5e3517", "--pc-nose": "#211815", "--pc-lid": "#4a2c14", "--pc-paw": "#efc37e", "--pc-mark": "#f3d6a0", "--pc-floof": "#f3d6a0"},
     "floppy", nose=DOG_NOSE, whiskers=False, marks=[(MUZZLE, "mark")], face_args={"rx": 61, "ry": 54}, seed=10)
 pet("corgi", "Corgi", "dog", "Pembroke Welsh Corgi",
     {"--pc-fur": "#da8a3e", "--pc-mark": "#fbf6ee", "--pc-ear": "#f3d6bd", "--pc-eye": "#4a2a14", "--pc-nose": "#1d1716", "--pc-lid": "#fbf6ee", "--pc-floof": "#fbf6ee", "--pc-paw": "#fbf6ee"},
-    "corgi", nose=DOG_NOSE, whiskers=False, marks=[(NARROW_BLAZE, "mark"), (MUZZLE, "mark")], seed=11)
+    "corgi", nose=DOG_NOSE, whiskers=False, marks=[(NARROW_BLAZE, "mark"), (MUZZLE, "mark")],
+    face_args={"shape": wedge(w=48, top=62, chin_w=22)}, seed=11, ear_dx=7)
 pet("collie", "Border Collie", "dog", "Border Collie",
     {"--pc-fur": "#1c1c1f", "--pc-mark": "#ffffff", "--pc-dark": "#3a3a40", "--pc-ear": "#d8a3a0", "--pc-eye": "#7a4a22", "--pc-nose": "#121213", "--pc-paw": "#ffffff"},
-    "semi", nose=DOG_NOSE, whiskers=False, marks=[(NARROW_BLAZE, "mark"), (MUZZLE, "mark")], seed=12)
+    "semi", nose=DOG_NOSE, whiskers=False, marks=[(NARROW_BLAZE, "mark"), (MUZZLE, "mark")],
+    face_args={"shape": wedge(w=49, top=61, chin_w=26)}, seed=12, ear_dx=6)
 pet("lop", "Holland Lop", "rabbit", "Holland Lop rabbit",
     {"--pc-fur": "#f2e3cc", "--pc-dark": "#dcbd94", "--pc-eye": "#3a2418", "--pc-nose": "#e59a9a", "--pc-lid": "#5a4030", "--pc-paw": "#f3e1c6", "--pc-whisker": "rgb(120 90 60 / 0.5)"},
     "rabbit_lop", nose=RABBIT_NOSE, seed=13)
