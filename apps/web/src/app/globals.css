@@ -44,10 +44,11 @@
   --bar: rgb(14 14 14 / 0.82);
 
 
-  /* Pocket cards on Home (stacked) */
-  --pk-tax: #e6e7eb;
-  --pk-goals: #e9e2f7;
-  --pk-buffer: #dce2ec;
+  /* Pocket cards on Home (stacked): one lavender-grey family, a step deeper per card, into black Spend */
+  --pk-bills: #f6f4fa;
+  --pk-tax: #ebe7f3;
+  --pk-goals: #dfdaea;
+  --pk-buffer: #d2cce0;
 
   /* Peeking cat (components/brand/PeekingCat.tsx) */
   --pc-fur: #18181b;
@@ -106,9 +107,10 @@
     --glass: rgb(13 13 14 / 0.72);
     --glass-line: rgb(255 255 255 / 0.08);
     --bar: rgb(34 34 36 / 0.72);
-    --pk-tax: #1a1b1f;
-    --pk-goals: #1e1829;
-    --pk-buffer: #161d28;
+    --pk-bills: #131217;
+    --pk-tax: #18161e;
+    --pk-goals: #1d1a25;
+    --pk-buffer: #231f2d;
     --pc-fur: #1c1c20;
     --pc-line: rgb(255 255 255 / 0.5);
     --pc-ear: #d9958f;
@@ -146,9 +148,10 @@
   --glass: rgb(13 13 14 / 0.72);
   --glass-line: rgb(255 255 255 / 0.08);
   --bar: rgb(34 34 36 / 0.72);
-  --pk-tax: #1a1b1f;
-  --pk-goals: #1e1829;
-  --pk-buffer: #161d28;
+  --pk-bills: #131217;
+  --pk-tax: #18161e;
+  --pk-goals: #1d1a25;
+  --pk-buffer: #231f2d;
   --pc-fur: #1c1c20;
   --pc-line: rgb(255 255 255 / 0.5);
   --pc-ear: #d9958f;

@@ -6,7 +6,7 @@ import { POCKET_INFO, type CurrencyCode, type Pocket, type PocketKind } from "@/
 /* Caracal's stacked pot cards, with Pawket's five pockets. Each card overlaps the one above;
    Spend sits last, black and open, because it is the money you can use. */
 const LOOK: Record<Exclude<PocketKind, "spend">, { card: string; Icon: typeof Tax }> = {
-  bills: { card: "bg-card shadow-[0_0_0_1px_var(--border)]", Icon: Calendar },
+  bills: { card: "bg-[var(--pk-bills)] shadow-[0_0_0_1px_var(--border)]", Icon: Calendar },
   tax: { card: "bg-[var(--pk-tax)]", Icon: Tax },
   goals: { card: "bg-[var(--pk-goals)]", Icon: Flag },
   buffer: { card: "bg-[var(--pk-buffer)]", Icon: Wallet },
