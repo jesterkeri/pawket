@@ -11,6 +11,7 @@ import { CardFeature } from "@/components/features/CardFeature";
 import { MoneyProvider, useMoney, type MoneyFmt } from "@/components/ui/money";
 import { ErrorNote, Note } from "@/components/ui/bits";
 import { ChevronRight, CreditCard, Plus } from "@/components/ui/icons";
+import { StickyColumn } from "@/components/ui/StickyColumn";
 import { billDate, money, splitFigure } from "@/lib/format";
 import { getBills, type Bill, type BillsPage, type HomeState } from "@/lib/mock";
 import { BillDetailSheet, BillFormSheet } from "./BillSheets";
@@ -217,7 +218,7 @@ export function BillsPanel() {
           <Skeleton />
         ) : (
           <div className="grid grid-cols-[minmax(0,1fr)] gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)] lg:items-start lg:gap-6">
-            <div className="grid gap-4 lg:sticky lg:top-24">
+            <StickyColumn className="grid gap-4">
               <Peek mood="checking" className="mt-14">
                 <Summary d={data} onAdd={() => setForm({ open: true, bill: null })} />
               </Peek>
@@ -228,7 +229,7 @@ export function BillsPanel() {
                 Pawket doesn’t pay bills for you. It keeps the money ready so it’s there when they’re due. Naira at{" "}
                 {money(data.rate.usdcToLocal, data.currency)} per USDC, from CoinGecko.
               </InfoNote>
-            </div>
+            </StickyColumn>
 
             <div className="grid min-w-0 gap-6">
               {risen.length > 0 && (

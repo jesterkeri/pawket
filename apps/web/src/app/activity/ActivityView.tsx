@@ -14,6 +14,7 @@ import { ArrowUpRight, ChevronRight, Download, Swap } from "@/components/ui/icon
 import { MoneyProvider, useMoney } from "@/components/ui/money";
 import { Segmented } from "@/components/ui/Segmented";
 import { Sheet } from "@/components/ui/Sheet";
+import { StickyColumn } from "@/components/ui/StickyColumn";
 import { billDate, clock, splitFigure } from "@/lib/format";
 import { POCKET_INFO, activityCsv, getActivity, type ActivityPage, type HomeState, type PocketKind, type Transaction } from "@/lib/mock";
 
@@ -264,7 +265,13 @@ export function ActivityPanel() {
     if (demo === "loading") return;
     let live = true;
     getActivity({ state: demo ?? "ready" })
-      .then((d) => live && setData(d))
+      .then((d) => {
+        if (!live) return;
+        setData(d);
+        // /activity#act_19 (from a paid invoice) opens that payment
+        const hit = d.items.find((t) => `#${t.id}` === window.location.hash);
+        if (hit) setOpen(hit);
+      })
       .catch((e: Error) => live && setError(e.message));
     return () => {
       live = false;
@@ -318,7 +325,7 @@ export function ActivityPanel() {
           <Skeleton />
         ) : (
           <div className="grid grid-cols-[minmax(0,1fr)] gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)] lg:items-start lg:gap-6">
-            <div className="grid gap-4 lg:sticky lg:top-24">
+            <StickyColumn className="grid gap-4">
               <Peek mood="searching" className="mt-14">
                 <Summary d={data} onExport={exportCsv} />
               </Peek>
@@ -328,7 +335,7 @@ export function ActivityPanel() {
               <InfoNote label="How amounts are shown">
                 Each amount is what it was worth on the day, at the CoinGecko rate then. Your money stays in USDC in your own wallet.
               </InfoNote>
-            </div>
+            </StickyColumn>
 
             <div className="grid min-w-0 content-start gap-5">
               {/* filters */}

@@ -11,6 +11,7 @@ import { InfoNote } from "@/components/ui/InfoNote";
 import { useMoney } from "@/components/ui/money";
 import { ErrorNote } from "@/components/ui/bits";
 import { Alert, Calendar, Check, ChevronRight, Flag, Tax, Wallet } from "@/components/ui/icons";
+import { StickyColumn } from "@/components/ui/StickyColumn";
 import { money, splitFigure } from "@/lib/format";
 import { AFFORD_CONTEXT, mockCanIAfford, type AffordAnswer } from "@/lib/mock";
 
@@ -204,7 +205,8 @@ export function AffordView() {
 
       <div className="mt-8 grid grid-cols-[minmax(0,1fr)] gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)] lg:items-start lg:gap-6">
         {/* the question */}
-        <Peek mood={mood} i={1} className="mt-14 lg:sticky lg:top-24">
+        <StickyColumn className="mt-14">
+        <Peek mood={mood} i={1}>
         <form onSubmit={check} className="card p-5 lg:p-6">
           <label htmlFor="afford-amount" className="text-[13px] font-medium text-muted">
             How much is it?
@@ -261,6 +263,7 @@ export function AffordView() {
           </Button>
         </form>
         </Peek>
+        </StickyColumn>
 
         {/* the answer */}
         <div ref={result} className="min-w-0 scroll-mt-6 lg:mt-14">

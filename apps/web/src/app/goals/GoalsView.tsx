@@ -12,6 +12,7 @@ import { ErrorNote } from "@/components/ui/bits";
 import { Check, ChevronRight, Gift, Heart, Home, Laptop, Plane, Plus, Spark } from "@/components/ui/icons";
 import { MoneyProvider, useMoney } from "@/components/ui/money";
 import { Shape, type ShapeName } from "@/components/ui/Shape";
+import { StickyColumn } from "@/components/ui/StickyColumn";
 import { billDate, splitFigure } from "@/lib/format";
 import { getGoals, type Goal, type GoalIcon, type GoalsPage, type HomeState } from "@/lib/mock";
 import { GoalDetailSheet, GoalFormSheet, MoveToGoalSheet } from "./GoalSheets";
@@ -215,7 +216,7 @@ export function GoalsPanel() {
           <Skeleton />
         ) : (
           <div className="grid grid-cols-[minmax(0,1fr)] gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)] lg:items-start lg:gap-6">
-            <div className="grid gap-4 lg:sticky lg:top-24">
+            <StickyColumn className="grid gap-4">
               <Peek mood={cheer ? "hooray" : "saving"} className="mt-14">
                 <Summary d={data} goals={goals} onAdd={() => setForm({ open: true, goal: null })} />
               </Peek>
@@ -223,7 +224,7 @@ export function GoalsPanel() {
                 Goals are saved as USDC and shown in naira at today’s rate, so a stronger naira can make them look smaller. Pawket tells you when that
                 happens.
               </InfoNote>
-            </div>
+            </StickyColumn>
 
             <div className="grid min-w-0 gap-6">
               {alerted?.rateAlert && <RateNote g={alerted} onCatchUp={() => setMove({ goal: alerted, preset: alerted.behindByLocal })} />}

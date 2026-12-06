@@ -13,6 +13,7 @@ import { LoadingHero } from "@/components/ui/LoadingHero";
 import { Segmented } from "@/components/ui/Segmented";
 import { Shape, type ShapeName } from "@/components/ui/Shape";
 import { Sheet } from "@/components/ui/Sheet";
+import { StickyColumn } from "@/components/ui/StickyColumn";
 import { CheckCircle, ErrorNote } from "@/components/ui/bits";
 import { Auto, Check, ChevronRight, Cloud, Copy, Globe, Layers, Moon, Palette, SignOut, Sun, Swap } from "@/components/ui/icons";
 import { setShowUsd, useShowUsd } from "@/components/ui/money";
@@ -103,11 +104,11 @@ export function MePanel() {
   return (
     <>
       <div className="mt-2 grid grid-cols-[minmax(0,1fr)] gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)] lg:items-start lg:gap-6">
-        <div className="grid gap-4 lg:sticky lg:top-24">
+        <StickyColumn className="grid gap-4">
           <Peek mood="preening" className="mt-14">
             <Hero d={data} />
           </Peek>
-        </div>
+        </StickyColumn>
 
         <div className="grid min-w-0 gap-6">
           <Group title="Your Pawket" i={2}>
@@ -493,7 +494,7 @@ function About({ i, n }: { i: number; n: number }) {
         <RowText title="About Pawket" line="Version 0.1, test version" />
         <ChevronRight size={18} className={`shrink-0 text-muted transition-[rotate] duration-300 ease-[var(--spring-fast)] ${open ? "rotate-[-90deg]" : "rotate-90"}`} />
       </button>
-      <div className={`grid transition-[grid-template-rows] duration-300 ease-[var(--ease-standard)] ${open ? "grid-rows-[1fr]" : "grid-rows-[0fr]"}`}>
+      <div aria-hidden={!open} className={`grid transition-[grid-template-rows] duration-300 ease-[var(--ease-standard)] ${open ? "grid-rows-[1fr]" : "grid-rows-[0fr]"}`}>
         <div className="overflow-hidden">
           <ul className="mt-3 grid gap-1.5 pl-[60px] text-[13.5px] leading-snug text-muted">
             <li>Runs on Solana devnet with test money.</li>
