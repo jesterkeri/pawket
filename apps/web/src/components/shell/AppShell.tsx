@@ -2,6 +2,7 @@
 
 import { useSyncExternalStore, type ReactNode } from "react";
 import { mockSession, type SessionUser } from "@/lib/mock";
+import { NightSky } from "./NightSky";
 import { Sidebar, type NavKey } from "./Sidebar";
 import { TabBar } from "./TabBar";
 
@@ -15,6 +16,7 @@ export function AppShell({ active, children }: { active: NavKey; children: React
   const user = useSyncExternalStore(noop, readUser, () => FALLBACK);
   return (
     <div className="wash flex min-h-dvh">
+      <NightSky />
       <Sidebar active={active} user={user} />
       <div className="min-w-0 flex-1 pb-28 lg:pb-12">{children}</div>
       <TabBar active={active} />

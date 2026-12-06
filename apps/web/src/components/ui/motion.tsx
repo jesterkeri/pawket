@@ -37,6 +37,23 @@ export function useCountUp(target: number, { ms = 720, run = true }: { ms?: numb
   return shown;
 }
 
+/* Keeps <html data-daypart> current while the app stays open (7 pm turns the sky to night).
+   The root layout sets it before first paint; ?time= in the address pins it for previews. */
+export function DayPartClock() {
+  useEffect(() => {
+    const set = () => {
+      const q = new URLSearchParams(window.location.search).get("time");
+      const h = new Date().getHours();
+      document.documentElement.dataset.daypart =
+        q === "morning" || q === "day" || q === "night" ? q : h >= 5 && h < 12 ? "morning" : h >= 12 && h < 19 ? "day" : "night";
+    };
+    set();
+    const id = setInterval(set, 60000);
+    return () => clearInterval(id);
+  }, []);
+  return null;
+}
+
 /* Material ripples: a press on anything with the `.state` class (buttons, rows, links) spreads a
    soft circle out from the finger, and it fades when the finger lifts. Mounted once, in the root layout. */
 export function Ripples() {

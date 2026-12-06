@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { NightSky } from "@/components/shell/NightSky";
 import { Suspense } from "react";
 import { Wordmark } from "@/components/brand/TuxedoCat";
 import { HeroTick, NetworkPill } from "@/components/ui/bits";
@@ -17,6 +18,7 @@ const POINTS = [
 export default function SignInPage() {
   return (
     <main className="wash flex min-h-dvh flex-col lg:flex-row">
+      <NightSky />
       {/* hero card: on phones it sits on top; on desktop it is the left half */}
       <section className="hero m-3 flex flex-col gap-[18px] rounded-[24px] px-[18px] pb-5 pt-4 lg:sticky lg:top-4 lg:m-4 lg:min-h-[calc(100dvh-32px)] lg:w-[48%] lg:max-w-[720px] lg:gap-0 lg:rounded-[32px] lg:px-12 lg:pb-12 lg:pt-10">
         <div className="flex items-center justify-between">

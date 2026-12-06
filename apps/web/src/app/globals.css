@@ -1337,3 +1337,155 @@ body {
     transition-duration: 1ms !important;
   }
 }
+
+/* ------------------------------------------------------------------ the night effect
+   After 7 pm (html[data-daypart="night"]): the wash turns to dusk in light mode and to a deep indigo
+   night in dark mode, with stars, slow clouds and a crescent moon at the top (components/shell/NightSky). */
+:root[data-daypart="night"] {
+  --wash:
+    radial-gradient(46% 22% at 84% 0%, rgb(255 246 222 / 0.42) 0%, rgb(255 246 222 / 0) 100%),
+    radial-gradient(80% 24% at 15% 100%, rgb(130 100 210 / 0.32) 0%, rgb(130 100 210 / 0) 100%),
+    linear-gradient(180deg, #a6adc4 0%, #bcc0d4 20%, #dfdfea 46%, #edebf3 66%, #ddd3f1 90%, #cfc0ee 100%);
+  --night-star: rgb(255 255 255 / 0.95);
+  --night-cloud: rgb(255 255 255 / 0.42);
+  --night-moon: #fffaf0;
+  --night-moon-glow: rgb(255 244 214 / 0.75);
+}
+@media (prefers-color-scheme: dark) {
+  :root[data-daypart="night"]:not([data-theme="light"]) {
+    --wash:
+      radial-gradient(40% 20% at 84% 0%, rgb(186 176 255 / 0.18) 0%, rgb(186 176 255 / 0) 100%),
+      radial-gradient(80% 24% at 15% 100%, rgb(150 120 220 / 0.26) 0%, rgb(150 120 220 / 0) 100%),
+      linear-gradient(180deg, #1b1f3d 0%, #11142a 20%, #07070f 44%, #050407 66%, #150f22 88%, #221934 100%);
+    --night-star: rgb(255 255 255 / 0.85);
+    --night-cloud: rgb(150 140 215 / 0.12);
+    --night-moon: #f4efff;
+    --night-moon-glow: rgb(200 190 255 / 0.45);
+  }
+}
+:root[data-daypart="night"][data-theme="dark"] {
+  --wash:
+    radial-gradient(40% 20% at 84% 0%, rgb(186 176 255 / 0.18) 0%, rgb(186 176 255 / 0) 100%),
+    radial-gradient(80% 24% at 15% 100%, rgb(150 120 220 / 0.26) 0%, rgb(150 120 220 / 0) 100%),
+    linear-gradient(180deg, #1b1f3d 0%, #11142a 20%, #07070f 44%, #050407 66%, #150f22 88%, #221934 100%);
+  --night-star: rgb(255 255 255 / 0.85);
+  --night-cloud: rgb(150 140 215 / 0.12);
+  --night-moon: #f4efff;
+  --night-moon-glow: rgb(200 190 255 / 0.45);
+}
+
+.night-sky {
+  display: none;
+  position: absolute;
+  inset: 0 0 auto 0;
+  height: 460px;
+  z-index: -1;
+  pointer-events: none;
+  overflow: hidden;
+  /* the sky fades out before the middle of the page */
+  mask-image: linear-gradient(180deg, #000 0%, #000 45%, transparent 100%);
+}
+:root[data-daypart="night"] .night-sky {
+  display: block;
+  animation: night-in 1.2s var(--ease-standard) both;
+}
+@keyframes night-in {
+  from {
+    opacity: 0;
+  }
+}
+.night-stars {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.night-stars circle {
+  fill: var(--night-star);
+  animation: star-twinkle 4s ease-in-out infinite;
+}
+@keyframes star-twinkle {
+  0%,
+  100% {
+    opacity: 0.25;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+.night-glint path {
+  stroke: var(--night-star);
+  stroke-width: 1.4;
+  stroke-linecap: round;
+  animation: star-twinkle 5s ease-in-out infinite;
+}
+.night-glint path:nth-child(2) {
+  animation-delay: 2.2s;
+}
+.night-cloud {
+  position: absolute;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, var(--night-cloud), transparent);
+  animation: cloud-drift 70s linear infinite alternate;
+}
+.night-cloud-1 {
+  top: 54px;
+  left: -10%;
+  width: 62%;
+  height: 120px;
+}
+.night-cloud-2 {
+  top: 150px;
+  right: -14%;
+  width: 70%;
+  height: 140px;
+  animation-duration: 95s;
+  animation-direction: alternate-reverse;
+}
+.night-cloud-3 {
+  top: 250px;
+  left: 18%;
+  width: 48%;
+  height: 90px;
+  animation-duration: 120s;
+}
+@keyframes cloud-drift {
+  from {
+    translate: -6% 0;
+  }
+  to {
+    translate: 10% 0;
+  }
+}
+/* a crescent: a lit disc with a round bite taken out by the mask */
+.night-moon {
+  position: absolute;
+  top: 16px;
+  right: 24%; /* clear of Home's bell on the right */
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  background: var(--night-moon);
+  box-shadow: 0 0 22px 6px var(--night-moon-glow);
+  mask-image: radial-gradient(circle at 72% 30%, transparent 10px, #000 10.5px);
+}
+@media (min-width: 1024px) {
+  .night-moon {
+    top: 22px;
+    right: 30%;
+    width: 38px;
+    height: 38px;
+    mask-image: radial-gradient(circle at 72% 30%, transparent 13px, #000 13.5px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .night-stars circle,
+  .night-glint path,
+  .night-cloud,
+  .night-sky {
+    animation: none !important;
+  }
+  .night-stars circle {
+    opacity: 0.7;
+  }
+}

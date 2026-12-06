@@ -1,7 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { Poppins } from "next/font/google";
 import "./globals.css";
-import { Ripples } from "@/components/ui/motion";
+import { DayPartClock, Ripples } from "@/components/ui/motion";
 
 const poppins = Poppins({ variable: "--font-poppins", subsets: ["latin"], weight: ["400", "500", "600"] });
 
@@ -19,7 +19,10 @@ export const viewport: Viewport = {
 };
 
 // Appearance (light / dark / system) is kept in localStorage and applied before first paint.
-const themeScript = `try{var t=localStorage.getItem("pawket-theme");if(t==="light"||t==="dark")document.documentElement.dataset.theme=t}catch(e){}`;
+// Time of day too (morning until noon, day until 7 pm, then night), for the night sky and the cat.
+// ?time=morning|day|night previews it.
+const themeScript = `try{var t=localStorage.getItem("pawket-theme");if(t==="light"||t==="dark")document.documentElement.dataset.theme=t}catch(e){}
+try{var q=new URLSearchParams(location.search).get("time"),h=new Date().getHours();document.documentElement.dataset.daypart=q==="morning"||q==="day"||q==="night"?q:h>=5&&h<12?"morning":h>=12&&h<19?"day":"night"}catch(e){}`;
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
@@ -30,6 +33,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       <body className="min-h-full">
         {children}
         <Ripples />
+        <DayPartClock />
       </body>
     </html>
   );
