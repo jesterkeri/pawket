@@ -72,6 +72,9 @@ export type Goal = {
   /** When the rate moved the goal: the naira got stronger, so the saved USDC is worth less */
   rateAlert?: { fromRate: number; toRate: number; since: string; lostLocal: number };
   reachedAt?: string;
+  /** Flexible: money can come out any time (and can earn yield). Locked vault: it stays until the due date
+   *  (Caracal's two savings types, Joshua 6 Dec). */
+  lock: "flexible" | "vault";
 };
 
 export type Pocket = {
@@ -622,7 +625,7 @@ export type GoalsPage = {
   reached: Goal[];
 };
 
-type GoalRaw = Pick<Goal, "id" | "name" | "icon" | "targetLocal" | "currency" | "dueDate" | "startDate" | "coveredUsdc" | "rateAlert" | "reachedAt" | "behindByLocal">;
+type GoalRaw = Pick<Goal, "id" | "name" | "icon" | "targetLocal" | "currency" | "dueDate" | "startDate" | "coveredUsdc" | "rateAlert" | "reachedAt" | "behindByLocal" | "lock">;
 
 const TODAY = "2026-12-06";
 const dayGap = (a: string, b: string) => Math.round((new Date(`${b}T12:00:00Z`).getTime() - new Date(`${a}T12:00:00Z`).getTime()) / 86400000);
@@ -657,15 +660,16 @@ const GOALS: GoalRaw[] = [
     dueDate: "2027-02-28",
     startDate: "2026-09-01",
     coveredUsdc: 434,
+    lock: "flexible",
     behindByLocal: 12000,
     // 434 USDC at 1,640.05 was worth 12,000 more than at 1,612.40
     rateAlert: { fromRate: 1640.05, toRate: NGN_RATE, since: "2026-11-29", lostLocal: 12000 },
   },
-  { id: "goal_mum", name: "Mum’s 60th", icon: "gift", targetLocal: 200000, currency: "NGN", dueDate: "2027-01-18", startDate: "2026-10-15", coveredUsdc: 56 },
-  { id: "goal_accra", name: "Trip to Accra", icon: "plane", targetLocal: 450000, currency: "NGN", dueDate: "2027-06-12", startDate: "2026-11-20", coveredUsdc: 30 },
+  { id: "goal_mum", name: "Mum’s 60th", icon: "gift", targetLocal: 200000, currency: "NGN", dueDate: "2027-01-18", startDate: "2026-10-15", coveredUsdc: 56, lock: "vault" },
+  { id: "goal_accra", name: "Trip to Accra", icon: "plane", targetLocal: 450000, currency: "NGN", dueDate: "2027-06-12", startDate: "2026-11-20", coveredUsdc: 30, lock: "flexible" },
 ];
 const REACHED: GoalRaw[] = [
-  { id: "goal_headphones", name: "Headphones", icon: "spark", targetLocal: 180000, currency: "NGN", dueDate: "2026-11-30", startDate: "2026-08-10", coveredUsdc: 0, reachedAt: "2026-11-14" },
+  { id: "goal_headphones", name: "Headphones", icon: "spark", targetLocal: 180000, currency: "NGN", dueDate: "2026-11-30", startDate: "2026-08-10", coveredUsdc: 0, reachedAt: "2026-11-14", lock: "flexible" },
 ];
 
 export async function getGoals(opts: { state?: HomeState } = {}): Promise<GoalsPage> {
@@ -685,7 +689,7 @@ export async function getGoals(opts: { state?: HomeState } = {}): Promise<GoalsP
   };
 }
 
-export type GoalInput = { id?: string; name: string; icon: GoalIcon; targetLocal: number; dueDate: string; coveredUsdc?: number };
+export type GoalInput = { id?: string; name: string; icon: GoalIcon; targetLocal: number; dueDate: string; coveredUsdc?: number; lock?: Goal["lock"] };
 
 /** Adds or edits a goal. The build agent writes it to the ledger and updates the Goals target on chain. */
 export async function mockSaveGoal(input: GoalInput, opts: { fail?: boolean } = {}): Promise<{ ok: true; goal: Goal } | { ok: false; reason: string }> {
@@ -703,6 +707,7 @@ export async function mockSaveGoal(input: GoalInput, opts: { fail?: boolean } = 
     coveredUsdc: input.coveredUsdc ?? old?.coveredUsdc ?? 0,
     behindByLocal: old?.behindByLocal,
     rateAlert: old?.rateAlert,
+    lock: input.lock ?? old?.lock ?? "flexible",
   });
   return { ok: true, goal };
 }
@@ -736,7 +741,7 @@ export async function mockDeleteGoal(goal: Pick<Goal, "id">, opts: { fail?: bool
 
 /** What a goal would ask for, before it is saved (the form's preview line). */
 export function goalPlan(targetLocal: number, dueDate: string, coveredUsdc = 0): Pick<Goal, "monthlyLocal" | "usdcToClose" | "shortfallLocal" | "weeksLeft"> {
-  const g = deriveGoal({ id: "preview", name: "", icon: "spark", targetLocal, currency: "NGN", dueDate, startDate: TODAY, coveredUsdc });
+  const g = deriveGoal({ id: "preview", name: "", icon: "spark", targetLocal, currency: "NGN", dueDate, startDate: TODAY, coveredUsdc, lock: "flexible" });
   return { monthlyLocal: g.monthlyLocal, usdcToClose: g.usdcToClose, shortfallLocal: g.shortfallLocal, weeksLeft: g.weeksLeft };
 }
 
@@ -1173,4 +1178,92 @@ export async function getPayLink(handle: string): Promise<PayLinkPage> {
   await wait(600);
   const from = { name: "Ada Okafor", city: "Lagos", wallet: "7xKp...pM2kD" };
   return { state: handle.toLowerCase() === MY_HANDLE ? "open" : "missing", handle, from, rate: HOME_READY.rate };
+}
+
+/* --------------------------------------------------------------------- Escrow */
+// Buying and selling between people, like Binance P2P (Joshua, 6 Dec): the buyer's money is locked by a
+// program on Solana (never by Pawket or the seller), the seller hands over the item, the buyer confirms
+// and the money goes to the seller. No invoice. Locked for the hackathon (lib/features.ts "escrow").
+
+export type DealStatus = "awaiting_payment" | "locked" | "delivered" | "released" | "disputed" | "cancelled";
+export type Deal = {
+  id: string;
+  role: "buying" | "selling";
+  other: { name: string; handle: string };
+  item: string;
+  detail?: string;
+  priceUsdc: number;
+  priceLocal: number;
+  status: DealStatus;
+  createdAt: string;
+  lockedAt?: string;
+  deliveredAt?: string;
+  /** released to the seller automatically on this day unless the buyer raises a problem */
+  releaseBy?: string;
+  releasedAt?: string;
+  autoReleaseDays: number;
+  /** the escrow program account holding the money */
+  vault: string;
+};
+export type EscrowPage = { currency: CurrencyCode; rate: HomeSummary["rate"]; deals: Deal[] };
+
+const DEALS: Deal[] = [
+  { id: "DL-0007", role: "selling", other: { name: "Chidi Eze", handle: "chidi" }, item: "MacBook Air M2, 256GB", detail: "Meeting in Yaba on Tuesday", priceUsdc: 650, priceLocal: ng(650), status: "locked", createdAt: "2026-12-05T10:00:00Z", lockedAt: "2026-12-05T10:42:00Z", autoReleaseDays: 3, vault: "8Jk2...Esc7" },
+  { id: "DL-0006", role: "buying", other: { name: "Tola Adeyemi", handle: "tola" }, item: "Sony WH-1000XM5 headphones", detail: "Sent by GIG Logistics", priceUsdc: 210, priceLocal: ng(210), status: "delivered", createdAt: "2026-12-01T09:00:00Z", lockedAt: "2026-12-01T09:20:00Z", deliveredAt: "2026-12-05T16:00:00Z", releaseBy: "2026-12-08", autoReleaseDays: 3, vault: "3Wq9...Esc2" },
+  { id: "DL-0005", role: "buying", other: { name: "Kemi Bello", handle: "kemi" }, item: "Two concert tickets", priceUsdc: 90, priceLocal: ng(90), status: "awaiting_payment", createdAt: "2026-12-06T08:30:00Z", autoReleaseDays: 1, vault: "5Lm1...Esc4" },
+  { id: "DL-0004", role: "selling", other: { name: "Ifeanyi Obi", handle: "ifeanyi" }, item: "iPhone 13, 128GB", priceUsdc: 480, priceLocal: at(480, 1598.6), status: "released", createdAt: "2026-11-24T12:00:00Z", lockedAt: "2026-11-24T12:10:00Z", deliveredAt: "2026-11-26T15:00:00Z", releasedAt: "2026-11-27T09:05:00Z", autoReleaseDays: 3, vault: "9Pa4...Esc1" },
+  { id: "DL-0003", role: "buying", other: { name: "Seyi Lawal", handle: "seyi" }, item: "Canon 50mm lens", detail: "Arrived scratched; refund asked", priceUsdc: 140, priceLocal: ng(140), status: "disputed", createdAt: "2026-11-28T11:00:00Z", lockedAt: "2026-11-28T11:05:00Z", deliveredAt: "2026-12-03T13:00:00Z", autoReleaseDays: 3, vault: "2Hd8...Esc9" },
+];
+
+/** Escrow deals. state "new" = none yet; "error" = the request fails. */
+export async function getEscrow(opts: { state?: HomeState } = {}): Promise<EscrowPage> {
+  await wait(600);
+  if (opts.state === "error") throw new Error("We couldn’t load your deals just now.");
+  return { currency: "NGN", rate: HOME_READY.rate, deals: opts.state === "new" ? [] : DEALS };
+}
+
+/* -------------------------------------------------------------------- Send */
+
+export type SendResult = { ok: true; txUrl: string; at: string } | { ok: false; reason: string };
+
+/** Sends USDC from the Spend pocket to a wallet: on Solana, or to another chain through CCTP. */
+export async function mockSendMoney(to: { address: string; chain: "Solana" | CctpChain }, amountUsdc: number, opts: { fail?: boolean } = {}): Promise<SendResult> {
+  await wait(1400);
+  if (opts.fail) return { ok: false, reason: "The network didn’t answer, so nothing was sent. Try again in a moment." };
+  return { ok: true, txUrl: tx("8vTq1kWn6mRb3vLc7pYs2dZa9hGf5eJu4oNi"), at: "2026-12-06T15:30:00Z" };
+}
+
+/* ---------------------------------------------------------------------- Yield */
+// USDC only, no staking (Joshua, 6 Dec: "just yield since we only deal with usdc"). Opt-in and
+// non-custodial: the user's own wallet lends savings USDC to a Solana lending protocol; Pawket shows
+// the protocol's live variable rate and the risks, never holds or pools it, gives no advice.
+// Locked for the hackathon (lib/features.ts "yield").
+
+export type YieldSource = { id: string; name: string; kind: "goal" | "pocket"; savedUsdc: number; savedLocal: number; earning: boolean; earnedUsdc: number; vaultUntil?: string };
+export type YieldPage = {
+  currency: CurrencyCode;
+  rate: HomeSummary["rate"];
+  /** the lending protocol's variable rate today and its 30-day average, % a year */
+  apy: number;
+  apy30: number;
+  sources: YieldSource[];
+};
+
+/** Yield. state "new" = nothing lent yet; "error" = the request fails. */
+export async function getYield(opts: { state?: HomeState } = {}): Promise<YieldPage> {
+  await wait(600);
+  if (opts.state === "error") throw new Error("We couldn’t load the rates just now.");
+  const none = opts.state === "new";
+  return {
+    currency: "NGN",
+    rate: HOME_READY.rate,
+    apy: 5.8,
+    apy30: 6.1,
+    sources: [
+      { id: "goal_laptop", name: "New laptop", kind: "goal", savedUsdc: 434.2, savedLocal: ng(434.2), earning: !none, earnedUsdc: none ? 0 : 2.14 },
+      { id: "goal_mum", name: "Mum’s 60th", kind: "goal", savedUsdc: 56, savedLocal: ng(56), earning: false, earnedUsdc: 0, vaultUntil: "2027-01-18" },
+      { id: "goal_accra", name: "Trip to Accra", kind: "goal", savedUsdc: 30, savedLocal: ng(30), earning: false, earnedUsdc: 0 },
+      { id: "buffer", name: "Buffer pocket", kind: "pocket", savedUsdc: 300, savedLocal: ng(300), earning: !none, earnedUsdc: none ? 0 : 1.28 },
+    ],
+  };
 }

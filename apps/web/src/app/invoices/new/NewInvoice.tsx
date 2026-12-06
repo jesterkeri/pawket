@@ -336,10 +336,10 @@ export function NewInvoice() {
                     />
                   </button>
                 </div>
-                {/* escrow and milestones: designed, locked for the hackathon (lib/features.ts) */}
-                <div className="flex items-center gap-4 rounded-[22px] bg-sunken/40 px-4 py-3.5" aria-disabled={!isOn("escrow")}>
+                {/* milestones: designed, locked for the hackathon (lib/features.ts) */}
+                <div className="flex items-center gap-4 rounded-[22px] bg-sunken/40 px-4 py-3.5" aria-disabled={!isOn("milestones")}>
                   <span className="min-w-0 flex-1">
-                    <span className="flex flex-wrap items-center gap-2 text-[15px] font-medium">Split into milestones {!isOn("escrow") && <Soon />}</span>
+                    <span className="flex flex-wrap items-center gap-2 text-[15px] font-medium">Split into milestones {!isOn("milestones") && <Soon />}</span>
                     <span className="block text-[12.5px] text-muted">
                       Your client funds each part up front, and it’s released to you as they approve the work.
                     </span>

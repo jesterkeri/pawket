@@ -4,7 +4,8 @@ import { Soon } from "@/components/ui/Soon";
 import { Check, Lock } from "@/components/ui/icons";
 import { isOn } from "@/lib/features";
 
-/* Escrow and milestone payments, as its own feature tile on Invoices (Joshua, 6 Dec: important
+/* Milestone payments, as their own feature tile on Invoices (for freelancers; escrow for buying and
+   selling between people is a different feature with its own page, /escrow) (Joshua, 6 Dec: important
    features sit outside the main card, each with its own design). Locked for the hackathon: it needs
    its own program review and an arbitration design before any real money. The track shows the idea:
    the client funds each milestone up front, it is held by a program (never by Pawket), and it is
@@ -15,8 +16,8 @@ const STEPS = [
   { name: "Launch", amount: "$200", state: "next" as const, line: "Funded when Build is done" },
 ];
 
-export function EscrowFeature() {
-  const on = isOn("escrow");
+export function MilestoneFeature() {
+  const on = isOn("milestones");
   return (
     <section aria-label="Milestone payments" className="relative overflow-hidden rounded-[28px] bg-card p-5 shadow-[0_0_0_1px_var(--border),var(--shadow-card)]">
       <p className="flex flex-wrap items-center gap-2 text-[13px] font-semibold text-muted">

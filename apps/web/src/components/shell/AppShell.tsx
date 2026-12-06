@@ -5,6 +5,7 @@ import { mockSession, type SessionUser } from "@/lib/mock";
 import { NightSky } from "./NightSky";
 import { PageBell } from "./PageBell";
 import { ReceiveSheet } from "@/components/receive/ReceiveSheet";
+import { SendSheet } from "@/components/send/SendSheet";
 import { WeatherSky } from "./WeatherSky";
 import { Sidebar, type NavKey } from "./Sidebar";
 import { TabBar } from "./TabBar";
@@ -35,6 +36,7 @@ export function AppShell({ active, children }: { active: NavKey; children: React
       </div>
       <TabBar active={active} />
       <ReceiveSheet />
+      <SendSheet />
     </div>
   );
 }

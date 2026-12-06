@@ -10,6 +10,7 @@ import { RecentActivity } from "@/components/home/RecentActivity";
 import { Button } from "@/components/ui/Button";
 import { LoadingHero } from "@/components/ui/LoadingHero";
 import { MoneyProvider } from "@/components/ui/money";
+import { Services } from "@/components/home/Services";
 import { ErrorNote } from "@/components/ui/bits";
 import { ChevronRight, Moon, Sun } from "@/components/ui/icons";
 import { longDate, money } from "@/lib/format";
@@ -124,8 +125,15 @@ export function HomeView() {
           /* Caracal's layout: two aligned rows on wide screens (hero | Pockets, Recent activity | Money in),
              each pair sharing top and bottom edges. Phones: hero, Pockets, Money in, Recent activity. */
           <div className="grid grid-cols-[minmax(0,1fr)] gap-5 lg:grid-cols-[minmax(0,1.45fr)_minmax(340px,1fr)] lg:gap-6">
-            <div className="enter min-w-0 lg:col-start-1 lg:row-start-1" style={{ "--i": 1 } as React.CSSProperties}>
-              <Hero data={data} />
+            {/* the hero fills its cell (h-full), so the cell is a column: the hero takes what's left and the
+                services row sits under it, inside the cell (it used to spill over Pockets) */}
+            <div className="enter flex min-w-0 flex-col gap-4 lg:col-start-1 lg:row-start-1" style={{ "--i": 1 } as React.CSSProperties}>
+              <div className="min-h-0 flex-1">
+                <Hero data={data} />
+              </div>
+              {/* services, after OPay's grid: under the main card (Joshua, 6 Dec), so on phones it sits
+                  between the card and Pockets */}
+              <Services />
             </div>
             <div className="enter flex min-w-0 flex-col gap-3 lg:col-start-2 lg:row-start-1" style={{ "--i": 2 } as React.CSSProperties}>
               <SectionTitle title="Pockets" count={data.pockets.length} href="/me#funding-order" link="Funding order" />

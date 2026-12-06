@@ -109,6 +109,15 @@ export const Palette = ({ size = 20, className }: P) => (
 export const QrCode = ({ size = 20, className }: P) => (
   <svg {...base(size)} className={className}><rect x="4" y="4" width="6" height="6" rx="1.2" /><rect x="14" y="4" width="6" height="6" rx="1.2" /><rect x="4" y="14" width="6" height="6" rx="1.2" /><path d="M14 14h2.5v2.5H14zM17.5 17.5H20V20h-2.5zM14 19.5v.5M19.5 14h.5" /></svg>
 );
+export const Shield = ({ size = 20, className }: P) => (
+  <svg {...base(size)} className={className}><path d="M12 3.5l7 2.6v5.4c0 4.3-2.9 7.6-7 9-4.1-1.4-7-4.7-7-9V6.1z" /><path d="M9 12l2.2 2.2L15.2 10" /></svg>
+);
+export const Piggy = ({ size = 20, className }: P) => (
+  <svg {...base(size)} className={className}><path d="M5.5 11.5c0-3 2.9-5 6.5-5 1.6 0 3 .4 4.1 1l2.4-1.2-.5 2.7c.9.8 1.5 1.8 1.6 2.9H21v3h-1.6c-.5 1.1-1.4 2-2.4 2.6V20h-2.5v-1.5h-4V20H8v-2.1c-1.6-1.1-2.5-2.6-2.5-4.4z" /><path d="M10 8.8h3.2" /><circle cx="16" cy="11" r=".6" fill="currentColor" stroke="none" /><path d="M5.5 12.5C4 12.5 3 11.6 3 10.3" /></svg>
+);
+export const Debt = ({ size = 20, className }: P) => (
+  <svg {...base(size)} className={className}><rect x="3.5" y="6" width="17" height="12" rx="2.5" /><path d="M3.5 10h17M7.5 14.5h3" /><path d="M15 14.5h2" /></svg>
+);
 export const Cloud = ({ size = 20, className }: P) => (
   <svg {...base(size)} className={className}><path d="M7 18.5h10a4 4 0 00.6-7.95A5.5 5.5 0 006.9 9.6 4.5 4.5 0 007 18.5z" /></svg>
 );

@@ -9,7 +9,7 @@ import { Button } from "@/components/ui/Button";
 import { LoadingHero } from "@/components/ui/LoadingHero";
 import { InfoNote } from "@/components/ui/InfoNote";
 import { ErrorNote } from "@/components/ui/bits";
-import { Check, ChevronRight, Gift, Heart, Home, Laptop, Plane, Plus, Spark } from "@/components/ui/icons";
+import { Check, ChevronRight, Gift, Heart, Home, Laptop, Lock, Plane, Plus, Spark } from "@/components/ui/icons";
 import { MoneyProvider, useMoney } from "@/components/ui/money";
 import { Shape, type ShapeName } from "@/components/ui/Shape";
 import { StickyColumn } from "@/components/ui/StickyColumn";
@@ -63,7 +63,14 @@ function GoalCard({ g, onOpen }: { g: Goal; onOpen: () => void }) {
         </Shape>
         <span className="min-w-0 flex-1">
           <span className="block truncate text-[16px] font-semibold">{g.name}</span>
-          <span className="block truncate text-[13px] text-muted">{dueText(g)}</span>
+          <span className="block truncate text-[13px] text-muted">
+            {g.lock === "vault" && (
+              <span className="mr-1 inline-flex items-center gap-1 font-medium text-text">
+                <Lock size={12} /> Locked vault,
+              </span>
+            )}
+            {dueText(g)}
+          </span>
         </span>
         <GoalStatus g={g} />
       </span>

@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/Button";
 import { DatePicker, todayStr } from "@/components/ui/DatePicker";
 import { ErrorNote } from "@/components/ui/bits";
 import { useMoney } from "@/components/ui/money";
+import { Segmented } from "@/components/ui/Segmented";
 import { Sheet } from "@/components/ui/Sheet";
 import { Shape } from "@/components/ui/Shape";
 import { WavyProgress } from "@/components/ui/WavyProgress";
@@ -125,6 +126,22 @@ export function GoalDetailSheet({
               </>
             )}
             <Line k="Started" v={billDate(g.startDate)} />
+            <Line
+              k="Type"
+              v={
+                g.lock === "vault" ? (
+                  <span>
+                    Locked vault
+                    <span className="block text-[12.5px] font-normal text-muted">Stays put until {billDate(g.dueDate)}</span>
+                  </span>
+                ) : (
+                  <span>
+                    Flexible
+                    <span className="block text-[12.5px] font-normal text-muted">Take money out any time</span>
+                  </span>
+                )
+              }
+            />
           </div>
 
           {err && (
@@ -160,11 +177,14 @@ export function GoalDetailSheet({
                   Move money in
                 </Button>
               )}
+              {g.lock === "vault" && g.status !== "reached" && (
+                <p className="px-1 text-[12.5px] text-muted">A locked vault can’t be emptied or deleted before {billDate(g.dueDate)}.</p>
+              )}
               <div className="flex gap-2">
                 <Button variant="tonal" className="flex-1" onClick={() => onEdit(g)}>
                   Edit
                 </Button>
-                <Button variant="text" className="flex-1 !text-error" onClick={() => setConfirm(g.id)}>
+                <Button variant="text" className="flex-1 !text-error" onClick={() => setConfirm(g.id)} disabled={g.lock === "vault" && g.status !== "reached"}>
                   Delete
                 </Button>
               </div>
@@ -291,7 +311,7 @@ export function MoveToGoalSheet({
 const ICONS: GoalIcon[] = ["laptop", "gift", "plane", "home", "heart", "spark"];
 const ICON_NAMES: Record<GoalIcon, string> = { laptop: "Gadget", gift: "Gift", plane: "Travel", home: "Home", heart: "Family", spark: "Something else" };
 
-type Draft = { name: string; icon: GoalIcon; target: string; due: string };
+type Draft = { name: string; icon: GoalIcon; target: string; due: string; lock: Goal["lock"] };
 
 export function GoalFormSheet({
   open,
@@ -309,8 +329,8 @@ export function GoalFormSheet({
   const fmt = useMoney();
   const fresh = (g: Goal | null): Draft =>
     g
-      ? { name: g.name, icon: g.icon, target: digits(String(Math.round(fmt.value(g.targetLocal) * 100) / 100)), due: g.dueDate }
-      : { name: "", icon: "laptop", target: "", due: "" };
+      ? { name: g.name, icon: g.icon, target: digits(String(Math.round(fmt.value(g.targetLocal) * 100) / 100)), due: g.dueDate, lock: g.lock }
+      : { name: "", icon: "laptop", target: "", due: "", lock: "flexible" };
   const [d, setD] = useState<Draft>(() => fresh(goal));
   const [seen, setSeen] = useState<Goal | null | undefined>(undefined);
   const [busy, setBusy] = useState(false);
@@ -340,7 +360,7 @@ export function GoalFormSheet({
     if (!ok) return;
     setBusy(true);
     setErr(null);
-    const r = await mockSaveGoal({ id: goal?.id, name: d.name.trim(), icon: d.icon, targetLocal, dueDate: d.due, coveredUsdc: goal?.coveredUsdc }, { fail });
+    const r = await mockSaveGoal({ id: goal?.id, name: d.name.trim(), icon: d.icon, targetLocal, dueDate: d.due, coveredUsdc: goal?.coveredUsdc, lock: d.lock }, { fail });
     setBusy(false);
     if (r.ok) onSaved(r.goal);
     else setErr(r.reason);
@@ -415,6 +435,33 @@ export function GoalFormSheet({
             By when?
           </label>
           <DatePicker id="goal-due" value={d.due} onChange={(v) => set("due", v)} min={tomorrow} />
+        </div>
+
+        <div>
+          <span className={label}>How it saves</span>
+          {goal?.lock === "vault" ? (
+            <p className="mt-2 rounded-[18px] bg-sunken px-4 py-3 text-[13.5px] leading-snug">
+              <b className="font-semibold">Locked vault.</b> It stays locked until {d.due ? billDate(d.due) : "its date"}, so it can’t become Flexible before then.
+            </p>
+          ) : (
+            <>
+              <Segmented
+                className="mt-2"
+                label="How it saves"
+                value={d.lock}
+                onChange={(v) => set("lock", v)}
+                options={[
+                  { value: "flexible", label: "Flexible" },
+                  { value: "vault", label: "Locked vault" },
+                ]}
+              />
+              <p className="mt-2 px-1 text-[12.5px] leading-snug text-muted">
+                {d.lock === "vault"
+                  ? "The money stays put until the date: you can’t move it out early, even if you want to. Good for money you’d otherwise spend."
+                  : "Take money out whenever you need it. Flexible goals can also earn yield."}
+              </p>
+            </>
+          )}
         </div>
 
         {plan && plan.shortfallLocal > 0 && (

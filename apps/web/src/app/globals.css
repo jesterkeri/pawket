@@ -70,6 +70,10 @@
   --mi-now-hi: #55555a;
   --mi-now-lo: #101012;
   --mi-now-on: #ffffff;
+  /* Services row (Home): premium lavender; Send is the deep accent */
+  --svc-accent-hi: #7b66d6;
+  --svc-accent-lo: #4d33a8;
+  --svc-accent-on: #ffffff;
 
   /* Peeking cat (components/brand/PeekingCat.tsx) */
   --pc-fur: #18181b;
@@ -140,6 +144,9 @@
     --mi-now-hi: #e2d9fb;
     --mi-now-lo: #b3a2ea;
     --mi-now-on: #1d1530;
+    --svc-accent-hi: #e2d9fb;
+    --svc-accent-lo: #b3a2ea;
+    --svc-accent-on: #1d1530;
     --pk-goals: #d6a204;
     --pk-buffer: #1c1c20;
     --pk-buffer-on: #f5f5f4;
@@ -192,6 +199,9 @@
   --mi-now-hi: #e2d9fb;
   --mi-now-lo: #b3a2ea;
   --mi-now-on: #1d1530;
+  --svc-accent-hi: #e2d9fb;
+  --svc-accent-lo: #b3a2ea;
+  --svc-accent-on: #1d1530;
   --pk-goals: #d6a204;
   --pk-buffer: #1c1c20;
   --pk-buffer-on: #f5f5f4;
@@ -374,6 +384,38 @@ body {
       inset 0 1px 0 rgb(255 255 255 / 0.4),
       0 1px 1px rgb(90 60 0 / 0.1),
       0 4px 10px -6px rgb(178 120 0 / 0.4);
+  }
+  /* Services row on Home (Joshua, 6 Dec: "give this a premium lavender design"): a soft lavender card with
+     a lit top edge, pearly icon wells, deep-purple icons, and Send as the one deep accent */
+  .svc-card {
+    color: var(--mi-on);
+    background:
+      radial-gradient(120% 140% at 0% 0%, color-mix(in srgb, var(--lavender) 30%, transparent) 0%, transparent 60%),
+      var(--mi-card);
+    box-shadow:
+      inset 0 1px 0 rgb(255 255 255 / 0.55),
+      0 0 0 1px color-mix(in srgb, var(--lavender) 45%, transparent),
+      var(--shadow-card);
+  }
+  .svc-well {
+    color: var(--mi-on);
+    background: linear-gradient(180deg, rgb(255 255 255 / 0.92), rgb(255 255 255 / 0.62));
+    box-shadow:
+      inset 0 1px 0 rgb(255 255 255 / 0.9),
+      inset 0 0 0 1px color-mix(in srgb, var(--lavender) 55%, transparent),
+      0 6px 14px -10px rgb(77 51 168 / 0.55);
+  }
+  .svc-accent {
+    color: var(--svc-accent-on);
+    background: linear-gradient(180deg, var(--svc-accent-hi), var(--svc-accent-lo));
+    box-shadow:
+      inset 0 1px 0 rgb(255 255 255 / 0.35),
+      0 8px 16px -10px rgb(77 51 168 / 0.7);
+  }
+  .svc-lock {
+    color: var(--svc-accent-on);
+    background: var(--svc-accent-lo);
+    box-shadow: 0 0 0 2.5px var(--mi-card);
   }
 
   /* Floating bars (frosted) */
@@ -1866,6 +1908,275 @@ body {
   translate: 8px -12px;
 }
 
+/* guarding (Escrow, Joshua 6 Dec: buying and selling between people): a padlock rises in the right
+   paw; the cat keeps watch, eyes left then right; the shackle pops open (the money is released) with
+   a happy squint and a little hop, clicks shut, and the padlock goes back down */
+.cat .cat-padlock {
+  opacity: 0;
+}
+.cat .cat-shackle {
+  transform-box: view-box;
+  transform-origin: 141.5px 76px;
+}
+.cat[data-mood="guarding"] .cat-padlock {
+  animation: cat-padlock 5.4s infinite;
+}
+.cat[data-mood="guarding"] .cat-shackle {
+  animation: cat-shackle 5.4s var(--ease-standard) infinite;
+}
+.cat[data-mood="guarding"] .cat-pupil {
+  animation: cat-guard-look 5.4s var(--ease-standard) infinite;
+}
+.cat[data-mood="guarding"] .cat-eyes {
+  animation: cat-guard-eyes 5.4s infinite;
+}
+.cat[data-mood="guarding"] .cat-happy {
+  animation: cat-guard-happy 5.4s infinite;
+}
+.cat[data-mood="guarding"] .cat-head {
+  animation: cat-guard-head 5.4s var(--ease-standard) infinite;
+}
+.cat-paws[data-mood="guarding"] .cat-paw-r {
+  animation: cat-guard-paw 5.4s var(--ease-standard) infinite;
+}
+@keyframes cat-padlock {
+  0%,
+  3% {
+    opacity: 1;
+    translate: 0 60px;
+    animation-timing-function: cubic-bezier(0.2, 0.9, 0.3, 1.15);
+  }
+  12%,
+  74% {
+    opacity: 1;
+    translate: 0 0;
+    animation-timing-function: cubic-bezier(0.5, 0, 0.9, 0.4);
+  }
+  84%,
+  100% {
+    opacity: 1;
+    translate: 0 60px;
+  }
+}
+@keyframes cat-shackle {
+  0%,
+  50% {
+    translate: 0 0;
+    rotate: 0deg;
+  }
+  55% {
+    translate: 0 -4px;
+    rotate: 0deg;
+  }
+  60%,
+  66% {
+    translate: 0 -4px;
+    rotate: 34deg;
+  }
+  70% {
+    translate: 0 -4px;
+    rotate: 0deg;
+  }
+  73%,
+  100% {
+    translate: 0 0;
+    rotate: 0deg;
+  }
+}
+/* keeping watch: a look left, a look right, then at the lock */
+@keyframes cat-guard-look {
+  0%,
+  14% {
+    transform: none;
+  }
+  20%,
+  28% {
+    transform: translate(-3.5px, 0);
+  }
+  34%,
+  42% {
+    transform: translate(3.5px, 0);
+  }
+  48%,
+  54% {
+    transform: translate(3px, -1.5px);
+  }
+  60%,
+  100% {
+    transform: none;
+  }
+}
+@keyframes cat-guard-eyes {
+  0%,
+  57%,
+  70%,
+  100% {
+    opacity: 1;
+  }
+  59%,
+  68% {
+    opacity: 0;
+  }
+}
+@keyframes cat-guard-happy {
+  0%,
+  57%,
+  70%,
+  100% {
+    opacity: 0;
+  }
+  59%,
+  68% {
+    opacity: 1;
+  }
+}
+@keyframes cat-guard-head {
+  0%,
+  16% {
+    transform: none;
+  }
+  22%,
+  28% {
+    transform: rotate(-3deg);
+  }
+  36%,
+  42% {
+    transform: rotate(3deg);
+  }
+  50% {
+    transform: none;
+  }
+  62% {
+    transform: translateY(-6px);
+  }
+  70%,
+  100% {
+    transform: none;
+  }
+}
+/* the paw holds the padlock up at the side */
+@keyframes cat-guard-paw {
+  0%,
+  3% {
+    transform: none;
+  }
+  12%,
+  74% {
+    transform: translate(26px, -10px) rotate(-8deg);
+  }
+  84%,
+  100% {
+    transform: none;
+  }
+}
+/* morning / night: the padlock rests on the rim, shut */
+.cat[data-prop="padlock"]:is([data-mood="morning"], [data-mood="sleepy"]) .cat-padlock {
+  opacity: 1;
+  translate: 6px 14px;
+}
+
+/* growing (Yield, Joshua 6 Dec): a little pot with a sprout stands on the rim; Pawket looks at it and
+   pats it twice, the sprout grows and a coin pops up on top, a happy squint, then it settles back */
+.cat-paws .cat-sprout {
+  display: none;
+}
+.cat-paws[data-prop="sprout"] .cat-sprout {
+  display: inline;
+}
+.cat-paws .cat-sprout-stem {
+  transform-box: fill-box;
+  transform-origin: 50% 100%;
+  scale: 1 0.55;
+}
+.cat-paws .cat-sprout-coin {
+  opacity: 0;
+  transform-box: fill-box;
+  transform-origin: center;
+}
+.cat-paws[data-mood="growing"] .cat-sprout-stem {
+  animation: cat-sprout-grow 5s var(--ease-standard) infinite;
+}
+.cat-paws[data-mood="growing"] .cat-sprout-coin {
+  animation: cat-sprout-coin 5s var(--ease-standard) infinite;
+}
+.cat-paws[data-mood="growing"] .cat-paw-r {
+  animation: cat-sprout-pat 5s var(--ease-standard) infinite;
+}
+.cat[data-mood="growing"] .cat-pupil {
+  animation: cat-sprout-look 5s var(--ease-standard) infinite;
+}
+.cat[data-mood="growing"] .cat-eyes {
+  animation: cat-sprout-eyes 5s infinite;
+}
+.cat[data-mood="growing"] .cat-happy {
+  animation: cat-sprout-happy 5s infinite;
+}
+.cat[data-mood="growing"] .cat-head {
+  animation: cat-sprout-head 5s var(--ease-standard) infinite;
+}
+@keyframes cat-sprout-grow {
+  0%,
+  22% { scale: 1 0.55; }
+  30% { scale: 1 0.78; }
+  38%,
+  80% { scale: 1 1; }
+  92%,
+  100% { scale: 1 0.55; }
+}
+@keyframes cat-sprout-coin {
+  0%,
+  40% { opacity: 0; scale: 0.3; }
+  46% { opacity: 1; scale: 1.2; }
+  50%,
+  78% { opacity: 1; scale: 1; }
+  86%,
+  100% { opacity: 0; scale: 0.6; }
+}
+@keyframes cat-sprout-pat {
+  0%,
+  10% { transform: none; }
+  14% { transform: translate(8px, -6px); }
+  17% { transform: translate(9px, -1px); }
+  21% { transform: translate(8px, -6px); }
+  24% { transform: translate(9px, -1px); }
+  30%,
+  100% { transform: none; }
+}
+@keyframes cat-sprout-look {
+  0%,
+  8% { transform: none; }
+  12%,
+  44% { transform: translate(3.5px, 1px); }
+  50% { transform: translate(3.5px, -2.5px); }
+  58%,
+  100% { transform: none; }
+}
+@keyframes cat-sprout-eyes {
+  0%,
+  51%,
+  66%,
+  100% { opacity: 1; }
+  53%,
+  64% { opacity: 0; }
+}
+@keyframes cat-sprout-happy {
+  0%,
+  51%,
+  66%,
+  100% { opacity: 0; }
+  53%,
+  64% { opacity: 1; }
+}
+@keyframes cat-sprout-head {
+  0%,
+  10% { transform: none; }
+  16%,
+  40% { transform: rotate(3deg); }
+  56% { transform: translateY(-5px); }
+  64%,
+  100% { transform: none; }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .cat *,
   .cat-paws * {
@@ -2245,4 +2556,22 @@ body {
 .pv-on {
   background: #f3f4f6 !important;
   color: #111827;
+}
+
+/* Services row, dark mode: the wells turn to soft glass on the deep lavender card */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .svc-well {
+    background: linear-gradient(180deg, rgb(255 255 255 / 0.12), rgb(255 255 255 / 0.05));
+    box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.14), inset 0 0 0 1px rgb(205 192 241 / 0.16);
+  }
+  :root:not([data-theme="light"]) .svc-card {
+    box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.06), 0 0 0 1px rgb(205 192 241 / 0.14), var(--shadow-card);
+  }
+}
+:root[data-theme="dark"] .svc-well {
+  background: linear-gradient(180deg, rgb(255 255 255 / 0.12), rgb(255 255 255 / 0.05));
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.14), inset 0 0 0 1px rgb(205 192 241 / 0.16);
+}
+:root[data-theme="dark"] .svc-card {
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.06), 0 0 0 1px rgb(205 192 241 / 0.14), var(--shadow-card);
 }

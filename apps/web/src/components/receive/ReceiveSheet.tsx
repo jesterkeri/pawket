@@ -89,7 +89,7 @@ export function ReceiveSheet() {
           <p className="mt-1 text-[12.5px] leading-snug text-muted">
             {isLink
               ? "Any amount, in USDC on Solana or on any chain that supports Circle’s CCTP V2, like Ethereum, Base or Arbitrum. It never changes, so put it in your bio or email."
-              : "Takes USDC on Solana. From another chain, a plain transfer won’t arrive, but any app that uses Circle’s CCTP can send here: they pick Solana and paste this address."}
+              : "Takes USDC on Solana, and SOL too. From another chain, a plain transfer won’t arrive, but any app that uses Circle’s CCTP can send USDC here: they pick Solana and paste this address."}
           </p>
         </div>
       </div>

@@ -32,7 +32,7 @@ function Pencil({ id }: { id: string }) {
   );
 }
 
-/** prop: the page's object the cat keeps holding while it dozes or yawns ("bill", "coin", "lens", "mirror", "pencil", "stamp").
+/** prop: the page's object the cat keeps holding while it dozes or yawns ("bill", "coin", "lens", "mirror", "pencil", "stamp", "padlock", "sprout").
  *  pet: draw this animal instead of the user's choice (the picker shows them all). */
 type Props = { className?: string; style?: CSSProperties; mood?: CatMood; prop?: string; pet?: PetId };
 
@@ -204,6 +204,15 @@ export function CatHead({ className = "", style, mood = "peek", prop, pet }: Pro
           <path d="M116.4 106.4 Q117.8 105.2 119.4 105" fill="none" stroke="#fff" strokeWidth={1.4} strokeLinecap="round" />
         </g>
       </g>
+      {/* Escrow: a padlock the cat keeps safe; it pops open when the money is released */}
+      <g className="cat-padlock" strokeLinejoin="round">
+        <path className="cat-shackle" d="M126.5 76 V69.5 a7.5 7.5 0 0 1 15 0 V76" fill="none" stroke="var(--pc-line)" strokeWidth={4.6} strokeLinecap="round" />
+        <path className="cat-shackle" d="M126.5 76 V69.5 a7.5 7.5 0 0 1 15 0 V76" fill="none" stroke="#c4c7d0" strokeWidth={2.2} strokeLinecap="round" />
+        <rect x={121.5} y={75} width={25} height={20} rx={5} fill="var(--amber)" stroke="var(--pc-line)" strokeWidth={1.7} />
+        <path d="M125 79 Q127 77.6 130 77.6" fill="none" stroke="#fff" strokeWidth={1.5} strokeLinecap="round" />
+        <circle cx={134} cy={83.4} r={2.6} fill="#3a3a40" />
+        <path d="M134 84.6 V89" stroke="#3a3a40" strokeWidth={2.2} strokeLinecap="round" />
+      </g>
       {/* Pay page: a rubber stamp the cat presses onto the invoice */}
       <g className="cat-stamp">
         <g transform="translate(121 119) scale(1.15)" strokeLinejoin="round">
@@ -253,6 +262,20 @@ export function CatPaws({ className = "", style, mood = "peek", prop, pet }: Pro
         <path d="M56 13.5 H88 M56 18 H82" stroke="#cfc8b8" strokeWidth={1.6} />
         <circle cx={60.5} cy={23.4} r={3.4} fill="none" stroke="#1d9a5c" strokeWidth={1.2} strokeDasharray="1.6 1.4" />
         <path className="cat-paper-ink" d="M72 23.4 H92" stroke="#1d9a5c" strokeWidth={2.2} pathLength={1} />
+      </g>
+      {/* Yield: a sprout in a little pot on the rim, which grows a coin */}
+      <g className="cat-sprout" strokeLinejoin="round" strokeLinecap="round">
+        <g className="cat-sprout-stem">
+          <path d="M136 4 C136 -4 135 -12 136 -20" fill="none" stroke="#2f8a4f" strokeWidth={2.2} />
+          <path d="M136 -6 C130 -8 127 -13 128 -17 C133 -16 136 -12 136 -6 Z" fill="#4cb36c" stroke="var(--pc-line)" strokeWidth={1.1} />
+          <path d="M136 -12 C142 -14 145 -19 144 -23 C139 -22 136 -18 136 -12 Z" fill="#4cb36c" stroke="var(--pc-line)" strokeWidth={1.1} />
+          <g className="cat-sprout-coin">
+            <circle cx={136} cy={-25} r={5} fill="var(--amber)" stroke="var(--pc-line)" strokeWidth={1.2} />
+            <path d="M134.2 -26.6 Q135 -27.6 136.2 -27.8" fill="none" stroke="#fff" strokeWidth={1.1} />
+          </g>
+        </g>
+        <path d="M126 4 H146 L143.5 17 Q143 19 141 19 H131 Q129 19 128.5 17 Z" fill="#c8794a" stroke="var(--pc-line)" strokeWidth={1.4} />
+        <path d="M125 2.5 H147 V6 H125 Z" fill="#d98b5c" stroke="var(--pc-line)" strokeWidth={1.4} />
       </g>
       {/* Pay page: the red mark the stamp leaves on the card */}
       <g className="cat-stamp-mark" transform="rotate(-8 123 17)" fill="none" stroke="#d64545">

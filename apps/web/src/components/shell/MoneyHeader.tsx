@@ -1,11 +1,12 @@
 import Link from "next/link";
 
-type Tab = "activity" | "bills" | "goals";
+type Tab = "activity" | "bills" | "goals" | "yield";
 
 const TABS: { key: Tab; label: string; href: string; title: string; line: string }[] = [
   { key: "activity", label: "Activity", href: "/activity", title: "Activity", line: "Every payment in and out, worth what it was on the day." },
   { key: "bills", label: "Bills", href: "/bills", title: "Bills", line: "Pawket sets money aside for these before anything reaches Spend." },
   { key: "goals", label: "Goals", href: "/goals", title: "Goals", line: "What you’re saving for, in your own currency." },
+  { key: "yield", label: "Yield", href: "/yield", title: "Yield", line: "Let the USDC you’re saving earn while it waits." },
 ];
 
 /* Activity, Bills and Goals: their own pages on desktop (sidebar), one Money tab on phones with

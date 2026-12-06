@@ -5,7 +5,7 @@ import { useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
 import { Peek } from "@/components/brand/Peek";
 import { CatTile } from "@/components/brand/TuxedoCat";
-import { EscrowFeature } from "@/components/features/EscrowFeature";
+import { MilestoneFeature } from "@/components/features/MilestoneFeature";
 import { segRadius } from "@/components/pockets/OrderList";
 import { Button } from "@/components/ui/Button";
 import { todayStr } from "@/components/ui/DatePicker";
@@ -395,7 +395,7 @@ export function InvoicesPanel() {
               <Peek mood="writing" className="mt-14">
                 <Hero d={data} open={waiting} />
               </Peek>
-              <EscrowFeature />
+              <MilestoneFeature />
               <InfoNote label="How invoices are paid">
                 Each invoice gets a pay link, a QR code and a Blink for X. Your client pays in USDC, USDT or SOL; Pawket covers the network fee and it lands in
                 your wallet as USDC, already split into your pockets.
