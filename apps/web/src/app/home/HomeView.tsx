@@ -273,7 +273,7 @@ export function HomeView() {
               <SectionTitle title="Pockets" count={data.pockets.length} href="/pockets" link="Funding order" />
               <PocketStack pockets={data.pockets} currency={data.profile.currency} />
               {data.goalAlert && (
-                <RowCard href={`/goals#${data.goalAlert.goalId}`} Icon={Flag} title="Heads up" line={data.goalAlert.text} tone="bg-[var(--pk-goals)]" />
+                <RowCard href={`/goals#${data.goalAlert.goalId}`} Icon={Flag} title="Heads up" line={data.goalAlert.text} tone="bg-lavender text-on-lavender" />
               )}
               {data.digest && <RowCard href="/digest" Icon={Spark} title="Your week" line={data.digest.line} tone="bg-sunken" />}
             </div>
