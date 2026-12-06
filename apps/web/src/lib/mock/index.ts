@@ -481,6 +481,171 @@ export async function mockCanIAfford(q: { amount: number; label?: string; show?:
 /** What Spend holds now, for the question screen before an answer. */
 export const AFFORD_CONTEXT = { spend: HOME_READY.availableLocal, currency: "NGN" as CurrencyCode, rate: HOME_READY.rate };
 
+/* ------------------------------------------------------------- What if (twin) */
+// FRONTEND_SCOPE "What-if simulator (financial digital twin)" and "Runway". A small model of the user's
+// money: what they can live on (Bills + Buffer + Spend; Tax is owed, Goals are optional), what a month
+// costs, and what a month usually brings in. The build agent replaces these with the user's real
+// averages (last 3 months of Activity and Bills). Not financial advice.
+
+export type Twin = {
+  currency: CurrencyCode;
+  rate: number;
+  liveOnLocal: number; // Bills + Buffer + Spend pockets
+  goalsLocal: number;
+  monthlyCostsLocal: number; // bills, subscriptions and usual spending
+  monthlyIncomeLocal: number; // average of the last 3 months
+  taxShare: number;
+  goalsShare: number;
+  spendShare: number;
+  goal: { name: string; leftLocal: number; date: string };
+  today: string;
+};
+export const TWIN: Twin = {
+  currency: "NGN",
+  rate: 1612.4,
+  liveOnLocal: 2535983,
+  goalsLocal: 838448,
+  monthlyCostsLocal: 780000,
+  monthlyIncomeLocal: 2600000,
+  taxShare: 0.15,
+  goalsShare: 0.1,
+  spendShare: 0.3,
+  goal: { name: "New laptop", leftLocal: 690000, date: "2027-02-28" },
+  today: "2026-12-07",
+};
+
+export type WhatIf =
+  | { kind: "buy"; amountLocal: number; months: number; label: string }
+  | { kind: "stop"; months: number; useGoals: boolean }
+  | { kind: "cost"; monthlyLocal: number; label: string }
+  | { kind: "save"; extra: number };
+export type WhatIfResult = {
+  verdict: "fine" | "tight" | "no";
+  headline: string;
+  sentence: string;
+  runwayDays: number;
+  runwayBefore: number;
+  months: { month: string; now: number; then: number }[];
+  checks: { name: string; status: "covered" | "on-track" | "slips" | "short"; detail: string }[];
+};
+
+const addDays = (iso: string, days: number) => new Date(Date.parse(`${iso}T12:00:00Z`) + days * 864e5).toISOString().slice(0, 10);
+const addMonths = (iso: string, n: number) => {
+  const d = new Date(`${iso}T12:00:00Z`);
+  d.setUTCMonth(d.getUTCMonth() + n);
+  return d.toISOString().slice(0, 10);
+};
+const ngnShort = (n: number) => `₦${Math.round(n).toLocaleString("en-US")}`;
+const dayLabel = (iso: string) => new Date(`${iso}T12:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
+
+/** Days the money you live on lasts if nothing more came in. */
+export const runwayDays = (t: Twin, extraCosts = 0, useGoals = false) => Math.floor(((t.liveOnLocal + (useGoals ? t.goalsLocal : 0)) / (t.monthlyCostsLocal + extraCosts)) * 30);
+
+/** Runs a what-if against the twin: 12 months ahead, now vs with the change. */
+export function whatIf(s: WhatIf, t: Twin = TWIN): WhatIfResult {
+  const kept = 1 - t.taxShare; // tax is owed, so it never counts as money to live on
+  const runwayBefore = runwayDays(t);
+  const months: WhatIfResult["months"] = [];
+  let now = t.liveOnLocal;
+  let then = t.liveOnLocal + (s.kind === "stop" && s.useGoals ? t.goalsLocal : 0);
+  const monthly = t.monthlyIncomeLocal * (kept - t.goalsShare) - t.monthlyCostsLocal;
+  for (let m = 1; m <= 12; m++) {
+    now += monthly;
+    let change = monthly;
+    if (s.kind === "stop" && m <= s.months) change = -t.monthlyCostsLocal;
+    if (s.kind === "cost") change = monthly - s.monthlyLocal;
+    if (s.kind === "save") change = monthly - t.monthlyIncomeLocal * s.extra;
+    if (s.kind === "buy" && m === s.months) change = monthly - s.amountLocal;
+    then += change;
+    months.push({ month: addMonths(t.today, m).slice(0, 7), now: Math.round(now), then: Math.round(then) });
+  }
+  const tax = { name: "Tax", status: "covered" as const, detail: "Not touched: it’s owed" };
+
+  if (s.kind === "stop") {
+    const days = runwayDays(t, 0, s.useGoals);
+    const need = s.months * 30;
+    const verdict = days >= need * 1.25 ? "fine" : days >= need ? "tight" : "no";
+    const out = addDays(t.today, days);
+    return {
+      verdict,
+      headline: verdict === "no" ? `Money runs out around ${dayLabel(out)}` : verdict === "tight" ? "You’d just get through it" : "You’d get through it",
+      sentence:
+        verdict === "no"
+          ? `With no income for ${s.months} months, what you live on lasts ${days} days. ${s.useGoals ? "That already counts your Goals pocket." : "Counting your Goals pocket would add " + (runwayDays(t, 0, true) - days) + " days."}`
+          : `With no income for ${s.months} ${s.months === 1 ? "month" : "months"}, what you live on lasts ${days} days, ${days - need} days more than you’d need.`,
+      runwayDays: days,
+      runwayBefore,
+      months,
+      checks: [
+        { name: "Rent and subscriptions", status: days >= need ? "covered" : "short", detail: days >= need ? "Paid all the way through" : `Covered until ${dayLabel(out)}` },
+        tax,
+        { name: t.goal.name, status: s.useGoals ? "slips" : "slips", detail: s.useGoals ? "You’d spend what’s saved" : "Stops growing while nothing comes in" },
+      ],
+    };
+  }
+  if (s.kind === "cost") {
+    const days = runwayDays(t, s.monthlyLocal);
+    const left = monthly - s.monthlyLocal;
+    const verdict = left > t.monthlyCostsLocal * 0.25 ? "fine" : left > 0 ? "tight" : "no";
+    return {
+      verdict,
+      headline: verdict === "no" ? "That’s more than a month leaves" : verdict === "tight" ? "You can carry it, just" : "You can carry it",
+      sentence: `${s.label ? `The ${s.label}` : "It"} takes ${ngnShort(s.monthlyLocal)} a month from Spend. If your income stopped, your money would last ${days} days instead of ${runwayBefore}.`,
+      runwayDays: days,
+      runwayBefore,
+      months,
+      checks: [
+        { name: "Rent and subscriptions", status: "covered", detail: "Still covered every month" },
+        tax,
+        { name: t.goal.name, status: verdict === "no" ? "slips" : "on-track", detail: verdict === "no" ? "Would stop growing" : `Still on track for ${dayLabel(t.goal.date)}` },
+      ],
+    };
+  }
+  if (s.kind === "save") {
+    const perMonthNow = t.monthlyIncomeLocal * t.goalsShare;
+    const perMonthThen = t.monthlyIncomeLocal * (t.goalsShare + s.extra);
+    const daysNow = Math.ceil((t.goal.leftLocal / perMonthNow) * 30);
+    const daysThen = Math.ceil((t.goal.leftLocal / perMonthThen) * 30);
+    const date = addDays(t.today, daysThen);
+    const spendLess = t.monthlyIncomeLocal * s.extra;
+    return {
+      verdict: monthly - spendLess > 0 ? "fine" : "tight",
+      headline: `${t.goal.name} by ${dayLabel(date)}`,
+      sentence: `Putting ${Math.round(s.extra * 100)}% more of each payment into Goals gets you there ${daysNow - daysThen} days sooner. Spend gets about ${ngnShort(spendLess)} less a month.`,
+      runwayDays: runwayBefore,
+      runwayBefore,
+      months,
+      checks: [
+        { name: "Rent and subscriptions", status: "covered", detail: "Still covered every month" },
+        tax,
+        { name: t.goal.name, status: "on-track", detail: `${dayLabel(date)} instead of ${dayLabel(t.goal.date)}` },
+      ],
+    };
+  }
+  // buy something by a date: put a little aside from Spend each month
+  const perMonth = s.amountLocal / s.months;
+  const room = t.monthlyIncomeLocal * t.spendShare - t.monthlyCostsLocal * 0.45; // what Spend has left a month after everyday spending
+  const share = perMonth / room;
+  const verdict = share <= 0.7 ? "fine" : share <= 1 ? "tight" : "no";
+  const by = addMonths(t.today, s.months);
+  return {
+    verdict,
+    headline: verdict === "no" ? `Not by ${dayLabel(by)}` : verdict === "tight" ? `Yes, by ${dayLabel(by)}, but it’s tight` : `Yes, by ${dayLabel(by)}`,
+    sentence:
+      verdict === "no"
+        ? `You’d need ${ngnShort(perMonth)} a month, more than Spend has left after everyday spending. Give it ${Math.ceil(s.amountLocal / (room * 0.7))} months instead.`
+        : `Put ${ngnShort(perMonth)} a month aside from Spend and ${s.label ? `the ${s.label}` : "it"} is yours by ${dayLabel(by)}.`,
+    runwayDays: runwayDays(t) - Math.round((s.amountLocal / t.monthlyCostsLocal) * 30),
+    runwayBefore,
+    months,
+    checks: [
+      { name: "Rent and subscriptions", status: "covered", detail: "Still covered every month" },
+      tax,
+      { name: t.goal.name, status: verdict === "fine" ? "on-track" : "slips", detail: verdict === "fine" ? `Still on track for ${dayLabel(t.goal.date)}` : "Would grow more slowly" },
+    ],
+  };
+}
+
 /* ------------------------------------------------------------------ Pockets */
 
 /** Saves the order pockets fill in (Spend is always last). The build agent writes it to the pockets program. */

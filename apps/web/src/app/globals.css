@@ -2584,6 +2584,131 @@ body {
   78% { opacity: 1; }
 }
 
+/* forecasting (What if, the runway): Pawket holds an hourglass between its paws and watches the sand
+   run through, eyes drifting down with it; when the top is empty it flips the glass over with both
+   paws and gives a pleased squint. At night it dozes holding it, the sand still. */
+.cat-paws .cat-glass {
+  display: none;
+}
+.cat-paws[data-prop="hourglass"] .cat-glass {
+  display: inline;
+}
+.cat-paws .cat-glass-body {
+  transform-box: fill-box;
+  transform-origin: 50% 50%;
+}
+.cat-paws .cat-sand-top,
+.cat-paws .cat-sand-bottom {
+  transform-box: fill-box;
+  transform-origin: 50% 100%;
+}
+.cat-paws .cat-sand-bottom {
+  scale: 1 0.35;
+}
+.cat-paws .cat-sand-stream {
+  opacity: 0;
+}
+.cat-paws[data-prop="hourglass"] .cat-paw-l {
+  transform: translate(13px, 3px);
+}
+.cat-paws[data-prop="hourglass"] .cat-paw-r {
+  transform: translate(-13px, 3px);
+}
+.cat-paws[data-mood="forecasting"] .cat-sand-top {
+  animation: cat-sand-top 5s linear infinite;
+}
+.cat-paws[data-mood="forecasting"] .cat-sand-bottom {
+  animation: cat-sand-bottom 5s linear infinite;
+}
+.cat-paws[data-mood="forecasting"] .cat-sand-stream {
+  animation: cat-sand-stream 5s linear infinite;
+}
+.cat-paws[data-mood="forecasting"] .cat-glass-body {
+  animation: cat-glass-flip 5s var(--ease-standard) infinite;
+}
+.cat-paws[data-mood="forecasting"] .cat-paw-l {
+  animation: cat-flip-paw-l 5s var(--ease-standard) infinite;
+}
+.cat-paws[data-mood="forecasting"] .cat-paw-r {
+  animation: cat-flip-paw-r 5s var(--ease-standard) infinite;
+}
+.cat[data-mood="forecasting"] .cat-pupil {
+  animation: cat-glass-look 5s var(--ease-standard) infinite;
+}
+.cat[data-mood="forecasting"] .cat-eyes {
+  animation: cat-glass-eyes 5s infinite;
+}
+.cat[data-mood="forecasting"] .cat-happy {
+  animation: cat-glass-happy 5s infinite;
+}
+@keyframes cat-sand-top {
+  0%,
+  4% { scale: 1 1; }
+  66%,
+  100% { scale: 1 0.06; }
+}
+@keyframes cat-sand-bottom {
+  0%,
+  4% { scale: 1 0.35; }
+  66%,
+  100% { scale: 1 1; }
+}
+@keyframes cat-sand-stream {
+  0%,
+  3% { opacity: 0; }
+  6%,
+  64% { opacity: 1; }
+  67%,
+  100% { opacity: 0; }
+}
+/* the flip: half a turn, then the (symmetric) glass is swapped back to the start with the sand reset */
+@keyframes cat-glass-flip {
+  0%,
+  70% { rotate: 0deg; }
+  82%,
+  99.9% { rotate: 180deg; }
+  100% { rotate: 0deg; }
+}
+@keyframes cat-flip-paw-l {
+  0%,
+  68% { transform: translate(13px, 3px); }
+  76% { transform: translate(13px, -3px); }
+  84%,
+  100% { transform: translate(13px, 3px); }
+}
+@keyframes cat-flip-paw-r {
+  0%,
+  68% { transform: translate(-13px, 3px); }
+  76% { transform: translate(-13px, 7px); }
+  84%,
+  100% { transform: translate(-13px, 3px); }
+}
+@keyframes cat-glass-look {
+  0%,
+  6% { transform: translate(0, 2px); }
+  60% { transform: translate(0, 4px); }
+  72% { transform: translate(-1.5px, 2px); }
+  80% { transform: translate(1.5px, 3px); }
+  90%,
+  100% { transform: none; }
+}
+@keyframes cat-glass-eyes {
+  0%,
+  85%,
+  97%,
+  100% { opacity: 1; }
+  87%,
+  95% { opacity: 0; }
+}
+@keyframes cat-glass-happy {
+  0%,
+  85%,
+  97%,
+  100% { opacity: 0; }
+  87%,
+  95% { opacity: 1; }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .cat *,
   .cat-paws * {

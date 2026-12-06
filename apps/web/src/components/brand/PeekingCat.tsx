@@ -32,7 +32,7 @@ function Pencil({ id }: { id: string }) {
   );
 }
 
-/** prop: the page's object the cat keeps holding while it dozes or yawns ("bill", "coin", "lens", "mirror", "pencil", "stamp", "padlock", "sprout", "calculator", "pie", "plane", "book").
+/** prop: the page's object the cat keeps holding while it dozes or yawns ("bill", "coin", "lens", "mirror", "pencil", "stamp", "padlock", "sprout", "calculator", "pie", "plane", "book", "hourglass").
  *  pet: draw this animal instead of the user's choice (the picker shows them all). */
 type Props = { className?: string; style?: CSSProperties; mood?: CatMood; prop?: string; pet?: PetId };
 
@@ -254,6 +254,17 @@ export function CatPaws({ className = "", style, mood = "peek", prop, pet }: Pro
       aria-hidden
     >
       <Pencil id={id} />
+      {/* What if: an hourglass held between the paws, in front of the card (runway: how long money lasts) */}
+      <g className="cat-glass" strokeLinejoin="round" strokeLinecap="round">
+        <g className="cat-glass-body">
+          <path d="M65.5 1.8 Q65.5 10 75 13 Q84.5 10 84.5 1.8 Z M65.5 24.2 Q65.5 16 75 13 Q84.5 16 84.5 24.2 Z" fill="rgb(214 232 255 / 0.85)" stroke="var(--pc-line)" strokeWidth={1.2} />
+          <path className="cat-sand-top" d="M67.6 4.2 Q68.4 9.6 75 12.4 Q81.6 9.6 82.4 4.2 Z" fill="var(--amber)" />
+          <path className="cat-sand-bottom" d="M67.2 23.8 Q68 19 75 17.4 Q82 19 82.8 23.8 Z" fill="var(--amber)" />
+          <path className="cat-sand-stream" d="M75 12.6 V23" stroke="var(--amber)" strokeWidth={1.1} />
+          <rect x={62} y={-1.6} width={26} height={3.6} rx={1.4} fill="#8a5a3c" stroke="var(--pc-line)" strokeWidth={1.2} />
+          <rect x={62} y={24} width={26} height={3.6} rx={1.4} fill="#8a5a3c" stroke="var(--pc-line)" strokeWidth={1.2} />
+        </g>
+      </g>
       {/* Digest: a little kakeibo notebook held open between the paws, in front of the card */}
       <g className="cat-book" strokeLinejoin="round" strokeLinecap="round">
         <path d="M49 3.5 Q62 0.5 75 4.5 Q88 0.5 101 3.5 V26 Q88 23 75 26.5 Q62 23 49 26 Z" fill="var(--amber)" stroke="var(--pc-line)" strokeWidth={1.4} />

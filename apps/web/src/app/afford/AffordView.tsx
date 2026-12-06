@@ -11,9 +11,11 @@ import { InfoNote } from "@/components/ui/InfoNote";
 import { useMoney } from "@/components/ui/money";
 import { ErrorNote } from "@/components/ui/bits";
 import { Alert, Calendar, Check, ChevronRight, Flag, Tax, Wallet } from "@/components/ui/icons";
+import { Segmented } from "@/components/ui/Segmented";
 import { StickyColumn } from "@/components/ui/StickyColumn";
 import { money, splitFigure } from "@/lib/format";
 import { AFFORD_CONTEXT, mockCanIAfford, type AffordAnswer } from "@/lib/mock";
+import { WhatIfMode } from "./WhatIf";
 
 const QUICK = [20000, 60000, 150000, 500000];
 const QUICK_USD = [10, 40, 100, 300];
@@ -152,6 +154,7 @@ function Row({ icon, tint, name, sub, value }: { icon: React.ReactNode; tint: st
 export function AffordView() {
   const params = useSearchParams();
   const fail = params.get("fail") === "1";
+  const [mode, setMode] = useState<"purchase" | "whatif">(params.get("mode") === "whatif" ? "whatif" : "purchase");
   const fmt = useMoney({ currency: AFFORD_CONTEXT.currency, rate: AFFORD_CONTEXT.rate.usdcToLocal });
   const [amount, setAmount] = useState(() => groupAmount(params.get("amount") ?? ""));
   const [label, setLabel] = useState("");
@@ -200,9 +203,27 @@ export function AffordView() {
     <main className="mx-auto w-full max-w-[1100px] px-4 pt-10 lg:px-10 lg:pt-12">
       <header className="enter">
         <h1 className="text-[34px] font-medium leading-[1.08] tracking-[-0.035em] lg:text-[40px]">Can I afford this?</h1>
-        <p className="mt-2 max-w-[520px] text-[15px] text-muted">Check a purchase before you make it. We look at what’s left after your bills, tax and goals.</p>
+        <p className="mt-2 max-w-[520px] text-[15px] text-muted">
+          {mode === "whatif"
+            ? "Try a change before it happens and see your year ahead, and how long your money would last."
+            : "Check a purchase before you make it. We look at what’s left after your bills, tax and goals."}
+        </p>
+        {/* FRONTEND_SCOPE: "Can I afford this? becomes the entry to the what-if simulator" */}
+        <Segmented
+          className="mt-5 max-w-[360px]"
+          label="Check"
+          value={mode}
+          onChange={setMode}
+          options={[
+            { value: "purchase", label: "A purchase" },
+            { value: "whatif", label: "What if" },
+          ]}
+        />
       </header>
 
+      {mode === "whatif" ? (
+        <WhatIfMode />
+      ) : (
       <div className="mt-8 grid grid-cols-[minmax(0,1fr)] gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)] lg:items-start lg:gap-6">
         {/* the question */}
         <StickyColumn className="mt-14">
@@ -289,6 +310,7 @@ export function AffordView() {
           )}
         </div>
       </div>
+      )}
     </main>
   );
 }
