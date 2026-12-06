@@ -1,9 +1,9 @@
 import Link from "next/link";
 import { Wordmark } from "@/components/brand/TuxedoCat";
 import { NetworkPill } from "@/components/ui/bits";
-import { Activity, Calculator, Calendar, Flag, Home, Invoice, Plus, Settings, Tax } from "@/components/ui/icons";
+import { Activity, Calculator, Calendar, Flag, Home, Invoice, Person, Plus, Tax } from "@/components/ui/icons";
 
-export type NavKey = "home" | "agent" | "afford" | "invoices" | "bills" | "goals" | "activity" | "tax" | "settings";
+export type NavKey = "home" | "agent" | "afford" | "invoices" | "bills" | "goals" | "activity" | "tax" | "me";
 
 /* Where an item shows: "both", "desktop" (sidebar only) or "phone" (tab bar only).
    Desktop lists every section. Phones keep five tabs: Bills, Goals and Activity sit under one
@@ -17,10 +17,11 @@ export const NAV: NavItem[] = [
   { key: "bills", label: "Bills", href: "/bills", Icon: Calendar, where: "desktop" },
   { key: "goals", label: "Goals", href: "/goals", Icon: Flag, where: "desktop" },
   { key: "activity", label: "Activity", href: "/activity", Icon: Activity, where: "desktop" },
-  // opens Bills until Activity is built; then point it at /activity (the first Money tab)
+  // opens Activity, the first Money tab
   { key: "money", label: "Money", href: "/activity", Icon: Activity, where: "phone" },
   { key: "tax", label: "Tax", href: "/tax", Icon: Tax, where: "both" },
-  { key: "settings", label: "Settings", href: "/settings", Icon: Settings, where: "both" },
+  // Me = profile and settings in one place (Joshua, 6 Dec: "profile = settings")
+  { key: "me", label: "Me", href: "/me", Icon: Person, where: "both" },
 ];
 
 /** The phone tab that holds a page (Bills, Goals and Activity live under Money). */

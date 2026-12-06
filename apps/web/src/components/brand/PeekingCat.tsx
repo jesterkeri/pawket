@@ -32,7 +32,7 @@ function Pencil({ id }: { id: string }) {
   );
 }
 
-/** prop: the page's object the cat keeps holding while it dozes or yawns ("bill", "coin", "lens").
+/** prop: the page's object the cat keeps holding while it dozes or yawns ("bill", "coin", "lens", "mirror").
  *  pet: draw this animal instead of the user's choice (the picker shows them all). */
 type Props = { className?: string; style?: CSSProperties; mood?: CatMood; prop?: string; pet?: PetId };
 
@@ -203,6 +203,15 @@ export function CatHead({ className = "", style, mood = "peek", prop, pet }: Pro
           <circle cx={120} cy={110} r={5.2} fill="none" stroke="#b07d00" strokeWidth={1.3} />
           <path d="M116.4 106.4 Q117.8 105.2 119.4 105" fill="none" stroke="#fff" strokeWidth={1.4} strokeLinecap="round" />
         </g>
+      </g>
+      {/* Me: a hand mirror the cat holds up to check itself out */}
+      <g className="cat-mirror">
+        <path d="M129.5 95 L118.5 121" stroke="var(--pc-line)" strokeWidth={6.4} strokeLinecap="round" />
+        <path d="M129.1 96 L118.9 120" stroke="var(--lavender)" strokeWidth={3.4} strokeLinecap="round" />
+        <ellipse cx={133} cy={80} rx={14.5} ry={16.5} fill="var(--lavender)" stroke="var(--pc-line)" strokeWidth={1.8} />
+        <ellipse cx={133} cy={80} rx={10.4} ry={12.4} fill="rgb(226 236 255)" stroke="var(--pc-line)" strokeWidth={1.2} />
+        <path d="M126.5 76 Q127.6 71.4 131.6 69.8 M127 81.6 Q127.3 80 127.9 78.8" fill="none" stroke="#fff" strokeWidth={2} strokeLinecap="round" />
+        <path className="cat-mirror-glint" d="M143 64 Q143.6 68.4 148 69 Q143.6 69.6 143 74 Q142.4 69.6 138 69 Q142.4 68.4 143 64 Z" fill="#fff" stroke="var(--pc-line)" strokeWidth={0.9} strokeLinejoin="round" />
       </g>
       <path className="cat-sweat" d="M24 66 C27 72 29 76 27 79 C25 81.5 21 81 20.5 78 C20 75 22 71 24 66 Z" fill="#9ed1ff" stroke="var(--pc-line)" strokeWidth={1.4} />
     </svg>

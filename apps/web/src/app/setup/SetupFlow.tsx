@@ -242,7 +242,7 @@ function CountryContent({ value, onChange }: { value: CountryOption | null; onCh
           );
         })}
       </div>
-      <p className="mt-4 px-1 text-[13px] text-muted">{value?.note ?? "You can change this later in Settings."}</p>
+      <p className="mt-4 px-1 text-[13px] text-muted">{value?.note ?? "You can change this later on the Me page."}</p>
     </div>
   );
 }

@@ -47,7 +47,8 @@ export const Pockets = ({ size = 20, className }: P) => (
 export const Tax = ({ size = 20, className }: P) => (
   <svg {...base(size)} className={className}><rect x="4.5" y="3.5" width="15" height="17" rx="2" /><path d="M9 15l6-6M9.5 9.5h.01M14.5 14.5h.01" strokeWidth={2} /></svg>
 );
-export const Settings = ({ size = 20, className }: P) => (
+/* Me (profile and settings): a person */
+export const Person = ({ size = 20, className }: P) => (
   <svg {...base(size)} className={className}><circle cx="12" cy="8" r="3.5" /><path d="M5 20c.8-3.6 3.6-5.5 7-5.5s6.2 1.9 7 5.5" /></svg>
 );
 export const Globe = ({ size = 22, className }: P) => (
@@ -95,6 +96,15 @@ export const Sun = ({ size = 26, className }: P) => (
 );
 export const Moon = ({ size = 26, className }: P) => (
   <svg {...base(size)} className={className}><path d="M19.5 14.5A7.5 7.5 0 019.5 4.5a7.5 7.5 0 1010 10z" /><path d="M17 3.5v3M15.5 5h3" /></svg>
+);
+export const Auto = ({ size = 26, className }: P) => (
+  <svg {...base(size)} className={className}><circle cx="12" cy="12" r="8" /><path d="M12 4a8 8 0 010 16z" fill="currentColor" stroke="none" /></svg>
+);
+export const SignOut = ({ size = 18, className }: P) => (
+  <svg {...base(size)} className={className}><path d="M14 4.5H7.5a2 2 0 00-2 2v11a2 2 0 002 2H14" /><path d="M11 12h9M17 8.5l3.5 3.5-3.5 3.5" /></svg>
+);
+export const Cloud = ({ size = 20, className }: P) => (
+  <svg {...base(size)} className={className}><path d="M7 18.5h10a4 4 0 00.6-7.95A5.5 5.5 0 006.9 9.6 4.5 4.5 0 007 18.5z" /></svg>
 );
 export const Close = ({ size = 20, className }: P) => (
   <svg {...base(size)} className={className}><path d="M6 6l12 12M18 6L6 18" /></svg>

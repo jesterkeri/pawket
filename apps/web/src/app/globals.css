@@ -1321,6 +1321,211 @@ body {
   }
 }
 
+/* preening (Me, Joshua 6 Dec): a hand mirror rises in the right paw; the cat looks into it, tilts its
+   head one way then the other, the left paw smooths the fur on its cheek, a pleased squint as the glass
+   glints, then the mirror goes back down */
+.cat .cat-mirror,
+.cat .cat-mirror-glint {
+  opacity: 0;
+}
+.cat .cat-mirror {
+  transform-box: fill-box;
+  transform-origin: 50% 100%;
+}
+.cat .cat-mirror-glint {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+.cat[data-mood="preening"] .cat-mirror {
+  animation: cat-mirror 5.6s infinite;
+}
+.cat[data-mood="preening"] .cat-mirror-glint {
+  animation: cat-mirror-glint 5.6s var(--ease-standard) infinite;
+}
+.cat[data-mood="preening"] .cat-pupil {
+  animation: cat-mirror-look 5.6s var(--ease-standard) infinite;
+}
+.cat[data-mood="preening"] .cat-eyes {
+  animation: cat-mirror-eyes 5.6s infinite;
+}
+.cat[data-mood="preening"] .cat-happy {
+  animation: cat-mirror-happy 5.6s infinite;
+}
+.cat[data-mood="preening"] .cat-head {
+  animation: cat-mirror-head 5.6s var(--ease-standard) infinite;
+}
+.cat-paws[data-mood="preening"] .cat-paw-r {
+  animation: cat-mirror-paw 5.6s var(--ease-standard) infinite;
+}
+.cat-paws[data-mood="preening"] .cat-paw-l {
+  animation: cat-mirror-groom 5.6s var(--ease-standard) infinite;
+}
+@keyframes cat-mirror {
+  0%,
+  3% {
+    opacity: 1;
+    translate: 2px 64px;
+    rotate: 0deg;
+    animation-timing-function: cubic-bezier(0.2, 0.9, 0.3, 1.15);
+  }
+  13% {
+    translate: 0 0;
+    rotate: 0deg;
+  }
+  30% {
+    rotate: 0deg;
+  }
+  36%,
+  40% {
+    translate: 0 0;
+    rotate: -9deg;
+  }
+  46%,
+  70% {
+    opacity: 1;
+    translate: 0 0;
+    rotate: 0deg;
+    animation-timing-function: cubic-bezier(0.5, 0, 0.9, 0.4);
+  }
+  80%,
+  100% {
+    opacity: 1;
+    translate: 2px 64px;
+    rotate: 0deg;
+  }
+}
+@keyframes cat-mirror-glint {
+  0%,
+  50% {
+    opacity: 0;
+    scale: 0.3;
+    rotate: 0deg;
+  }
+  54% {
+    opacity: 1;
+    scale: 1.15;
+    rotate: 45deg;
+  }
+  60% {
+    opacity: 1;
+    scale: 0.9;
+    rotate: 70deg;
+  }
+  64%,
+  100% {
+    opacity: 0;
+    scale: 0.3;
+    rotate: 90deg;
+  }
+}
+/* eyes on the glass while it is up */
+@keyframes cat-mirror-look {
+  0%,
+  10% {
+    transform: none;
+  }
+  16%,
+  46% {
+    transform: translate(3px, -2px);
+  }
+  66%,
+  100% {
+    transform: none;
+  }
+}
+@keyframes cat-mirror-eyes {
+  0%,
+  48%,
+  64%,
+  100% {
+    opacity: 1;
+  }
+  50%,
+  62% {
+    opacity: 0;
+  }
+}
+@keyframes cat-mirror-happy {
+  0%,
+  48%,
+  64%,
+  100% {
+    opacity: 0;
+  }
+  50%,
+  62% {
+    opacity: 1;
+  }
+}
+@keyframes cat-mirror-head {
+  0%,
+  12% {
+    transform: none;
+  }
+  20%,
+  28% {
+    transform: rotate(5deg);
+  }
+  36%,
+  42% {
+    transform: rotate(-4deg);
+  }
+  50% {
+    transform: none;
+  }
+  55% {
+    transform: translateY(-5px);
+  }
+  60%,
+  100% {
+    transform: none;
+  }
+}
+/* the right paw holds the handle while the mirror is up */
+@keyframes cat-mirror-paw {
+  0%,
+  3% {
+    transform: none;
+  }
+  13%,
+  70% {
+    transform: translate(10px, -9px) rotate(-8deg);
+  }
+  80%,
+  100% {
+    transform: none;
+  }
+}
+/* the left paw smooths the fur on its cheek, twice */
+@keyframes cat-mirror-groom {
+  0%,
+  18% {
+    transform: none;
+  }
+  22% {
+    transform: translate(-1px, -15px) rotate(12deg);
+  }
+  25% {
+    transform: translate(4px, -12px) rotate(-6deg);
+  }
+  28% {
+    transform: translate(-1px, -15px) rotate(12deg);
+  }
+  31% {
+    transform: translate(4px, -12px) rotate(-6deg);
+  }
+  35%,
+  100% {
+    transform: none;
+  }
+}
+/* morning / night: the mirror leans on the rim beside the cat */
+.cat[data-prop="mirror"]:is([data-mood="morning"], [data-mood="sleepy"]) .cat-mirror {
+  opacity: 1;
+  translate: 5px 9px;
+  rotate: 16deg;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .cat *,
   .cat-paws * {

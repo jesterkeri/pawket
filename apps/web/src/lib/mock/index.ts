@@ -457,6 +457,47 @@ export async function mockSaveFundingOrder(order: FundedPocket[], opts: { fail?:
   return { ok: true, order };
 }
 
+/* ----------------------------------------------------------------------- Me */
+
+export type MePage = {
+  user: SessionUser;
+  profile: Profile;
+  /** the user's own Solana wallet (non-custodial: Pawket can never move this money) */
+  wallet: string;
+  network: "devnet";
+  joined: string;
+  rate: HomeSummary["rate"];
+};
+
+/** Profile and settings. state "error" = the request fails. */
+export async function getMe(opts: { state?: HomeState } = {}): Promise<MePage> {
+  await wait(600);
+  if (opts.state === "error") throw new Error("We couldn’t load your profile just now.");
+  return {
+    user: mockSession.get(),
+    profile: { ...HOME_READY.profile, fundingOrder: [...HOME_READY.profile.fundingOrder] },
+    wallet: "7xKp3QvNfW2mR8tLcY9dJ4hB6sE1aZqU5gT0nV3pM2kD",
+    network: "devnet",
+    joined: "2026-10-02",
+    rate: HOME_READY.rate,
+  };
+}
+
+/** Changes the country (which sets the tax rules and the currency amounts show in). */
+export async function mockSaveCountry(code: CountryCode, opts: { fail?: boolean } = {}): Promise<{ ok: true; country: CountryOption } | { ok: false; reason: string }> {
+  await wait(700);
+  if (opts.fail) return { ok: false, reason: "We couldn’t change your country. Nothing changed." };
+  return { ok: true, country: COUNTRIES.find((c) => c.code === code)! };
+}
+
+/** Ends the session on this device. The wallet and its money stay where they are. */
+export async function mockSignOut(): Promise<void> {
+  await wait(500);
+  try {
+    sessionStorage.removeItem("pawket-session");
+  } catch {}
+}
+
 /* -------------------------------------------------------------------- Bills */
 
 export type BillsPage = {

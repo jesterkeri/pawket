@@ -58,7 +58,7 @@ export function DayPartClock() {
 
 /* Sets <html data-weather> from the user's city (rain, snow or clear), for the sky and
    the cat. ?weather= pins it for previews. Remembered for the tab so the next page paints with it.
-   "Show the weather" off in Settings (localStorage pawket-weather = "off") turns it all off. */
+   "Show the weather" off on the Me page (localStorage pawket-weather = "off") turns it all off. */
 export function WeatherClock() {
   useEffect(() => {
     const root = document.documentElement;
