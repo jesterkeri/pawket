@@ -119,6 +119,20 @@ export type AffordAnswer = {
   verdict: "yes" | "yes-goal-slips" | "no";
 };
 
+export type ActivityItem = {
+  id: string;
+  direction: "in" | "out";
+  /** Who paid, or who was paid */
+  counterparty: string;
+  /** "Invoice INV-0012", "Bill, from Bills"... */
+  detail: string;
+  at: string;
+  amountUsdc: number;
+  localAtTime: number;
+  rateSource: "CoinGecko";
+  txUrl: string;
+};
+
 /** Everything Home shows. The server composes the companion message; the UI only lays it out. */
 export type HomeSummary = {
   user: { firstName: string };
@@ -135,6 +149,8 @@ export type HomeSummary = {
   pockets: Pocket[];
   goalAlert: { goalId: string; text: string } | null;
   digest: { weekOf: string; rateEffectLocal: number; line: string } | null;
+  /** Latest wallet moves, newest first. Local value is what it was worth at the time (CoinGecko rate then). */
+  recentActivity: ActivityItem[];
   /** Received per month, oldest first; the last entry is the current month so far. */
   moneyIn: {
     months: { label: string; usdc: number }[];
@@ -262,6 +278,13 @@ const HOME_READY: HomeSummary = {
   ],
   goalAlert: { goalId: "goal_laptop", text: "A rate change means your laptop goal is now ₦12,000 short." },
   digest: { weekOf: "2026-11-30", rateEffectLocal: 38000, line: "Holding dollars kept you ₦38,000 of value this month." },
+  recentActivity: [
+    { id: "act_19", direction: "in", counterparty: "Halden Studio", detail: "Invoice INV-0012", at: "2026-12-06T09:14:00Z", amountUsdc: 500, localAtTime: 806200, rateSource: "CoinGecko", txUrl: "https://explorer.solana.com/tx/4hQx9pVd2mLwB7sN3kRf8tYc6zGa1eJu5oPn?cluster=devnet" },
+    { id: "act_18", direction: "in", counterparty: "Northbeam Ltd", detail: "Invoice INV-0010", at: "2026-12-02T15:40:00Z", amountUsdc: 650, localAtTime: 1046435, rateSource: "CoinGecko", txUrl: "https://explorer.solana.com/tx/2kZt7wQe4rYb9nVc1mXs6pLd3hGf8jUa5oTi?cluster=devnet" },
+    { id: "act_17", direction: "out", counterparty: "Spectranet", detail: "Internet bill, from Bills", at: "2026-12-01T08:00:00Z", amountUsdc: 17.37, localAtTime: 28000, rateSource: "CoinGecko", txUrl: "https://explorer.solana.com/tx/5nRc2xTb8vKq4mZw7jYd1sLp9hFa3eGu6oVi?cluster=devnet" },
+    { id: "act_16", direction: "in", counterparty: "Kola & Co", detail: "Invoice INV-0009", at: "2026-11-24T11:05:00Z", amountUsdc: 640, localAtTime: 1025280, rateSource: "CoinGecko", txUrl: "https://explorer.solana.com/tx/3pLw6yRf1nTc8kVb4mQz7sXd2hJa9eGu5oKi?cluster=devnet" },
+    { id: "act_15", direction: "out", counterparty: "Figma", detail: "Subscription, from Bills", at: "2026-11-12T07:30:00Z", amountUsdc: 15, localAtTime: 24186, rateSource: "CoinGecko", txUrl: "https://explorer.solana.com/tx/6mVb3zWq9pRt2kNc5jXs8yLd1hGf4eTu7oBi?cluster=devnet" },
+  ],
   moneyIn: {
     months: [
       { label: "Jul", usdc: 520 },
@@ -293,6 +316,7 @@ const HOME_NEW: HomeSummary = {
   pockets: HOME_READY.pockets.map((p) => ({ ...p, balanceUsdc: 0, localValue: 0 })),
   goalAlert: null,
   digest: null,
+  recentActivity: [],
   moneyIn: {
     ...HOME_READY.moneyIn,
     months: HOME_READY.moneyIn.months.map((m) => ({ ...m, usdc: 0 })),
