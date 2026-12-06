@@ -4,6 +4,7 @@ import { useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { ErrorNote } from "@/components/ui/bits";
 import { CreditCard } from "@/components/ui/icons";
+import { DatePicker, todayStr } from "@/components/ui/DatePicker";
 import { Segmented } from "@/components/ui/Segmented";
 import { Sheet } from "@/components/ui/Sheet";
 import { Soon } from "@/components/ui/Soon";
@@ -269,7 +270,7 @@ export function BillFormSheet({
           <label htmlFor="bill-due" className={label}>
             {d.repeat === "one-off" ? "Due on" : "Next due"}
           </label>
-          <input id="bill-due" type="date" value={d.dueDate} onChange={(e) => set("dueDate", e.target.value)} className={field} />
+          <DatePicker id="bill-due" value={d.dueDate} onChange={(v) => set("dueDate", v)} min={todayStr()} />
         </div>
 
         <div>

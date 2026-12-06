@@ -14,17 +14,25 @@ export function Sheet({ open, onClose, title, children }: { open: boolean; onClo
   const panel = useRef<HTMLDivElement>(null);
   const drag = useRef<{ y: number; t: number; dy: number } | null>(null);
 
+  // the latest onClose, so a parent passing a new function each render (every keystroke in a form)
+  // doesn't re-run the effect below, which used to pull focus out of the field being typed in
+  const close = useRef(onClose);
+  useEffect(() => {
+    close.current = onClose;
+  });
+
   useEffect(() => {
     if (!open) return;
     const prev = document.activeElement as HTMLElement | null;
     panel.current?.focus({ preventScroll: true });
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    // Escape closes the sheet unless something inside (an open date picker) handled it first
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && !e.defaultPrevented && close.current();
     window.addEventListener("keydown", onKey);
     return () => {
       window.removeEventListener("keydown", onKey);
       prev?.focus({ preventScroll: true });
     };
-  }, [open, onClose]);
+  }, [open]);
 
   const client = useSyncExternalStore(noop, () => true, () => false);
   if (!client) return null;

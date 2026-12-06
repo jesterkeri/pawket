@@ -470,6 +470,34 @@ body {
 .cascade > :nth-child(6) { animation-delay: 200ms; }
 .cascade > :nth-child(n + 7) { animation-delay: 240ms; }
 
+/* Date picker: the month slides the way you went; the picked day pops */
+@keyframes cal-next {
+  from {
+    opacity: 0;
+    translate: 28px 0;
+  }
+}
+@keyframes cal-prev {
+  from {
+    opacity: 0;
+    translate: -28px 0;
+  }
+}
+@keyframes cal-pop {
+  from {
+    scale: 0.7;
+  }
+}
+.cal-next {
+  animation: cal-next 320ms var(--ease-enter) both;
+}
+.cal-prev {
+  animation: cal-prev 320ms var(--ease-enter) both;
+}
+.cal-pop {
+  animation: cal-pop 420ms var(--spring-fast) both;
+}
+
 /* Money always lines up */
 .num {
   font-variant-numeric: tabular-nums;
