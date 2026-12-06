@@ -89,7 +89,7 @@ function Summary({ d, goals, onAdd }: { d: GoalsPage; goals: Goal[]; onAdd: () =
   const monthly = goals.reduce((a, g) => a + g.monthlyLocal, 0);
   const fig = splitFigure(fmt.value(savedLocal, savedUsdc));
   return (
-    <section className="hero enter rounded-[28px] p-6 lg:p-7" aria-label="Saved for your goals">
+    <section className="hero rounded-[28px] p-6 lg:p-7" aria-label="Saved for your goals">
       <p className="text-[15px] font-medium text-on-tux-muted">Saved for your goals</p>
       <p className="num mt-3 whitespace-nowrap text-[clamp(2.4rem,11vw,3.25rem)] font-light leading-none tracking-[-0.05em]">
         {fmt.sym}

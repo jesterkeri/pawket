@@ -32,8 +32,8 @@ export default function AgentPage() {
           </p>
         </header>
 
-        <Peek mood="thinking" className="mt-[100px]">
-          <section className="card enter p-5 lg:p-6" style={{ "--i": 1 } as React.CSSProperties} aria-label="Things you'll be able to ask">
+        <Peek mood="thinking" i={1} className="mt-[100px]">
+          <section className="card p-5 lg:p-6" aria-label="Things you'll be able to ask">
             <p className="text-[13px] font-semibold text-muted">Things you’ll be able to ask</p>
             <ul className="mt-3 grid gap-[3px]">
               {ASKS.map((q, i) => (

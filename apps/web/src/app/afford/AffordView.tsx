@@ -205,8 +205,8 @@ export function AffordView() {
 
       <div className="mt-8 grid grid-cols-[minmax(0,1fr)] gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)] lg:items-start lg:gap-6">
         {/* the question */}
-        <Peek mood={mood} className="mt-14 lg:sticky lg:top-24">
-        <form onSubmit={check} className="card enter p-5 lg:p-6" style={{ "--i": 1 } as React.CSSProperties}>
+        <Peek mood={mood} i={1} className="mt-14 lg:sticky lg:top-24">
+        <form onSubmit={check} className="card p-5 lg:p-6">
           <label htmlFor="afford-amount" className="text-[13px] font-medium text-muted">
             How much is it?
           </label>

@@ -107,7 +107,7 @@ function Summary({ d, onAdd }: { d: BillsPage; onAdd: () => void }) {
   const fig = splitFigure(fmt.value(d.setAsideLocal));
   const cardOn = isOn("card");
   return (
-    <section className="hero enter rounded-[28px] p-6 lg:p-7" aria-label="Set aside for bills">
+    <section className="hero rounded-[28px] p-6 lg:p-7" aria-label="Set aside for bills">
       <p className="text-[15px] font-medium text-on-tux-muted">Set aside for bills</p>
       <p className="num mt-3 whitespace-nowrap text-[clamp(2.4rem,11vw,3.25rem)] font-light leading-none tracking-[-0.05em]">
         {fmt.sym}

@@ -11,14 +11,20 @@ export function Peek({
   mood = "peek",
   className = "",
   right = 34,
+  i = 0,
 }: {
   children: ReactNode;
   mood?: CatMood;
   className?: string;
   right?: number;
+  /** place in the page's entrance stagger */
+  i?: number;
 }) {
+  /* The cat and its card fade in as ONE piece (opacity on this wrapper), so the card always hides the
+     part of the cat behind it. If the card faded on its own, the cat showed through it for a moment
+     on every page switch (Joshua, 6 Dec). The card inside must not carry its own `enter`. */
   return (
-    <div className={`relative ${className}`}>
+    <div className={`enter relative ${className}`} style={{ "--i": i } as React.CSSProperties}>
       <CatLink mood={mood} right={right} />
       <div className="relative z-[1] h-full">{children}</div>
       <CatPaws mood={mood} className="pointer-events-none absolute -top-[7px] z-[2] h-[18.5px] w-[107px]" style={{ right }} />
