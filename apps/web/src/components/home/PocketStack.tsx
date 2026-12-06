@@ -48,7 +48,7 @@ export function PocketStack({ pockets, currency, rate }: { pockets: Pocket[]; cu
         return (
           <div
             key={p.kind}
-            className={`relative rounded-[28px] ${i ? "-mt-[26px]" : ""} ${L.ring ? "shadow-[0_0_0_1px_var(--border)]" : (L.edge ?? "")}`}
+            className={`relative rounded-[26px] ${i ? "-mt-[26px]" : ""} ${L.ring ? "shadow-[0_0_0_1px_var(--border)]" : (L.edge ?? "")}`}
             style={{ zIndex: i + 1, background: sheen(L.bg), color: `var(${L.on})` }}
           >
             <button
@@ -56,11 +56,11 @@ export function PocketStack({ pockets, currency, rate }: { pockets: Pocket[]; cu
               onClick={() => setOpen(isOpen ? null : p.kind)}
               aria-expanded={isOpen}
               aria-controls={panel}
-              className={`group flex w-full items-center gap-3.5 rounded-[28px] px-4 pt-3.5 text-left transition-[padding] duration-300 ${
-                isOpen ? "pb-1" : isLast ? "pb-3.5" : "pb-10"
+              className={`group flex w-full items-center gap-3 rounded-[26px] px-4 pt-3 text-left transition-[padding] duration-300 ${
+                isOpen ? "pb-1" : isLast ? "pb-3" : "pb-9"
               }`}
             >
-              <Shape name={L.shape} fill={L.shapeFill}>
+              <Shape name={L.shape} fill={L.shapeFill} className="size-10">
                 <span className="grid" style={{ color: L.iconColor }}>
                   <L.Icon size={18} />
                 </span>
