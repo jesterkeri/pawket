@@ -7,8 +7,26 @@ import { useEffect, useId, useRef, useState, type ReactNode } from "react";
    closes on Escape or a tap outside. */
 export function InfoNote({ label = "About these numbers", children, attribution = true }: { label?: string; children: ReactNode; attribution?: boolean }) {
   const [open, setOpen] = useState(false);
+  // the bubble only exists while open (and while it fades out): a hidden one still stretched the page
+  // below its background, so the bottom of short pages scrolled into plain black (Joshua's "ui bug")
+  const [shown, setShown] = useState(false);
+  const [up, setUp] = useState(false);
   const box = useRef<HTMLDivElement>(null);
   const id = useId();
+  const toggle = () => {
+    if (!open) {
+      // open upward when there isn't room below on screen
+      const r = box.current?.getBoundingClientRect();
+      if (r) setUp(window.innerHeight - r.bottom < 280 && r.top > window.innerHeight - r.bottom);
+      setShown(true);
+    }
+    setOpen(!open);
+  };
+  useEffect(() => {
+    if (open) return;
+    const t = setTimeout(() => setShown(false), 160);
+    return () => clearTimeout(t);
+  }, [open]);
 
   useEffect(() => {
     if (!open) return;
@@ -34,7 +52,7 @@ export function InfoNote({ label = "About these numbers", children, attribution 
         aria-label={label}
         aria-expanded={open}
         aria-controls={id}
-        onClick={() => setOpen((o) => !o)}
+        onClick={toggle}
         className={`state grid size-8 shrink-0 place-items-center rounded-full text-[15px] font-semibold italic transition-[border-radius,background-color] duration-300 ease-[var(--spring-fast)] active:rounded-[10px] ${
           open ? "fill-lavender not-italic" : "bg-card text-muted shadow-[0_0_0_1px_var(--border)]"
         }`}
@@ -44,7 +62,7 @@ export function InfoNote({ label = "About these numbers", children, attribution 
       </button>
       {/* Joshua 6 Dec: the (i) says what's inside, not "Data by Coingecko API" ("if people see that
           they wont read it"). The credit stays visible, small, at the end of the row. */}
-      <button type="button" tabIndex={-1} aria-hidden onClick={() => setOpen((o) => !o)} className="min-w-0 truncate text-left text-[13px] font-medium text-text">
+      <button type="button" tabIndex={-1} aria-hidden onClick={toggle} className="min-w-0 truncate text-left text-[13px] font-medium text-text">
         {label}
       </button>
       {attribution && (
@@ -52,16 +70,18 @@ export function InfoNote({ label = "About these numbers", children, attribution 
           Rates by CoinGecko
         </a>
       )}
-      <div
-        id={id}
-        role="note"
-        aria-hidden={!open}
-        className={`absolute left-0 top-full z-30 mt-2 w-[min(360px,calc(100vw-32px))] origin-top-left rounded-[20px] bg-surface p-4 text-[13.5px] leading-relaxed text-muted shadow-[0_0_0_1px_var(--border),var(--shadow-float)] transition-[opacity,scale,translate] ${
-          open ? "scale-100 opacity-100 duration-300 ease-[var(--spring-fast)]" : "pointer-events-none -translate-y-1 scale-[0.92] opacity-0 duration-150 ease-[var(--ease-standard)]"
-        }`}
-      >
-        {children}
-      </div>
+      {shown && (
+        <div
+          id={id}
+          role="note"
+          aria-hidden={!open}
+          className={`absolute left-0 z-30 w-[min(360px,calc(100vw-32px))] rounded-[20px] bg-surface p-4 text-[13.5px] leading-relaxed text-muted shadow-[0_0_0_1px_var(--border),var(--shadow-float)] transition-[opacity,scale,translate] starting:scale-[0.92] starting:opacity-0 ${
+            up ? "bottom-full mb-2 origin-bottom-left" : "top-full mt-2 origin-top-left"
+          } ${open ? "scale-100 opacity-100 duration-300 ease-[var(--spring-fast)]" : "pointer-events-none scale-[0.92] opacity-0 duration-150 ease-[var(--ease-standard)]"}`}
+        >
+          {children}
+        </div>
+      )}
     </div>
   );
 }
