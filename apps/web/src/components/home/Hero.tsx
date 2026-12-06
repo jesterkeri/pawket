@@ -4,6 +4,7 @@ import { useId, useLayoutEffect, useRef, useState } from "react";
 import { CatHead, CatPaws } from "@/components/brand/PeekingCat";
 import { Calculator } from "@/components/ui/icons";
 import { Sheet } from "@/components/ui/Sheet";
+import { BalanceSheet } from "./BalanceSheet";
 import { clock, currencySymbol, money, splitFigure, usdc } from "@/lib/format";
 import type { HomeSummary } from "@/lib/mock";
 
@@ -165,7 +166,7 @@ export function Hero({ data }: { data: HomeSummary }) {
               </li>
               <li className="flex items-center gap-2">
                 <span className="size-2 shrink-0 rounded-full bg-white/40" />
-                Set aside in your pockets
+                Set aside
                 <b className="num ml-auto whitespace-nowrap font-semibold text-on-tux">{showUsd ? `$${data.setAsideUsdc.toFixed(2)}` : money(data.setAsideLocal, cur)}</b>
               </li>
             </>
@@ -175,7 +176,7 @@ export function Hero({ data }: { data: HomeSummary }) {
         <button
           type="button"
           onClick={() => setHow(true)}
-          aria-label="How is this worked out?"
+          aria-label="Your balance and how this is worked out"
           className="state absolute bottom-0 right-0 z-[3] flex size-[68px] flex-col items-center justify-center gap-0.5 rounded-[34px] bg-lavender text-on-lavender shadow-[0_14px_28px_-10px_rgb(0_0_0/0.45)] transition-[border-radius] duration-300 ease-[var(--spring-fast)] active:rounded-[22px]"
         >
           <Calculator size={22} />
@@ -187,26 +188,8 @@ export function Hero({ data }: { data: HomeSummary }) {
 
       <CatPaws className="pointer-events-none absolute -top-[7px] right-[34px] z-[2] h-[18.5px] w-[107px]" />
 
-      <Sheet open={how} onClose={() => setHow(false)} title="How we work out what you can spend">
-        <ol className="grid gap-3 text-[14px] leading-relaxed text-muted">
-          <li>
-            <b className="font-semibold text-text">1. Every payment fills your pockets in your order.</b> Bills first, then Tax, Goals and
-            Buffer, the way you set them up.
-          </li>
-          <li>
-            <b className="font-semibold text-text">2. What&rsquo;s left goes to Spend.</b> That&rsquo;s the number on this card. Money in the
-            other pockets is already promised.
-          </li>
-          <li>
-            <b className="font-semibold text-text">3. We show it in {cur === "USD" ? "US dollars" : "your currency"}.</b> Your money stays in
-            USDC. We convert it for display at the live rate from CoinGecko.
-          </li>
-        </ol>
-        <p className="mt-5 text-[12px] text-muted">
-          <a href="https://www.coingecko.com/en/api" target="_blank" rel="noreferrer" className="underline underline-offset-2">
-            Data by Coingecko API
-          </a>
-        </p>
+      <Sheet open={how} onClose={() => setHow(false)} title="Your balance">
+        <BalanceSheet data={data} />
       </Sheet>
     </div>
   );
