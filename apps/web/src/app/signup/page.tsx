@@ -1,14 +1,6 @@
-import type { Metadata } from "next";
-import { Suspense } from "react";
-import { SignupFlow } from "./SignupFlow";
+import { redirect } from "next/navigation";
 
-export const metadata: Metadata = { title: "Get started" };
-
-// ?fail=google | email | wallet shows that step's error state (mock data only); read on the client.
+// Sign-up and sign-in are one screen.
 export default function SignupPage() {
-  return (
-    <Suspense>
-      <SignupFlow />
-    </Suspense>
-  );
+  redirect("/signin");
 }

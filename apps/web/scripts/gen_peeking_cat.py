@@ -1,0 +1,218 @@
+"""Generate src/components/brand/PeekingCat.tsx: Pawket's tuxedo tom peeking over a card.
+
+Same drawing language as the Caracal mascot (round soft head, big glinting eyes, blush, paws on
+the card rim, every edge drawn as a hand-wobbled fur line under a pencil filter), in Pawket's
+tuxedo style: black head, white blaze and chin, amber eyes, white paws.
+
+Run from apps/web:  python3 scripts/gen_peeking_cat.py
+"""
+
+import math
+import random
+from pathlib import Path
+
+OUT = Path(__file__).resolve().parent.parent / "src/components/brand/PeekingCat.tsx"
+
+
+def cubic(p0, p1, p2, p3, t):
+    u = 1 - t
+    return (
+        u**3 * p0[0] + 3 * u * u * t * p1[0] + 3 * u * t * t * p2[0] + t**3 * p3[0],
+        u**3 * p0[1] + 3 * u * u * t * p1[1] + 3 * u * t * t * p2[1] + t**3 * p3[1],
+    )
+
+
+def sample(segments, step=0.9):
+    """segments: list of (p0, p1, p2, p3). Returns points spaced about `step` apart."""
+    dense = []
+    for seg in segments:
+        for i in range(200):
+            dense.append(cubic(*seg, i / 200))
+    dense.append(segments[-1][3])
+    pts = [dense[0]]
+    acc = 0.0
+    for a, b in zip(dense, dense[1:]):
+        acc += math.dist(a, b)
+        if acc >= step:
+            pts.append(b)
+            acc = 0.0
+    if math.dist(pts[-1], dense[-1]) > 0.05:
+        pts.append(dense[-1])
+    return pts
+
+
+def ellipse(cx, cy, rx, ry):
+    k = 0.5523
+    return [
+        ((cx - rx, cy), (cx - rx, cy - k * ry), (cx - k * rx, cy - ry), (cx, cy - ry)),
+        ((cx, cy - ry), (cx + k * rx, cy - ry), (cx + rx, cy - k * ry), (cx + rx, cy)),
+        ((cx + rx, cy), (cx + rx, cy + k * ry), (cx + k * rx, cy + ry), (cx, cy + ry)),
+        ((cx, cy + ry), (cx - k * rx, cy + ry), (cx - rx, cy + k * ry), (cx - rx, cy)),
+    ]
+
+
+def fur(segments, amp=0.75, wave=5.5, seed=1, closed=False):
+    """A fur line: the base curve pushed along its normal by a small wiggle plus slow drift."""
+    rnd = random.Random(seed)
+    pts = sample(segments)
+    n = len(pts)
+    drift = [rnd.uniform(-1, 1) for _ in range(n // 12 + 3)]
+    out = []
+    s = 0.0
+    for i, p in enumerate(pts):
+        a = pts[i - 1] if i > 0 else pts[i]
+        b = pts[i + 1] if i < n - 1 else pts[i]
+        dx, dy = b[0] - a[0], b[1] - a[1]
+        ln = math.hypot(dx, dy) or 1
+        nx, ny = dy / ln, -dx / ln
+        if i:
+            s += math.dist(pts[i - 1], p)
+        f = i / 12
+        j = int(f)
+        d = drift[j] * (1 - (f - j)) + drift[j + 1] * (f - j)
+        off = amp * math.sin(2 * math.pi * s / wave + seed) + 0.35 * d
+        taper = 1.0
+        if not closed:
+            taper = min(1.0, i / 6, (n - 1 - i) / 6)
+        out.append((p[0] + nx * off * taper, p[1] + ny * off * taper))
+    d = "M" + " L".join(f"{x:.2f} {y:.2f}" for x, y in out)
+    return d + (" Z" if closed else "")
+
+
+def strand(x0, y0, x1, y1, bend, seed):
+    """A short curly hair line (ear floof)."""
+    mx, my = (x0 + x1) / 2 + bend, (y0 + y1) / 2
+    return fur([((x0, y0), (mx, my), (mx, my), (x1, y1))], amp=0.45, wave=3.2, seed=seed)
+
+
+def plain(segments):
+    d = f"M{segments[0][0][0]} {segments[0][0][1]}"
+    for _, c1, c2, p in segments:
+        d += f" C{c1[0]} {c1[1]} {c2[0]} {c2[1]} {p[0]} {p[1]}"
+    return d + " Z"
+
+
+# ---- head, on a 150 x 126 board (viewBox 0 -6 150 126); the card hides everything below y 112
+EAR_L = [((24, 90), (22, 68), (24, 48), (31, 27)), ((31, 27), (44, 35), (57, 47), (66, 64)), ((66, 64), (50, 70), (36, 80), (24, 90))]
+EAR_R = [((126, 90), (128, 68), (126, 48), (119, 27)), ((119, 27), (106, 35), (93, 47), (84, 64)), ((84, 64), (100, 70), (114, 80), (126, 90))]
+INNER_L = [((33, 80), (32, 66), (33, 52), (37, 40)), ((37, 40), (46, 46), (53, 54), (58, 64)), ((58, 64), (48, 68), (40, 73), (33, 80))]
+INNER_R = [((117, 80), (118, 66), (117, 52), (113, 40)), ((113, 40), (104, 46), (97, 54), (92, 64)), ((92, 64), (102, 68), (110, 73), (117, 80))]
+FACE = ellipse(75, 110, 57, 49)
+BLAZE = [((75, 56), (78, 68), (82, 80), (88, 90)), ((88, 90), (95, 100), (94, 114), (75, 117)), ((75, 117), (56, 114), (55, 100), (62, 90)), ((62, 90), (68, 80), (72, 68), (75, 56))]
+CHIN = ellipse(75, 124, 34, 17)
+
+head = {
+    "earL": plain(EAR_L),
+    "earR": plain(EAR_R),
+    "innerL": plain(INNER_L),
+    "innerR": plain(INNER_R),
+    "earLineL": fur(EAR_L[:2], seed=3),
+    "earLineR": fur(EAR_R[:2], seed=5),
+    "face": plain(FACE),
+    "faceLine": fur(FACE, amp=0.85, wave=6, seed=7, closed=True),
+    "blaze": fur(BLAZE, amp=0.6, wave=4.5, seed=11, closed=True),
+    "chin": fur(CHIN, amp=0.6, wave=4.5, seed=13, closed=True),
+    "floof": " ".join(
+        [
+            strand(38, 78, 42, 60, 3, 21), strand(43, 76, 47, 62, 2.5, 22), strand(48, 74, 50, 64, 2, 23),
+            strand(112, 78, 108, 60, -3, 24), strand(107, 76, 103, 62, -2.5, 25), strand(102, 74, 100, 64, -2, 26),
+        ]
+    ),
+    "whiskers": " ".join(
+        [
+            fur([((52, 110), (40, 106), (30, 106), (20, 108))], amp=0.35, wave=4, seed=31),
+            fur([((52, 113), (40, 113), (30, 115), (21, 118))], amp=0.35, wave=4, seed=32),
+            fur([((98, 110), (110, 106), (120, 106), (130, 108))], amp=0.35, wave=4, seed=33),
+            fur([((98, 113), (110, 113), (120, 115), (129, 118))], amp=0.35, wave=4, seed=34),
+        ]
+    ),
+}
+
+# ---- paws, on a 150 x 26 board, sitting on the card's top edge
+PAW_L = ellipse(38, 12, 12.5, 8.6)
+PAW_R = ellipse(112, 12, 12.5, 8.6)
+paws = {
+    "pawL": plain(PAW_L),
+    "pawR": plain(PAW_R),
+    "pawLineL": fur(PAW_L, amp=0.55, wave=4.2, seed=41, closed=True),
+    "pawLineR": fur(PAW_R, amp=0.55, wave=4.2, seed=43, closed=True),
+    "toes": "M34 5 L34 9.8 M42 5 L42 9.8 M108 5 L108 9.8 M116 5 L116 9.8",
+}
+
+consts = "\n".join(f'const {k} = "{v}";' for k, v in {**head, **paws}.items())
+
+tsx = f'''// GENERATED by scripts/gen_peeking_cat.py. Edit the script, not this file.
+// Pawket's mascot: a tuxedo tom peeking over the sign-in card. The head sits behind the card,
+// the paws in front of it, on the rim. Colours come from the --pc-* tokens in globals.css.
+import {{ useId }} from "react";
+
+{consts}
+
+function Pencil({{ id }}: {{ id: string }}) {{
+  return (
+    <defs>
+      <filter id={{id}} x="-10%" y="-10%" width="120%" height="120%">
+        <feTurbulence type="fractalNoise" baseFrequency="0.8" numOctaves={{2}} seed={{4}} result="n" />
+        <feDisplacementMap in="SourceGraphic" in2="n" scale={{1.5}} xChannelSelector="R" yChannelSelector="G" />
+      </filter>
+    </defs>
+  );
+}}
+
+const line = {{ fill: "none", strokeLinecap: "round", strokeLinejoin: "round" }} as const;
+
+/* Behind the card. Width 112: the board is 150 wide. */
+export function CatHead({{ className = "" }}: {{ className?: string }}) {{
+  const id = useId().replace(/[^a-zA-Z0-9_-]/g, "");
+  return (
+    <svg viewBox="0 -6 150 126" className={{className}} aria-hidden>
+      <Pencil id={{id}} />
+      <path d={{earL}} fill="var(--pc-fur)" />
+      <path d={{earR}} fill="var(--pc-fur)" />
+      <path d={{innerL}} fill="var(--pc-ear)" />
+      <path d={{innerR}} fill="var(--pc-ear)" />
+      <path d={{face}} fill="var(--pc-fur)" />
+      <path d={{blaze}} fill="var(--pc-white)" />
+      <path d={{chin}} fill="var(--pc-white)" />
+      <g filter={{`url(#${{id}})`}}>
+        <path d={{earLineL}} {{...line}} stroke="var(--pc-line)" strokeWidth={{2.3}} />
+        <path d={{earLineR}} {{...line}} stroke="var(--pc-line)" strokeWidth={{2.3}} />
+        <path d={{faceLine}} {{...line}} stroke="var(--pc-line)" strokeWidth={{2.3}} />
+        <path d={{floof}} {{...line}} stroke="var(--pc-white)" strokeWidth={{1.6}} />
+        <path d={{whiskers}} {{...line}} stroke="var(--pc-whisker)" strokeWidth={{1.2}} />
+      </g>
+      {{[54, 96].map((x) => (
+        <g key={{x}}>
+          <circle cx={{x}} cy={{99}} r={{11}} fill="var(--pc-eye)" />
+          <circle cx={{x}} cy={{99.5}} r={{7.6}} fill="var(--pc-pupil)" />
+          <circle cx={{x + 3.6}} cy={{95}} r={{3.6}} fill="#fff" />
+          <circle cx={{x - 3}} cy={{103}} r={{1.6}} fill="#fff" />
+        </g>
+      ))}}
+      <ellipse cx={{36}} cy={{113}} rx={{8}} ry={{4.6}} fill="var(--pc-blush)" />
+      <ellipse cx={{114}} cy={{113}} rx={{8}} ry={{4.6}} fill="var(--pc-blush)" />
+      <path d="M71 107 Q75 104.6 79 107 Q77 110.6 75 111 Q73 110.6 71 107 Z" fill="var(--pc-nose)" />
+    </svg>
+  );
+}}
+
+/* In front of the card, overlapping its top edge. */
+export function CatPaws({{ className = "" }}: {{ className?: string }}) {{
+  const id = useId().replace(/[^a-zA-Z0-9_-]/g, "");
+  return (
+    <svg viewBox="0 0 150 26" overflow="visible" className={{className}} aria-hidden>
+      <Pencil id={{id}} />
+      <path d={{pawL}} fill="var(--pc-white)" />
+      <path d={{pawR}} fill="var(--pc-white)" />
+      <g filter={{`url(#${{id}})`}}>
+        <path d={{pawLineL}} {{...line}} stroke="var(--pc-paw-line)" strokeWidth={{2.1}} />
+        <path d={{pawLineR}} {{...line}} stroke="var(--pc-paw-line)" strokeWidth={{2.1}} />
+      </g>
+      <path d={{toes}} {{...line}} stroke="var(--pc-toe)" strokeWidth={{1.3}} />
+    </svg>
+  );
+}}
+'''
+
+OUT.write_text(tsx, encoding="utf-8")
+print("wrote", OUT, len(tsx), "bytes")

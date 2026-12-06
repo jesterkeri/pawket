@@ -153,6 +153,24 @@ export const DEFAULT_FUNDING_ORDER: FundedPocket[] = ["bills", "tax", "goals", "
 
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
+export type SessionUser = { name: string; email: string };
+
+/** Mock session, kept for the browser tab only. The build agent replaces it with Supabase auth. */
+export const mockSession = {
+  get(): SessionUser {
+    try {
+      const raw = sessionStorage.getItem("pawket-session");
+      if (raw) return JSON.parse(raw) as SessionUser;
+    } catch {}
+    return { name: "Ada Okafor", email: "ada.okafor@gmail.com" };
+  },
+  set(user: SessionUser) {
+    try {
+      sessionStorage.setItem("pawket-session", JSON.stringify(user));
+    } catch {}
+  },
+};
+
 export type SignInResult = { ok: true; email: string } | { ok: false; reason: string };
 
 export async function mockSignInWithGoogle(opts: { fail?: boolean } = {}): Promise<SignInResult> {

@@ -1,4 +1,4 @@
-// Small line icons, 24 grid, 1.75 stroke, currentColor.
+// Line icons on a 24 grid, 1.75 stroke, currentColor. One set for the whole app.
 type P = { size?: number; className?: string };
 const base = (size: number) => ({
   width: size,
@@ -12,8 +12,8 @@ const base = (size: number) => ({
   "aria-hidden": true,
 });
 
-export const ChevronLeft = ({ size = 22, className }: P) => (
-  <svg {...base(size)} className={className}><path d="M15 18l-6-6 6-6" /></svg>
+export const ArrowLeft = ({ size = 18, className }: P) => (
+  <svg {...base(size)} className={className}><path d="M19 12H5M11 6l-6 6 6 6" /></svg>
 );
 export const Check = ({ size = 16, className }: P) => (
   <svg {...base(size)} strokeWidth={2.4} className={className}><path d="M5 12.5l4.2 4.2L19 7" /></svg>
@@ -34,6 +34,30 @@ export const Copy = ({ size = 18, className }: P) => (
 );
 export const Alert = ({ size = 20, className }: P) => (
   <svg {...base(size)} className={className}><circle cx="12" cy="12" r="9" /><path d="M12 7.5v5.5M12 16.5h.01" /></svg>
+);
+export const Home = ({ size = 20, className }: P) => (
+  <svg {...base(size)} className={className}><path d="M4 10.5L12 4l8 6.5V19a1.5 1.5 0 01-1.5 1.5H15v-6h-6v6H5.5A1.5 1.5 0 014 19z" /></svg>
+);
+export const Invoice = ({ size = 20, className }: P) => (
+  <svg {...base(size)} className={className}><path d="M6.5 3.5h8l4 4V19a1.5 1.5 0 01-1.5 1.5H6.5A1.5 1.5 0 015 19V5a1.5 1.5 0 011.5-1.5z" /><path d="M14.5 3.5v4h4M8.5 12h7M8.5 15.5h5" /></svg>
+);
+export const Pockets = ({ size = 20, className }: P) => (
+  <svg {...base(size)} className={className}><ellipse cx="12" cy="6.5" rx="7" ry="3" /><path d="M5 6.5v5c0 1.7 3.1 3 7 3s7-1.3 7-3v-5M5 11.5v5c0 1.7 3.1 3 7 3s7-1.3 7-3v-5" /></svg>
+);
+export const Tax = ({ size = 20, className }: P) => (
+  <svg {...base(size)} className={className}><rect x="4.5" y="3.5" width="15" height="17" rx="2" /><path d="M9 15l6-6M9.5 9.5h.01M14.5 14.5h.01" strokeWidth={2} /></svg>
+);
+export const Settings = ({ size = 20, className }: P) => (
+  <svg {...base(size)} className={className}><circle cx="12" cy="8" r="3.5" /><path d="M5 20c.8-3.6 3.6-5.5 7-5.5s6.2 1.9 7 5.5" /></svg>
+);
+export const Globe = ({ size = 22, className }: P) => (
+  <svg {...base(size)} className={className}><circle cx="12" cy="12" r="8.5" /><path d="M3.5 12h17M12 3.5c2.4 2.6 3.5 5.4 3.5 8.5s-1.1 5.9-3.5 8.5c-2.4-2.6-3.5-5.4-3.5-8.5s1.1-5.9 3.5-8.5z" /></svg>
+);
+export const Layers = ({ size = 22, className }: P) => (
+  <svg {...base(size)} className={className}><path d="M12 4l8.5 4.5L12 13 3.5 8.5z" /><path d="M3.5 12.5L12 17l8.5-4.5M3.5 16.5L12 21l8.5-4.5" /></svg>
+);
+export const Wallet = ({ size = 22, className }: P) => (
+  <svg {...base(size)} className={className}><path d="M4 7.5A2.5 2.5 0 016.5 5H18v3" /><rect x="4" y="8" width="16.5" height="11" rx="2.5" /><path d="M16 13.5h.01" strokeWidth={2.6} /></svg>
 );
 
 export const GoogleG = ({ size = 20 }: { size?: number }) => (

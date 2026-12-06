@@ -1,27 +1,34 @@
 import type { ButtonHTMLAttributes, ReactNode } from "react";
 
+/* One button system for every page (a fix over Caracal, where Start, outline and pill buttons differed):
+   primary = ink pill, tonal = sunken pill, onDark = white pill on hero cards. All 52 px tall, same radius,
+   same press feedback, same disabled look. */
 type Props = ButtonHTMLAttributes<HTMLButtonElement> & {
-  variant?: "primary" | "secondary" | "quiet";
+  variant?: "primary" | "tonal" | "onDark" | "text";
+  size?: "md" | "lg";
   loading?: boolean;
   icon?: ReactNode;
+  block?: boolean;
 };
 
-const styles = {
-  primary: "bg-primary text-on-primary hover:opacity-90",
-  secondary: "bg-surface text-text border border-line hover:bg-raised",
-  quiet: "bg-transparent text-text hover:bg-raised",
+const looks = {
+  primary: "bg-ink text-on-ink",
+  tonal: "bg-sunken text-text",
+  onDark: "bg-white text-[#0b0b0c]",
+  text: "bg-transparent text-text",
 };
 
-export function Button({ variant = "primary", loading, icon, children, className = "", disabled, ...rest }: Props) {
+export function Button({ variant = "primary", size = "lg", loading, icon, block, children, className = "", disabled, ...rest }: Props) {
   return (
     <button
       {...rest}
       disabled={disabled || loading}
       aria-busy={loading || undefined}
-      className={`relative inline-flex h-14 w-full items-center justify-center gap-2.5 rounded-full px-6 text-[16px] font-semibold
-        transition-[transform,opacity,background-color] duration-150 ease-out active:scale-[0.97]
-        disabled:cursor-not-allowed disabled:opacity-45 disabled:active:scale-100
-        focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-text ${styles[variant]} ${className}`}
+      className={`state inline-flex items-center justify-center gap-2 rounded-full font-medium
+        transition-[transform,opacity] duration-150 ease-[var(--ease-effects)] active:scale-[0.97]
+        disabled:pointer-events-none disabled:bg-sunken disabled:text-faint
+        focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-text
+        ${size === "lg" ? "h-[52px] px-6 text-[15px]" : "h-10 px-4 text-[14px]"} ${block ? "w-full" : ""} ${looks[variant]} ${className}`}
     >
       {loading ? <Spinner /> : icon}
       <span>{children}</span>

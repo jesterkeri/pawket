@@ -1,100 +1,299 @@
 @import "tailwindcss";
 
-/* Pawket tokens. Black and white base, one accent (amber, a tuxedo cat's eye).
-   Amber is only ever a fill behind ink text, never text on paper (too little contrast). */
+/* Pawket design tokens.
+   Same system as Caracal (Material 3 Expressive motion + iOS structure: large titles, segmented lists,
+   check circles, hero cards, page wash, frosted floating bars), in Pawket's tone:
+   tuxedo black takes the place of Caracal's green (hero cards, active state), amber (a tuxedo cat's eye)
+   takes the place of its accent. Amber is a fill behind ink text only, never text on white. */
 :root {
-  --ink: #0b0b0c;
-  --paper: #fafaf7;
-  --surface: #ffffff;
-  --muted: #6b6b6b;
-  --line: #e6e6e1;
-  --raised: #f2f2ee;
-  --accent: #f2b705;
-  --accent-ink: #0b0b0c;
+  color-scheme: light;
+  --surface: #ffffff; /* page */
+  --card: #ffffff; /* cards, with a hairline */
+  --sunken: #f4f4f2; /* chips, tracks, inputs */
+  --border: #ebebe8;
+  --border-strong: #dcdcd8;
+  --text: #0b0b0c;
+  --muted: #66655f;
+  --faint: #6e6d67;
+
+  --ink: #0b0b0c; /* primary buttons */
+  --on-ink: #ffffff;
+
+  /* Tuxedo: the hero colour */
+  --tux: #151517;
+  --tux-hi: #525254; /* color-mix(--tux 74%, white), as Caracal's --hero-hi */
+  --tux-lo: #0f0f11; /* color-mix(--tux 74%, black) */
+  --on-tux: #ffffff;
+  --on-tux-muted: rgb(255 255 255 / 0.66);
+  --tux-line: rgb(255 255 255 / 0.12);
+
+  /* Amber: the one accent */
+  --amber: #f2b705;
+  --on-amber: #0b0b0c;
+  --amber-soft: #fdf4d6;
+  --on-amber-soft: #5a4300;
+  --amber-text: #8a6500; /* amber-family text on white, 5.4:1 */
+
   --good: #2bb673;
   --good-text: #1d7f50;
-  --bad: #d64545;
-  --text: #0b0b0c;
-  --bg: #fafaf7;
-  --primary: #0b0b0c;
-  --on-primary: #fafaf7;
-  color-scheme: light;
+  --error: #d64545;
+  --error-soft: #fcecec;
+
+  --glass: rgb(255 255 255 / 0.74);
+  --glass-line: rgb(0 0 0 / 0.08);
+  --bar: rgb(14 14 14 / 0.82);
+
+
+  /* Peeking cat (components/brand/PeekingCat.tsx) */
+  --pc-fur: #18181b;
+  --pc-white: #ffffff;
+  --pc-line: #0b0b0c;
+  --pc-ear: #f2b4ad;
+  --pc-eye: #f2b705;
+  --pc-pupil: #17120e;
+  --pc-blush: rgb(255 150 140 / 0.6);
+  --pc-nose: #e8918c;
+  --pc-whisker: rgb(255 255 255 / 0.7);
+  --pc-paw-line: #0b0b0c;
+  --pc-toe: rgb(11 11 12 / 0.55);
+
+  /* Page wash: Caracal's exact recipe (full-height vertical gradient, tinted top, near-white middle,
+     warm bottom, plus a glow low on the left), with Caracal's mint top as cool tuxedo grey and its
+     brown bottom as amber. */
+  --wash:
+    radial-gradient(80% 22% at 15% 100%, rgb(242 183 5 / 0.3) 0%, rgb(242 183 5 / 0) 100%),
+    linear-gradient(180deg, #d5d7dc 0%, #e4e5e8 18%, #f3f3f2 42%, #f7f6f1 70%, #f6ecd2 92%, #f3e2b4 100%);
+
+  --shadow-card: 0 1px 2px rgb(0 0 0 / 0.04), 0 6px 20px -12px rgb(0 0 0 / 0.1);
+  --shadow-float: 0 1px 2px rgb(0 0 0 / 0.06), 0 16px 40px -12px rgb(0 0 0 / 0.22);
+  --shadow-hero: inset 0 0 0 1.5px rgb(255 255 255 / 0.14), 0 22px 30px -8px rgb(0 0 0 / 0.32), 0 2px 4px rgb(0 0 0 / 0.18);
+
+  /* Motion: Material 3 Expressive spring tokens as CSS linear() approximations */
+  --spring-fast: linear(0, 0.32 8%, 0.74 18%, 0.96 28%, 1.03 37%, 1.02 48%, 1 64%, 1);
+  --spring-default: linear(0, 0.15 6%, 0.5 15%, 0.82 26%, 0.99 37%, 1.04 46%, 1.02 60%, 1 78%, 1);
+  --ease-effects: cubic-bezier(0.31, 0.94, 0.34, 1);
+  --ease-enter: cubic-bezier(0.05, 0.7, 0.1, 1);
+  --ease-standard: cubic-bezier(0.2, 0, 0, 1);
 }
 
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
-    --bg: #0b0b0c;
-    --surface: #151517;
-    --raised: #1d1d20;
-    --line: #2a2a2e;
-    --text: #fafaf7;
-    --muted: #9a9a9c;
-    --good-text: #5fd39c;
-    --bad: #f07272;
-    --primary: #fafaf7;
-    --on-primary: #0b0b0c;
     color-scheme: dark;
+    --surface: #000000;
+    --card: #0d0d0e;
+    --sunken: #171718;
+    --border: #202022;
+    --border-strong: #2d2d30;
+    --text: #f5f5f4;
+    --muted: #a3a19c;
+    --faint: #8f8d88;
+    --ink: #ffffff;
+    --on-ink: #000000;
+    --tux: #1d1d21;
+    --tux-hi: #5a5a5d;
+    --tux-lo: #151518;
+    --amber-soft: #241c04;
+    --on-amber-soft: #f6d77a;
+    --amber-text: #f2c43a;
+    --good-text: #5fd39c;
+    --error: #f07272;
+    --error-soft: #2c0e0e;
+    --glass: rgb(13 13 14 / 0.72);
+    --glass-line: rgb(255 255 255 / 0.08);
+    --bar: rgb(34 34 36 / 0.72);
+    --pc-fur: #1c1c20;
+    --pc-line: rgb(255 255 255 / 0.5);
+    --pc-ear: #d9958f;
+    --pc-blush: rgb(255 150 140 / 0.45);
+    --pc-paw-line: rgb(255 255 255 / 0.5);
+    --wash:
+      radial-gradient(80% 22% at 15% 100%, rgb(242 183 5 / 0.2) 0%, rgb(242 183 5 / 0) 100%),
+      linear-gradient(180deg, #1d1e23 0%, #131418 18%, #060607 42%, #030303 70%, #140f04 92%, #1e1605 100%);
+    --shadow-card: none;
+    --shadow-float: 0 1px 2px rgb(0 0 0 / 0.5), 0 16px 40px -12px rgb(0 0 0 / 0.8);
+    --shadow-hero: inset 0 0 0 1.5px rgb(255 255 255 / 0.12), 0 22px 34px -8px rgb(0 0 0 / 0.6);
   }
 }
 :root[data-theme="dark"] {
-  --bg: #0b0b0c;
-  --surface: #151517;
-  --raised: #1d1d20;
-  --line: #2a2a2e;
-  --text: #fafaf7;
-  --muted: #9a9a9c;
-  --good-text: #5fd39c;
-  --bad: #f07272;
-  --primary: #fafaf7;
-  --on-primary: #0b0b0c;
   color-scheme: dark;
+  --surface: #000000;
+  --card: #0d0d0e;
+  --sunken: #171718;
+  --border: #202022;
+  --border-strong: #2d2d30;
+  --text: #f5f5f4;
+  --muted: #a3a19c;
+  --faint: #8f8d88;
+  --ink: #ffffff;
+  --on-ink: #000000;
+
+  --amber-soft: #241c04;
+  --on-amber-soft: #f6d77a;
+  --amber-text: #f2c43a;
+  --good-text: #5fd39c;
+  --error: #f07272;
+  --error-soft: #2c0e0e;
+  --glass: rgb(13 13 14 / 0.72);
+  --glass-line: rgb(255 255 255 / 0.08);
+  --bar: rgb(34 34 36 / 0.72);
+  --pc-fur: #1c1c20;
+  --pc-line: rgb(255 255 255 / 0.5);
+  --pc-ear: #d9958f;
+  --pc-blush: rgb(255 150 140 / 0.45);
+  --pc-paw-line: rgb(255 255 255 / 0.5);
+  --wash:
+    radial-gradient(80% 22% at 15% 100%, rgb(242 183 5 / 0.2) 0%, rgb(242 183 5 / 0) 100%),
+    linear-gradient(180deg, #1d1e23 0%, #131418 18%, #060607 42%, #030303 70%, #140f04 92%, #1e1605 100%);
+  --shadow-card: none;
+  --shadow-float: 0 1px 2px rgb(0 0 0 / 0.5), 0 16px 40px -12px rgb(0 0 0 / 0.8);
+  --shadow-hero: inset 0 0 0 1.5px rgb(255 255 255 / 0.12), 0 22px 34px -8px rgb(0 0 0 / 0.6);
 }
 
 @theme inline {
-  --color-ink: var(--ink);
-  --color-paper: var(--paper);
-  --color-bg: var(--bg);
   --color-surface: var(--surface);
-  --color-raised: var(--raised);
+  --color-card: var(--card);
+  --color-sunken: var(--sunken);
+  --color-border: var(--border);
+  --color-border-strong: var(--border-strong);
   --color-text: var(--text);
   --color-muted: var(--muted);
-  --color-line: var(--line);
-  --color-accent: var(--accent);
-  --color-accent-ink: var(--accent-ink);
+  --color-faint: var(--faint);
+  --color-ink: var(--ink);
+  --color-on-ink: var(--on-ink);
+  --color-tux: var(--tux);
+  --color-on-tux: var(--on-tux);
+  --color-on-tux-muted: var(--on-tux-muted);
+  --color-tux-line: var(--tux-line);
+  --color-amber: var(--amber);
+  --color-on-amber: var(--on-amber);
+  --color-amber-soft: var(--amber-soft);
+  --color-on-amber-soft: var(--on-amber-soft);
+  --color-amber-text: var(--amber-text);
   --color-good: var(--good);
   --color-good-text: var(--good-text);
-  --color-bad: var(--bad);
-  --color-primary: var(--primary);
-  --color-on-primary: var(--on-primary);
-  --font-sans: var(--font-inter);
-  --ease-out-strong: cubic-bezier(0.23, 1, 0.32, 1);
+  --color-error: var(--error);
+  --color-error-soft: var(--error-soft);
+  --color-glass: var(--glass);
+  --color-glass-line: var(--glass-line);
+  --color-paper: #fafaf7;
+  --font-sans: var(--font-poppins);
+  --radius-sm: 10px;
+  --radius-md: 14px;
+  --radius-lg: 20px;
+  --radius-xl: 24px;
+  --radius-2xl: 32px;
 }
 
 html,
 body {
-  background: var(--bg);
+  background: var(--surface);
   color: var(--text);
 }
 body {
-  font-family: var(--font-inter), system-ui, sans-serif;
-  font-feature-settings: "cv11", "ss01";
+  font-family: var(--font-poppins), ui-sans-serif, system-ui, sans-serif;
+  font-size: 14px;
+  line-height: 1.5;
 }
 
-/* Money always lines up. */
+/* Every page sits on the wash, including pages outside the app shell. */
+.wash {
+  position: relative;
+  isolation: isolate;
+}
+.wash::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background: var(--wash);
+}
+
+/* Cards */
+.card {
+  background: var(--card);
+  border-radius: 24px;
+  box-shadow: 0 0 0 1px var(--border), var(--shadow-card);
+}
+
+/* Hero card: Caracal's hero in tuxedo black. A 135deg light-to-dark diagonal, and wide soft rings
+   from the bottom right (blurred, on a layer behind the content). */
+.hero {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  color: var(--on-tux);
+  border-radius: 32px;
+  background: linear-gradient(135deg, var(--tux-hi) 0%, var(--tux) 50%, var(--tux-lo) 100%);
+  box-shadow: var(--shadow-hero);
+}
+.hero::before {
+  content: "";
+  position: absolute;
+  inset: -12%;
+  z-index: -1;
+  pointer-events: none;
+  filter: blur(9px);
+  background: repeating-radial-gradient(
+    circle at 92% 92%,
+    transparent 0 38px,
+    rgb(255 255 255 / 0.09) 38px 60px,
+    transparent 60px 98px
+  );
+}
+
+/* Frosted chip on a hero (Caracal's testnet badge and ticks) */
+.frost {
+  background: rgb(255 255 255 / 0.16);
+  backdrop-filter: blur(14px) saturate(1.4);
+  -webkit-backdrop-filter: blur(14px) saturate(1.4);
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.2), inset 0 1px 0 rgb(255 255 255 / 0.25);
+}
+
+/* Floating bars (frosted) */
+.glass {
+  background: var(--glass);
+  backdrop-filter: blur(18px) saturate(1.4);
+  -webkit-backdrop-filter: blur(18px) saturate(1.4);
+  box-shadow: 0 0 0 1px var(--glass-line);
+}
+
+/* Money always lines up */
 .num {
   font-variant-numeric: tabular-nums;
-  font-feature-settings: "tnum";
 }
 
-/* Step change: content rises in. */
-@keyframes rise {
+/* Entering content: emphasised decelerate, staggered with --i */
+@keyframes enter {
   from {
     opacity: 0;
-    transform: translateY(12px);
+    transform: translateY(14px);
   }
 }
-.rise {
-  animation: rise 320ms var(--ease-out-strong) both;
+.enter {
+  animation: enter 420ms var(--ease-enter) both;
+  animation-delay: calc(var(--i, 0) * 60ms);
+}
+
+/* M3 state layer: a tint over pressable things */
+.state {
+  position: relative;
+  overflow: hidden;
+}
+.state::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: currentColor;
+  opacity: 0;
+  transition: opacity 150ms var(--ease-effects);
+  pointer-events: none;
+}
+.state:hover::after {
+  opacity: 0.06;
+}
+.state:active::after {
+  opacity: 0.1;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -102,6 +301,7 @@ body {
   *::before,
   *::after {
     animation-duration: 1ms !important;
+    animation-delay: 0ms !important;
     transition-duration: 1ms !important;
   }
 }
