@@ -120,8 +120,11 @@ export const Gift = ({ size = 20, className }: P) => (
     <path d="M12 8.5C10.6 5 7 4.6 7 6.6S10.3 8.5 12 8.5zM12 8.5c1.4-3.5 5-3.9 5-1.9s-3.3 1.9-5 1.9z" />
   </svg>
 );
+/* a symmetric plane, centred on the 24 grid so it sits true inside round shapes */
 export const Plane = ({ size = 20, className }: P) => (
-  <svg {...base(size)} className={className}><path d="M21 4.5L3.5 11.2l6.3 2.5 2.5 6.3L21 4.5zM9.8 13.7L21 4.5" /></svg>
+  <svg {...base(size)} className={className}>
+    <path d="M12 3.2c.9 0 1.5.7 1.5 1.6v4.4l6.7 4.1v1.9l-6.7-2.1v4l2 1.5v1.7L12 19.3l-3.5 1v-1.7l2-1.5v-4l-6.7 2.1v-1.9l6.7-4.1V4.8c0-.9.6-1.6 1.5-1.6z" />
+  </svg>
 );
 export const Heart = ({ size = 20, className }: P) => (
   <svg {...base(size)} className={className}><path d="M12 19.5s-7.5-4.4-7.5-10A4.2 4.2 0 0112 7a4.2 4.2 0 017.5 2.5c0 5.6-7.5 10-7.5 10z" /></svg>

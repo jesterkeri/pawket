@@ -38,13 +38,14 @@ function Pencil({ id }: { id: string }) {
 
 const line = { fill: "none", strokeLinecap: "round", strokeLinejoin: "round" } as const;
 
-type Props = { className?: string; style?: CSSProperties; mood?: CatMood };
+/** prop: the page's object the cat keeps holding while it dozes or yawns ("bill", "coin") */
+type Props = { className?: string; style?: CSSProperties; mood?: CatMood; prop?: string };
 
 /* Behind the card. Width 112: the board is 150 wide. */
-export function CatHead({ className = "", style, mood = "peek" }: Props) {
+export function CatHead({ className = "", style, mood = "peek", prop }: Props) {
   const id = useId().replace(/[^a-zA-Z0-9_-]/g, "");
   return (
-    <svg viewBox="0 -6 150 126" overflow="visible" className={`cat ${className}`} data-mood={mood} style={style} aria-hidden>
+    <svg viewBox="0 -6 150 126" overflow="visible" className={`cat ${className}`} data-mood={mood} data-prop={prop} style={style} aria-hidden>
       <Pencil id={id} />
       <g className="cat-head">
         <g className="cat-ear-l">
@@ -128,10 +129,10 @@ export function CatHead({ className = "", style, mood = "peek" }: Props) {
 }
 
 /* In front of the card, overlapping its top edge. */
-export function CatPaws({ className = "", style, mood = "peek" }: Props) {
+export function CatPaws({ className = "", style, mood = "peek", prop }: Props) {
   const id = useId().replace(/[^a-zA-Z0-9_-]/g, "");
   return (
-    <svg viewBox="0 0 150 26" overflow="visible" className={`cat-paws ${className}`} data-mood={mood} style={style} aria-hidden>
+    <svg viewBox="0 0 150 26" overflow="visible" className={`cat-paws ${className}`} data-mood={mood} data-prop={prop} style={style} aria-hidden>
       <Pencil id={id} />
       <g className="cat-paw-l">
         <path d={pawL} fill="var(--pc-white)" />

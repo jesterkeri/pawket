@@ -751,7 +751,71 @@ body {
   animation: cat-bill-nod 5s var(--ease-standard) infinite;
 }
 .cat-paws[data-mood="checking"] .cat-paw-r {
-  animation: cat-coin-paw 5s var(--ease-standard) infinite;
+  animation: cat-bill-paw 5s var(--ease-standard) infinite;
+}
+.cat-paws[data-mood="checking"] .cat-paw-l {
+  animation: cat-bill-paw-l 5s var(--ease-standard) infinite;
+}
+@keyframes cat-bill-paw {
+  0%,
+  2% {
+    transform: none;
+  }
+  8% {
+    transform: translateY(-11px) rotate(-10deg);
+  }
+  15%,
+  27% {
+    transform: none;
+  }
+  30% {
+    transform: translateY(-4px) rotate(-4deg);
+  }
+  33%,
+  39% {
+    transform: none;
+  }
+  42% {
+    transform: translateY(-4px) rotate(-4deg);
+  }
+  45%,
+  51% {
+    transform: none;
+  }
+  54% {
+    transform: translateY(-4px) rotate(-4deg);
+  }
+  57%,
+  80% {
+    transform: none;
+  }
+  84% {
+    transform: translateY(-6px);
+  }
+  90%,
+  100% {
+    transform: none;
+  }
+}
+/* the other paw pats the card once it's all ticked */
+@keyframes cat-bill-paw-l {
+  0%,
+  62% {
+    transform: none;
+  }
+  65% {
+    transform: translateY(-5px);
+  }
+  68% {
+    transform: none;
+  }
+  71% {
+    transform: translateY(-5px);
+  }
+  74%,
+  100% {
+    transform: none;
+  }
 }
 @keyframes cat-bill-rise {
   0%,
@@ -895,6 +959,24 @@ body {
   }
 }
 
+/* Time of day on every page (Joshua, 6 Dec): in the morning the cat yawns and at night it dozes,
+   still holding the page's object. The receipt sits low and slumps a little; the coin rests by the paw. */
+.cat[data-prop="bill"]:is([data-mood="morning"], [data-mood="sleepy"]) .cat-bill {
+  opacity: 1;
+  transform-box: fill-box;
+  transform-origin: 0% 100%;
+  translate: -2px 8px;
+  rotate: 6deg;
+}
+.cat[data-prop="bill"][data-mood="sleepy"] .cat-bill {
+  translate: -2px 12px;
+  rotate: 14deg;
+}
+.cat[data-prop="coin"]:is([data-mood="morning"], [data-mood="sleepy"]) .cat-coin {
+  opacity: 1;
+  translate: 6px -10px; /* leaning on its cheek, clear of the paws */
+}
+
 /* saving (Goals, Joshua 6 Dec: "a completely new emote"): the right paw flips a coin up, the eyes follow
    it up and back down, it drops behind the card into the pocket, then a happy squint and a little hop */
 .cat .cat-coin {
@@ -924,6 +1006,28 @@ body {
 }
 .cat-paws[data-mood="saving"] .cat-paw-r {
   animation: cat-coin-paw 4.2s var(--ease-standard) infinite;
+}
+.cat-paws[data-mood="saving"] .cat-paw-l {
+  animation: cat-coin-pat-l 4.2s var(--ease-standard) infinite;
+}
+@keyframes cat-coin-pat-l {
+  0%,
+  60% {
+    transform: none;
+  }
+  63% {
+    transform: translateY(-5px);
+  }
+  66% {
+    transform: none;
+  }
+  69% {
+    transform: translateY(-5px);
+  }
+  72%,
+  100% {
+    transform: none;
+  }
 }
 @keyframes cat-coin-fly {
   0%,
@@ -1022,10 +1126,26 @@ body {
   2% {
     transform: none;
   }
-  6% {
-    transform: translateY(-7px) rotate(-12deg);
+  5% {
+    transform: translateY(3px) rotate(6deg);
   }
-  14%,
+  9% {
+    transform: translateY(-13px) rotate(-18deg);
+  }
+  16%,
+  60% {
+    transform: none;
+  }
+  64% {
+    transform: translateY(-5px);
+  }
+  67% {
+    transform: none;
+  }
+  70% {
+    transform: translateY(-5px);
+  }
+  73%,
   100% {
     transform: none;
   }

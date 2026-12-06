@@ -1,9 +1,9 @@
 "use client";
 
-import { useId, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
-import { CatLink } from "@/components/brand/Peek";
+import { useId, useLayoutEffect, useRef, useState } from "react";
+import { CatLink, useDayPart } from "@/components/brand/Peek";
 import { CatPaws } from "@/components/brand/PeekingCat";
-import { moodForHour } from "@/components/brand/moods";
+import { timeMood } from "@/components/brand/moods";
 import { Calculator } from "@/components/ui/icons";
 import { Sheet } from "@/components/ui/Sheet";
 import { useCountUp } from "@/components/ui/motion";
@@ -12,7 +12,6 @@ import { BalanceSheet } from "./BalanceSheet";
 import { clock, currencySymbol, money, splitFigure, usdc } from "@/lib/format";
 import type { HomeSummary } from "@/lib/mock";
 
-const noop = () => () => {};
 
 /* The card's outline: a rounded rectangle with a filleted bite around the round button in the
    bottom-right corner. The button's centre sits `c` in from both edges; the bite has radius `rn`;
@@ -96,8 +95,8 @@ export function Hero({ data }: { data: HomeSummary }) {
   const fig = splitFigure(useCountUp(showUsd ? data.availableUsdc : data.availableLocal));
   const sym = showUsd ? "$" : currencySymbol(cur);
   const empty = data.availableUsdc === 0 && data.setAsideUsdc === 0;
-  const hour = useSyncExternalStore(noop, () => new Date().getHours(), () => -1);
-  const mood = empty ? "sleepy" : moodForHour(hour);
+  const part = useDayPart();
+  const mood = empty ? "sleepy" : timeMood("peek", part);
   const total = data.availableUsdc + data.setAsideUsdc;
   const freeShare = total ? Math.max(4, Math.round((data.availableUsdc / total) * 100)) : 0;
   const rateLine = `${currencySymbol(cur)}${data.rate.usdcToLocal.toLocaleString("en-US", { minimumFractionDigits: 2 })}`;
