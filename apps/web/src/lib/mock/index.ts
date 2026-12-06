@@ -1258,6 +1258,41 @@ export async function mockSendMoney(to: { address: string; chain: "Solana" | Cct
   return { ok: true, txUrl: tx("8vTq1kWn6mRb3vLc7pYs2dZa9hGf5eJu4oNi"), at: "2026-12-06T15:30:00Z" };
 }
 
+/** The Send page: what can go out (Spend only), this month's sends, and people sent to before. */
+export type SendRecent = { id: string; name: string; address: string; chain: "Solana" | CctpChain; amountUsdc: number; at: string };
+export type SendPage = {
+  currency: CurrencyCode;
+  rate: number;
+  spendUsdc: number;
+  spendLocal: number;
+  sentThisMonthUsdc: number;
+  sendsThisMonth: number;
+  recent: SendRecent[];
+};
+
+export async function getSendPage(opts: { state?: HomeState } = {}): Promise<SendPage> {
+  await wait(600);
+  if (opts.state === "error") throw new Error("We couldn’t load your Spend pocket just now.");
+  const rate = HOME_READY.rate.usdcToLocal;
+  const spendUsdc = opts.state === "new" ? 0 : Math.round((HOME_READY.availableLocal / rate) * 100) / 100;
+  return {
+    currency: "NGN",
+    rate,
+    spendUsdc,
+    spendLocal: opts.state === "new" ? 0 : HOME_READY.availableLocal,
+    sentThisMonthUsdc: opts.state === "new" ? 0 : 65,
+    sendsThisMonth: opts.state === "new" ? 0 : 2,
+    recent:
+      opts.state === "new"
+        ? []
+        : [
+            { id: "snd_3", name: "Tunde Bakare", address: "Tb4kQ9mXv2Lr7Nc5Hs3Jd8Wf1Pz6Ga2Qw8", chain: "Solana", amountUsdc: 40, at: "2026-12-04T18:22:00Z" },
+            { id: "snd_2", name: "Kemi Adeyemi", address: "0x7a3f9c21b4e85d06f1a2c39e4b7d8f0123456789", chain: "Base", amountUsdc: 25, at: "2026-12-02T11:05:00Z" },
+            { id: "snd_1", name: "Chidi’s Phantom", address: "Ch7dPq3Vx9Lm2Nr5Ks8Jw4Tf6Bz1Ya3Hn9", chain: "Solana", amountUsdc: 120, at: "2026-11-21T09:40:00Z" },
+          ],
+  };
+}
+
 /* ---------------------------------------------------------------------- Yield */
 // USDC only, no staking (Joshua, 6 Dec: "just yield since we only deal with usdc"). Opt-in and
 // non-custodial: the user's own wallet lends savings USDC to a Solana lending protocol; Pawket shows

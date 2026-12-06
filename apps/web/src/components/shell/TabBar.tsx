@@ -4,11 +4,10 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { Calculator, Calendar, Flag, Invoice, Plus, QrCode, Send } from "@/components/ui/icons";
 import { openReceive } from "@/components/receive/ReceiveSheet";
-import { openSend } from "@/components/send/SendSheet";
 import { NAV, phoneTabFor, type NavKey } from "./Sidebar";
 
 const ACTIONS = [
-  { label: "Send money", href: "#send", Icon: Send },
+  { label: "Send money", href: "/send", Icon: Send },
   { label: "Receive money", href: "#receive", Icon: QrCode },
   { label: "New invoice", href: "/invoices/new", Icon: Invoice },
   { label: "Add a bill", href: "/bills?add=1", Icon: Calendar },
@@ -82,10 +81,10 @@ export function TabBar({ active }: { active: NavKey }) {
                   href={href}
                   tabIndex={open ? 0 : -1}
                   onClick={(e) => {
-                    if (href !== "#receive" && href !== "#send") return;
+                    if (href !== "#receive") return;
                     e.preventDefault();
                     setOpen(false);
-                    (href === "#send" ? openSend : openReceive)();
+                    openReceive();
                   }}
                   className="state flex h-12 items-center gap-2.5 whitespace-nowrap rounded-full bg-card pl-4 pr-5 text-[15px] font-medium shadow-[var(--shadow-float)]"
                 >

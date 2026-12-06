@@ -4,7 +4,7 @@ import { useMoney } from "@/components/ui/money";
 import { Soon } from "@/components/ui/Soon";
 import { isOn } from "@/lib/features";
 
-/* Transfer at the live rate, as its own feature tile on Activity (Joshua, 6 Dec: important features
+/* Transfer at the live rate, as its own feature tile on the Send page's "To a bank" tab (Joshua, 6 Dec: important features
    sit outside the main card, each with its own design). Locked for the hackathon: bank payouts go
    through a licensed payout partner and Pawket never holds the money. The strip shows the idea:
    type it in naira, see exactly what leaves in USDC at the live CoinGecko rate. */

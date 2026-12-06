@@ -2395,6 +2395,97 @@ body {
   100% { transform: translate(0, 1px); }
 }
 
+/* sending (Send; Joshua 6 Dec: "Build a Send page"): Pawket holds a paper plane between its paws,
+   draws it back to aim, throws it up and away to the top right and watches it go, a pleased squint;
+   then a fresh plane is in its paws. At night it dozes holding one. */
+.cat-paws .cat-plane {
+  display: none;
+}
+.cat-paws[data-prop="plane"] .cat-plane {
+  display: inline;
+}
+.cat-paws .cat-plane {
+  transform-box: fill-box;
+  transform-origin: 30% 70%;
+}
+.cat-paws[data-prop="plane"] .cat-paw-l {
+  transform: translate(12px, 3px);
+}
+.cat-paws[data-prop="plane"] .cat-paw-r {
+  transform: translate(-12px, 4px);
+}
+.cat-paws[data-mood="sending"] .cat-plane {
+  animation: cat-plane 5s var(--ease-standard) infinite;
+}
+.cat-paws[data-mood="sending"] .cat-paw-r {
+  animation: cat-send-paw 5s var(--ease-standard) infinite;
+}
+.cat[data-mood="sending"] .cat-pupil {
+  animation: cat-send-look 5s var(--ease-standard) infinite;
+}
+.cat[data-mood="sending"] .cat-head {
+  animation: cat-send-head 5s var(--ease-standard) infinite;
+}
+.cat[data-mood="sending"] .cat-eyes {
+  animation: cat-send-eyes 5s infinite;
+}
+.cat[data-mood="sending"] .cat-happy {
+  animation: cat-send-happy 5s infinite;
+}
+@keyframes cat-plane {
+  0%,
+  8% { transform: none; opacity: 1; }
+  20% { transform: translate(-4px, 2px) rotate(8deg); opacity: 1; }
+  24% { transform: translate(-5px, 2px) rotate(10deg); opacity: 1; }
+  34% { transform: translate(46px, -34px) rotate(-12deg); opacity: 1; }
+  44% { transform: translate(96px, -66px) rotate(-18deg) scale(0.7); opacity: 0; }
+  45%,
+  70% { transform: translate(0, 6px) scale(0.9); opacity: 0; }
+  78%,
+  100% { transform: none; opacity: 1; }
+}
+/* the right paw draws back, then flicks forward with the throw */
+@keyframes cat-send-paw {
+  0%,
+  8% { transform: translate(-12px, 4px); }
+  22% { transform: translate(-16px, 6px); }
+  30% { transform: translate(-4px, -3px); }
+  40%,
+  100% { transform: translate(-12px, 4px); }
+}
+@keyframes cat-send-look {
+  0%,
+  20% { transform: translate(0, 3px); }
+  30% { transform: translate(2px, -0.5px); }
+  42% { transform: translate(3px, -2.5px); }
+  60%,
+  100% { transform: none; }
+}
+@keyframes cat-send-head {
+  0%,
+  22% { transform: none; }
+  32% { transform: rotate(4deg) translateY(-2px); }
+  44% { transform: rotate(6deg) translateY(-3px); }
+  56%,
+  100% { transform: none; }
+}
+@keyframes cat-send-eyes {
+  0%,
+  45%,
+  60%,
+  100% { opacity: 1; }
+  47%,
+  58% { opacity: 0; }
+}
+@keyframes cat-send-happy {
+  0%,
+  45%,
+  60%,
+  100% { opacity: 0; }
+  47%,
+  58% { opacity: 1; }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .cat *,
   .cat-paws * {

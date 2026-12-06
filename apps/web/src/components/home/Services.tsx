@@ -6,7 +6,6 @@ import { CardFeature } from "@/components/features/CardFeature";
 import { DebtFeature } from "@/components/features/DebtFeature";
 import { ReferFeature } from "@/components/features/ReferFeature";
 import { openReceive } from "@/components/receive/ReceiveSheet";
-import { openSend } from "@/components/send/SendSheet";
 import { Sheet } from "@/components/ui/Sheet";
 import { Calculator, Calendar, CreditCard, Debt, Gift, Lock, Piggy, QrCode, Send, Shield, TrendUp } from "@/components/ui/icons";
 import { isOn, type FeatureKey } from "@/lib/features";
@@ -31,7 +30,7 @@ type Tile = {
 const quiet = "svc-well";
 
 const ALL: Record<string, Tile> = {
-  send: { key: "send", label: "Send", Icon: Send, well: quiet, run: openSend },
+  send: { key: "send", label: "Send", Icon: Send, well: quiet, href: "/send" },
   receive: { key: "receive", label: "Receive", Icon: QrCode, well: quiet, run: openReceive },
   escrow: { key: "escrow", label: "Escrow", Icon: Shield, well: quiet, href: "/escrow", feature: "escrow" },
   debts: { key: "debts", label: "Debts", Icon: Debt, well: quiet, sheet: "debts", feature: "debts" },

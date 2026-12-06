@@ -52,6 +52,19 @@ function Src({ s }: { s: TaxSource }) {
   );
 }
 
+/* Joshua 6 Dec: "the higher their income the more their taxes... they still choose what they set,
+   even zero, but they should be aware of the risks, most especially clients who end up with 50m".
+   Everything here comes from the year's bands, so it follows whichever country's rules are loaded
+   (the builder supplies each country's bands, tax-free amounts and what counts as income). */
+const rateAt = (t: Est, income: number) =>
+  income > 0 ? t.bands.reduce((a, b) => a + Math.max(0, Math.min(income, b.to ?? Infinity) - b.from) * b.rate, 0) / income : 0;
+const millions = (n: number) => `₦${n >= 1e6 ? `${Math.round(n / 1e5) / 10}m` : Math.round(n).toLocaleString("en-US")}`;
+const bandsLine = (t: Est) => {
+  const free = t.bands.find((b) => b.rate === 0);
+  const top = t.bands[t.bands.length - 1];
+  return `The first ${millions(free?.to ?? 0)} a year is tax-free, then the rate climbs in steps to ${Math.round(top.rate * 100)}% on income over ${millions(top.from)}.`;
+};
+
 /* ------------------------------------------------------------------ hero */
 
 function Hero({ t, onSheet }: { t: Est; onSheet: () => void }) {
@@ -133,6 +146,42 @@ const KIND_LOOK: Record<Est["incomeTypes"][number]["kind"] | "unsorted", Look> =
   other: { ...LOOK.spend, Icon: Gift },
   unsorted: { ...LOOK.goals, Icon: Alert },
 };
+
+/* the share you need climbs with what you earn: effective rate at a few yearly incomes, and you */
+function Climb({ t }: { t: Est }) {
+  const levels = [5e6, 20e6, 50e6, 100e6];
+  const rows = [...levels.map((v) => ({ v, you: false })), { v: t.incomeLocal, you: true }].sort((a, b) => a.v - b.v);
+  const max = rateAt(t, 100e6) || 1;
+  return (
+    <Card title="Earn more, owe a bigger share" i={2}>
+      <div className="rounded-[24px] bg-card p-4 shadow-[0_0_0_1px_var(--border),var(--shadow-card)] lg:p-5">
+        <p className="text-[13.5px] leading-snug text-muted">{bandsLine(t)} So a bigger year needs a bigger tax share.</p>
+        <ul className="mt-4 grid gap-2.5">
+          {rows.map((r) => {
+            // you: the real estimate (rent relief included), so it matches the card above
+            const rate = r.you ? t.effectiveRate : rateAt(t, r.v);
+            return (
+              <li key={`${r.v}-${r.you}`} className="grid grid-cols-[104px_minmax(0,1fr)_48px] items-center gap-3 text-[13px]">
+                <span className={`whitespace-nowrap ${r.you ? "font-semibold" : "text-muted"}`}>{r.you ? `You, ${millions(r.v)}` : `${millions(r.v)} a year`}</span>
+                <span className="h-2.5 rounded-full bg-sunken">
+                  <span
+                    className={`block h-full rounded-full ${r.you ? "bg-ink" : "bg-[color-mix(in_srgb,var(--pk-tax)_80%,var(--text))]"}`}
+                    style={{ width: `${Math.max(4, (rate / max) * 100)}%` }}
+                  />
+                </span>
+                <span className={`num text-right ${r.you ? "font-semibold" : ""}`}>{pct(rate)}</span>
+              </li>
+            );
+          })}
+        </ul>
+        <p className="mt-4 rounded-[16px] bg-sunken/70 px-3.5 py-2.5 text-[12.5px] leading-snug text-muted">
+          Not everything you receive is taxed: your own money, refunds and gifts aren’t income, and some of what you earn is tax-free. Which is which depends on your
+          country’s rules. An estimate, not tax advice.
+        </p>
+      </div>
+    </Card>
+  );
+}
 
 function IncomeTypes({ t }: { t: Est }) {
   const fmt = useMoney();
@@ -345,38 +394,63 @@ function Paying({ t, onSheet, onRemind, remind }: { t: Est; onSheet: () => void;
 /* ------------------------------------------------------------------ sheets */
 
 function ShareSheet({ open, t, fail, onClose, onSaved }: { open: boolean; t: Est; fail: boolean; onClose: () => void; onSaved: (p: number) => void }) {
-  const [v, setV] = useState(String(t.sharePercent) as "10" | "15" | "20" | "25");
+  const [v, setV] = useState(t.sharePercent);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const need = Math.ceil(t.effectiveRate * 100);
-  const suggest = [10, 15, 20, 25].find((x) => x >= need) ?? 25;
+  const suggest = Math.ceil(need / 5) * 5;
+  const gap = Math.max(0, t.totalLocal - (v / 100) * t.incomeLocal);
   const save = async () => {
     setBusy(true);
     setErr(null);
-    const r = await mockSaveTaxShare(Number(v), { fail });
+    const r = await mockSaveTaxShare(v, { fail });
     setBusy(false);
     if (r.ok) onSaved(r.percent);
     else setErr(r.reason);
   };
+  const btn = "grid size-11 place-items-center rounded-full bg-sunken text-[22px] font-medium transition-[scale,opacity] active:scale-95 disabled:opacity-35";
   return (
     <Sheet open={open} onClose={() => !busy && onClose()} title="Your tax share">
       <p className="text-[14px] leading-relaxed text-muted">
-        Pawket puts this share of every payment into your Tax pocket before anything reaches Spend. Your estimate works out near <b className="font-semibold text-text">{need}%</b> of
-        what you earn, so <b className="font-semibold text-text">{suggest}%</b> covers it.
+        The share of every payment Pawket puts in your Tax pocket. It’s your choice, even 0%. Your estimate works out near <b className="font-semibold text-text">{need}%</b> of what you
+        earn this year.
       </p>
-      <Segmented
-        className="mt-4"
-        label="Tax share"
-        value={v}
-        onChange={setV}
-        options={[
-          { value: "10", label: "10%" },
-          { value: "15", label: "15%" },
-          { value: "20", label: "20%" },
-          { value: "25", label: "25%" },
-        ]}
-      />
-      <p className="mt-3 px-1 text-[12.5px] text-muted">
+      <div className="mt-4 flex items-center justify-between gap-3 rounded-[22px] bg-card px-4 py-3 shadow-[0_0_0_1px_var(--border)]">
+        <button type="button" className={btn} onClick={() => setV(Math.max(0, v - 5))} disabled={v <= 0} aria-label="Less to Tax">
+          −
+        </button>
+        <span className="num text-[34px] font-light tracking-[-0.04em]" aria-live="polite">
+          {v}%
+        </span>
+        <button type="button" className={btn} onClick={() => setV(Math.min(50, v + 5))} disabled={v >= 50} aria-label="More to Tax">
+          +
+        </button>
+      </div>
+      {v !== suggest && (
+        <button type="button" onClick={() => setV(suggest)} className="mt-2 px-1 text-[13px] font-medium underline underline-offset-2">
+          Use {suggest}%, which covers your estimate
+        </button>
+      )}
+      {v === 0 ? (
+        <p className="mt-3 flex gap-2 rounded-[18px] bg-[color-mix(in_srgb,var(--error)_14%,var(--card))] px-4 py-3 text-[13px] leading-snug">
+          <Alert size={16} className="mt-px shrink-0 text-error" />
+          <span>
+            Nothing would go to Tax. That’s your call, but about <b className="num font-semibold">{short(t.totalLocal)}</b> for {t.year} would have to come from somewhere else
+            when it’s due, and it grows as you earn more.
+          </span>
+        </p>
+      ) : v < need ? (
+        <p className="mt-3 flex gap-2 rounded-[18px] bg-amber-soft px-4 py-3 text-[13px] leading-snug text-on-amber-soft">
+          <Alert size={16} className="mt-px shrink-0" />
+          <span>
+            Below your estimate. At {v}%, about <b className="num font-semibold">{short(gap)}</b> of this year’s tax wouldn’t be set aside.
+          </span>
+        </p>
+      ) : (
+        <p className="mt-3 px-1 text-[13px] font-medium">That covers your estimate.</p>
+      )}
+      <p className="mt-3 px-1 text-[12.5px] leading-snug text-muted">{bandsLine(t)} A big year, say {millions(50e6)}, is taxed at about {pct(rateAt(t, 50e6))} overall.</p>
+      <p className="mt-2 px-1 text-[12.5px] text-muted">
         Changes apply to the next payment and come out of Spend. What’s already in the pocket stays.{" "}
         <Link href="/split" className="font-medium text-text underline underline-offset-2">
           See your whole split
@@ -391,7 +465,7 @@ function ShareSheet({ open, t, fail, onClose, onSaved }: { open: boolean; t: Est
         <Button type="button" variant="tonal" onClick={onClose} disabled={busy}>
           Cancel
         </Button>
-        <Button type="button" block loading={busy} disabled={Number(v) === t.sharePercent} onClick={save}>
+        <Button type="button" block loading={busy} disabled={v === t.sharePercent} onClick={save}>
           Save {v}%
         </Button>
       </div>
@@ -650,6 +724,7 @@ export function TaxPanel() {
                   ) : (
                     <p className="card enter p-6 text-[14px] text-muted">No income yet this year. When you’re paid, Pawket works out the tax on it here.</p>
                   )}
+                  {est.incomeLocal > 0 && <Climb t={est} />}
                   {est.incomeLocal > 0 && <AddsUp t={est} />}
                   <NotIncluded t={est} />
                   <Paying t={est} onSheet={() => setSheet("csv")} remind={remind} onRemind={() => setRemind((r) => !r)} />

@@ -32,7 +32,7 @@ function Pencil({ id }: { id: string }) {
   );
 }
 
-/** prop: the page's object the cat keeps holding while it dozes or yawns ("bill", "coin", "lens", "mirror", "pencil", "stamp", "padlock", "sprout", "calculator", "pie").
+/** prop: the page's object the cat keeps holding while it dozes or yawns ("bill", "coin", "lens", "mirror", "pencil", "stamp", "padlock", "sprout", "calculator", "pie", "plane").
  *  pet: draw this animal instead of the user's choice (the picker shows them all). */
 type Props = { className?: string; style?: CSSProperties; mood?: CatMood; prop?: string; pet?: PetId };
 
@@ -254,6 +254,12 @@ export function CatPaws({ className = "", style, mood = "peek", prop, pet }: Pro
       aria-hidden
     >
       <Pencil id={id} />
+      {/* Send: a paper plane held between the paws, in front of the card; Pawket throws it */}
+      <g className="cat-plane" strokeLinejoin="round" strokeLinecap="round">
+        <path d="M58 14 L94 1.5 L79 20.5 Z" fill="#f6f4fb" stroke="var(--pc-line)" strokeWidth={1.4} />
+        <path d="M94 1.5 L71 15.5 L73.5 22.5 Z" fill="var(--lavender)" stroke="var(--pc-line)" strokeWidth={1.3} />
+        <path d="M71 15.5 L79 20.5" fill="none" stroke="var(--pc-line)" strokeWidth={1.1} />
+      </g>
       {/* Split: a pie cut into the five pockets' shares, held between the paws, in front of the card */}
       <g className="cat-pie" strokeLinejoin="round">
         {/* a dark rim so the pie reads on white fur too */}
