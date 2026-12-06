@@ -43,7 +43,7 @@ export function Sidebar({ active, locked = false, user }: { active?: NavKey; loc
         <div className="mt-7 flex items-center gap-2">
           <Link
             href="/invoices/new"
-            className="state inline-flex h-12 items-center gap-2.5 rounded-[18px] bg-white px-5 text-[14px] font-semibold text-[#0b0b0c] transition-[border-radius] duration-300 ease-[var(--spring-fast)] active:rounded-[26px]"
+            className="state inline-flex h-12 items-center gap-2 whitespace-nowrap rounded-[18px] bg-white px-4 text-[14px] font-semibold text-[#0b0b0c] transition-[border-radius] duration-300 ease-[var(--spring-fast)] active:rounded-[26px]"
           >
             <Plus size={20} /> New invoice
           </Link>

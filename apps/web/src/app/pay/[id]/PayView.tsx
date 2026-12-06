@@ -3,6 +3,7 @@
 import { useSearchParams } from "next/navigation";
 import { useEffect, useState, type ReactNode } from "react";
 import { Peek } from "@/components/brand/Peek";
+import { LinkView } from "./LinkView";
 import { Wordmark } from "@/components/brand/TuxedoCat";
 import { NightSky } from "@/components/shell/NightSky";
 import { WeatherSky } from "@/components/shell/WeatherSky";
@@ -32,6 +33,12 @@ const fmtToken = (q: PayQuote) => (q.token === "SOL" ? `${q.payAmount.toFixed(4)
 const lagos = (iso: string) => new Date(iso).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", timeZone: "Africa/Lagos" });
 
 export function PayView({ id }: { id: string }) {
+  // invoice links look like INV-0013; anything else is someone's permanent pay link
+  if (!/^INV-/i.test(id)) return <LinkView handle={id} />;
+  return <InvoicePay id={id} />;
+}
+
+function InvoicePay({ id }: { id: string }) {
   const params = useSearchParams();
   const demo = params.get("state");
   const [d, setD] = useState<PublicInvoice | null>(null);
@@ -193,18 +200,21 @@ function TokenBadge({ t }: { t: Option }) {
   );
 }
 
-function PayPanel({
+export function PayPanel({
   d,
   paying,
   onPaying,
   onBack,
   onPaid,
+  canPay = true,
 }: {
   d: PublicInvoice;
   paying: boolean;
   onPaying: () => void;
   onBack: () => void;
   onPaid: (txUrl: string, paidAt: string, paidWith: string) => void;
+  /** the pay link page: false until an amount is typed */
+  canPay?: boolean;
 }) {
   const params = useSearchParams();
   const inv = d.invoice!;
@@ -280,7 +290,7 @@ function PayPanel({
         How do you want to pay?
       </h2>
       <p className="mt-1 text-[14px] text-muted">
-        Whatever you pick, {first} gets exactly {usdc(inv.quoteUsdc)}.
+        {canPay ? `Whatever you pick, ${first} gets exactly ${usdc(inv.quoteUsdc)}.` : "Type an amount first, then pick how you’ll pay."}
       </p>
 
       <div role="radiogroup" aria-label="Pay with" className="mt-4 flex flex-col gap-[3px]">
@@ -298,7 +308,7 @@ function PayPanel({
             <TokenBadge t={o} />
             <span className="min-w-0 flex-1">
               <span className="block text-[15px] font-medium">{title}</span>
-              <span className="num block truncate text-[13px] text-muted">{line}</span>
+              <span className="num block truncate text-[13px] text-muted">{canPay || o === "CCTP" ? line : o === "SOL" ? "Price fixed for 10 min" : "Solana network"}</span>
             </span>
             <span className={`hidden shrink-0 rounded-full px-2.5 py-0.5 text-[11.5px] font-semibold sm:inline ${chipLook}`}>{chip}</span>
             <CheckCircle on={opt === o} />
@@ -324,7 +334,7 @@ function PayPanel({
             ))}
           </div>
           <p className="mt-2 px-1 text-[12.5px] leading-snug text-muted">
-            Circle’s CCTP burns your USDC on {chain} and mints the same amount on Solana. No bridge pool in between; it takes about 20 seconds.
+            Circle’s CCTP burns your USDC on {chain} and mints the same amount on Solana. No bridge pool in between; it takes about 20 seconds. Any CCTP fee is added to what you pay, so {first} still gets exactly {usdc(inv.quoteUsdc)}.
           </p>
         </div>
       )}
@@ -385,8 +395,8 @@ function PayPanel({
         </div>
       )}
 
-      <Button className="mt-5" block disabled={!walletOk} onClick={pay}>
-        Pay {payText}
+      <Button className="mt-5" block disabled={!walletOk || !canPay} onClick={pay}>
+        {canPay ? `Pay ${payText}` : "Pay"}
       </Button>
 
       <ul className="mt-4 grid gap-1.5 text-[12.5px] text-muted">
@@ -406,7 +416,22 @@ function PayPanel({
 
 /* ------------------------------------------------------------- the receipt */
 
-function Receipt({ d, already, txUrl, paidAt, paidWith }: { d: PublicInvoice; already: boolean; txUrl?: string; paidAt: string; paidWith: string }) {
+export function Receipt({
+  d,
+  already,
+  txUrl,
+  paidAt,
+  paidWith,
+  fromLink = false,
+}: {
+  d: PublicInvoice;
+  already: boolean;
+  txUrl?: string;
+  paidAt: string;
+  paidWith: string;
+  /** paid through the permanent pay link: it lands in the wallet and the owner sorts it */
+  fromLink?: boolean;
+}) {
   const inv = d.invoice!;
   const first = d.from.name.split(" ")[0];
   const url = txUrl ?? "https://explorer.solana.com/?cluster=devnet";
@@ -424,15 +449,15 @@ function Receipt({ d, already, txUrl, paidAt, paidWith }: { d: PublicInvoice; al
         ) : (
           <>
             <b className="num font-semibold text-text">{usdc(inv.quoteUsdc)}</b> reached {d.from.name}
-            {paidAt ? ` on ${billDate(paidAt.slice(0, 10))} at ${lagos(paidAt)} in ${d.from.city}` : ""}. It was split into {first}’s pockets in the same
-            transaction.
+            {paidAt ? ` on ${billDate(paidAt.slice(0, 10))} at ${lagos(paidAt)} in ${d.from.city}` : ""}.{" "}
+            {fromLink ? `It’s in ${first}’s wallet now.` : `It was split into ${first}’s pockets in the same transaction.`}
           </>
         )}
       </p>
 
       <div className="mt-5 rounded-[20px] bg-sunken/70 px-4">
         {[
-          ["Invoice", inv.id],
+          [fromLink ? "Sent with" : "Invoice", fromLink ? "Pay link" : inv.id],
           ["For", inv.lineItems.map((l) => l.label).join(", ")],
           ["Paid with", paidWith],
           [`${first} received`, usdc(inv.quoteUsdc)],

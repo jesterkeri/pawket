@@ -331,7 +331,7 @@ const HOME_READY: HomeSummary = {
     paymentId: "pay_0142",
   },
   invoices: { waiting: 2, overdue: 1, waitingUsdc: 1047.69, waitingLocal: ng(1047.69) },
-  arrived: { count: 1, id: "act_21", amountUsdc: 120, amountLocal: ng(120), at: "2026-12-06T11:02:00Z" },
+  arrived: { count: 2, id: "act_22", amountUsdc: 200, amountLocal: ng(200), at: "2026-12-06T13:20:00Z" },
   nextBill: { id: "bill_internet", name: "Internet", amount: 28000, currency: "NGN", dueDate: "2026-12-09", status: "covered", daysUntil: 3 },
   billsLeftThisMonth: 4,
   pockets: [
@@ -398,6 +398,8 @@ export type HomeState = "ready" | "new" | "error";
 /** the user's own Solana wallet (devnet) and Circle's devnet USDC mint */
 export const MY_WALLET = "7xKp3QvNfW2mR8tLcY9dJ4hB6sE1aZqU5gT0nV3pM2kD";
 export const USDC_MINT_DEVNET = "4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU";
+/** the user's permanent pay link: pawket.app/pay/ada takes any amount, from Solana or any CCTP chain */
+export const MY_HANDLE = "ada";
 
 
 /** Home data. state: "new" = signed up, nothing received yet; "error" = the request fails. */
@@ -757,6 +759,12 @@ export type Transaction = Omit<ActivityItem, "direction"> & {
   unsorted?: boolean;
   /** what the user said it was, once sorted */
   sortedAs?: ArrivalKind;
+  /** how money without an invoice came in: the permanent pay link (any chain, via CCTP) or the address */
+  via?: "link" | "address";
+  /** what the payer wrote on the pay link */
+  payerNote?: string;
+  /** the chain it was paid from, when it came over with CCTP */
+  fromChain?: string;
 };
 
 /** What a payment straight to the address was (Caracal's "Money arrived" sorting). */
@@ -785,7 +793,8 @@ const tx = (id: string) => `https://explorer.solana.com/tx/${id}?cluster=devnet`
 const at = (usdc: number, rate: number) => r2(usdc * rate);
 
 const ACTIVITY: Transaction[] = [
-  { id: "act_21", direction: "in", counterparty: "An address Pawket doesn’t know", detail: "Sent straight to your address", at: "2026-12-06T11:02:00Z", amountUsdc: 120, rateAtTime: 1612.4, localAtTime: at(120, 1612.4), rateSource: "CoinGecko", wallet: "9fQk...Wd3E", unsorted: true, txUrl: tx("5nRw8kTq3mXb7vLc2pYs9dZa4hGf1eJu6oQi") },
+  { id: "act_22", direction: "in", counterparty: "Someone on Base", detail: "Through your pay link", at: "2026-12-06T13:20:00Z", amountUsdc: 80, rateAtTime: 1612.4, localAtTime: at(80, 1612.4), rateSource: "CoinGecko", wallet: "0x9b1E...44aF", unsorted: true, via: "link", payerNote: "Logo tweaks, thanks!", fromChain: "Base", txUrl: tx("6pTw2kRq8nXb3vLc9pYs4dZa1hGf7eJu5oWi") },
+  { id: "act_21", direction: "in", counterparty: "An address Pawket doesn’t know", detail: "Sent straight to your address", via: "address", at: "2026-12-06T11:02:00Z", amountUsdc: 120, rateAtTime: 1612.4, localAtTime: at(120, 1612.4), rateSource: "CoinGecko", wallet: "9fQk...Wd3E", unsorted: true, txUrl: tx("5nRw8kTq3mXb7vLc2pYs9dZa4hGf1eJu6oQi") },
   { id: "act_19", direction: "in", counterparty: "Halden Studio", detail: "Invoice INV-0012", invoiceId: "INV-0012", at: "2026-12-06T09:14:00Z", amountUsdc: 500, rateAtTime: 1612.4, localAtTime: 806200, rateSource: "CoinGecko", wallet: "Hx7q...9Lm2", split: { bills: 260, tax: 75, spend: 165 }, txUrl: tx("4hQx9pVd2mLwB7sN3kRf8tYc6zGa1eJu5oPn") },
   { id: "act_20", direction: "out", counterparty: "Tunde Bakare", detail: "Sent from Spend", at: "2026-12-04T18:22:00Z", amountUsdc: 40, rateAtTime: 1610.4, localAtTime: at(40, 1610.4), rateSource: "CoinGecko", pocket: "spend", wallet: "Tb4k...2Qw8", txUrl: tx("7tBq2kXn5wRm9vLc3pYs8dZa1hGf6eJu4oMi") },
   { id: "act_18", direction: "in", counterparty: "Northbeam Ltd", detail: "Invoice INV-0010", invoiceId: "INV-0010", at: "2026-12-02T15:40:00Z", amountUsdc: 650, rateAtTime: 1609.9, localAtTime: 1046435, rateSource: "CoinGecko", wallet: "Nb2w...7Kp4", split: { bills: 260, tax: 97.5, goals: 65, buffer: 32.5, spend: 195 }, txUrl: tx("2kZt7wQe4rYb9nVc1mXs6pLd3hGf8jUa5oTi") },
@@ -1113,6 +1122,8 @@ export type PublicInvoice = {
   lookalike?: { symbol: string; mint: string; reason: string };
 };
 
+/** What a payer would send for a USDC amount, per token (USDC, USDT, SOL on Solana). */
+export const payQuotes = (usdcAmount: number): PayQuote[] => PAYER_QUOTES(usdcAmount);
 const PAYER_QUOTES = (usdcAmount: number): PayQuote[] => [
   { token: "USDC", payAmount: usdcAmount, networkFee: 0, feeSponsored: true, freelancerReceivesUsdc: usdcAmount, safety: { verdict: "safe", reasons: ["Circle’s USDC, the verified mint", "CoinGecko price $1.00"] }, expiresAt: "2026-12-06T14:30:00Z" },
   { token: "USDT", payAmount: r2(usdcAmount * 1.0004), networkFee: 0, feeSponsored: true, freelancerReceivesUsdc: usdcAmount, safety: { verdict: "safe", reasons: ["Tether’s USDT, the verified mint", "Swapped to USDC on the way, at the CoinGecko price"] }, expiresAt: "2026-12-06T14:30:00Z" },
@@ -1149,4 +1160,15 @@ export async function mockPayInvoice(id: string, token: PayToken | { cctp: CctpC
   if (opts.reject) return { ok: false, cancelled: true, reason: "Payment not sent. Nothing left your wallet." };
   if (opts.fail) return { ok: false, reason: "The network didn’t answer, so nothing was sent. Try again in a moment." };
   return { ok: true, txUrl: tx("3uYw9kPq2nXb8vLc5pRs1dZa7hGf4eJu6oTi"), paidAt: "2026-12-06T14:05:00Z" };
+}
+
+/* --------------------------------------------------------- the permanent pay link */
+
+export type PayLinkPage = { state: "open" | "missing"; handle: string; from: { name: string; city: string; wallet: string }; rate: HomeSummary["rate"] };
+
+/** The page behind pawket.app/pay/<handle>: anyone can send any amount, from any supported chain. */
+export async function getPayLink(handle: string): Promise<PayLinkPage> {
+  await wait(600);
+  const from = { name: "Ada Okafor", city: "Lagos", wallet: "7xKp...pM2kD" };
+  return { state: handle.toLowerCase() === MY_HANDLE ? "open" : "missing", handle, from, rate: HOME_READY.rate };
 }

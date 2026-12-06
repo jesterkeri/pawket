@@ -24,10 +24,9 @@ export function ArrivedNote({ items, onSort }: { items: Transaction[]; onSort: (
       {items.map((t) => (
         <div key={t.id} className="rounded-[20px] bg-amber-soft p-4 text-on-amber-soft" role="status">
           <p className="text-[14px] leading-relaxed">
-            <b className="font-semibold">
-              Money arrived: {fmt.m(t.localAtTime, t.amountUsdc)}
-            </b>{" "}
-            from an address Pawket doesn’t know, {when(t.at)}. It’s in your wallet, not in your pockets yet.
+            <b className="font-semibold">Money arrived: {fmt.m(t.localAtTime, t.amountUsdc)}</b>{" "}
+            {t.via === "link" ? `through your pay link, from ${t.fromChain ?? "Solana"}` : "from an address Pawket doesn’t know"}, {when(t.at)}.
+            {t.payerNote && <> They wrote “{t.payerNote}”.</>} It’s in your wallet, not in your pockets yet.
           </p>
           <div className="mt-3">
             <Button size="md" onClick={() => onSort(t)}>
@@ -71,8 +70,10 @@ export function SortSheet({ t, fail, onClose, onSorted }: { t: Transaction | nul
           <div>
             <p className="num text-[30px] font-light tracking-[-0.04em]">{fmt.m(t.localAtTime, t.amountUsdc)}</p>
             <p className="num text-[13.5px] text-muted">
-              {fmt.other(t.localAtTime, t.amountUsdc)}, from {t.wallet}, {when(t.at)}
+              {fmt.other(t.localAtTime, t.amountUsdc)}, from {t.wallet}
+              {t.fromChain ? ` on ${t.fromChain}` : ""}, {when(t.at)}
             </p>
+            {t.payerNote && <p className="mt-2 rounded-[16px] bg-sunken/70 px-4 py-2.5 text-[14px]">They wrote “{t.payerNote}”</p>}
           </div>
           <div role="radiogroup" aria-label="What it was" className="flex flex-col gap-[3px]">
             {KINDS.map((k, i) => (

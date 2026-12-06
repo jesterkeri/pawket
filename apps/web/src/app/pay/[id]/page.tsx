@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { Suspense } from "react";
 import { PayView } from "./PayView";
 
-export const metadata: Metadata = { title: "Pay an invoice" };
+export const metadata: Metadata = { title: "Pay" };
 
 // The public pay page a client opens from an invoice's link (no sign-in).
 // Demo states (mock data only): ?state=paid | cancelled | missing | scam, ?fail=pay, ?reject=1.

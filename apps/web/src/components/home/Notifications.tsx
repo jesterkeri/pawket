@@ -35,8 +35,8 @@ function itemsFor(d: HomeSummary, fmt: MoneyFmt): Item[] {
       fill: "var(--amber)",
       ink: "#0b0b0c",
       Icon: Spark,
-      title: "Money arrived",
-      line: "Sent straight to your address. Tell Pawket what it was.",
+      title: d.arrived.count > 1 ? `${d.arrived.count} payments arrived` : "Money arrived",
+      line: "No invoice came with them. Tell Pawket what they were.",
       value: fmt.short(d.arrived.amountLocal, d.arrived.amountUsdc),
     });
   }
