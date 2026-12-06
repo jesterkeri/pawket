@@ -398,7 +398,7 @@ export type HomeState = "ready" | "new" | "error";
 /** the user's own Solana wallet (devnet) and Circle's devnet USDC mint */
 export const MY_WALLET = "7xKp3QvNfW2mR8tLcY9dJ4hB6sE1aZqU5gT0nV3pM2kD";
 export const USDC_MINT_DEVNET = "4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU";
-/** the user's permanent pay link: pawket.app/pay/ada takes any amount, from Solana or any CCTP chain */
+/** the user's permanent pay link: pawket.app/pay/ada takes any amount, from Solana or any chain on CCTP V2 */
 export const MY_HANDLE = "ada";
 
 
@@ -1150,7 +1150,9 @@ export async function getPublicInvoice(id: string, opts: { state?: string } = {}
 export type PayResult = { ok: true; txUrl: string; paidAt: string } | { ok: false; reason: string; cancelled?: boolean };
 
 /** Chains a client can pay USDC from: Circle's CCTP burns it there and mints it on Solana (Joshua, 6 Dec). */
-export const CCTP_CHAINS = ["Ethereum", "Base", "Arbitrum", "Optimism", "Avalanche", "Polygon"] as const;
+// CCTP V2 chains a payer can send USDC from. The first six show as quick picks, the rest behind
+// "More chains". The build agent reads Circle's live list of supported chains instead of this one.
+export const CCTP_CHAINS = ["Ethereum", "Base", "Arbitrum", "Optimism", "Avalanche", "Polygon", "Linea", "Unichain", "Sonic", "World Chain", "Sei", "Codex"] as const;
 export type CctpChain = (typeof CCTP_CHAINS)[number];
 
 /** The client pays from their own wallet: a Solana token, or USDC from another chain over CCTP.

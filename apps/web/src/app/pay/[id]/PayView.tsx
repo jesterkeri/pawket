@@ -220,6 +220,7 @@ export function PayPanel({
   const inv = d.invoice!;
   const [opt, setOpt] = useState<Option>("USDC");
   const [chain, setChain] = useState<CctpChain>("Base");
+  const [allChains, setAllChains] = useState(false);
   const [wallet, setWallet] = useState<{ name: string; address: string; evm: boolean } | null>(null);
   const [connecting, setConnecting] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
@@ -236,7 +237,7 @@ export function PayPanel({
     { o: "USDC", title: "USDC on Solana", line: fmtToken(d.quotes[0]), chip: "Verified", chipLook: "bg-[color-mix(in_srgb,var(--good)_14%,transparent)] text-good-text" },
     { o: "USDT", title: "USDT on Solana", line: fmtToken(d.quotes[1]), chip: "Verified", chipLook: "bg-[color-mix(in_srgb,var(--good)_14%,transparent)] text-good-text" },
     { o: "SOL", title: "SOL", line: `${fmtToken(d.quotes[2])}, price fixed 10 min`, chip: "Price moves", chipLook: "bg-amber-soft text-on-amber-soft" },
-    { o: "CCTP", title: "USDC on another chain", line: "Ethereum, Base, Arbitrum and more", chip: "Via CCTP", chipLook: "bg-[color-mix(in_srgb,var(--lavender)_45%,transparent)] text-text" },
+    { o: "CCTP", title: "USDC on another chain", line: "Any chain on Circle’s CCTP V2", chip: "Via CCTP", chipLook: "bg-[color-mix(in_srgb,var(--lavender)_45%,transparent)] text-text" },
   ];
 
   const connect = (name: string) => {
@@ -270,7 +271,7 @@ export function PayPanel({
         </p>
         {evm && (
           <ol className="mt-4 grid gap-[3px]">
-            {[`Approve in ${wallet?.name}`, `USDC is burned on ${chain}`, "Circle mints it on Solana, about 20 seconds", `It lands in ${first}’s wallet, already split`].map((s, i) => (
+            {[`Approve in ${wallet?.name}`, `USDC is burned on ${chain}`, "Circle mints it on Solana, about 20 seconds", inv.id === "Pay link" ? `It lands in ${first}’s wallet` : `It lands in ${first}’s wallet, already split`].map((s, i) => (
               <li key={s} className={`flex items-center gap-3 bg-sunken px-4 py-2.5 text-[14px] ${segRadius(i, 4)}`}>
                 <span className="grid size-6 shrink-0 place-items-center rounded-full bg-card text-[12px] font-semibold shadow-[0_0_0_1px_var(--border)]">{i + 1}</span>
                 {s}
@@ -320,7 +321,7 @@ export function PayPanel({
         <div className="mt-3">
           <p className="px-1 text-[13px] font-medium text-muted">Your USDC is on</p>
           <div className="mt-2 flex flex-wrap gap-1.5" role="radiogroup" aria-label="Chain">
-            {CCTP_CHAINS.map((c) => (
+            {CCTP_CHAINS.filter((c, i) => i < 6 || allChains || c === chain).map((c) => (
               <button
                 key={c}
                 type="button"
@@ -332,6 +333,11 @@ export function PayPanel({
                 {c}
               </button>
             ))}
+            {!allChains && (
+              <button type="button" onClick={() => setAllChains(true)} className="state h-9 rounded-full px-3.5 text-[13px] font-medium text-text underline underline-offset-2">
+                More chains
+              </button>
+            )}
           </div>
           <p className="mt-2 px-1 text-[12.5px] leading-snug text-muted">
             Circle’s CCTP burns your USDC on {chain} and mints the same amount on Solana. No bridge pool in between; it takes about 20 seconds. Any CCTP fee is added to what you pay, so {first} still gets exactly {usdc(inv.quoteUsdc)}.

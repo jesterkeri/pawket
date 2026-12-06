@@ -11,8 +11,8 @@ import { MY_HANDLE, MY_WALLET, USDC_MINT_DEVNET } from "@/lib/mock";
 /* Receive USDC (Joshua, 6 Dec: "users can receive money from both invoices and address", then a
    redesign so cross-chain money doesn't need an invoice):
    - Pay link: permanent (pawket.app/pay/ada). Anyone opens it, picks their network, types an amount
-     and pays from their wallet; USDC from Ethereum, Base, Arbitrum and other chains comes over with
-     Circle's CCTP. The default, because it works from anywhere.
+     and pays from their wallet; USDC from any chain on Circle's CCTP V2 (Ethereum, Base, Arbitrum...)
+     comes over with CCTP. The default, because it works from anywhere.
    - Address: the Solana wallet itself. A plain transfer must be USDC on Solana, but a sender on another
      chain can still reach it through any CCTP app with this address as the destination: payment links
      and invoices are a convenience, not a CCTP requirement (Joshua, 6 Dec).
@@ -88,7 +88,7 @@ export function ReceiveSheet() {
           )}
           <p className="mt-1 text-[12.5px] leading-snug text-muted">
             {isLink
-              ? "Any amount, from Solana, Ethereum, Base, Arbitrum, Optimism, Avalanche or Polygon. It never changes, so put it in your bio or email."
+              ? "Any amount, in USDC on Solana or on any chain that supports Circle’s CCTP V2, like Ethereum, Base or Arbitrum. It never changes, so put it in your bio or email."
               : "Takes USDC on Solana. From another chain, a plain transfer won’t arrive, but any app that uses Circle’s CCTP can send here: they pick Solana and paste this address."}
           </p>
         </div>
