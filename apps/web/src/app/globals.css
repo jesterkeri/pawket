@@ -1340,38 +1340,38 @@ body {
 
 /* ------------------------------------------------------------------ the night effect
    After 7 pm (html[data-daypart="night"]): the wash turns to dusk in light mode and to a deep indigo
-   night in dark mode, with stars, slow clouds and a crescent moon at the top (components/shell/NightSky). */
+   night in dark mode, with stars and slow clouds at the top (components/shell/NightSky). */
 :root[data-daypart="night"] {
   --wash:
-    radial-gradient(46% 22% at 84% 0%, rgb(255 246 222 / 0.42) 0%, rgb(255 246 222 / 0) 100%),
     radial-gradient(80% 24% at 15% 100%, rgb(130 100 210 / 0.32) 0%, rgb(130 100 210 / 0) 100%),
     linear-gradient(180deg, #a6adc4 0%, #bcc0d4 20%, #dfdfea 46%, #edebf3 66%, #ddd3f1 90%, #cfc0ee 100%);
-  --night-star: rgb(255 255 255 / 0.95);
-  --night-cloud: rgb(255 255 255 / 0.42);
-  --night-moon: #fffaf0;
-  --night-moon-glow: rgb(255 244 214 / 0.75);
+  --star-white: #ffffff;
+  --star-blue: #dfe8ff;
+  --star-warm: #fff1d8;
+  --cloud-top: rgb(252 252 255 / 0.92);
+  --cloud-under: rgb(150 157 192 / 0.85);
 }
 @media (prefers-color-scheme: dark) {
   :root[data-daypart="night"]:not([data-theme="light"]) {
     --wash:
-      radial-gradient(40% 20% at 84% 0%, rgb(186 176 255 / 0.18) 0%, rgb(186 176 255 / 0) 100%),
       radial-gradient(80% 24% at 15% 100%, rgb(150 120 220 / 0.26) 0%, rgb(150 120 220 / 0) 100%),
       linear-gradient(180deg, #1b1f3d 0%, #11142a 20%, #07070f 44%, #050407 66%, #150f22 88%, #221934 100%);
-    --night-star: rgb(255 255 255 / 0.85);
-    --night-cloud: rgb(150 140 215 / 0.12);
-    --night-moon: #f4efff;
-    --night-moon-glow: rgb(200 190 255 / 0.45);
+    --star-white: #ffffff;
+    --star-blue: #cfdcff;
+    --star-warm: #ffe7c4;
+    --cloud-top: rgb(168 166 222 / 0.5);
+    --cloud-under: rgb(40 40 82 / 0.6);
   }
 }
 :root[data-daypart="night"][data-theme="dark"] {
   --wash:
-    radial-gradient(40% 20% at 84% 0%, rgb(186 176 255 / 0.18) 0%, rgb(186 176 255 / 0) 100%),
     radial-gradient(80% 24% at 15% 100%, rgb(150 120 220 / 0.26) 0%, rgb(150 120 220 / 0) 100%),
     linear-gradient(180deg, #1b1f3d 0%, #11142a 20%, #07070f 44%, #050407 66%, #150f22 88%, #221934 100%);
-  --night-star: rgb(255 255 255 / 0.85);
-  --night-cloud: rgb(150 140 215 / 0.12);
-  --night-moon: #f4efff;
-  --night-moon-glow: rgb(200 190 255 / 0.45);
+  --star-white: #ffffff;
+  --star-blue: #cfdcff;
+  --star-warm: #ffe7c4;
+  --cloud-top: rgb(168 166 222 / 0.5);
+  --cloud-under: rgb(40 40 82 / 0.6);
 }
 
 .night-sky {
@@ -1400,92 +1400,125 @@ body {
   width: 100%;
   height: 100%;
 }
-.night-stars circle {
-  fill: var(--night-star);
-  animation: star-twinkle 4s ease-in-out infinite;
+/* real stars scintillate: an uneven shimmer around their own brightness, never a full blink */
+.night-star {
+  opacity: var(--o);
+  animation: star-scintillate 4s linear infinite;
 }
-@keyframes star-twinkle {
+@keyframes star-scintillate {
   0%,
   100% {
-    opacity: 0.25;
+    opacity: var(--o);
   }
-  50% {
-    opacity: 1;
+  13% {
+    opacity: calc(var(--o) * 0.6);
+  }
+  21% {
+    opacity: calc(var(--o) * 0.95);
+  }
+  37% {
+    opacity: calc(var(--o) * 0.72);
+  }
+  52% {
+    opacity: var(--o);
+  }
+  64% {
+    opacity: calc(var(--o) * 0.5);
+  }
+  71% {
+    opacity: calc(var(--o) * 0.9);
+  }
+  86% {
+    opacity: calc(var(--o) * 0.68);
   }
 }
-.night-glint path {
-  stroke: var(--night-star);
-  stroke-width: 1.4;
-  stroke-linecap: round;
-  animation: star-twinkle 5s ease-in-out infinite;
+.night-halo {
+  opacity: 0.16;
 }
-.night-glint path:nth-child(2) {
-  animation-delay: 2.2s;
+.night-defs {
+  position: absolute;
 }
+/* soft cloud banks drifting across in a couple of minutes, in front of the stars */
 .night-cloud {
   position: absolute;
-  border-radius: 50%;
-  background: radial-gradient(closest-side, var(--night-cloud), transparent);
-  animation: cloud-drift 70s linear infinite alternate;
+  left: 0;
+  animation: cloud-cross 110s linear infinite;
 }
 .night-cloud-1 {
-  top: 54px;
-  left: -10%;
-  width: 62%;
-  height: 120px;
+  top: 18px;
+  width: 210px;
+  animation-delay: -20s;
 }
 .night-cloud-2 {
-  top: 150px;
-  right: -14%;
-  width: 70%;
-  height: 140px;
-  animation-duration: 95s;
-  animation-direction: alternate-reverse;
+  top: 118px;
+  width: 180px;
+  animation-duration: 150s;
+  animation-delay: -95s;
 }
 .night-cloud-3 {
-  top: 250px;
-  left: 18%;
-  width: 48%;
-  height: 90px;
-  animation-duration: 120s;
+  top: 210px;
+  width: 130px;
+  animation-duration: 130s;
+  animation-delay: -55s;
 }
-@keyframes cloud-drift {
+.night-cloud-4 {
+  top: 66px;
+  width: 150px;
+  opacity: 0.75;
+  animation-duration: 170s;
+  animation-delay: -140s;
+}
+.night-cloud-5 {
+  top: 290px;
+  width: 120px;
+  opacity: 0.7;
+  animation-duration: 140s;
+  animation-delay: -10s;
+}
+@keyframes cloud-cross {
   from {
-    translate: -6% 0;
+    translate: -400px 0;
   }
   to {
-    translate: 10% 0;
+    translate: calc(100vw + 40px) 0;
   }
 }
-/* a crescent: a lit disc with a round bite taken out by the mask */
-.night-moon {
+/* now and then, a faint shooting star */
+.night-meteor {
   position: absolute;
-  top: 16px;
-  right: 24%; /* clear of Home's bell on the right */
-  width: 30px;
-  height: 30px;
-  border-radius: 50%;
-  background: var(--night-moon);
-  box-shadow: 0 0 22px 6px var(--night-moon-glow);
-  mask-image: radial-gradient(circle at 72% 30%, transparent 10px, #000 10.5px);
+  top: 46px;
+  right: 18%;
+  width: 110px;
+  height: 1.5px;
+  border-radius: 2px;
+  background: linear-gradient(90deg, rgb(255 255 255 / 0.9), rgb(255 255 255 / 0));
+  rotate: -24deg;
+  opacity: 0;
+  animation: meteor 41s linear infinite;
+  animation-delay: 6s;
 }
-@media (min-width: 1024px) {
-  .night-moon {
-    top: 22px;
-    right: 30%;
-    width: 38px;
-    height: 38px;
-    mask-image: radial-gradient(circle at 72% 30%, transparent 13px, #000 13.5px);
+@keyframes meteor {
+  0%,
+  97% {
+    opacity: 0;
+    translate: 0 0;
+  }
+  97.4% {
+    opacity: 0.9;
+  }
+  99.4%,
+  100% {
+    opacity: 0;
+    translate: -190px 86px;
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .night-stars circle,
-  .night-glint path,
+  .night-star,
   .night-cloud,
   .night-sky {
     animation: none !important;
   }
-  .night-stars circle {
-    opacity: 0.7;
+  .night-meteor {
+    display: none;
   }
 }
