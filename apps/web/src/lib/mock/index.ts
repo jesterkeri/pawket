@@ -414,3 +414,12 @@ export async function mockCanIAfford(q: { amount: number; label?: string }, opts
 
 /** What Spend holds now, for the question screen before an answer. */
 export const AFFORD_CONTEXT = { spend: HOME_READY.availableLocal, currency: "NGN" as CurrencyCode, rate: HOME_READY.rate };
+
+/* ------------------------------------------------------------------ Pockets */
+
+/** Saves the order pockets fill in (Spend is always last). The build agent writes it to the pockets program. */
+export async function mockSaveFundingOrder(order: FundedPocket[], opts: { fail?: boolean } = {}): Promise<{ ok: true; order: FundedPocket[] } | { ok: false; reason: string }> {
+  await wait(700);
+  if (opts.fail) return { ok: false, reason: "We couldn’t save the new order. Your old order still applies." };
+  return { ok: true, order };
+}

@@ -2,35 +2,15 @@
 
 import Link from "next/link";
 import { useId, useState } from "react";
-import { Calendar, ChevronRight, Flag, Tax, Wallet } from "@/components/ui/icons";
-import { Shape, type ShapeName } from "@/components/ui/Shape";
+import { LOOK, NEXT, sheen } from "@/components/pockets/look";
+import { ChevronRight } from "@/components/ui/icons";
+import { Shape } from "@/components/ui/Shape";
 import { currencySymbol, money, splitFigure, usdc } from "@/lib/format";
 import { POCKET_INFO, type CurrencyCode, type Pocket, type PocketKind } from "@/lib/mock";
 
 /* Caracal's stacked pot cards with Pawket's five pockets: bold solid cards that overlap, each lit
    softly from the top left, with an expressive shape behind its icon. Tapping a card opens it in
    place (one open at a time, all closed to start): the full amount, how full it is, and one link onward. */
-type Look = { bg: string; on: string; shape: ShapeName; shapeFill: string; iconColor: string; Icon: typeof Tax; ring?: boolean; edge?: string };
-const LOOK: Record<PocketKind, Look> = {
-  bills: { bg: "--pk-bills", on: "--pk-bills-on", shape: "cookie", shapeFill: "rgb(255 255 255 / 0.16)", iconColor: "currentColor", Icon: Calendar },
-  tax: { bg: "--pk-tax", on: "--pk-tax-on", shape: "clover", shapeFill: "var(--pk-tax-on)", iconColor: "var(--pk-tax)", Icon: Tax },
-  goals: { bg: "--pk-goals", on: "--pk-goals-on", shape: "flower", shapeFill: "var(--pk-goals-on)", iconColor: "var(--pk-goals)", Icon: Flag },
-  buffer: { bg: "--pk-buffer", on: "--pk-buffer-on", shape: "sunny", shapeFill: "var(--pk-buffer-on)", iconColor: "var(--pk-buffer)", Icon: Wallet, ring: true },
-  spend: { bg: "--pk-spend", on: "--pk-spend-on", shape: "burst", shapeFill: "var(--amber)", iconColor: "#0b0b0c", Icon: Wallet, edge: "shadow-[0_0_0_1px_rgb(255_255_255/0.08)]" },
-};
-
-const NEXT: Record<PocketKind, { href: string; label: string }> = {
-  bills: { href: "/bills", label: "See bills" },
-  tax: { href: "/tax", label: "See tax estimate" },
-  goals: { href: "/goals", label: "See goals" },
-  buffer: { href: "/pockets#buffer", label: "Change target" },
-  spend: { href: "/activity?pocket=spend", label: "See spending" },
-};
-
-/* the soft lit-to-deep sheen Caracal's pots have */
-const sheen = (v: string) =>
-  `linear-gradient(155deg, color-mix(in srgb, var(${v}) 82%, #fff) 0%, var(${v}) 50%, color-mix(in srgb, var(${v}) 88%, #000) 100%)`;
-
 export function PocketStack({ pockets, currency, rate }: { pockets: Pocket[]; currency: CurrencyCode; rate: number }) {
   const [open, setOpen] = useState<PocketKind | null>(null);
   const base = useId();
