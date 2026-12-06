@@ -1,6 +1,5 @@
 /* Weather on the page wash (Joshua, 6 Dec), in light and dark mode, day or night: rain (fine slanted
-   streaks under an overcast tint), harmattan (a warm dusty haze with fine dust drifting sideways)
-   and snow (flakes swaying down). Which one shows is <html data-weather>, set from the user's city
+   streaks under an overcast tint) and snow (flakes swaying down). Rain and snow only (Joshua). Which one shows is <html data-weather>, set from the user's city
    (components/ui/motion.tsx WeatherClock; ?weather= previews). Behind every card, like NightSky.
    Reduced motion: the tints stay, the particles go. */
 
@@ -17,16 +16,6 @@ const DROPS = (() => {
   }));
 })();
 
-const DUST = (() => {
-  const r = seeded(31);
-  return Array.from({ length: 44 }, () => ({
-    x: +(r() * 100).toFixed(1),
-    y: Math.round(r() * 460),
-    s: +(1 + r() * 2.2).toFixed(1),
-    d: +(-r() * 30).toFixed(1),
-    t: +(18 + r() * 20).toFixed(1),
-  }));
-})();
 
 const FLAKES = (() => {
   const r = seeded(47);
@@ -46,12 +35,6 @@ export function WeatherSky() {
       <div className="wx-rain">
         {DROPS.map((d, i) => (
           <i key={i} style={{ left: `${d.x}%`, height: d.len, opacity: d.o, animationDelay: `${d.d}s`, animationDuration: `${d.t}s` }} />
-        ))}
-      </div>
-      <div className="wx-haze" />
-      <div className="wx-dust">
-        {DUST.map((d, i) => (
-          <i key={i} style={{ left: `${d.x}%`, top: d.y, width: d.s, height: d.s, animationDelay: `${d.d}s`, animationDuration: `${d.t}s` }} />
         ))}
       </div>
       <div className="wx-snow">

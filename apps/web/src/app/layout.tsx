@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import { Poppins } from "next/font/google";
 import "./globals.css";
 import { DayPartClock, Ripples, WeatherClock } from "@/components/ui/motion";
+import { PreviewBar } from "@/components/dev/PreviewBar";
 
 const poppins = Poppins({ variable: "--font-poppins", subsets: ["latin"], weight: ["400", "500", "600"] });
 
@@ -22,8 +23,8 @@ export const viewport: Viewport = {
 // Time of day too (morning until noon, day until 7 pm, then night), for the night sky and the cat.
 // ?time=morning|day|night previews it.
 const themeScript = `try{var t=localStorage.getItem("pawket-theme");if(t==="light"||t==="dark")document.documentElement.dataset.theme=t}catch(e){}
-try{var q=new URLSearchParams(location.search).get("time"),h=new Date().getHours();document.documentElement.dataset.daypart=q==="morning"||q==="day"||q==="night"?q:h>=5&&h<12?"morning":h>=12&&h<19?"day":"night";
-var w=new URLSearchParams(location.search).get("weather")||sessionStorage.getItem("pawket-weather-now");if(w==="clear"||w==="rain"||w==="harmattan"||w==="snow")document.documentElement.dataset.weather=w}catch(e){}`;
+try{var q=new URLSearchParams(location.search).get("time")||sessionStorage.getItem("pawket-preview-time"),h=new Date().getHours();document.documentElement.dataset.daypart=q==="morning"||q==="day"||q==="night"?q:h>=5&&h<12?"morning":h>=12&&h<19?"day":"night";
+var w=new URLSearchParams(location.search).get("weather")||sessionStorage.getItem("pawket-preview-weather")||sessionStorage.getItem("pawket-weather-now");if(w==="clear"||w==="rain"||w==="snow")document.documentElement.dataset.weather=w}catch(e){}`;
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
@@ -36,6 +37,8 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
         <Ripples />
         <DayPartClock />
         <WeatherClock />
+        {/* design review only: hidden in production unless ?preview=1 */}
+        <PreviewBar />
       </body>
     </html>
   );

@@ -15,9 +15,10 @@ import { ErrorNote } from "@/components/ui/bits";
 import { ChevronRight, Moon, Sun } from "@/components/ui/icons";
 import { longDate, money } from "@/lib/format";
 import { getHome, type HomeState, type HomeSummary } from "@/lib/mock";
+import { effectiveHour } from "@/lib/preview";
 
 const noop = () => () => {};
-const hourNow = () => new Date().getHours();
+const hourNow = () => effectiveHour();
 
 /* Greeting and date come from the device clock, so they render after hydration. */
 function Greeting({ name, children }: { name: string; children?: React.ReactNode }) {

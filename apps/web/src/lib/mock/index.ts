@@ -775,15 +775,14 @@ export function activityCsv(items: Transaction[], currency: CurrencyCode): strin
 
 /* ------------------------------------------------------------------ Weather */
 
-export type WeatherKind = "clear" | "rain" | "harmattan" | "snow";
+export type WeatherKind = "clear" | "rain" | "snow";
 export type Weather = { kind: WeatherKind; city: string; tempC: number; source: "Open-Meteo" };
 
-/** The weather for the user's city, for the page's sky and the cat. Mock: Lagos in December is
- *  harmattan. The build agent uses Open-Meteo (free, no key) with the city from the profile:
+/** The weather for the user's city, for the page's sky and the cat. Mock: clear in Lagos. The build agent uses Open-Meteo (free, no key) with the city from the profile:
  *  NO location permission, city level only, behind a "Show the weather" switch in Settings (on by
  *  default), and "Weather by Open-Meteo" credited in Settings (CC BY 4.0). Codes: rain/drizzle/
- *  thunder = rain, snow = snow, dust or haze in Dec-Feb in West Africa = harmattan, else clear. */
+ *  thunder = rain, snow = snow, everything else = clear (Joshua, 6 Dec: rain and snow only). */
 export async function getWeather(): Promise<Weather> {
   await wait(300);
-  return { kind: "harmattan", city: "Lagos", tempC: 31, source: "Open-Meteo" };
+  return { kind: "clear", city: "Lagos", tempC: 31, source: "Open-Meteo" };
 }

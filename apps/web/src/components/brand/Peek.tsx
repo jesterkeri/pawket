@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useSyncExternalStore, type ReactNode } from "react";
 import { MOOD_PROP, dayPart, timeMood, type CatMood, type DayPart } from "./moods";
 import { CatHead, CatPaws } from "./PeekingCat";
+import { pinnedTime } from "@/lib/preview";
 
 const noop = () => () => {};
 /** Morning, day or night from the device clock (null while rendering on the server).
@@ -11,10 +12,7 @@ const noop = () => () => {};
 export function useDayPart(): DayPart | null {
   return useSyncExternalStore(
     noop,
-    () => {
-      const t = new URLSearchParams(window.location.search).get("time");
-      return t === "morning" || t === "day" || t === "night" ? t : dayPart(new Date().getHours());
-    },
+    () => pinnedTime() ?? dayPart(new Date().getHours()),
     () => null,
   );
 }
