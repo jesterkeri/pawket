@@ -32,7 +32,7 @@ function Pencil({ id }: { id: string }) {
   );
 }
 
-/** prop: the page's object the cat keeps holding while it dozes or yawns ("bill", "coin", "lens", "mirror", "pencil", "stamp", "padlock", "sprout").
+/** prop: the page's object the cat keeps holding while it dozes or yawns ("bill", "coin", "lens", "mirror", "pencil", "stamp", "padlock", "sprout", "calculator").
  *  pet: draw this animal instead of the user's choice (the picker shows them all). */
 type Props = { className?: string; style?: CSSProperties; mood?: CatMood; prop?: string; pet?: PetId };
 
@@ -254,6 +254,36 @@ export function CatPaws({ className = "", style, mood = "peek", prop, pet }: Pro
       aria-hidden
     >
       <Pencil id={id} />
+      {/* Tax: a little calculator held up between the paws, in front of the card */}
+      <g className="cat-calc" transform="translate(0 4)" strokeLinejoin="round">
+        <rect x={56} y={-5} width={38} height={32} rx={4} fill="#4a4f63" stroke="var(--pc-line)" strokeWidth={1.5} />
+        <rect x={59} y={-2.2} width={32} height={7.6} rx={1.4} fill="#cfe3c6" stroke="var(--pc-line)" strokeWidth={0.9} />
+        <g className="cat-calc-digits" fontSize={5.6} fontWeight={700} textAnchor="end" fill="#26352a">
+          <text className="cat-calc-d1" x={88.6} y={4}>8,950</text>
+          <text className="cat-calc-d2" x={88.6} y={4}>× 15%</text>
+          <text className="cat-calc-d3" x={88.6} y={4}>1,342.5</text>
+        </g>
+        <rect x={59.5} y={7.5} width={6.6} height={3.4} rx={1.1} fill="#f4f2fa" stroke="var(--pc-line)" strokeWidth={0.8} />
+        <rect x={67.7} y={7.5} width={6.6} height={3.4} rx={1.1} fill="#f4f2fa" stroke="var(--pc-line)" strokeWidth={0.8} />
+        <rect x={75.9} y={7.5} width={6.6} height={3.4} rx={1.1} fill="#f4f2fa" stroke="var(--pc-line)" strokeWidth={0.8} />
+        <rect x={84.1} y={7.5} width={6.6} height={3.4} rx={1.1} fill="var(--lavender)" stroke="var(--pc-line)" strokeWidth={0.8} />
+        <rect x={59.5} y={11.9} width={6.6} height={3.4} rx={1.1} fill="#f4f2fa" stroke="var(--pc-line)" strokeWidth={0.8} />
+        <rect x={67.7} y={11.9} width={6.6} height={3.4} rx={1.1} fill="#f4f2fa" stroke="var(--pc-line)" strokeWidth={0.8} />
+        <rect x={75.9} y={11.9} width={6.6} height={3.4} rx={1.1} fill="#f4f2fa" stroke="var(--pc-line)" strokeWidth={0.8} />
+        <rect x={84.1} y={11.9} width={6.6} height={3.4} rx={1.1} fill="var(--lavender)" stroke="var(--pc-line)" strokeWidth={0.8} />
+        <rect x={59.5} y={16.3} width={6.6} height={3.4} rx={1.1} fill="#f4f2fa" stroke="var(--pc-line)" strokeWidth={0.8} />
+        <rect x={67.7} y={16.3} width={6.6} height={3.4} rx={1.1} fill="#f4f2fa" stroke="var(--pc-line)" strokeWidth={0.8} />
+        <rect x={75.9} y={16.3} width={6.6} height={3.4} rx={1.1} fill="#f4f2fa" stroke="var(--pc-line)" strokeWidth={0.8} />
+        <rect x={84.1} y={16.3} width={6.6} height={3.4} rx={1.1} fill="var(--lavender)" stroke="var(--pc-line)" strokeWidth={0.8} />
+        <rect x={59.5} y={20.7} width={6.6} height={3.4} rx={1.1} fill="#f4f2fa" stroke="var(--pc-line)" strokeWidth={0.8} />
+        <rect x={67.7} y={20.7} width={6.6} height={3.4} rx={1.1} fill="#f4f2fa" stroke="var(--pc-line)" strokeWidth={0.8} />
+        <rect x={75.9} y={20.7} width={6.6} height={3.4} rx={1.1} fill="#f4f2fa" stroke="var(--pc-line)" strokeWidth={0.8} />
+        <rect x={84.1} y={20.7} width={6.6} height={3.4} rx={1.1} fill="var(--amber)" stroke="var(--pc-line)" strokeWidth={0.8} />
+        <rect className="cat-key-hit" x={75.9} y={11.9} width={6.6} height={3.4} rx={1.1} fill="var(--pc-line)" />
+        <rect className="cat-key-hit" x={84.1} y={7.5} width={6.6} height={3.4} rx={1.1} fill="var(--pc-line)" />
+        <rect className="cat-key-hit" x={67.7} y={16.3} width={6.6} height={3.4} rx={1.1} fill="var(--pc-line)" />
+        <rect className="cat-key-hit" x={84.1} y={20.7} width={6.6} height={3.4} rx={1.1} fill="var(--pc-line)" />
+      </g>
       {/* Invoices: a little invoice held up between the paws (after Caracal's), in front of the card */}
       <g className="cat-paper" transform="rotate(-5 75 18) translate(75 18) scale(1.25) translate(-75 -15)" strokeLinejoin="round" strokeLinecap="round">
         <path d="M51 2 H93 L99 8 V28 H51 Z" fill="#fbf7ee" stroke="var(--pc-line)" strokeWidth={1.6} />

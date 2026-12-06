@@ -1267,3 +1267,167 @@ export async function getYield(opts: { state?: HomeState } = {}): Promise<YieldP
     ],
   };
 }
+
+/* ------------------------------------------------------------------------ Tax */
+// Nigeria 2026 rules with their sources (facts from Caracal's verified rules file, 25 Nov 2026):
+// Nigeria Tax Act 2025 bands and rent relief; NRS Information Circular 2026/21 on virtual assets
+// (fees received in crypto are taxable income, valued at the official naira rate on the day).
+// An estimate, not tax advice. Other countries and years before 2026 are refused, not guessed.
+
+export type TaxSource = { title: string; url: string; verifiedOn: string };
+/** How the user earns (decides which rules apply and what Pawket counts). */
+export type Earner = "self-employed" | "employed" | "business" | "unsure";
+export const EARNER_INFO: Record<Earner, { label: string; line: string }> = {
+  "self-employed": { label: "Self-employed", line: "Freelance, contracts and gigs, paid by clients. Pawket counts all your pay for work." },
+  employed: { label: "Employed, with side income", line: "Your employer takes tax from your salary (PAYE). Pawket counts only what you earn on the side." },
+  business: { label: "I run a registered business", line: "Company tax isn’t covered. Pawket estimates your personal income only." },
+  unsure: { label: "Not sure", line: "Pawket treats you as self-employed until you choose. An accountant can tell you which fits." },
+};
+/** Income by what it was (from invoices, the pay link and "Money arrived" sorting). */
+export type IncomeType = { kind: "work" | "own" | "refund" | "other"; label: string; local: number; count: number; counted: boolean; line: string };
+export type TaxBand = { from: number; to: number | null; rate: number; taxedLocal: number; taxLocal: number };
+export type TaxMonth = { month: string; usdc: number; cbnRate: number; local: number; payments: number };
+export type TaxPage =
+  | { state: "estimate"; country: CountryCode; year: number; currency: CurrencyCode;
+      months: TaxMonth[]; incomeLocal: number; incomeUsdc: number; payments: number;
+      rentPaidLocal: number; rentReliefLocal: number; taxableLocal: number;
+      bands: TaxBand[]; totalLocal: number; effectiveRate: number;
+      setAsideLocal: number; sharePercent: number;
+      earner: Earner;
+      incomeTypes: IncomeType[];
+      unsorted: { count: number; local: number };
+      accountant: { name: string; email: string } | null;
+      remindInMarch: boolean;
+      sources: { bands: TaxSource; rent: TaxSource; income: TaxSource; valuation: TaxSource; stamp: TaxSource };
+      notIncluded: { title: string; reason: string }[];
+      asOf: string }
+  | { state: "refused"; country: CountryCode; year: number; reason: string };
+
+const SRC = {
+  bands: { title: "Nigeria Tax Act 2025, s.58 and Fourth Schedule (PwC Tax Summaries)", url: "https://taxsummaries.pwc.com/nigeria/individual", verifiedOn: "2026-11-25" },
+  rent: { title: "Nigeria Tax Act 2025, s.30(2)(a)(vi) (Legal500)", url: "https://www.legal500.com/intelligence/nigeria/tax/understanding-personal-income-tax-under-the-nigerian-tax-act-2025", verifiedOn: "2026-11-25" },
+  income: { title: "NRS Information Circular 2026/21, taxation of virtual assets (KPMG)", url: "https://assets.kpmg.com/content/dam/kpmgsites/ng/pdf/2026/10/Taxing%20the%20Digital%20Frontier.pdf", verifiedOn: "2026-11-25" },
+  valuation: { title: "NRS Information Circular 2026/21, valuation at the official rate (The Paypers)", url: "https://thepaypers.com/crypto-web3-and-cbdc/expert-views/nigerias-new-tax-rules-for-virtual-assets", verifiedOn: "2026-11-25" },
+  stamp: { title: "Nigeria Tax Act 2025, Ninth Schedule item 33 (PwC Nigeria tax alert)", url: "https://www.pwc.com/ng/en/assets/pdf/tax-alert-taxing-the-intangible.pdf", verifiedOn: "2026-11-25" },
+};
+
+const NG_BANDS: [number, number | null, number][] = [
+  [0, 800000, 0],
+  [800000, 3000000, 0.15],
+  [3000000, 12000000, 0.18],
+  [12000000, 25000000, 0.21],
+  [25000000, 50000000, 0.23],
+  [50000000, null, 0.25],
+];
+
+// sample income for 2026: what came in each month (USDC) and the CBN official rate that month
+const MONTHS_2026: [string, number, number, number][] = [
+  ["2026-01", 520, 1478.2, 3], ["2026-02", 610, 1471.5, 3], ["2026-03", 480, 1462.8, 2], ["2026-04", 700, 1455.1, 4],
+  ["2026-05", 560, 1447.9, 3], ["2026-06", 640, 1439.4, 3], ["2026-07", 590, 1431.0, 3], ["2026-08", 720, 1422.6, 4],
+  ["2026-09", 610, 1411.3, 3], ["2026-10", 680, 1402.7, 3], ["2026-11", 1690, 1394.9, 4], ["2026-12", 1150, 1385.6, 2],
+];
+
+/** The tax page. year: 2026 estimates; earlier years are refused (the old law). country other than NG is refused. */
+export async function getTax(opts: { year?: number; country?: CountryCode; state?: HomeState } = {}): Promise<TaxPage> {
+  await wait(700);
+  if (opts.state === "error") throw new Error("We couldn’t work out your tax just now.");
+  const year = opts.year ?? 2026;
+  const country = opts.country ?? "NG";
+  if (country !== "NG")
+    return { state: "refused", country, year, reason: "Pawket only knows Nigeria’s rules so far. We’d rather say nothing than guess another country’s tax." };
+  if (year < 2026)
+    return { state: "refused", country, year, reason: "Before 2026 Nigeria used the old law (PITA). Pawket only estimates from 2026, when the Nigeria Tax Act 2025 took effect." };
+  const months: TaxMonth[] = (opts.state === "new" ? [] : MONTHS_2026).map(([month, usdc, cbnRate, payments]) => ({ month, usdc, cbnRate, local: r2(usdc * cbnRate), payments }));
+  const incomeLocal = r2(months.reduce((a, m) => a + m.local, 0));
+  const incomeUsdc = months.reduce((a, m) => a + m.usdc, 0);
+  const rentPaidLocal = opts.state === "new" ? 0 : 3600000;
+  const rentReliefLocal = Math.min(500000, r2(rentPaidLocal * 0.2));
+  const taxableLocal = Math.max(0, r2(incomeLocal - rentReliefLocal));
+  const bands: TaxBand[] = NG_BANDS.map(([from, to, rate]) => {
+    const taxedLocal = Math.max(0, Math.min(taxableLocal, to ?? Infinity) - from);
+    return { from, to, rate, taxedLocal: r2(taxedLocal), taxLocal: r2(taxedLocal * rate) };
+  });
+  const totalLocal = r2(bands.reduce((a, b) => a + b.taxLocal, 0));
+  return {
+    state: "estimate",
+    country,
+    year,
+    currency: "NGN",
+    months,
+    incomeLocal,
+    incomeUsdc,
+    payments: months.reduce((a, m) => a + m.payments, 0),
+    rentPaidLocal,
+    rentReliefLocal,
+    taxableLocal,
+    bands,
+    totalLocal,
+    effectiveRate: incomeLocal ? totalLocal / incomeLocal : 0,
+    setAsideLocal: opts.state === "new" ? 0 : 661084,
+    sharePercent: 15,
+    earner: "self-employed",
+    incomeTypes:
+      opts.state === "new"
+        ? []
+        : [
+            { kind: "work", label: "Pay for work", local: incomeLocal, count: months.reduce((a, m) => a + m.payments, 0), counted: true, line: "Invoices, your pay link and payments you sorted as work" },
+            { kind: "own", label: "Your own money", local: 310000, count: 2, counted: false, line: "Moved in from your other wallets. Not income." },
+            { kind: "refund", label: "Refunds", local: 96000, count: 1, counted: false, line: "Money coming back to you. Not income." },
+            { kind: "other", label: "Something else", local: 50000, count: 1, counted: false, line: "Gifts and the like. Not counted here; ask your accountant if unsure." },
+          ],
+    unsorted: opts.state === "new" ? { count: 0, local: 0 } : { count: 2, local: r2(200 * 1612.4) },
+    accountant: opts.state === "new" ? null : { name: "Tolu Okeke", email: "tolu@okekeaccounting.ng" },
+    remindInMarch: true,
+    sources: SRC,
+    notIncluded: [
+      { title: "Withholding tax on fees paid in crypto", reason: "It applies, but no source gives the rate for professional fees yet, so Pawket leaves it out rather than guess." },
+      { title: "Stamp duty on cashing out (1.5%)", reason: "Charged when tokens become naira or naira becomes tokens. It’s a cost on cash-outs, not income tax." },
+      { title: "Gains from selling crypto", reason: "Pawket only counts what you were paid for work, not trading." },
+    ],
+    asOf: "2026-12-06",
+  };
+}
+
+/** The tax estimate as CSV, for an accountant. */
+export function taxCsv(t: Extract<TaxPage, { state: "estimate" }>): string {
+  const rows: (string | number)[][] = [
+    ["Pawket tax estimate", `Nigeria ${t.year}`, `as of ${t.asOf}`, "An estimate, not tax advice"],
+    [],
+    ["Month", "Payments", "USDC received", "CBN rate (NGN per USD)", "Income (NGN)"],
+    ...t.months.map((m) => [m.month, m.payments, m.usdc.toFixed(2), m.cbnRate.toFixed(2), m.local.toFixed(2)]),
+    ["Total", t.payments, t.incomeUsdc.toFixed(2), "", t.incomeLocal.toFixed(2)],
+    [],
+    ["Rent paid (NGN)", t.rentPaidLocal.toFixed(2)],
+    ["Rent relief, 20% capped at 500,000 (NGN)", (-t.rentReliefLocal).toFixed(2)],
+    ["Taxable income (NGN)", t.taxableLocal.toFixed(2)],
+    [],
+    ["Band from (NGN)", "Band to (NGN)", "Rate", "Taxed in band (NGN)", "Tax (NGN)"],
+    ...t.bands.map((b) => [b.from, b.to ?? "and above", `${Math.round(b.rate * 100)}%`, b.taxedLocal.toFixed(2), b.taxLocal.toFixed(2)]),
+    ["Estimated tax (NGN)", "", "", "", t.totalLocal.toFixed(2)],
+    [],
+    ["Sources"],
+    ...Object.values(t.sources).map((x) => [x.title, x.url, `checked ${x.verifiedOn}`]),
+  ];
+  return rows.map((r) => r.map((c) => (/[",\n]/.test(String(c)) ? `"${String(c).replace(/"/g, '""')}"` : String(c))).join(",")).join("\n");
+}
+
+/** Changes the Tax share of every payment (the split). */
+export async function mockSaveTaxShare(percent: number, opts: { fail?: boolean } = {}): Promise<{ ok: true; percent: number } | { ok: false; reason: string }> {
+  await wait(700);
+  if (opts.fail) return { ok: false, reason: "We couldn’t change your split. Nothing changed." };
+  return { ok: true, percent };
+}
+
+/** Saves how the user earns. */
+export async function mockSaveEarner(earner: Earner): Promise<{ ok: true; earner: Earner }> {
+  await wait(500);
+  return { ok: true, earner };
+}
+
+/** Emails the year's spreadsheet and a short summary to the user's accountant. */
+export async function mockSendToAccountant(to: { name: string; email: string }, opts: { fail?: boolean } = {}): Promise<{ ok: true; at: string } | { ok: false; reason: string }> {
+  await wait(1100);
+  if (opts.fail) return { ok: false, reason: "The email didn’t go out. Try again, or download the spreadsheet and send it yourself." };
+  return { ok: true, at: "2026-12-06T15:40:00Z" };
+}
+
