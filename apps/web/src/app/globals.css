@@ -61,8 +61,8 @@
      tinted bottom, plus a glow low on the left) in Pawket's tuxedo greys. No amber in the wash:
      amber stays a small accent (dots, ticks, the cat's eyes). */
   --wash:
-    radial-gradient(80% 22% at 15% 100%, rgb(150 155 166 / 0.3) 0%, rgb(150 155 166 / 0) 100%),
-    linear-gradient(180deg, #d5d7dc 0%, #e4e5e8 18%, #f3f3f2 42%, #f6f6f5 70%, #e8e9ec 92%, #dddfe3 100%);
+    radial-gradient(80% 24% at 15% 100%, rgb(120 128 145 / 0.32) 0%, rgb(120 128 145 / 0) 100%),
+    linear-gradient(180deg, #bfc4ce 0%, #d2d6de 20%, #eaecf0 46%, #f4f5f6 66%, #dfe2e8 90%, #cdd1d9 100%);
 
   --shadow-card: 0 1px 2px rgb(0 0 0 / 0.04), 0 6px 20px -12px rgb(0 0 0 / 0.1);
   --shadow-float: 0 1px 2px rgb(0 0 0 / 0.06), 0 16px 40px -12px rgb(0 0 0 / 0.22);
@@ -197,67 +197,92 @@ body {
   line-height: 1.5;
 }
 
-/* Every page sits on the wash, including pages outside the app shell. */
-.wash {
-  position: relative;
-  isolation: isolate;
-}
-.wash::before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  z-index: -1;
-  pointer-events: none;
-  background: var(--wash);
-}
+/* Shared component classes live in the components layer, so Tailwind utilities on the same
+   element (sticky, rounded-*, padding) win over them instead of being silently overridden. */
+@layer components {
+  /* Every page sits on the wash, including pages outside the app shell. */
+  .wash {
+    position: relative;
+    isolation: isolate;
+  }
+  .wash::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    pointer-events: none;
+    background: var(--wash);
+  }
 
-/* Cards */
-.card {
-  background: var(--card);
-  border-radius: 24px;
-  box-shadow: 0 0 0 1px var(--border), var(--shadow-card);
-}
+  /* Cards */
+  .card {
+    background: var(--card);
+    border-radius: 24px;
+    box-shadow: 0 0 0 1px var(--border), var(--shadow-card);
+  }
 
-/* Hero card: Caracal's hero in tuxedo black. A 135deg light-to-dark diagonal, and wide soft rings
-   from the bottom right (blurred, on a layer behind the content). */
-.hero {
-  position: relative;
-  isolation: isolate;
-  overflow: hidden;
-  color: var(--on-tux);
-  border-radius: 32px;
-  background: linear-gradient(135deg, var(--tux-hi) 0%, var(--tux) 50%, var(--tux-lo) 100%);
-  box-shadow: var(--shadow-hero);
-}
-.hero::before {
-  content: "";
-  position: absolute;
-  inset: -12%;
-  z-index: -1;
-  pointer-events: none;
-  filter: blur(9px);
-  background: repeating-radial-gradient(
-    circle at 92% 92%,
-    transparent 0 38px,
-    rgb(255 255 255 / 0.09) 38px 60px,
-    transparent 60px 98px
-  );
-}
+  /* Hero card: Caracal's hero in tuxedo black. A 135deg light-to-dark diagonal, and wide soft rings
+     from the bottom right (blurred, on a layer behind the content). */
+  .hero {
+    position: relative;
+    isolation: isolate;
+    overflow: hidden;
+    color: var(--on-tux);
+    border-radius: 32px;
+    background: linear-gradient(135deg, var(--tux-hi) 0%, var(--tux) 50%, var(--tux-lo) 100%);
+    box-shadow: var(--shadow-hero);
+  }
+  .hero::before {
+    content: "";
+    position: absolute;
+    inset: -12%;
+    z-index: -1;
+    pointer-events: none;
+    filter: blur(9px);
+    background: repeating-radial-gradient(
+      circle at 92% 92%,
+      transparent 0 38px,
+      rgb(255 255 255 / 0.09) 38px 60px,
+      transparent 60px 98px
+    );
+  }
 
-/* Frosted chip on a hero (Caracal's testnet badge and ticks) */
-.frost {
-  background: rgb(255 255 255 / 0.16);
-  backdrop-filter: blur(14px) saturate(1.4);
-  -webkit-backdrop-filter: blur(14px) saturate(1.4);
-  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.2), inset 0 1px 0 rgb(255 255 255 / 0.25);
-}
+  /* Frosted chip on a hero (Caracal's testnet badge and ticks) */
+  .frost {
+    background: rgb(255 255 255 / 0.16);
+    backdrop-filter: blur(14px) saturate(1.4);
+    -webkit-backdrop-filter: blur(14px) saturate(1.4);
+    box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.2), inset 0 1px 0 rgb(255 255 255 / 0.25);
+  }
 
-/* Floating bars (frosted) */
-.glass {
-  background: var(--glass);
-  backdrop-filter: blur(18px) saturate(1.4);
-  -webkit-backdrop-filter: blur(18px) saturate(1.4);
-  box-shadow: 0 0 0 1px var(--glass-line);
+  /* Floating bars (frosted) */
+  .glass {
+    background: var(--glass);
+    backdrop-filter: blur(18px) saturate(1.4);
+    -webkit-backdrop-filter: blur(18px) saturate(1.4);
+    box-shadow: 0 0 0 1px var(--glass-line);
+  }
+
+  /* M3 state layer: a tint over pressable things */
+  .state {
+    position: relative;
+    overflow: hidden;
+  }
+  .state::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: currentColor;
+    opacity: 0;
+    transition: opacity 150ms var(--ease-effects);
+    pointer-events: none;
+  }
+  .state:hover::after {
+    opacity: 0.06;
+  }
+  .state:active::after {
+    opacity: 0.1;
+  }
 }
 
 /* Money always lines up */
@@ -275,27 +300,6 @@ body {
 .enter {
   animation: enter 420ms var(--ease-enter) both;
   animation-delay: calc(var(--i, 0) * 60ms);
-}
-
-/* M3 state layer: a tint over pressable things */
-.state {
-  position: relative;
-  overflow: hidden;
-}
-.state::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  background: currentColor;
-  opacity: 0;
-  transition: opacity 150ms var(--ease-effects);
-  pointer-events: none;
-}
-.state:hover::after {
-  opacity: 0.06;
-}
-.state:active::after {
-  opacity: 0.1;
 }
 
 @media (prefers-reduced-motion: reduce) {
