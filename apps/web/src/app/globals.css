@@ -58,11 +58,11 @@
   --pc-toe: rgb(11 11 12 / 0.55);
 
   /* Page wash: Caracal's layering (full-height vertical gradient, tinted top, near-white middle,
-     tinted bottom, plus a glow low on the left) in Pawket's tuxedo greys. No amber in the wash:
-     amber stays a small accent (dots, ticks, the cat's eyes). */
+     tinted bottom, plus a glow low on the left) in Pawket's own colours: tuxedo grey at the top,
+     lavender at the bottom. No amber in the wash: amber stays a small accent (dots, ticks, eyes). */
   --wash:
-    radial-gradient(80% 24% at 15% 100%, rgb(120 128 145 / 0.32) 0%, rgb(120 128 145 / 0) 100%),
-    linear-gradient(180deg, #bfc4ce 0%, #d2d6de 20%, #eaecf0 46%, #f4f5f6 66%, #dfe2e8 90%, #cdd1d9 100%);
+    radial-gradient(80% 24% at 15% 100%, rgb(150 120 220 / 0.3) 0%, rgb(150 120 220 / 0) 100%),
+    linear-gradient(180deg, #bfc4ce 0%, #d2d6de 20%, #eaecf0 46%, #f4f3f7 66%, #e6def5 90%, #d9cdf0 100%);
 
   --shadow-card: 0 1px 2px rgb(0 0 0 / 0.04), 0 6px 20px -12px rgb(0 0 0 / 0.1);
   --shadow-float: 0 1px 2px rgb(0 0 0 / 0.06), 0 16px 40px -12px rgb(0 0 0 / 0.22);
@@ -107,8 +107,8 @@
     --pc-blush: rgb(255 150 140 / 0.45);
     --pc-paw-line: rgb(255 255 255 / 0.5);
     --wash:
-      radial-gradient(80% 22% at 15% 100%, rgb(255 255 255 / 0.06) 0%, rgb(255 255 255 / 0) 100%),
-      linear-gradient(180deg, #1d1e23 0%, #131418 18%, #060607 42%, #030303 70%, #0e0f11 92%, #16171b 100%);
+      radial-gradient(80% 24% at 15% 100%, rgb(150 120 220 / 0.24) 0%, rgb(150 120 220 / 0) 100%),
+      linear-gradient(180deg, #1d1e23 0%, #131418 18%, #060607 42%, #050407 66%, #150f22 88%, #221934 100%);
     --shadow-card: none;
     --shadow-float: 0 1px 2px rgb(0 0 0 / 0.5), 0 16px 40px -12px rgb(0 0 0 / 0.8);
     --shadow-hero: inset 0 0 0 1.5px rgb(255 255 255 / 0.12), 0 22px 34px -8px rgb(0 0 0 / 0.6);
@@ -144,8 +144,8 @@
   --pc-blush: rgb(255 150 140 / 0.45);
   --pc-paw-line: rgb(255 255 255 / 0.5);
   --wash:
-    radial-gradient(80% 22% at 15% 100%, rgb(255 255 255 / 0.06) 0%, rgb(255 255 255 / 0) 100%),
-    linear-gradient(180deg, #1d1e23 0%, #131418 18%, #060607 42%, #030303 70%, #0e0f11 92%, #16171b 100%);
+    radial-gradient(80% 24% at 15% 100%, rgb(150 120 220 / 0.24) 0%, rgb(150 120 220 / 0) 100%),
+    linear-gradient(180deg, #1d1e23 0%, #131418 18%, #060607 42%, #050407 66%, #150f22 88%, #221934 100%);
   --shadow-card: none;
   --shadow-float: 0 1px 2px rgb(0 0 0 / 0.5), 0 16px 40px -12px rgb(0 0 0 / 0.8);
   --shadow-hero: inset 0 0 0 1.5px rgb(255 255 255 / 0.12), 0 22px 34px -8px rgb(0 0 0 / 0.6);
