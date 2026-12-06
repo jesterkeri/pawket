@@ -90,7 +90,7 @@ export function TabBar({ active }: { active: NavKey }) {
             aria-expanded={open}
             onClick={() => setOpen((o) => !o)}
             className={`state grid size-[58px] place-items-center bg-ink text-on-ink shadow-[var(--shadow-float)] transition-[border-radius] duration-300 ease-[var(--spring-fast)] ${
-              open ? "rounded-full" : "rounded-[18px]"
+              open ? "rounded-[29px]" : "rounded-[18px]"
             }`}
           >
             {open ? <Close size={24} /> : <Plus size={26} />}

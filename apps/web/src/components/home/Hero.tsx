@@ -176,7 +176,7 @@ export function Hero({ data }: { data: HomeSummary }) {
           type="button"
           onClick={() => setHow(true)}
           aria-label="How is this worked out?"
-          className="state absolute bottom-0 right-0 z-[3] flex size-[68px] flex-col items-center justify-center gap-0.5 rounded-full bg-lavender text-on-lavender shadow-[0_14px_28px_-10px_rgb(0_0_0/0.45)] transition-[border-radius] duration-300 ease-[var(--spring-fast)] active:rounded-[22px]"
+          className="state absolute bottom-0 right-0 z-[3] flex size-[68px] flex-col items-center justify-center gap-0.5 rounded-[34px] bg-lavender text-on-lavender shadow-[0_14px_28px_-10px_rgb(0_0_0/0.45)] transition-[border-radius] duration-300 ease-[var(--spring-fast)] active:rounded-[22px]"
         >
           <Calculator size={22} />
           <span className="text-[11px] font-semibold leading-none" aria-hidden>

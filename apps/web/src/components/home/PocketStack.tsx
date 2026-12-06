@@ -111,7 +111,7 @@ export function PocketStack({ pockets, currency, rate }: { pockets: Pocket[]; cu
                     <Link
                       href={NEXT[p.kind].href}
                       tabIndex={isOpen ? 0 : -1}
-                      className="-mr-1.5 inline-flex h-9 items-center gap-1 rounded-full bg-[color-mix(in_srgb,currentColor_10%,transparent)] pl-3.5 pr-2 text-[13px] font-semibold transition-[border-radius] duration-300 active:rounded-[10px]"
+                      className="-mr-1.5 inline-flex h-9 items-center gap-1 rounded-[18px] bg-[color-mix(in_srgb,currentColor_10%,transparent)] pl-3.5 pr-2 text-[13px] font-semibold transition-[border-radius] duration-300 active:rounded-[10px]"
                     >
                       {NEXT[p.kind].label} <ChevronRight size={16} />
                     </Link>

@@ -58,7 +58,7 @@ export function MoneyIn({ data, currency }: { data: HomeSummary["moneyIn"]; curr
             />
           ))}
         </span>
-        <span className="grid size-10 shrink-0 place-items-center rounded-full bg-[color-mix(in_srgb,var(--mi-on)_10%,transparent)] transition-[border-radius] duration-300 group-active:rounded-[12px] lg:hidden">
+        <span className="grid size-10 shrink-0 place-items-center rounded-[20px] bg-[color-mix(in_srgb,var(--mi-on)_10%,transparent)] transition-[border-radius] duration-300 group-active:rounded-[12px] lg:hidden">
           <ChevronRight size={18} className={`transition-transform duration-300 ease-[var(--spring-fast)] ${open ? "rotate-90" : ""}`} />
         </span>
         <span className="hidden h-8 items-center rounded-full bg-[color-mix(in_srgb,var(--mi-on)_10%,transparent)] px-3.5 text-[13px] font-medium lg:inline-flex">

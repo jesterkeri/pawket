@@ -36,28 +36,28 @@ const CHECK_ICON: Record<string, typeof Check> = { "Rent and subscriptions": Cal
 
 /* how much of what you can spend this purchase takes */
 function Ring({ share }: { share: number }) {
-  const r = 26;
+  const r = 28;
   const len = 2 * Math.PI * r;
   const pct = Math.min(Math.max(share, 0), 1);
   return (
-    <span className="relative grid size-[68px] shrink-0 place-items-center">
+    <span className="relative grid size-[84px] shrink-0 place-items-center">
       <svg viewBox="0 0 64 64" className="absolute inset-0 size-full -rotate-90" aria-hidden>
-        <circle cx="32" cy="32" r={r} fill="none" stroke="rgb(255 255 255 / 0.18)" strokeWidth="7" />
+        <circle cx="32" cy="32" r={r} fill="none" stroke="rgb(255 255 255 / 0.18)" strokeWidth="5" />
         <circle
           cx="32"
           cy="32"
           r={r}
           fill="none"
           stroke="#fff"
-          strokeWidth="7"
+          strokeWidth="5"
           strokeLinecap="round"
           strokeDasharray={`${(len * pct).toFixed(1)} ${len.toFixed(1)}`}
           className="afford-ring"
         />
       </svg>
       <span className="relative grid justify-items-center leading-none">
-        <b className="text-[15px] font-semibold">{share > 1 ? "All" : `${Math.round(pct * 100)}%`}</b>
-        <span className="mt-0.5 text-[10px] text-on-tux-muted">of Spend</span>
+        <b className="text-[16px] font-semibold">{share > 1 ? "All" : `${Math.round(pct * 100)}%`}</b>
+        <span className="mt-0.5 text-[9.5px] text-on-tux-muted">of Spend</span>
       </span>
     </span>
   );
@@ -92,7 +92,7 @@ function Answer({ a, onAgain }: { a: AffordAnswer; onAgain: () => void }) {
           <Row icon={<Wallet size={17} />} tint="bg-text/[0.07]" name="Yours to spend now" value={money(a.spendBefore, a.currency)} />
           <Row icon={<span className="text-[15px] font-semibold leading-none">−</span>} tint="bg-text/[0.07]" name={a.label ? `The ${a.label}` : "This purchase"} value={`−${money(a.amount, a.currency)}`} />
           <div className="flex min-h-[56px] items-center justify-between gap-3 border-t-[1.5px] border-text/20">
-            <b className="text-[15px] font-semibold">{a.verdict === "no" ? "Short by" : "Left to spend"}</b>
+            <b className="text-[16px] font-semibold">{a.verdict === "no" ? "Short by" : "Left to spend"}</b>
             <b className={`num text-[19px] font-semibold tracking-[-0.02em] ${a.verdict === "no" ? "text-error" : "text-good-text"}`}>
               {money(a.verdict === "no" ? (a.shortBy ?? 0) : a.leftAfter, a.currency)}
             </b>
@@ -222,7 +222,7 @@ export function AffordView() {
                 key={q}
                 type="button"
                 onClick={() => setAmount(q.toLocaleString("en-US"))}
-                className="state num h-9 rounded-full bg-sunken px-3.5 text-[13px] font-medium transition-[border-radius] duration-300 active:rounded-[10px]"
+                className="state num h-9 rounded-[18px] bg-sunken px-3.5 text-[13px] font-medium transition-[border-radius] duration-300 active:rounded-[10px]"
               >
                 {currencySymbol(cur)}
                 {q.toLocaleString("en-US")}
