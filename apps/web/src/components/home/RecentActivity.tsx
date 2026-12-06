@@ -93,7 +93,7 @@ export function RecentActivity({ items, currency }: { items: ActivityItem[]; cur
         </div>
 
         {list.length ? (
-          <ul className="grid gap-1.5">
+          <ul key={tab} className="cascade grid gap-1.5">
             {list.map((a) => (
               <li key={a.id}>
                 <a

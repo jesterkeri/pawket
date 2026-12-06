@@ -20,7 +20,7 @@ export function CheckCircle({ on }: { on: boolean }) {
   return (
     <span
       aria-hidden
-      className={`grid size-6 shrink-0 place-items-center rounded-full border-2 transition-[background-color,border-color,transform] duration-300 ease-[var(--spring-fast)] ${
+      className={`grid size-6 shrink-0 place-items-center rounded-full border-2 transition-[background-color,border-color,scale] duration-300 ease-[var(--spring-fast)] ${
         on ? "scale-100 border-amber bg-amber text-on-amber" : "scale-95 border-border-strong text-transparent"
       }`}
     >

@@ -6,6 +6,7 @@ import { useRef, useState, type FormEvent } from "react";
 import { Peek } from "@/components/brand/Peek";
 import { CatTile } from "@/components/brand/TuxedoCat";
 import { Button } from "@/components/ui/Button";
+import { LoadingHero } from "@/components/ui/LoadingHero";
 import { ErrorNote } from "@/components/ui/bits";
 import { Alert, Calendar, Check, ChevronRight, Flag, Tax, Wallet } from "@/components/ui/icons";
 import { currencySymbol, money, splitFigure } from "@/lib/format";
@@ -269,8 +270,8 @@ export function AffordView() {
             </div>
           ) : busy ? (
             <div className="grid gap-4" aria-busy="true" aria-label="Checking">
-              <div className="h-[208px] animate-pulse rounded-[28px] bg-text/[0.06]" />
-              <div className="h-[330px] animate-pulse rounded-[24px] bg-text/[0.06]" />
+              <LoadingHero className="h-[208px] rounded-[28px]">Checking your numbers</LoadingHero>
+              <div className="shimmer h-[330px] rounded-[24px]" />
             </div>
           ) : answer ? (
             <Answer a={answer} onAgain={again} />

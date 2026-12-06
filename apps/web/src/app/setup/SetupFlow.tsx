@@ -5,7 +5,8 @@ import { useState, useSyncExternalStore, type ReactNode } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { CatTile } from "@/components/brand/TuxedoCat";
 import { Sidebar } from "@/components/shell/Sidebar";
-import { Button, Spinner } from "@/components/ui/Button";
+import { Button } from "@/components/ui/Button";
+import { Loader } from "@/components/ui/Loader";
 import { CheckCircle, ErrorNote, Note } from "@/components/ui/bits";
 import { ArrowLeft, Check, Copy, Globe, Layers, Wallet } from "@/components/ui/icons";
 import {
@@ -297,7 +298,7 @@ function WalletContent({
           </div>
         ) : (
           <Row first last>
-            <Spinner />
+            <Loader size={30} label="" />
             <span className="flex-1 text-[15px]" aria-live="polite">Making your wallet and opening your pockets...</span>
           </Row>
         )}

@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import { Peek } from "@/components/brand/Peek";
 import { CatTile } from "@/components/brand/TuxedoCat";
 import { Button } from "@/components/ui/Button";
+import { LoadingHero } from "@/components/ui/LoadingHero";
 import { ErrorNote, Note } from "@/components/ui/bits";
 import { ChevronRight, CreditCard, Plus } from "@/components/ui/icons";
 import { Soon } from "@/components/ui/Soon";
@@ -143,10 +144,10 @@ function Summary({ d, onAdd }: { d: BillsPage; onAdd: () => void }) {
 }
 
 function Skeleton() {
-  const b = "animate-pulse rounded-[24px] bg-text/[0.06]";
+  const b = "shimmer rounded-[24px]";
   return (
     <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)]" aria-busy="true" aria-label="Loading your bills">
-      <div className={`${b} h-[330px] rounded-[28px]`} />
+      <LoadingHero className="mt-14 h-[330px] rounded-[28px]">Adding up your bills</LoadingHero>
       <div className="grid content-start gap-3">
         <div className={`${b} h-8 w-40 rounded-full`} />
         <div className={`${b} h-[220px]`} />
@@ -168,6 +169,15 @@ export function BillsPanel() {
   const [open, setOpen] = useState<Bill | null>(null);
   // ?add=1 (from the + menu) opens the add-a-bill sheet straight away
   const [form, setForm] = useState<{ open: boolean; bill: Bill | null }>(() => ({ open: params.get("add") === "1", bill: null }));
+
+  useEffect(() => {
+    if (params.get("add") === "1") {
+      const u = new URL(window.location.href);
+      u.searchParams.delete("add");
+      window.history.replaceState(null, "", u.pathname + u.search);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   useEffect(() => {
     if (demo === "loading") return;

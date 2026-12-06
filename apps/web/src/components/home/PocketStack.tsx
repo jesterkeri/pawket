@@ -5,12 +5,25 @@ import { useId, useState } from "react";
 import { LOOK, NEXT, sheen } from "@/components/pockets/look";
 import { ChevronRight } from "@/components/ui/icons";
 import { Shape } from "@/components/ui/Shape";
+import { useCountUp } from "@/components/ui/motion";
 import { currencySymbol, money, splitFigure, usdc } from "@/lib/format";
 import { POCKET_INFO, type CurrencyCode, type Pocket, type PocketKind } from "@/lib/mock";
 
 /* Caracal's stacked pot cards with Pawket's five pockets: bold solid cards that overlap, each lit
    softly from the top left, with an expressive shape behind its icon. Tapping a card opens it in
    place (one open at a time, all closed to start): the full amount, how full it is, and one link onward. */
+/* The open pocket's amount counts up from zero each time it opens. */
+function Rolling({ value, run, sym }: { value: number; run: boolean; sym: string }) {
+  const fig = splitFigure(useCountUp(value, { run }));
+  return (
+    <span aria-hidden>
+      {sym}
+      {fig.whole}
+      <span className="text-[0.5em] opacity-60">.{fig.cents}</span>
+    </span>
+  );
+}
+
 export function PocketStack({ pockets, currency, rate }: { pockets: Pocket[]; currency: CurrencyCode; rate: number }) {
   const [open, setOpen] = useState<PocketKind | null>(null);
   const base = useId();
@@ -23,7 +36,6 @@ export function PocketStack({ pockets, currency, rate }: { pockets: Pocket[]; cu
         const isOpen = open === p.kind;
         const isLast = i === pockets.length - 1;
         const full = p.targetUsdc ? p.balanceUsdc / p.targetUsdc : null;
-        const fig = splitFigure(p.localValue);
         const panel = `${base}-${p.kind}`;
         return (
           <div
@@ -67,13 +79,12 @@ export function PocketStack({ pockets, currency, rate }: { pockets: Pocket[]; cu
             >
               <div className="min-h-0 overflow-hidden">
                 <div
-                  className={`px-4 transition-opacity duration-300 ${isOpen ? "opacity-100 delay-75" : "opacity-0"} ${isLast ? "pb-4" : "pb-[42px]"}`}
+                  className={`px-4 transition-[opacity,translate] duration-300 ease-[var(--ease-enter)] ${isOpen ? "translate-y-0 opacity-100 delay-75" : "translate-y-2 opacity-0"} ${isLast ? "pb-4" : "pb-[42px]"}`}
                 >
                   <div className="mt-2 flex items-end justify-between gap-3">
                     <span className="num text-[36px] font-light leading-none tracking-[-0.045em]">
-                      {sym}
-                      {fig.whole}
-                      <span className="text-[0.5em] opacity-60">.{fig.cents}</span>
+                      <span className="sr-only">{money(p.localValue, currency)}</span>
+                      <Rolling value={p.localValue} run={isOpen} sym={sym} />
                     </span>
                     <span className="num pb-1 text-[13px] opacity-70">{usdc(p.balanceUsdc)}</span>
                   </div>

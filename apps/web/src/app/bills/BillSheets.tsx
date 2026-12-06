@@ -277,6 +277,7 @@ export function BillFormSheet({
           <Segmented
             className="mt-2"
             label="Priority"
+            tone="amber"
             value={d.priority}
             onChange={(v) => set("priority", v)}
             options={[

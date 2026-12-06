@@ -6,6 +6,7 @@ import { CatPaws } from "@/components/brand/PeekingCat";
 import { moodForHour } from "@/components/brand/moods";
 import { Calculator } from "@/components/ui/icons";
 import { Sheet } from "@/components/ui/Sheet";
+import { useCountUp } from "@/components/ui/motion";
 import { BalanceSheet } from "./BalanceSheet";
 import { clock, currencySymbol, money, splitFigure, usdc } from "@/lib/format";
 import type { HomeSummary } from "@/lib/mock";
@@ -88,7 +89,9 @@ export function Hero({ data }: { data: HomeSummary }) {
 
   const cur = data.profile.currency;
   const isLocalUsd = cur === "USD";
-  const fig = splitFigure(showUsd ? data.availableUsdc : data.availableLocal);
+  const real = splitFigure(showUsd ? data.availableUsdc : data.availableLocal);
+  // the big figure rolls up on arrival and when you switch currency
+  const fig = splitFigure(useCountUp(showUsd ? data.availableUsdc : data.availableLocal));
   const sym = showUsd ? "$" : currencySymbol(cur);
   const empty = data.availableUsdc === 0 && data.setAsideUsdc === 0;
   const hour = useSyncExternalStore(noop, () => new Date().getHours(), () => -1);
@@ -108,14 +111,19 @@ export function Hero({ data }: { data: HomeSummary }) {
         <div className="flex items-center justify-between gap-3">
           <span className="text-[15px] font-medium text-on-tux-muted">Available to spend</span>
           {!isLocalUsd && (
-            <div className="frost flex rounded-full p-[3px] text-[12px] font-semibold" role="group" aria-label="Show amounts in">
+            <div className="frost relative flex rounded-full p-[3px] text-[12px] font-semibold" role="group" aria-label="Show amounts in">
+              <span
+                aria-hidden
+                className="absolute inset-y-[3px] left-[3px] w-12 rounded-full bg-white transition-[translate] duration-[460ms] ease-[var(--spring-default)]"
+                style={{ translate: showUsd ? "100% 0" : "0 0" }}
+              />
               {[false, true].map((usd) => (
                 <button
                   key={String(usd)}
                   type="button"
                   aria-pressed={showUsd === usd}
                   onClick={() => setShowUsd(usd)}
-                  className={`h-7 rounded-full px-3 transition-colors duration-200 ${showUsd === usd ? "bg-white text-[#0b0b0c]" : "text-on-tux"}`}
+                  className={`relative h-7 w-12 rounded-full transition-colors duration-200 ${showUsd === usd ? "text-[#0b0b0c]" : "text-on-tux"}`}
                 >
                   {usd ? "USD" : cur}
                 </button>
@@ -127,7 +135,7 @@ export function Hero({ data }: { data: HomeSummary }) {
         {/* on wide screens the figure sits in the middle of the card, the split at the bottom */}
         <div className="lg:my-auto lg:py-3">
         <p className="num mt-5 whitespace-nowrap text-[clamp(2.4rem,11.2vw,3.75rem)] font-light leading-[1.02] tracking-[-0.05em] lg:mt-4">
-          <span className="sr-only">{showUsd ? `${fig.whole}.${fig.cents} US dollars` : money(data.availableLocal, cur)}</span>
+          <span className="sr-only">{showUsd ? `${real.whole}.${real.cents} US dollars` : money(data.availableLocal, cur)}</span>
           <span aria-hidden>
             {sym}
             {fig.whole}

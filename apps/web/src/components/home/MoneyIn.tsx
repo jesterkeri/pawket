@@ -73,7 +73,7 @@ export function MoneyIn({ data, currency }: { data: HomeSummary["moneyIn"]; curr
         <div className="min-h-0 overflow-hidden">
           <div className="px-4 pb-5 lg:px-5">
             {/* bars */}
-            <div className="relative grid h-[204px] grid-cols-6 items-end gap-2" role="img" aria-label={`Money in, last six months: ${data.months.map((m) => `${m.label} ${two.format(m.usdc)} USDC`).join(", ")}`}>
+            <div key={open ? "open" : "shut"} className="relative grid h-[204px] grid-cols-6 items-end gap-2" role="img" aria-label={`Money in, last six months: ${data.months.map((m) => `${m.label} ${two.format(m.usdc)} USDC`).join(", ")}`}>
               {data.months.map((m, i) => {
                 const now = i === last;
                 return (

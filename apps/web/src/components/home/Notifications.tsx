@@ -114,13 +114,15 @@ export function Notifications({ data }: { data: HomeSummary }) {
         role="dialog"
         aria-label="Updates"
         aria-hidden={!open}
-        className={`absolute right-0 top-[52px] z-40 w-[min(380px,calc(100vw-32px))] origin-top-right rounded-[24px] bg-surface p-2 shadow-[0_0_0_1px_var(--border),var(--shadow-float)] transition-[opacity,transform] duration-300 ease-[var(--spring-fast)] ${
-          open ? "scale-100 opacity-100" : "pointer-events-none scale-95 opacity-0"
+        className={`absolute right-0 top-[52px] z-40 w-[min(380px,calc(100vw-32px))] origin-top-right rounded-[24px] bg-surface p-2 shadow-[0_0_0_1px_var(--border),var(--shadow-float)] transition-[opacity,scale,translate] ${
+          open
+            ? "scale-100 opacity-100 duration-[380ms] ease-[var(--spring-fast)]"
+            : "pointer-events-none -translate-y-1.5 scale-[0.9] opacity-0 duration-150 ease-[var(--ease-standard)]"
         }`}
       >
         <p className="px-3 pb-2 pt-2 text-[13px] font-semibold text-muted">Updates</p>
         {items.length ? (
-          <ul className="grid gap-[3px]">
+          <ul key={open ? "open" : "shut"} className={`grid gap-[3px] ${open ? "cascade" : ""}`}>
             {items.map((it, i) => (
               <li key={it.key}>
                 <Link

@@ -9,6 +9,7 @@ import { Notifications } from "@/components/home/Notifications";
 import { PocketStack } from "@/components/home/PocketStack";
 import { RecentActivity } from "@/components/home/RecentActivity";
 import { Button } from "@/components/ui/Button";
+import { LoadingHero } from "@/components/ui/LoadingHero";
 import { ErrorNote } from "@/components/ui/bits";
 import { ChevronRight, Moon, Sun } from "@/components/ui/icons";
 import { longDate, money } from "@/lib/format";
@@ -62,11 +63,11 @@ function SectionTitle({ title, count, href, link }: { title: string; count?: num
 }
 
 function Skeleton() {
-  const block = "animate-pulse rounded-[24px] bg-text/[0.06]";
+  const block = "shimmer rounded-[24px]";
   return (
     <div className="grid gap-5 lg:grid-cols-[minmax(0,1.45fr)_minmax(320px,1fr)] lg:gap-6" aria-busy="true" aria-label="Loading your money">
       <div className="grid content-start gap-5">
-        <div className={`${block} h-[264px] rounded-[32px] lg:h-[300px]`} />
+        <LoadingHero className="h-[264px] rounded-[32px] lg:h-[300px]">Counting your pockets</LoadingHero>
         <div className={`${block} h-[90px] lg:h-[380px]`} />
       </div>
       <div className="grid content-start gap-3">

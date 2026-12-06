@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { Calculator, Calendar, Close, Flag, Invoice, Plus } from "@/components/ui/icons";
+import { Calculator, Calendar, Flag, Invoice, Plus } from "@/components/ui/icons";
 import { NAV, phoneTabFor, type NavKey } from "./Sidebar";
 
 const ACTIONS = [
@@ -93,7 +93,7 @@ export function TabBar({ active }: { active: NavKey }) {
               open ? "rounded-[29px]" : "rounded-[18px]"
             }`}
           >
-            {open ? <Close size={24} /> : <Plus size={26} />}
+            <Plus size={26} className={`transition-[rotate] duration-[420ms] ease-[var(--spring-default)] ${open ? "rotate-[135deg]" : ""}`} />
           </button>
         </div>
       </div>

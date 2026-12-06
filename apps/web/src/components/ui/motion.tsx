@@ -1,0 +1,78 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+
+const reduced = () => typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+/* A number that rolls up to its value (from 0 the first time, from the last value after that).
+   `run` = false holds it at 0, so a closed accordion can roll its amount up when it opens. */
+export function useCountUp(target: number, { ms = 720, run = true }: { ms?: number; run?: boolean } = {}) {
+  const [shown, setShown] = useState(run && reduced() ? target : 0);
+  const from = useRef(0);
+
+  useEffect(() => {
+    if (!run) {
+      from.current = 0;
+      return;
+    }
+    if (reduced()) {
+      from.current = target;
+      const id = requestAnimationFrame(() => setShown(target));
+      return () => cancelAnimationFrame(id);
+    }
+    let raf = 0;
+    const a = from.current;
+    const start = performance.now();
+    const tick = (now: number) => {
+      const x = Math.min(1, Math.max(0, now - start) / ms);
+      const e = 1 - Math.pow(1 - x, 4); // fast start, gentle landing
+      setShown(a + (target - a) * e);
+      if (x < 1) raf = requestAnimationFrame(tick);
+      else from.current = target;
+    };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  }, [target, ms, run]);
+
+  return shown;
+}
+
+/* Material ripples: a press on anything with the `.state` class (buttons, rows, links) spreads a
+   soft circle out from the finger, and it fades when the finger lifts. Mounted once, in the root layout. */
+export function Ripples() {
+  useEffect(() => {
+    if (reduced()) return;
+    const down = (e: PointerEvent) => {
+      if (e.button !== 0) return;
+      const host = (e.target as Element | null)?.closest<HTMLElement>(".state");
+      if (!host || host.matches(":disabled, [aria-disabled='true']")) return;
+      const box = host.getBoundingClientRect();
+      const x = e.clientX - box.left;
+      const y = e.clientY - box.top;
+      const r = Math.hypot(Math.max(x, box.width - x), Math.max(y, box.height - y));
+      const dot = document.createElement("span");
+      dot.className = "ripple";
+      dot.style.cssText = `left:${x - r}px;top:${y - r}px;width:${r * 2}px;height:${r * 2}px`;
+      host.appendChild(dot);
+      const grow = dot.animate([{ transform: "scale(0.12)" }, { transform: "scale(1)" }], {
+        duration: Math.min(560, 260 + r * 1.2),
+        easing: "cubic-bezier(0.05, 0.7, 0.1, 1)",
+        fill: "forwards",
+      });
+      const release = () => {
+        window.removeEventListener("pointerup", release);
+        window.removeEventListener("pointercancel", release);
+        // let the circle reach most of the way before it fades, so a quick tap still shows
+        const wait = Math.max(0, 140 - (grow.currentTime as number));
+        setTimeout(() => {
+          dot.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 320, easing: "linear", fill: "forwards" }).onfinish = () => dot.remove();
+        }, wait);
+      };
+      window.addEventListener("pointerup", release);
+      window.addEventListener("pointercancel", release);
+    };
+    document.addEventListener("pointerdown", down, { passive: true });
+    return () => document.removeEventListener("pointerdown", down);
+  }, []);
+  return null;
+}
