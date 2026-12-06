@@ -9,9 +9,10 @@ import { Button } from "@/components/ui/Button";
 import { LoadingHero } from "@/components/ui/LoadingHero";
 import { InfoNote } from "@/components/ui/InfoNote";
 import { ErrorNote } from "@/components/ui/bits";
-import { ArrowUpRight, ChevronRight, Download, Swap } from "@/components/ui/icons";
+import { ArrowUpRight, ChevronRight, Download, Spark, Swap } from "@/components/ui/icons";
 import { MoneyProvider, useMoney } from "@/components/ui/money";
 import { Segmented } from "@/components/ui/Segmented";
+import { Shape } from "@/components/ui/Shape";
 import { Sheet } from "@/components/ui/Sheet";
 import { StickyColumn } from "@/components/ui/StickyColumn";
 import { billDate, clock, splitFigure } from "@/lib/format";
@@ -345,6 +346,23 @@ export function ActivityPanel() {
               <Peek mood="searching" className="mt-14">
                 <Summary d={data} onExport={exportCsv} />
               </Peek>
+              {/* the weekly look back lives one tap away (Joshua, 7 Dec: "Activity link + sidebar") */}
+              <Link
+                href="/digest"
+                className="state enter flex items-center gap-3 rounded-[24px] bg-card px-4 py-3.5 shadow-[0_0_0_1px_var(--border),var(--shadow-card)]"
+                style={{ "--i": 1 } as React.CSSProperties}
+              >
+                <Shape name="clover" fill="var(--lavender)" className="size-10">
+                  <span className="grid text-on-lavender">
+                    <Spark size={18} />
+                  </span>
+                </Shape>
+                <span className="min-w-0 flex-1">
+                  <span className="block text-[15px] font-semibold">Your week</span>
+                  <span className="block text-[13px] leading-snug text-muted">Who paid, where it went, and what the rate did.</span>
+                </span>
+                <ChevronRight size={18} className="shrink-0 text-muted" />
+              </Link>
               <InfoNote label="How amounts are shown">
                 Each amount is what it was worth on the day, at the CoinGecko rate then. Your money stays in USDC in your own wallet.
               </InfoNote>

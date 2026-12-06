@@ -4,7 +4,7 @@ import Link from "next/link";
 import { PetAvatar } from "@/components/brand/PetAvatar";
 import { Wordmark } from "@/components/brand/TuxedoCat";
 import { NetworkPill } from "@/components/ui/bits";
-import { Activity, Calculator, Calendar, Flag, Home, Invoice, Person, Plus, Pockets, QrCode, Send, Tax, TrendUp } from "@/components/ui/icons";
+import { Activity, Calculator, Calendar, Flag, Home, Invoice, Person, Plus, Pockets, QrCode, Send, Spark, Tax, TrendUp } from "@/components/ui/icons";
 import { openReceive } from "@/components/receive/ReceiveSheet";
 
 export type NavKey = "home" | "agent" | "afford" | "invoices" | "bills" | "goals" | "activity" | "tax" | "me" | "escrow" | "yield" | "split" | "send" | "digest";
@@ -22,6 +22,7 @@ export const NAV: NavItem[] = [
   { key: "bills", label: "Bills", href: "/bills", Icon: Calendar, where: "desktop" },
   { key: "goals", label: "Goals", href: "/goals", Icon: Flag, where: "desktop" },
   { key: "activity", label: "Activity", href: "/activity", Icon: Activity, where: "desktop" },
+  { key: "digest", label: "Your week", href: "/digest", Icon: Spark, where: "desktop" },
   { key: "yield", label: "Yield", href: "/yield", Icon: TrendUp, where: "desktop" },
   { key: "split", label: "Split", href: "/split", Icon: Pockets, where: "desktop" },
   // opens Activity, the first Money tab
@@ -32,7 +33,7 @@ export const NAV: NavItem[] = [
 ];
 
 /** The phone tab that holds a page (Bills, Goals and Activity live under Money). */
-export const phoneTabFor = (k?: NavKey) => (k === "bills" || k === "goals" || k === "activity" || k === "yield" || k === "split" ? "money" : k);
+export const phoneTabFor = (k?: NavKey) => (k === "bills" || k === "goals" || k === "activity" || k === "yield" || k === "split" || k === "digest" ? "money" : k);
 
 /* Desktop sidebar: a dark panel in both modes.
    During setup no item is active and the items are locked (none of those pages can open yet). */
