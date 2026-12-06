@@ -165,7 +165,8 @@ export function BillsView() {
   const [bills, setBills] = useState<Bill[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [open, setOpen] = useState<Bill | null>(null);
-  const [form, setForm] = useState<{ open: boolean; bill: Bill | null }>({ open: false, bill: null });
+  // ?add=1 (from the + menu) opens the add-a-bill sheet straight away
+  const [form, setForm] = useState<{ open: boolean; bill: Bill | null }>(() => ({ open: params.get("add") === "1", bill: null }));
 
   useEffect(() => {
     if (demo === "loading") return;

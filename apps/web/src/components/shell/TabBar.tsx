@@ -7,7 +7,7 @@ import { NAV, type NavKey } from "./Sidebar";
 
 const ACTIONS = [
   { label: "New invoice", href: "/invoices/new", Icon: Invoice },
-  { label: "Add a bill", href: "/bills/new", Icon: Calendar },
+  { label: "Add a bill", href: "/bills?add=1", Icon: Calendar },
   { label: "Add a goal", href: "/goals/new", Icon: Flag },
   { label: "Can I afford this?", href: "/afford", Icon: Calculator },
 ];
