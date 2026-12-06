@@ -6,7 +6,7 @@ const poppins = Poppins({ variable: "--font-poppins", subsets: ["latin"], weight
 
 export const metadata: Metadata = {
   title: { default: "Pawket", template: "%s · Pawket" },
-  description: "Mindful money, the kakeibo way. Every payment gets a job, and you always know what you can safely spend.",
+  description: "Every penny, with purpose. Financial harmony, in your Pawket: every payment gets a job, and you always know what you can safely spend.",
   applicationName: "Pawket",
 };
 

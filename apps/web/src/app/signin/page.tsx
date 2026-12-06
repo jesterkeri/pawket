@@ -24,15 +24,13 @@ export default function SignInPage() {
           <NetworkPill dark />
         </div>
         <div className="lg:mt-auto lg:max-w-[34rem]">
-          <Suspense>
-            <Pitch />
-          </Suspense>
+          <Pitch />
           <ul className="mt-3.5 grid gap-2 lg:mt-6 lg:gap-3">
             {POINTS.map((p, i) => (
               <li
                 key={p}
                 className="enter flex items-center gap-2.5 text-[13px] leading-[1.35] text-white/92 lg:gap-3 lg:text-[16px]"
-                style={{ "--i": 2 + i } as React.CSSProperties}
+                style={{ "--i": 3 + i } as React.CSSProperties}
               >
                 <HeroTick />
                 {p}
