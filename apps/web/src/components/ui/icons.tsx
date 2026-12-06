@@ -103,6 +103,9 @@ export const Auto = ({ size = 26, className }: P) => (
 export const SignOut = ({ size = 18, className }: P) => (
   <svg {...base(size)} className={className}><path d="M14 4.5H7.5a2 2 0 00-2 2v11a2 2 0 002 2H14" /><path d="M11 12h9M17 8.5l3.5 3.5-3.5 3.5" /></svg>
 );
+export const Palette = ({ size = 20, className }: P) => (
+  <svg {...base(size)} className={className}><path d="M12 3.5a8.5 8.5 0 000 17c1.2 0 1.8-.8 1.8-1.7 0-1.2-1-1.5-1-2.6 0-.9.7-1.6 1.6-1.6h2.1a3.9 3.9 0 003.9-3.9C20.4 6.6 16.6 3.5 12 3.5z" /><circle cx="7.8" cy="11.2" r="1.1" fill="currentColor" stroke="none" /><circle cx="10.4" cy="7.4" r="1.1" fill="currentColor" stroke="none" /><circle cx="15" cy="7.6" r="1.1" fill="currentColor" stroke="none" /></svg>
+);
 export const Cloud = ({ size = 20, className }: P) => (
   <svg {...base(size)} className={className}><path d="M7 18.5h10a4 4 0 00.6-7.95A5.5 5.5 0 006.9 9.6 4.5 4.5 0 007 18.5z" /></svg>
 );

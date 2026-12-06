@@ -37,6 +37,7 @@
   /* Lavender: the second accent (some buttons and badges), always behind dark text */
   --lavender: #cdc0f1;
   --on-lavender: #1d1530;
+  --section: #5d4d93; /* small section labels (Me) */
 
   --good: #2bb673;
   --good-text: #1d7f50;
@@ -132,6 +133,7 @@
     --pk-bills: #3b3d44;
     --pk-tax: #4a3d72;
     --pk-tax-on: #ffffff;
+    --section: #c9bcf2;
     --mi-card: #1a1624;
     --mi-on: #ece6ff;
     --mi-past: rgb(255 255 255 / 0.07);
@@ -183,6 +185,7 @@
   --pk-bills: #3b3d44;
   --pk-tax: #4a3d72;
   --pk-tax-on: #ffffff;
+  --section: #c9bcf2;
   --mi-card: #1a1624;
   --mi-on: #ece6ff;
   --mi-past: rgb(255 255 255 / 0.07);
@@ -228,6 +231,7 @@
   --color-amber-text: var(--amber-text);
   --color-lavender: var(--lavender);
   --color-on-lavender: var(--on-lavender);
+  --color-section: var(--section);
   --color-good: var(--good);
   --color-good-text: var(--good-text);
   --color-error: var(--error);
@@ -1543,9 +1547,25 @@ body {
   }
 }
 
-/* ------------------------------------------------------------------ the night effect
+/* ------------------------------------------------------------------ the sky
+   Clouds drift across the top of the wash all day (Joshua, 6 Dec: "add clouds to day time too but
+   without the stars"): white by day in light mode, faint grey ones in dark mode.
    After 7 pm (html[data-daypart="night"]): the wash turns to dusk in light mode and to a deep indigo
-   night in dark mode, with stars and slow clouds at the top (components/shell/NightSky). */
+   night in dark mode, and the stars and the odd shooting star come out (components/shell/NightSky). */
+:root {
+  --cloud-top: rgb(255 255 255 / 0.88);
+  --cloud-under: rgb(196 200 220 / 0.7);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --cloud-top: rgb(176 178 198 / 0.32);
+    --cloud-under: rgb(62 64 78 / 0.34);
+  }
+}
+:root[data-theme="dark"] {
+  --cloud-top: rgb(176 178 198 / 0.32);
+  --cloud-under: rgb(62 64 78 / 0.34);
+}
 :root[data-daypart="night"] {
   --wash:
     radial-gradient(80% 24% at 15% 100%, rgb(130 100 210 / 0.32) 0%, rgb(130 100 210 / 0) 100%),
@@ -1580,7 +1600,6 @@ body {
 }
 
 .night-sky {
-  display: none;
   position: absolute;
   inset: 0 0 auto 0;
   height: 460px;
@@ -1590,8 +1609,15 @@ body {
   /* the sky fades out before the middle of the page */
   mask-image: linear-gradient(180deg, #000 0%, #000 45%, transparent 100%);
 }
-:root[data-daypart="night"] .night-sky {
+/* stars and shooting stars only after dark */
+.night-stars,
+.night-meteor {
+  display: none;
+}
+:root[data-daypart="night"] :is(.night-stars, .night-meteor) {
   display: block;
+}
+:root[data-daypart="night"] .night-stars {
   animation: night-in 1.2s var(--ease-standard) both;
 }
 @keyframes night-in {

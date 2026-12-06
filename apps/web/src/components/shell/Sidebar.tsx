@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { PetAvatar } from "@/components/brand/PetAvatar";
 import { Wordmark } from "@/components/brand/TuxedoCat";
 import { NetworkPill } from "@/components/ui/bits";
 import { Activity, Calculator, Calendar, Flag, Home, Invoice, Person, Plus, Tax } from "@/components/ui/icons";
@@ -64,9 +65,8 @@ export function Sidebar({ active, locked = false, user }: { active?: NavKey; loc
         <NetworkPill dark long />
         {user && (
           <div className="flex items-center gap-3">
-            <span className="grid size-10 shrink-0 place-items-center rounded-full bg-white/12 text-[14px] font-semibold">
-              {user.name.split(" ").map((p) => p[0]).join("").slice(0, 2)}
-            </span>
+            {/* your Pawket is your avatar */}
+            <PetAvatar size={40} className="bg-white/12" />
             <span className="min-w-0">
               <span className="block truncate text-[14px] font-semibold">{user.name}</span>
               <span className="block truncate text-[12px] text-on-tux-muted">{user.email}</span>

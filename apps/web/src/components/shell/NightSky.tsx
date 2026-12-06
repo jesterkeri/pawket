@@ -5,8 +5,9 @@ import type { CSSProperties } from "react";
    brightness and slight colour that scintillate unevenly, each at its own pace; a few bright ones
    with a faint halo; soft cumulus clouds with fluffy edges (lit on top, darker underneath) that pass in front of
    the stars and drift across in a couple of minutes; now and then a faint shooting star. No moon:
-   the greeting already shows one. It sits inside the wash, behind every card, and only shows when
-   <html data-daypart="night">. Reduced motion: a still sky. */
+   the greeting already shows one. It sits inside the wash, behind every card. The clouds stay out
+   all day (Joshua, 6 Dec); the stars and the shooting star only show when <html data-daypart="night">.
+   Reduced motion: a still sky. */
 
 type Star = { x: number; y: number; r: number; o: number; c: string; d: number; t: number };
 
