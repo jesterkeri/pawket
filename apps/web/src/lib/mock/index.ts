@@ -500,8 +500,15 @@ export async function mockSaveBill(input: BillInput, opts: { fail?: boolean } = 
   return { ok: true, bill };
 }
 
-export async function mockMarkBillPaid(id: string, opts: { fail?: boolean } = {}): Promise<{ ok: true; id: string } | { ok: false; reason: string }> {
+/** Marks a bill paid; the next due date moves on by one cycle (a one-off stays where it is). */
+export async function mockMarkBillPaid(
+  bill: Pick<Bill, "id" | "dueDate" | "repeat">,
+  opts: { fail?: boolean } = {},
+): Promise<{ ok: true; id: string; nextDueDate: string } | { ok: false; reason: string }> {
   await wait(500);
   if (opts.fail) return { ok: false, reason: "We couldn’t mark it paid. Try again." };
-  return { ok: true, id };
+  const d = new Date(`${bill.dueDate}T12:00:00Z`);
+  if (bill.repeat === "monthly") d.setUTCMonth(d.getUTCMonth() + 1);
+  if (bill.repeat === "yearly") d.setUTCFullYear(d.getUTCFullYear() + 1);
+  return { ok: true, id: bill.id, nextDueDate: d.toISOString().slice(0, 10) };
 }

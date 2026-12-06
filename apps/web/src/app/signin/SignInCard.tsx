@@ -15,6 +15,7 @@ export function SignInCard() {
   const [busy, setBusy] = useState<"google" | "email" | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [address, setAddress] = useState("");
+  const mood = error ? "oops" : busy ? "watching" : mode === "sent" ? "happy" : "hello";
   const validEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(address);
 
   const done = (email: string) => {
@@ -42,7 +43,7 @@ export function SignInCard() {
   return (
     /* host: the cat's head sits behind the card, its paws in front, on the rim */
     <div className="enter relative w-full max-w-[440px]" style={{ "--i": 2 } as React.CSSProperties}>
-      <CatHead className="pointer-events-none absolute -top-[88px] right-[22px] z-0 h-[94px] w-[112px]" />
+      <CatHead mood={mood} className="pointer-events-none absolute -top-[88px] right-[22px] z-0 h-[94px] w-[112px]" />
       <div className="card relative z-[1] p-6 lg:p-9">
 
       {mode === "sent" ? (
@@ -105,7 +106,7 @@ export function SignInCard() {
 
       <p className="mt-5 text-center text-[13px] text-muted">Pawket never holds your money or your keys.</p>
       </div>
-      <CatPaws className="pointer-events-none absolute -top-[7.5px] right-[22px] z-[2] h-[19.4px] w-[112px]" />
+      <CatPaws mood={mood} className="pointer-events-none absolute -top-[7.5px] right-[22px] z-[2] h-[19.4px] w-[112px]" />
     </div>
   );
 }

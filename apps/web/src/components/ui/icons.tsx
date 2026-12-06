@@ -105,3 +105,9 @@ export const Spark = ({ size = 18, className }: P) => (
 export const Bell = ({ size = 22, className }: P) => (
   <svg {...base(size)} className={className}><path d="M6 16.5V11a6 6 0 0112 0v5.5l1.5 2h-15z" /><path d="M10 20.5a2.2 2.2 0 004 0" /></svg>
 );
+export const CreditCard = ({ size = 18, className }: P) => (
+  <svg {...base(size)} className={className}><rect x="3" y="5.5" width="18" height="13" rx="2.5" /><path d="M3 10h18M7 15h3" /></svg>
+);
+export const TrendUp = ({ size = 16, className }: P) => (
+  <svg {...base(size)} className={className}><path d="M4 16l5-5 4 4 7-7M15 8h5v5" /></svg>
+);

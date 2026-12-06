@@ -1,12 +1,16 @@
 "use client";
 
-import { useId, useLayoutEffect, useRef, useState } from "react";
-import { CatHead, CatPaws } from "@/components/brand/PeekingCat";
+import { useId, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
+import { CatLink } from "@/components/brand/Peek";
+import { CatPaws } from "@/components/brand/PeekingCat";
+import { moodForHour } from "@/components/brand/moods";
 import { Calculator } from "@/components/ui/icons";
 import { Sheet } from "@/components/ui/Sheet";
 import { BalanceSheet } from "./BalanceSheet";
 import { clock, currencySymbol, money, splitFigure, usdc } from "@/lib/format";
 import type { HomeSummary } from "@/lib/mock";
+
+const noop = () => () => {};
 
 /* The card's outline: a rounded rectangle with a filleted bite around the round button in the
    bottom-right corner. The button's centre sits `c` in from both edges; the bite has radius `rn`;
@@ -87,6 +91,8 @@ export function Hero({ data }: { data: HomeSummary }) {
   const fig = splitFigure(showUsd ? data.availableUsdc : data.availableLocal);
   const sym = showUsd ? "$" : currencySymbol(cur);
   const empty = data.availableUsdc === 0 && data.setAsideUsdc === 0;
+  const hour = useSyncExternalStore(noop, () => new Date().getHours(), () => -1);
+  const mood = empty ? "sleepy" : moodForHour(hour);
   const total = data.availableUsdc + data.setAsideUsdc;
   const freeShare = total ? Math.max(4, Math.round((data.availableUsdc / total) * 100)) : 0;
   const rateLine = `${currencySymbol(cur)}${data.rate.usdcToLocal.toLocaleString("en-US", { minimumFractionDigits: 2 })}`;
@@ -94,7 +100,7 @@ export function Hero({ data }: { data: HomeSummary }) {
   return (
     <div className="relative h-full">
       {/* the cat peeks over the hero: head behind it, paws on its rim */}
-      <CatHead className="pointer-events-none absolute -top-[84px] right-[34px] z-0 h-[90px] w-[107px]" />
+      <CatLink mood={mood} />
 
       <div ref={box} className="relative isolate z-[1] flex h-full min-h-[248px] flex-col p-6 text-on-tux lg:min-h-[280px] lg:p-7">
         <Surface w={size.w} h={size.h} />
@@ -186,7 +192,7 @@ export function Hero({ data }: { data: HomeSummary }) {
         </button>
       </div>
 
-      <CatPaws className="pointer-events-none absolute -top-[7px] right-[34px] z-[2] h-[18.5px] w-[107px]" />
+      <CatPaws mood={mood} className="pointer-events-none absolute -top-[7px] right-[34px] z-[2] h-[18.5px] w-[107px]" />
 
       <Sheet open={how} onClose={() => setHow(false)} title="Your balance">
         <BalanceSheet data={data} />

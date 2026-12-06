@@ -3,7 +3,7 @@ import { Wordmark } from "@/components/brand/TuxedoCat";
 import { NetworkPill } from "@/components/ui/bits";
 import { Activity, Calculator, Calendar, Flag, Home, Invoice, Plus, Settings, Tax } from "@/components/ui/icons";
 
-export type NavKey = "home" | "afford" | "invoices" | "bills" | "goals" | "activity" | "tax" | "settings";
+export type NavKey = "home" | "agent" | "afford" | "invoices" | "bills" | "goals" | "activity" | "tax" | "settings";
 
 /* Pawket has more sections than Caracal. Desktop lists them all; the phone tab bar keeps five
    (phone: true) and reaches the rest from Home and the + menu. Pockets have no page of their own

@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useRef, useState, type FormEvent } from "react";
+import { Peek } from "@/components/brand/Peek";
 import { CatTile } from "@/components/brand/TuxedoCat";
 import { Button } from "@/components/ui/Button";
 import { ErrorNote } from "@/components/ui/bits";
@@ -161,6 +162,7 @@ export function AffordView() {
       if (window.matchMedia("(max-width: 1023px)").matches) result.current?.scrollIntoView({ behavior: "smooth", block: "start" });
     });
 
+  const mood = error ? "oops" : busy ? "thinking" : answer ? (answer.verdict === "yes" ? "happy" : answer.verdict === "no" ? "oops" : "thinking") : "peek";
   const value = Number(amount.replace(/[^\d.]/g, ""));
   const ok = value > 0;
 
@@ -198,7 +200,8 @@ export function AffordView() {
 
       <div className="mt-8 grid grid-cols-[minmax(0,1fr)] gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)] lg:items-start lg:gap-6">
         {/* the question */}
-        <form onSubmit={check} className="card enter p-5 lg:sticky lg:top-8 lg:p-6" style={{ "--i": 1 } as React.CSSProperties}>
+        <Peek mood={mood} className="mt-14 lg:sticky lg:top-24">
+        <form onSubmit={check} className="card enter p-5 lg:p-6" style={{ "--i": 1 } as React.CSSProperties}>
           <label htmlFor="afford-amount" className="text-[13px] font-medium text-muted">
             How much is it?
           </label>
@@ -253,9 +256,10 @@ export function AffordView() {
             Check
           </Button>
         </form>
+        </Peek>
 
         {/* the answer */}
-        <div ref={result} className="min-w-0 scroll-mt-6">
+        <div ref={result} className="min-w-0 scroll-mt-6 lg:mt-14">
           {error ? (
             <div className="card p-5">
               <ErrorNote>{error} Nothing was spent or moved.</ErrorNote>
