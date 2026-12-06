@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { getWeather } from "@/lib/mock";
 
 const reduced = () => typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
@@ -50,6 +51,44 @@ export function DayPartClock() {
     set();
     const id = setInterval(set, 60000);
     return () => clearInterval(id);
+  }, []);
+  return null;
+}
+
+/* Sets <html data-weather> from the user's city (rain, harmattan, snow or clear), for the sky and
+   the cat. ?weather= pins it for previews. Remembered for the tab so the next page paints with it.
+   "Show the weather" off in Settings (localStorage pawket-weather = "off") turns it all off. */
+export function WeatherClock() {
+  useEffect(() => {
+    const root = document.documentElement;
+    const q = new URLSearchParams(window.location.search).get("weather");
+    if (q === "clear" || q === "rain" || q === "harmattan" || q === "snow") {
+      root.dataset.weather = q;
+      return;
+    }
+    let off = false;
+    try {
+      off = localStorage.getItem("pawket-weather") === "off";
+    } catch {}
+    if (off) {
+      delete root.dataset.weather;
+      return;
+    }
+    let live = true;
+    const load = () =>
+      getWeather().then((w) => {
+        if (!live) return;
+        root.dataset.weather = w.kind;
+        try {
+          sessionStorage.setItem("pawket-weather-now", w.kind);
+        } catch {}
+      });
+    load();
+    const id = setInterval(load, 30 * 60000); // every half hour
+    return () => {
+      live = false;
+      clearInterval(id);
+    };
   }, []);
   return null;
 }

@@ -47,6 +47,13 @@ export function CatHead({ className = "", style, mood = "peek", prop }: Props) {
   return (
     <svg viewBox="0 -6 150 126" overflow="visible" className={`cat ${className}`} data-mood={mood} data-prop={prop} style={style} aria-hidden>
       <Pencil id={id} />
+      {/* rain: a lavender umbrella held over the head (its handle runs down behind the head) */}
+      <g className="cat-umbrella">
+        <path d="M75 22 L75 96" stroke="var(--pc-line)" strokeWidth={3} strokeLinecap="round" />
+        <path d="M20 22 Q75 -30 130 22 Q120.8 16 111.6 22 Q102.4 16 93.2 22 Q84 16 75 22 Q66 16 56.8 22 Q47.6 16 38.4 22 Q29.2 16 20 22 Z" fill="var(--lavender)" stroke="var(--pc-line)" strokeWidth={2} strokeLinejoin="round" />
+        <path d="M75 -4 Q60 6 56.8 22 M75 -4 Q90 6 93.2 22" fill="none" stroke="var(--pc-line)" strokeWidth={1.4} opacity={0.5} />
+        <path d="M75 -4 L75 -11" stroke="var(--pc-line)" strokeWidth={2.4} strokeLinecap="round" />
+      </g>
       <g className="cat-head">
         <g className="cat-ear-l">
           <path d={earL} fill="var(--pc-fur)" />
@@ -97,6 +104,16 @@ export function CatHead({ className = "", style, mood = "peek", prop }: Props) {
         <g className="cat-yawn">
           <ellipse cx={75} cy={117} rx={6} ry={7} fill="#3a1717" />
           <ellipse cx={75} cy={121} rx={3.8} ry={2.4} fill="var(--pc-ear)" />
+        </g>
+        {/* snow: flakes settled on the ears and the top of the head */}
+        <g className="cat-snowcap" fill="#ffffff" stroke="rgb(120 130 160 / 0.45)" strokeWidth={0.8}>
+          <circle cx={31} cy={33} r={3.6} />
+          <circle cx={37} cy={40} r={2.6} />
+          <circle cx={119} cy={33} r={3.6} />
+          <circle cx={113} cy={40} r={2.6} />
+          <circle cx={66} cy={60} r={3} />
+          <circle cx={75} cy={57} r={3.8} />
+          <circle cx={84} cy={60} r={2.8} />
         </g>
       </g>
       <g className="cat-zzz" fill="var(--pc-z)" fontWeight={700}>

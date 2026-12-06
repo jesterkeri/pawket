@@ -1,6 +1,7 @@
 "use client";
 
 import { NightSky } from "@/components/shell/NightSky";
+import { WeatherSky } from "@/components/shell/WeatherSky";
 import { OrderContent, segRadius } from "@/components/pockets/OrderList";
 import { useState, useSyncExternalStore, type ReactNode } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -70,6 +71,7 @@ export function SetupFlow() {
   return (
     <div className="wash flex min-h-dvh">
       <NightSky />
+      <WeatherSky />
       <Sidebar locked user={user} />
 
       {step < 0 ? (

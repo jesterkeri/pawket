@@ -1522,3 +1522,184 @@ body {
     display: none;
   }
 }
+
+/* ------------------------------------------------------------------ weather (html[data-weather])
+   Rain, harmattan or snow over the wash, behind every card (components/shell/WeatherSky), and the
+   cat reacts: an umbrella in the rain, a squint in the harmattan dust, snow on its ears. */
+:root {
+  --rain: rgb(84 96 132 / 0.42);
+  --overcast: rgb(92 100 124 / 0.2);
+  --haze: rgb(226 182 120 / 0.34);
+  --dust: rgb(196 150 92 / 0.7);
+  --flake: #ffffff;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --rain: rgb(196 208 255 / 0.32);
+    --overcast: rgb(6 8 16 / 0.4);
+    --haze: rgb(150 108 58 / 0.26);
+    --dust: rgb(214 170 110 / 0.5);
+    --flake: rgb(240 244 255 / 0.95);
+  }
+}
+:root[data-theme="dark"] {
+  --rain: rgb(196 208 255 / 0.32);
+  --overcast: rgb(6 8 16 / 0.4);
+  --haze: rgb(150 108 58 / 0.26);
+  --dust: rgb(214 170 110 / 0.5);
+  --flake: rgb(240 244 255 / 0.95);
+}
+
+.weather-sky {
+  position: absolute;
+  inset: 0 0 auto 0;
+  height: 560px;
+  z-index: -1;
+  pointer-events: none;
+  overflow: hidden;
+  mask-image: linear-gradient(180deg, #000 0%, #000 50%, transparent 100%);
+}
+.weather-sky > div {
+  position: absolute;
+  inset: 0;
+  display: none;
+}
+:root:is([data-weather="rain"], [data-weather="snow"]) .wx-overcast {
+  display: block;
+  background: linear-gradient(180deg, var(--overcast), transparent 85%);
+}
+:root[data-weather="snow"] .wx-overcast {
+  opacity: 0.6;
+}
+:root[data-weather="rain"] .wx-rain,
+:root[data-weather="harmattan"] .wx-haze,
+:root[data-weather="harmattan"] .wx-dust,
+:root[data-weather="snow"] .wx-snow {
+  display: block;
+}
+/* the weather hides some of the night sky, as it would */
+:root[data-weather="rain"] .night-stars {
+  opacity: 0.12;
+}
+:root[data-weather="snow"] .night-stars {
+  opacity: 0.25;
+}
+:root[data-weather="harmattan"] .night-stars {
+  opacity: 0.45;
+}
+:root[data-weather="rain"] .night-meteor,
+:root[data-weather="snow"] .night-meteor {
+  display: none;
+}
+
+/* rain: fine streaks slanting down */
+.wx-rain i {
+  position: absolute;
+  top: -40px;
+  width: 1.3px;
+  border-radius: 1px;
+  background: linear-gradient(180deg, transparent, var(--rain));
+  rotate: 12deg;
+  animation: rain-fall 0.8s linear infinite;
+}
+@keyframes rain-fall {
+  to {
+    translate: -130px 620px;
+  }
+}
+
+/* harmattan: a warm haze from the top, and fine dust drifting sideways */
+.wx-haze {
+  background:
+    radial-gradient(70% 40% at 70% 0%, var(--haze), transparent 75%),
+    linear-gradient(180deg, var(--haze), transparent 80%);
+}
+.wx-dust i {
+  position: absolute;
+  border-radius: 50%;
+  background: var(--dust);
+  filter: blur(0.6px);
+  animation: dust-drift 24s linear infinite;
+}
+@keyframes dust-drift {
+  0% {
+    translate: 0 0;
+    opacity: 0;
+  }
+  10% {
+    opacity: 1;
+  }
+  50% {
+    translate: 60px -10px;
+  }
+  90% {
+    opacity: 1;
+  }
+  100% {
+    translate: 120px 4px;
+    opacity: 0;
+  }
+}
+
+/* snow: flakes swaying down */
+.wx-snow i {
+  position: absolute;
+  top: -20px;
+  border-radius: 50%;
+  background: var(--flake);
+  box-shadow: 0 0 2px rgb(120 130 170 / 0.4);
+  animation: snow-fall 11s linear infinite;
+}
+@keyframes snow-fall {
+  0% {
+    translate: 0 0;
+  }
+  25% {
+    translate: 14px 150px;
+  }
+  50% {
+    translate: -6px 300px;
+  }
+  75% {
+    translate: 16px 450px;
+  }
+  100% {
+    translate: 0 600px;
+  }
+}
+
+/* the cat */
+.cat .cat-umbrella,
+.cat .cat-snowcap {
+  opacity: 0;
+}
+:root[data-weather="rain"] .cat .cat-umbrella {
+  opacity: 1;
+  transform-box: fill-box;
+  transform-origin: 50% 100%;
+  rotate: -8deg;
+  animation: cat-umbrella 3.6s ease-in-out infinite;
+}
+@keyframes cat-umbrella {
+  50% {
+    rotate: -4deg;
+  }
+}
+:root[data-weather="snow"] .cat .cat-snowcap {
+  opacity: 1;
+}
+/* a squint against the dust (eyes narrowed, not closed) */
+:root[data-weather="harmattan"] .cat .cat-eye {
+  scale: 1 0.6;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .wx-rain,
+  .wx-dust,
+  .wx-snow {
+    display: none !important;
+  }
+  .cat .cat-umbrella {
+    animation: none !important;
+  }
+}
