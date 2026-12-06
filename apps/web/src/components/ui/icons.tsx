@@ -102,3 +102,6 @@ export const Close = ({ size = 20, className }: P) => (
 export const Spark = ({ size = 18, className }: P) => (
   <svg {...base(size)} className={className}><path d="M12 3.5l1.9 5.6 5.6 1.9-5.6 1.9L12 18.5l-1.9-5.6L4.5 11l5.6-1.9z" /></svg>
 );
+export const Bell = ({ size = 22, className }: P) => (
+  <svg {...base(size)} className={className}><path d="M6 16.5V11a6 6 0 0112 0v5.5l1.5 2h-15z" /><path d="M10 20.5a2.2 2.2 0 004 0" /></svg>
+);

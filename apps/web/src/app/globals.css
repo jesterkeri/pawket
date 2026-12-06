@@ -58,6 +58,8 @@
   --pk-goals-on: #0b0b0c;
   --pk-buffer: #f5f4f0;
   --pk-buffer-on: #0b0b0c;
+  --pk-spend: #141416;
+  --pk-spend-on: #ffffff;
 
   /* Money in card (Home): a soft lavender container; past months pale, this month charcoal */
   --mi-card: #eeeaf9;

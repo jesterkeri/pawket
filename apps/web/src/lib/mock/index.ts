@@ -49,6 +49,8 @@ export type Pocket = {
   localValue: number;
   /** What the pocket is aiming for right now (bills due this month, this quarter's tax...). None for Spend. */
   targetUsdc?: number;
+  /** What the target is, for display: "due this month", "this quarter's estimate"... */
+  targetLabel?: string;
   /** Share of each payment, as set by the funding order and the bills/goals it covers. */
   sharePercent: number;
 };
@@ -252,10 +254,10 @@ const HOME_READY: HomeSummary = {
   nextBill: { id: "bill_internet", name: "Internet", amount: 28000, currency: "NGN", dueDate: "2026-12-09", status: "covered", daysUntil: 3 },
   billsLeftThisMonth: 4,
   pockets: [
-    { kind: "bills", balanceUsdc: 860, localValue: ng(860), targetUsdc: 1020, sharePercent: 40 },
-    { kind: "tax", balanceUsdc: 410, localValue: ng(410), targetUsdc: 600, sharePercent: 15 },
-    { kind: "goals", balanceUsdc: 520, localValue: ng(520), targetUsdc: 900, sharePercent: 10 },
-    { kind: "buffer", balanceUsdc: 300, localValue: ng(300), targetUsdc: 1200, sharePercent: 5 },
+    { kind: "bills", balanceUsdc: 860, localValue: ng(860), targetUsdc: 1020, targetLabel: "due this month", sharePercent: 40 },
+    { kind: "tax", balanceUsdc: 410, localValue: ng(410), targetUsdc: 600, targetLabel: "this quarter’s estimate", sharePercent: 15 },
+    { kind: "goals", balanceUsdc: 520, localValue: ng(520), targetUsdc: 900, targetLabel: "what your goals need by now", sharePercent: 10 },
+    { kind: "buffer", balanceUsdc: 300, localValue: ng(300), targetUsdc: 1200, targetLabel: "one month of costs", sharePercent: 5 },
     { kind: "spend", balanceUsdc: 412.8, localValue: ng(412.8), sharePercent: 30 },
   ],
   goalAlert: { goalId: "goal_laptop", text: "A rate change means your laptop goal is now ₦12,000 short." },

@@ -59,6 +59,7 @@ export function TabBar({ active }: { active: NavKey }) {
           <ul
             role="menu"
             aria-label="Quick actions"
+            aria-hidden={!open}
             className={`absolute bottom-[70px] right-0 flex flex-col items-end gap-2 ${open ? "" : "pointer-events-none"}`}
           >
             {ACTIONS.map(({ label, href, Icon }, i) => (
