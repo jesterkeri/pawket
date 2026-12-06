@@ -153,12 +153,11 @@ EARS = {
         inner=[((30, 82), (22, 58), (22, 32), (26, 18)), ((26, 18), (40, 28), (52, 46), (58, 63)), ((58, 63), (48, 68), (38, 74), (30, 82))],
         floof=[(36, 78, 37, 48, 3, 39), (42, 76, 44, 52, 2.5, 40)],
     ),
-    "semi": dict(  # border collie: the ear stands, then its top third folds forward with the tip toward the eye
-        outer=[((24, 92), (22, 72), (24, 56), (28, 48)), ((28, 48), (36, 43), (48, 42), (58, 47)), ((58, 47), (61, 56), (63, 61), (64, 66)), ((64, 66), (50, 72), (36, 82), (24, 92))],
+    "semi": dict(  # border collie: the ear stands to a rounded peak, then folds forward with the tip toward the eye
+        outer=[((24, 92), (20, 70), (22, 52), (32, 40)), ((32, 40), (40, 33), (52, 35), (60, 46)), ((60, 46), (62, 54), (63, 60), (64, 66)), ((64, 66), (50, 72), (36, 82), (24, 92))],
         inner=[((32, 84), (31, 74), (33, 65), (38, 60)), ((38, 60), (46, 61), (53, 63), (58, 67)), ((58, 67), (48, 71), (40, 77), (32, 84))],
-        # the folded-over top: the back of the ear, a shade lighter so the fold reads
-        tip=[((29, 50), (38, 54), (50, 55), (58, 49)), ((58, 49), (57, 58), (51, 66), (46, 69)), ((46, 69), (41, 68), (35, 62), (31, 56)), ((31, 56), (29.5, 54), (29, 52), (29, 50))],
-        crease=[((30, 51), (38, 55.5), (49, 56), (57, 50))],
+        tip=[((32, 42), (41, 45), (52, 45), (60, 47)), ((60, 47), (58, 56), (53, 64), (48, 71)), ((48, 71), (43, 68), (37, 58), (33, 48)), ((33, 48), (32.5, 46), (32, 44), (32, 42))],
+        crease=[((33, 43), (41, 46.5), (51, 46.5), (59, 48))],
         floof=[],
         line_parts=3,
     ),
@@ -169,7 +168,7 @@ EARS = {
         line_parts=2,
     ),
     "rabbit_lop": dict(  # the lop's crown: ears rise into a dome on top of the head, then hang long past the cheeks
-        outer=[((66, 58), (58, 36), (34, 34), (20, 52)), ((20, 52), (8, 70), (4, 104), (10, 126)), ((10, 126), (16, 140), (32, 140), (38, 126)), ((38, 126), (44, 104), (54, 80), (66, 58))],
+        outer=[((57, 62), (50, 42), (30, 40), (18, 54)), ((18, 54), (6, 72), (3, 104), (9, 126)), ((9, 126), (15, 140), (30, 140), (35, 126)), ((35, 126), (36, 104), (42, 82), (57, 62))],
         inner=None,
         floof=[],
         line_parts=4,
@@ -240,8 +239,8 @@ TABBY_SIDES = " ".join([
     stroke([((120, 96), (124, 94), (126, 92), (128, 90))], 44), stroke([((118, 102), (123, 101), (126, 100), (129, 99))], 45),
 ])
 SERVAL_STRIPES = " ".join([
-    stroke([((63, 84), (62, 76), (62, 68), (63, 61))], 46), stroke([((70, 82), (69, 74), (69, 66), (70, 59))], 47),
-    stroke([((80, 82), (81, 74), (81, 66), (80, 59))], 48), stroke([((87, 84), (88, 76), (88, 68), (87, 61))], 92),
+    stroke([((64, 82), (63, 76), (63, 70), (64, 64))], 46), stroke([((70, 80), (69.5, 73), (70, 67), (71, 61))], 47),
+    stroke([((79.5, 79), (80, 73), (80.5, 68), (80, 62))], 48), stroke([((86, 83), (87, 77), (86.5, 71), (85.5, 65))], 92),
 ])
 SERVAL_TEARS = " ".join([stroke([((47, 104), (45, 108), (44, 111), (43, 114))], 49), stroke([((103, 104), (105, 108), (106, 111), (107, 114))], 50)])
 SERVAL_SPOTS = " ".join([spot(56, 76, 3.2, 4.2, 51), spot(94, 76, 3.2, 4.2, 52), spot(47, 86, 2.6, 3.2, 53), spot(103, 86, 2.6, 3.2, 54), spot(62, 66, 2.2, 2.8, 55), spot(88, 66, 2.2, 2.8, 56), spot(34, 98, 2.4, 3, 57), spot(116, 98, 2.4, 3, 58)])
@@ -285,7 +284,7 @@ def ears(kind, seed, dx=0):
     return out
 
 
-def mane(cx=75, cy=108, rx=70, ry=58, spikes=26, seed=120):
+def mane(cx=75, cy=110, rx=66, ry=54, spikes=26, seed=120):
     """A shaggy mane behind the head: a ring of fur tufts, longest at the cheeks."""
     rnd = random.Random(seed)
     pts = []
@@ -293,7 +292,9 @@ def mane(cx=75, cy=108, rx=70, ry=58, spikes=26, seed=120):
     for i in range(n):
         a = 2 * math.pi * i / n
         side = abs(math.cos(a))  # 1 at the cheeks, 0 at the top and bottom
-        r = (1.0 + 0.12 * side) * (1.0 if i % 2 == 0 else 0.86 - 0.06 * side) * (1 + rnd.uniform(-0.03, 0.03))
+        low = max(0.0, math.sin(a) + 0.35)  # 0 over the top of the head, more toward the cheeks and below
+        spike = min(1.0, low) * (0.35 + 0.65 * side)
+        r = (0.9 + 0.2 * spike) * (1.0 if i % 2 == 0 else 1 - 0.16 * spike) * (1 + rnd.uniform(-0.03, 0.03) * spike)
         pts.append((cx + rx * r * math.cos(a), cy + ry * r * math.sin(a)))
     segs = [(pts[i], pts[i], pts[(i + 1) % n], pts[(i + 1) % n]) for i in range(n)]
     return {"back": plain(segs), "backLine": fur(segs, amp=0.9, wave=3.4, seed=seed, closed=True)}
@@ -324,11 +325,30 @@ LIGHT_LID = "#4a3f3a"
 PETS = []
 
 
+def weather_fit(kind, dx, face_top):
+    """Snow on this animal's own ear tips and crown; the umbrella clears its tallest point."""
+    e = EARS[kind]
+    outer = [tuple((x + dx, y) for x, y in seg) for seg in e["outer"]]
+    pts = sample(outer)
+    tx, ty = min(pts, key=lambda q: q[1])
+    high = ty
+    if e.get("tip"):
+        high = min(high, min(q[1] for q in sample([tuple((x + dx, y) for x, y in seg) for seg in e["tip"]])))
+    inward = 1 if tx < 75 else -1
+    snow = [[round(tx + 1 * inward, 1), round(ty + 5, 1), 3.6], [round(tx + 6 * inward, 1), round(ty + 12, 1), 2.6]]
+    snow += [[round(150 - x, 1), y, r] for x, y, r in snow]
+    snow += [[66, round(face_top - 1, 1), 3], [75, round(face_top - 4, 1), 3.8], [84, round(face_top - 1, 1), 2.8]]
+    return {"snow": snow, "umbrellaDy": round(min(0.0, high - 27), 1)}
+
+
 def pet(pid, name, kind, breed, vars, ear_kind, marks=(), lines=(), nose=CAT_NOSE, whiskers=True, face_args=None, seed=3, back=None, eye_style="round", ear_dx=0):
     d = {"id": pid, "name": name, "kind": kind, "breed": breed, "vars": vars, "nose": nose, "whiskers": WHISKERS if whiskers else ""}
     d.update(back or {"back": "", "backLine": ""})
     d["eyeStyle"] = eye_style
     d.update(ears(ear_kind, seed, ear_dx))
+    fa = face_args or {}
+    shape = fa.get("shape") or ellipse(75, fa.get("cy", 110), fa.get("rx", 57), fa.get("ry", 49))
+    d.update(weather_fit(ear_kind, ear_dx, min(q[1] for q in sample(shape))))
     d.update(face(**(face_args or {})))
     d["marks"] = [{"d": m, "fill": f} for m, f in marks]
     d["lines"] = [{"d": l, "stroke": s, "width": w} for l, s, w in lines]
@@ -341,7 +361,7 @@ pet("british", "British Shorthair", "cat", "British Shorthair",
     "small_round", marks=[(MUZZLE, "mark")], face_args={"rx": 65, "ry": 50}, seed=4)
 pet("serval", "Serval", "cat", "Serval",
     {"--pc-fur": "#d8a560", "--pc-mark": "#f4e6cc", "--pc-dark": "#2a1d12", "--pc-ear": "#fbf7ef", "--pc-eye": "#d4b13a", "--pc-nose": "#b5705a", "--pc-lid": "#3a2a1a", "--pc-floof": "#ffffff", "--pc-paw": "#e2b574", "--pc-whisker": "rgb(255 255 255 / 0.8)"},
-    "serval", marks=[(MUZZLE, "mark"), (SERVAL_SPOTS, "dark")], lines=[(SERVAL_STRIPES, "dark", 2.6), (SERVAL_TEARS, "dark", 2.2)],
+    "serval", marks=[(MUZZLE, "mark"), (SERVAL_SPOTS, "dark")], lines=[(SERVAL_STRIPES, "dark", 1.8), (SERVAL_TEARS, "dark", 2)],
     face_args={"shape": wedge(w=43, top=60, chin_w=22)}, seed=5, ear_dx=10)
 pet("mainecoon", "Maine Coon", "cat", "Silver tabby Maine Coon",
     {"--pc-fur": "#8e9298", "--pc-mark": "#eef0f2", "--pc-dark": "#2c2f34", "--pc-ear": "#dcb3ae", "--pc-eye": "#7fae3a", "--pc-nose": "#b97a74", "--pc-lid": "#eef0f2", "--pc-floof": "#f3f4f6", "--pc-paw": "#e2e4e7", "--pc-whisker": "rgb(255 255 255 / 0.85)"},
@@ -349,10 +369,10 @@ pet("mainecoon", "Maine Coon", "cat", "Silver tabby Maine Coon",
     face_args={"shape": wedge(w=52, top=60, chin_w=34, chin_y=140)}, seed=6, back=mane(), eye_style="aura", ear_dx=4)
 pet("persian", "Persian", "cat", "White Persian",
     {"--pc-fur": "#f7f4ef", "--pc-ear": "#f0b8b4", "--pc-eye": "#4f9be6", "--pc-nose": "#e9a3a0", "--pc-lid": LIGHT_LID, "--pc-floof": "#d9d2c8", "--pc-paw": "#fbf9f5", "--pc-whisker": "rgb(150 140 130 / 0.55)", "--pc-dark": "#d9d2c8"},
-    "small_round", lines=[(FLUFF_TOP, "dark", 1.5), (FLUFF_SIDES, "dark", 1.5)], face_args={"rx": 62, "ry": 51, "amp": 1.9, "wave": 5.5}, seed=7)
+    "small_round", lines=[(FLUFF_SIDES, "dark", 1.5)], face_args={"rx": 62, "ry": 51, "amp": 1.9, "wave": 5.5}, seed=7)
 pet("samoyed", "Samoyed", "dog", "Samoyed",
     {"--pc-fur": "#fbfaf6", "--pc-ear": "#f1d3cf", "--pc-eye": "#3b2a20", "--pc-nose": "#1d1b1c", "--pc-lid": LIGHT_LID, "--pc-floof": "#e1ddd4", "--pc-paw": "#fdfcf9", "--pc-dark": "#dcd6cb"},
-    "prick_small", nose=DOG_NOSE, whiskers=False, lines=[(FLUFF_TOP, "dark", 1.5), (FLUFF_SIDES, "dark", 1.6)], face_args={"rx": 60, "ry": 50, "amp": 2.0, "wave": 5.5}, seed=8)
+    "prick_small", nose=DOG_NOSE, whiskers=False, lines=[(FLUFF_SIDES, "dark", 1.6)], face_args={"rx": 60, "ry": 50, "amp": 2.0, "wave": 5.5}, seed=8)
 pet("husky", "Husky", "dog", "Siberian Husky",
     {"--pc-fur": "#464b54", "--pc-mark": "#f5f5f2", "--pc-ear": "#f3f1ee", "--pc-eye": "#86c4f0", "--pc-nose": "#1b1b1d", "--pc-lid": LIGHT_LID, "--pc-paw": "#f7f7f4", "--pc-floof": "#f3f1ee"},
     "prick", nose=DOG_NOSE, whiskers=False, marks=[(HUSKY_MASK, "mark")],
@@ -365,7 +385,7 @@ pet("corgi", "Corgi", "dog", "Pembroke Welsh Corgi",
     "corgi", nose=DOG_NOSE, whiskers=False, marks=[(NARROW_BLAZE, "mark"), (MUZZLE, "mark")],
     face_args={"shape": wedge(w=48, top=62, chin_w=22)}, seed=11, ear_dx=7)
 pet("collie", "Border Collie", "dog", "Border Collie",
-    {"--pc-fur": "#1c1c1f", "--pc-mark": "#ffffff", "--pc-dark": "#3a3a40", "--pc-ear": "#d8a3a0", "--pc-eye": "#7a4a22", "--pc-nose": "#121213", "--pc-paw": "#ffffff"},
+    {"--pc-fur": "#1c1c1f", "--pc-mark": "#ffffff", "--pc-dark": "#5a5a62", "--pc-ear": "#d8a3a0", "--pc-eye": "#7a4a22", "--pc-nose": "#121213", "--pc-paw": "#ffffff"},
     "semi", nose=DOG_NOSE, whiskers=False, marks=[(NARROW_BLAZE, "mark"), (MUZZLE, "mark")],
     face_args={"shape": wedge(w=49, top=61, chin_w=26)}, seed=12, ear_dx=6)
 pet("lop", "Holland Lop", "rabbit", "Holland Lop rabbit",
@@ -387,7 +407,7 @@ ts = (
     "export type PetDrawing = {\n"
     "  id: string; name: string; kind: PetKind; breed: string; vars: Record<string, string>;\n"
     "  earL: string; earR: string; earLineL: string; earLineR: string; innerL: string; innerR: string;\n"
-    '  floofL: string; floofR: string; earsFront: boolean; earFill: "fur" | "dark"; tipL: string; tipR: string; tipLineL: string; tipLineR: string; back: string; backLine: string; eyeStyle: "round" | "aura";\n'
+    '  floofL: string; floofR: string; earsFront: boolean; earFill: "fur" | "dark"; tipL: string; tipR: string; tipLineL: string; tipLineR: string; back: string; backLine: string; eyeStyle: "round" | "aura"; snow: number[][]; umbrellaDy: number;\n'
     "  face: string; faceLine: string; nose: string; whiskers: string;\n"
     '  marks: { d: string; fill: "mark" | "dark" }[];\n'
     '  lines: { d: string; stroke: "dark" | "mark" | "fur"; width: number }[];\n'
