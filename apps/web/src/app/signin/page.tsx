@@ -2,14 +2,15 @@ import type { Metadata } from "next";
 import { Suspense } from "react";
 import { Wordmark } from "@/components/brand/TuxedoCat";
 import { HeroTick, NetworkPill } from "@/components/ui/bits";
+import { Pitch } from "./Pitch";
 import { SignInCard } from "./SignInCard";
 
 export const metadata: Metadata = { title: "Sign in" };
 
 const POINTS = [
-  "Invoices anyone can pay from a Solana wallet",
-  "Every payment fills Bills, Tax and Goals first",
-  "See what’s safe to spend, in your currency",
+  "Every payment gets a job: bills, tax and goals first",
+  "See what’s safe to spend, in your own currency",
+  "Get paid by anyone, from any Solana wallet",
 ];
 
 // Demo error states: ?fail=google | email (mock data only).
@@ -23,15 +24,9 @@ export default function SignInPage() {
           <NetworkPill dark />
         </div>
         <div className="lg:mt-auto lg:max-w-[34rem]">
-          <p className="enter text-[13px] font-medium text-on-tux-muted lg:text-[15px]" style={{ "--i": 0 } as React.CSSProperties}>
-            For freelancers paid in crypto
-          </p>
-          <h1
-            className="enter mt-1.5 text-[clamp(1.5rem,6.8vw,1.875rem)] font-medium leading-[1.06] tracking-[-0.045em] [text-wrap:balance] lg:mt-3 lg:text-[clamp(2.75rem,4.2vw,4rem)]"
-            style={{ "--i": 1 } as React.CSSProperties}
-          >
-            Get paid by anyone. Know what you can spend.
-          </h1>
+          <Suspense>
+            <Pitch />
+          </Suspense>
           <ul className="mt-3.5 grid gap-2 lg:mt-6 lg:gap-3">
             {POINTS.map((p, i) => (
               <li

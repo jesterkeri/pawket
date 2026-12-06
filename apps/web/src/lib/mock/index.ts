@@ -29,6 +29,18 @@ export type Bill = {
   reservedUsdc: number;
   neededUsdc: number;
   status: "covered" | "short" | "paid";
+  /* display fields */
+  kind?: "bill" | "subscription";
+  daysUntil?: number;
+  /** Local amount still missing, when short */
+  shortByLocal?: number;
+  /** Yearly bills: what is set aside each month, and saved so far */
+  monthlyShareLocal?: number;
+  savedLocal?: number;
+  /** Subscription price went up */
+  priceChange?: { from: number; to: number; since: string };
+  /** Paid with the Pawket card (locked feature) */
+  payWithCard?: boolean;
 };
 
 export type Goal = {
@@ -282,7 +294,7 @@ const HOME_READY: HomeSummary = {
   nextBill: { id: "bill_internet", name: "Internet", amount: 28000, currency: "NGN", dueDate: "2026-12-09", status: "covered", daysUntil: 3 },
   billsLeftThisMonth: 4,
   pockets: [
-    { kind: "bills", balanceUsdc: 860, localValue: ng(860), targetUsdc: 1020, targetLabel: "due this month", sharePercent: 40 },
+    { kind: "bills", balanceUsdc: 860, localValue: ng(860), targetUsdc: 1044.5, targetLabel: "for this month’s bills and rent so far", sharePercent: 40 },
     { kind: "tax", balanceUsdc: 410, localValue: ng(410), targetUsdc: 600, targetLabel: "this quarter’s estimate", sharePercent: 15 },
     { kind: "goals", balanceUsdc: 520, localValue: ng(520), targetUsdc: 900, targetLabel: "what your goals need by now", sharePercent: 10 },
     { kind: "buffer", balanceUsdc: 300, localValue: ng(300), targetUsdc: 1200, targetLabel: "one month of costs", sharePercent: 5 },
@@ -422,4 +434,74 @@ export async function mockSaveFundingOrder(order: FundedPocket[], opts: { fail?:
   await wait(700);
   if (opts.fail) return { ok: false, reason: "We couldn’t save the new order. Your old order still applies." };
   return { ok: true, order };
+}
+
+/* -------------------------------------------------------------------- Bills */
+
+export type BillsPage = {
+  currency: CurrencyCode;
+  rate: HomeSummary["rate"];
+  /** What the Bills pocket holds now */
+  setAsideLocal: number;
+  /** Everything due this calendar month (incl. this month's share of yearly bills) */
+  dueThisMonthLocal: number;
+  shortLocal: number;
+  bills: Bill[];
+};
+
+const usd = (n: number) => Math.round(n * NGN_RATE * 100) / 100;
+
+const BILLS: Bill[] = [
+  { id: "bill_internet", kind: "bill", name: "Internet", amount: 28000, currency: "NGN", repeat: "monthly", dueDate: "2026-12-09", daysUntil: 3, priority: 1, reservedUsdc: 17.37, neededUsdc: 17.37, status: "covered" },
+  { id: "bill_power", kind: "bill", name: "Electricity", amount: 30000, currency: "NGN", repeat: "monthly", dueDate: "2026-12-15", daysUntil: 9, priority: 1, reservedUsdc: 18.61, neededUsdc: 18.61, status: "covered" },
+  { id: "bill_phone", kind: "bill", name: "Phone", amount: 8500, currency: "NGN", repeat: "monthly", dueDate: "2026-12-20", daysUntil: 14, priority: 2, reservedUsdc: 5.27, neededUsdc: 5.27, status: "covered" },
+  { id: "sub_figma", kind: "subscription", name: "Figma", amount: 15, currency: "USD", repeat: "monthly", dueDate: "2026-12-12", daysUntil: 6, priority: 1, reservedUsdc: 15, neededUsdc: 15, status: "covered", priceChange: { from: 12, to: 15, since: "2026-11-12" }, payWithCard: true },
+  { id: "sub_chatgpt", kind: "subscription", name: "ChatGPT Plus", amount: 20, currency: "USD", repeat: "monthly", dueDate: "2026-12-14", daysUntil: 8, priority: 1, reservedUsdc: 20, neededUsdc: 20, status: "covered", payWithCard: true },
+  { id: "sub_vercel", kind: "subscription", name: "Vercel Pro", amount: 20, currency: "USD", repeat: "monthly", dueDate: "2026-12-18", daysUntil: 12, priority: 2, reservedUsdc: 20, neededUsdc: 20, status: "covered" },
+  { id: "bill_domain", kind: "subscription", name: "Domain renewal", amount: 18, currency: "USD", repeat: "yearly", dueDate: "2026-12-20", daysUntil: 14, priority: 2, reservedUsdc: 10, neededUsdc: 18, status: "short", shortByLocal: usd(8) },
+  { id: "bill_rent", kind: "bill", name: "Rent", amount: 3600000, currency: "NGN", repeat: "yearly", dueDate: "2027-03-01", daysUntil: 85, priority: 1, reservedUsdc: 744.23, neededUsdc: 2232.66, status: "covered", monthlyShareLocal: 300000, savedLocal: 1200000 },
+  { id: "sub_notion", kind: "subscription", name: "Notion", amount: 96, currency: "USD", repeat: "yearly", dueDate: "2027-04-02", daysUntil: 117, priority: 3, reservedUsdc: 64, neededUsdc: 96, status: "covered", monthlyShareLocal: usd(8), savedLocal: usd(64) },
+];
+
+export async function getBills(opts: { state?: HomeState } = {}): Promise<BillsPage> {
+  await wait(600);
+  if (opts.state === "error") throw new Error("We couldn’t load your bills just now.");
+  const bills = opts.state === "new" ? [] : BILLS;
+  const local = (b: Bill) => (b.currency === "USD" ? usd(b.amount) : b.amount);
+  const thisMonth = bills.reduce((a, b) => a + (b.repeat === "yearly" && (b.daysUntil ?? 0) > 31 ? (b.monthlyShareLocal ?? 0) : local(b)), 0);
+  return {
+    currency: "NGN",
+    rate: HOME_READY.rate,
+    setAsideLocal: opts.state === "new" ? 0 : HOME_READY.pockets[0].localValue,
+    dueThisMonthLocal: Math.round(thisMonth * 100) / 100,
+    shortLocal: bills.reduce((a, b) => a + (b.shortByLocal ?? 0), 0),
+    bills,
+  };
+}
+
+export type BillInput = Pick<Bill, "name" | "amount" | "currency" | "repeat" | "dueDate" | "priority" | "kind" | "payWithCard"> & { id?: string };
+
+/** Adds or updates a bill. The build agent writes it to the ledger and updates the Bills target on chain. */
+export async function mockSaveBill(input: BillInput, opts: { fail?: boolean } = {}): Promise<{ ok: true; bill: Bill } | { ok: false; reason: string }> {
+  await wait(700);
+  if (opts.fail) return { ok: false, reason: "We couldn’t save this bill. Nothing changed." };
+  const days = Math.max(0, Math.round((new Date(`${input.dueDate}T12:00:00Z`).getTime() - new Date("2026-12-06T12:00:00Z").getTime()) / 86400000));
+  const usdcAmount = input.currency === "USD" ? input.amount : input.amount / NGN_RATE;
+  const localAmount = input.currency === "USD" ? usd(input.amount) : input.amount;
+  const bill: Bill = {
+    ...input,
+    id: input.id ?? `bill_${Date.now()}`,
+    daysUntil: days,
+    reservedUsdc: 0,
+    neededUsdc: Math.round(usdcAmount * 100) / 100,
+    status: "covered",
+    monthlyShareLocal: input.repeat === "yearly" ? Math.round((localAmount / 12) * 100) / 100 : undefined,
+  };
+  return { ok: true, bill };
+}
+
+export async function mockMarkBillPaid(id: string, opts: { fail?: boolean } = {}): Promise<{ ok: true; id: string } | { ok: false; reason: string }> {
+  await wait(500);
+  if (opts.fail) return { ok: false, reason: "We couldn’t mark it paid. Try again." };
+  return { ok: true, id };
 }
