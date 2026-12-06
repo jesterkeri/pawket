@@ -6,7 +6,8 @@ import { LOOK, NEXT, sheen } from "@/components/pockets/look";
 import { ChevronRight } from "@/components/ui/icons";
 import { Shape } from "@/components/ui/Shape";
 import { useCountUp } from "@/components/ui/motion";
-import { currencySymbol, money, splitFigure, usdc } from "@/lib/format";
+import { useMoney } from "@/components/ui/money";
+import { splitFigure } from "@/lib/format";
 import { POCKET_INFO, type CurrencyCode, type Pocket, type PocketKind } from "@/lib/mock";
 
 /* Caracal's stacked pot cards with Pawket's five pockets: bold solid cards that overlap, each lit
@@ -24,10 +25,10 @@ function Rolling({ value, run, sym }: { value: number; run: boolean; sym: string
   );
 }
 
-export function PocketStack({ pockets, currency, rate }: { pockets: Pocket[]; currency: CurrencyCode; rate: number }) {
+export function PocketStack({ pockets, rate }: { pockets: Pocket[]; currency: CurrencyCode; rate: number }) {
   const [open, setOpen] = useState<PocketKind | null>(null);
   const base = useId();
-  const sym = currencySymbol(currency);
+  const fmt = useMoney();
 
   return (
     <div className="flex flex-col">
@@ -67,7 +68,7 @@ export function PocketStack({ pockets, currency, rate }: { pockets: Pocket[]; cu
                 className={`num whitespace-nowrap text-[15px] font-semibold transition-opacity duration-200 ${isOpen ? "opacity-0" : "opacity-100"}`}
                 aria-hidden={isOpen}
               >
-                {money(p.localValue, currency)}
+                {fmt.m(p.localValue, p.balanceUsdc)}
               </span>
             </button>
 
@@ -83,15 +84,15 @@ export function PocketStack({ pockets, currency, rate }: { pockets: Pocket[]; cu
                 >
                   <div className="mt-2 flex items-end justify-between gap-3">
                     <span className="num text-[36px] font-light leading-none tracking-[-0.045em]">
-                      <span className="sr-only">{money(p.localValue, currency)}</span>
-                      <Rolling value={p.localValue} run={isOpen} sym={sym} />
+                      <span className="sr-only">{fmt.m(p.localValue, p.balanceUsdc)}</span>
+                      <Rolling value={fmt.value(p.localValue, p.balanceUsdc)} run={isOpen} sym={fmt.sym} />
                     </span>
-                    <span className="num pb-1 text-[13px] opacity-70">{usdc(p.balanceUsdc)}</span>
+                    <span className="num pb-1 text-[13px] opacity-70">{fmt.other(p.localValue, p.balanceUsdc)}</span>
                   </div>
 
                   {full !== null && p.targetUsdc ? (
                     <p className="mt-2 text-[13px] opacity-75">
-                      {Math.round(full * 100)}% of {money(p.targetUsdc * rate, currency)}, {p.targetLabel}
+                      {Math.round(full * 100)}% of {fmt.m(p.targetUsdc * rate, p.targetUsdc)}, {p.targetLabel}
                     </p>
                   ) : (
                     <p className="mt-2 text-[13px] opacity-75">Filled last, after Bills, Tax, Goals and Buffer.</p>

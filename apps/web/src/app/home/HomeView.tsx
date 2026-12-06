@@ -10,6 +10,7 @@ import { PocketStack } from "@/components/home/PocketStack";
 import { RecentActivity } from "@/components/home/RecentActivity";
 import { Button } from "@/components/ui/Button";
 import { LoadingHero } from "@/components/ui/LoadingHero";
+import { MoneyProvider } from "@/components/ui/money";
 import { ErrorNote } from "@/components/ui/bits";
 import { ChevronRight, Moon, Sun } from "@/components/ui/icons";
 import { longDate, money } from "@/lib/format";
@@ -105,6 +106,7 @@ export function HomeView() {
   };
 
   return (
+    <MoneyProvider currency={data?.profile.currency ?? "NGN"} rate={data?.rate.usdcToLocal ?? 1}>
     <main className="mx-auto w-full max-w-[1180px] px-4 pt-10 lg:px-10 lg:pt-12">
       <Greeting name={data?.user.firstName ?? "Ada"}>{data && <Notifications data={data} />}</Greeting>
 
@@ -147,5 +149,6 @@ export function HomeView() {
         </p>
       </div>
     </main>
+    </MoneyProvider>
   );
 }

@@ -5,15 +5,15 @@ import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { CatTile } from "@/components/brand/TuxedoCat";
 import { Bell, Calendar, ChevronRight, Flag, Invoice, Spark } from "@/components/ui/icons";
 import { Shape, type ShapeName } from "@/components/ui/Shape";
-import { billDate, clock, moneyShort } from "@/lib/format";
+import { useMoney, type MoneyFmt } from "@/components/ui/money";
+import { billDate, clock } from "@/lib/format";
 import type { HomeSummary } from "@/lib/mock";
 
 type Item = { key: string; href: string; shape?: ShapeName; fill?: string; ink?: string; Icon?: typeof Bell; avatar?: boolean; title: string; meta?: string; line: ReactNode; value?: string };
 
 /* Things that need a look (unpaid invoices, the next bill, rate alerts, the weekly digest) live behind
    a bell at the top of Home, so the page itself stays calm. */
-function itemsFor(d: HomeSummary): Item[] {
-  const cur = d.profile.currency;
+function itemsFor(d: HomeSummary, fmt: MoneyFmt): Item[] {
   const out: Item[] = [];
   // the companion: what happened to the latest payment (or a welcome before the first one)
   out.push(
@@ -42,7 +42,7 @@ function itemsFor(d: HomeSummary): Item[] {
           {d.invoices.overdue > 0 && <span className="font-medium text-error">, {d.invoices.overdue} overdue</span>}
         </>
       ),
-      value: moneyShort(Math.round(d.invoices.waitingLocal), cur),
+      value: fmt.short(Math.round(d.invoices.waitingLocal)),
     });
   }
   if (d.nextBill) {
@@ -61,7 +61,7 @@ function itemsFor(d: HomeSummary): Item[] {
           <span className={`font-medium ${b.status === "short" ? "text-error" : "text-good-text"}`}>{b.status === "short" ? "short" : "covered"}</span>
         </>
       ),
-      value: moneyShort(b.amount, b.currency),
+      value: fmt.price(b.amount, b.currency),
     });
   }
   if (d.goalAlert) {
@@ -77,7 +77,8 @@ export function Notifications({ data }: { data: HomeSummary }) {
   const [open, setOpen] = useState(false);
   const wrap = useRef<HTMLDivElement>(null);
   const id = useId();
-  const items = itemsFor(data);
+  const fmt = useMoney();
+  const items = itemsFor(data, fmt);
 
   useEffect(() => {
     if (!open) return;

@@ -7,6 +7,7 @@ import { moodForHour } from "@/components/brand/moods";
 import { Calculator } from "@/components/ui/icons";
 import { Sheet } from "@/components/ui/Sheet";
 import { useCountUp } from "@/components/ui/motion";
+import { setShowUsd, useShowUsd } from "@/components/ui/money";
 import { BalanceSheet } from "./BalanceSheet";
 import { clock, currencySymbol, money, splitFigure, usdc } from "@/lib/format";
 import type { HomeSummary } from "@/lib/mock";
@@ -76,7 +77,8 @@ function Surface({ w, h }: { w: number; h: number }) {
 export function Hero({ data }: { data: HomeSummary }) {
   const box = useRef<HTMLDivElement>(null);
   const [size, setSize] = useState({ w: 0, h: 0 });
-  const [showUsd, setShowUsd] = useState(false);
+  // the flip: switches every amount in the app, not just this card
+  const showUsd = useShowUsd();
   const [how, setHow] = useState(false);
 
   useLayoutEffect(() => {

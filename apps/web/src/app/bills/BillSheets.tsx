@@ -7,8 +7,9 @@ import { CreditCard } from "@/components/ui/icons";
 import { Segmented } from "@/components/ui/Segmented";
 import { Sheet } from "@/components/ui/Sheet";
 import { Soon } from "@/components/ui/Soon";
+import { useMoney } from "@/components/ui/money";
 import { isOn } from "@/lib/features";
-import { billDate, currencySymbol, money, moneyShort } from "@/lib/format";
+import { billDate, currencySymbol, moneyShort } from "@/lib/format";
 import { mockMarkBillPaid, mockSaveBill, type Bill, type BillInput, type CurrencyCode } from "@/lib/mock";
 import { StatusChip, dueLine } from "./BillsView";
 
@@ -25,13 +26,11 @@ function Line({ k, v }: { k: string; v: React.ReactNode }) {
 
 export function BillDetailSheet({
   bill,
-  currency,
   onClose,
   onPaid,
   onEdit,
 }: {
   bill: Bill | null;
-  currency: CurrencyCode;
   onClose: () => void;
   onPaid: (id: string, nextDueDate: string) => void;
   onEdit: (b: Bill) => void;
@@ -39,6 +38,7 @@ export function BillDetailSheet({
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const b = bill;
+  const fmt = useMoney();
 
   const markPaid = async () => {
     if (!b) return;
@@ -55,27 +55,27 @@ export function BillDetailSheet({
       {b && (
         <div>
           <div className="flex items-center gap-2">
-            <StatusChip b={b} currency={currency} />
-            <span className="text-[13px] text-muted">{dueLine(b, currency)}</span>
+            <StatusChip b={b} />
+            <span className="text-[13px] text-muted">{dueLine(b, fmt)}</span>
           </div>
 
           <div className="mt-4 rounded-[20px] bg-sunken/70 px-4">
-            <Line k="Amount" v={<span className="num">{money(b.amount, b.currency)}</span>} />
+            <Line k="Amount" v={<span className="num">{fmt.price(b.amount, b.currency, true)}</span>} />
             <Line k="Repeats" v={b.repeat === "monthly" ? "Every month" : b.repeat === "yearly" ? "Every year" : "Once"} />
             <Line k="Next due" v={billDate(b.dueDate)} />
             {b.repeat === "yearly" && b.monthlyShareLocal != null && (
-              <Line k="Set aside each month" v={<span className="num">{money(b.monthlyShareLocal, currency)}</span>} />
+              <Line k="Set aside each month" v={<span className="num">{fmt.m(b.monthlyShareLocal)}</span>} />
             )}
-            {b.savedLocal != null && <Line k="Saved so far" v={<span className="num">{money(b.savedLocal, currency)}</span>} />}
+            {b.savedLocal != null && <Line k="Saved so far" v={<span className="num">{fmt.m(b.savedLocal)}</span>} />}
             {b.status === "short" && b.shortByLocal != null && (
-              <Line k="Still short" v={<span className="num text-error">{money(b.shortByLocal, currency)}</span>} />
+              <Line k="Still short" v={<span className="num text-error">{fmt.m(b.shortByLocal)}</span>} />
             )}
             {b.priceChange && (
               <Line
                 k="Price change"
                 v={
                   <span className="num">
-                    {moneyShort(b.priceChange.from, b.currency)} to {moneyShort(b.priceChange.to, b.currency)}, since {billDate(b.priceChange.since)}
+                    {fmt.price(b.priceChange.from, b.currency)} to {fmt.price(b.priceChange.to, b.currency)}, since {billDate(b.priceChange.since)}
                   </span>
                 }
               />

@@ -364,11 +364,13 @@ export async function getHome(opts: { state?: HomeState } = {}): Promise<HomeSum
 // Mock rules (the real answer comes from the ledger): up to ₦400k is fine; up to everything in Spend,
 // the laptop goal slips; more than Spend would dip into money promised to bills.
 
-const fmtNgn = (n: number) => `₦${n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+const fmtLocal = (n: number) => `₦${n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
-export async function mockCanIAfford(q: { amount: number; label?: string }, opts: { fail?: boolean } = {}): Promise<AffordAnswer> {
+/** `amount` is in the local currency; `show: "usd"` writes the sentences in US dollars (the currency flip). */
+export async function mockCanIAfford(q: { amount: number; label?: string; show?: "usd" }, opts: { fail?: boolean } = {}): Promise<AffordAnswer> {
   await wait(800);
   if (opts.fail) throw new Error("We couldn’t check that just now.");
+  const fmtNgn = q.show === "usd" ? (n: number) => `$${(n / HOME_READY.rate.usdcToLocal).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` : fmtLocal;
   const spend = HOME_READY.availableLocal;
   const amount = Math.round(q.amount * 100) / 100;
   const left = Math.round((spend - amount) * 100) / 100;

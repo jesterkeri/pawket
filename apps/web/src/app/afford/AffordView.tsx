@@ -7,12 +7,14 @@ import { Peek } from "@/components/brand/Peek";
 import { CatTile } from "@/components/brand/TuxedoCat";
 import { Button } from "@/components/ui/Button";
 import { LoadingHero } from "@/components/ui/LoadingHero";
+import { useMoney } from "@/components/ui/money";
 import { ErrorNote } from "@/components/ui/bits";
 import { Alert, Calendar, Check, ChevronRight, Flag, Tax, Wallet } from "@/components/ui/icons";
-import { currencySymbol, money, splitFigure } from "@/lib/format";
+import { money, splitFigure } from "@/lib/format";
 import { AFFORD_CONTEXT, mockCanIAfford, type AffordAnswer } from "@/lib/mock";
 
 const QUICK = [20000, 60000, 150000, 500000];
+const QUICK_USD = [10, 40, 100, 300];
 
 /* show typed digits with thousands grouping, at most two decimals */
 function groupAmount(raw: string) {
@@ -67,8 +69,9 @@ function Ring({ share }: { share: number }) {
 
 function Answer({ a, onAgain }: { a: AffordAnswer; onAgain: () => void }) {
   const v = VERDICT[a.verdict];
-  const fig = splitFigure(a.verdict === "no" ? (a.shortBy ?? 0) : a.leftAfter);
-  const sym = currencySymbol(a.currency);
+  const fmt = useMoney({ currency: a.currency, rate: a.rate.usdcToLocal });
+  const fig = splitFigure(fmt.value(a.verdict === "no" ? (a.shortBy ?? 0) : a.leftAfter));
+  const sym = fmt.sym;
   return (
     <div className="grid gap-4" aria-live="polite">
       {/* the answer, in Home's hero language */}
@@ -91,12 +94,12 @@ function Answer({ a, onAgain }: { a: AffordAnswer; onAgain: () => void }) {
       {/* the working, iOS-style */}
       <section className="card enter p-2" style={{ "--i": 1 } as React.CSSProperties} aria-label="How we worked it out">
         <div className="rounded-[18px] bg-sunken/60 px-4">
-          <Row icon={<Wallet size={17} />} tint="bg-text/[0.07]" name="Yours to spend now" value={money(a.spendBefore, a.currency)} />
-          <Row icon={<span className="text-[15px] font-semibold leading-none">−</span>} tint="bg-text/[0.07]" name={a.label ? `The ${a.label}` : "This purchase"} value={`−${money(a.amount, a.currency)}`} />
+          <Row icon={<Wallet size={17} />} tint="bg-text/[0.07]" name="Yours to spend now" value={fmt.m(a.spendBefore)} />
+          <Row icon={<span className="text-[15px] font-semibold leading-none">−</span>} tint="bg-text/[0.07]" name={a.label ? `The ${a.label}` : "This purchase"} value={`−${fmt.m(a.amount)}`} />
           <div className="flex min-h-[56px] items-center justify-between gap-3 border-t-[1.5px] border-text/20">
             <b className="text-[16px] font-semibold">{a.verdict === "no" ? "Short by" : "Left to spend"}</b>
             <b className={`num text-[19px] font-semibold tracking-[-0.02em] ${a.verdict === "no" ? "text-error" : "text-good-text"}`}>
-              {money(a.verdict === "no" ? (a.shortBy ?? 0) : a.leftAfter, a.currency)}
+              {fmt.m(a.verdict === "no" ? (a.shortBy ?? 0) : a.leftAfter)}
             </b>
           </div>
         </div>
@@ -123,7 +126,7 @@ function Answer({ a, onAgain }: { a: AffordAnswer; onAgain: () => void }) {
       </section>
 
       <p className="px-1 text-[12px] leading-relaxed text-muted">
-        A check against your own plan, not financial advice. Amounts in naira at{" "}
+        A check against your own plan, not financial advice. Amounts in {fmt.usd ? "US dollars" : "naira"} at{" "}
         {money(a.rate.usdcToLocal, a.currency)} per USDC.{" "}
         <a href="https://www.coingecko.com/en/api" target="_blank" rel="noreferrer" className="underline underline-offset-2 hover:text-text">
           Data by Coingecko API
@@ -149,7 +152,7 @@ function Row({ icon, tint, name, sub, value }: { icon: React.ReactNode; tint: st
 export function AffordView() {
   const params = useSearchParams();
   const fail = params.get("fail") === "1";
-  const cur = AFFORD_CONTEXT.currency;
+  const fmt = useMoney({ currency: AFFORD_CONTEXT.currency, rate: AFFORD_CONTEXT.rate.usdcToLocal });
   const [amount, setAmount] = useState(() => groupAmount(params.get("amount") ?? ""));
   const [label, setLabel] = useState("");
   const [busy, setBusy] = useState(false);
@@ -174,7 +177,8 @@ export function AffordView() {
     setError(null);
     setAnswer(null);
     try {
-      setAnswer(await mockCanIAfford({ amount: value, label }, { fail }));
+      // typed in dollars when the flip is on dollars; the check itself runs in the local currency
+      setAnswer(await mockCanIAfford({ amount: fmt.usd ? value * fmt.rate : value, label, show: fmt.usd ? "usd" : undefined }, { fail }));
     } catch (err) {
       setError((err as Error).message);
     } finally {
@@ -207,7 +211,7 @@ export function AffordView() {
             How much is it?
           </label>
           <div className="mt-2 flex h-[76px] items-center gap-1.5 rounded-[22px] bg-sunken px-5 focus-within:ring-2 focus-within:ring-ink">
-            <span className="text-[30px] font-light text-muted">{currencySymbol(cur)}</span>
+            <span className="text-[30px] font-light text-muted">{fmt.sym}</span>
             <input
               ref={input}
               id="afford-amount"
@@ -221,14 +225,14 @@ export function AffordView() {
           </div>
 
           <div className="mt-3 flex flex-wrap gap-2" role="group" aria-label="Quick amounts">
-            {QUICK.map((q) => (
+            {(fmt.usd ? QUICK_USD : QUICK).map((q) => (
               <button
                 key={q}
                 type="button"
                 onClick={() => setAmount(q.toLocaleString("en-US"))}
                 className="state num h-9 rounded-[18px] bg-sunken px-3.5 text-[13px] font-medium transition-[border-radius] duration-300 active:rounded-[10px]"
               >
-                {currencySymbol(cur)}
+                {fmt.sym}
                 {q.toLocaleString("en-US")}
               </button>
             ))}
@@ -249,7 +253,7 @@ export function AffordView() {
           <p className="mt-5 flex items-start gap-2 text-[13px] text-muted">
             <Wallet size={16} className="mt-px shrink-0" />
             <span>
-              You have <b className="num font-semibold text-text">{money(AFFORD_CONTEXT.spend, cur)}</b> to spend right now.
+              You have <b className="num font-semibold text-text">{fmt.m(AFFORD_CONTEXT.spend)}</b> to spend right now.
             </span>
           </p>
 

@@ -6,11 +6,12 @@ import { Peek } from "@/components/brand/Peek";
 import { CatTile } from "@/components/brand/TuxedoCat";
 import { Button } from "@/components/ui/Button";
 import { LoadingHero } from "@/components/ui/LoadingHero";
+import { MoneyProvider, useMoney, type MoneyFmt } from "@/components/ui/money";
 import { ErrorNote, Note } from "@/components/ui/bits";
 import { ChevronRight, CreditCard, Plus } from "@/components/ui/icons";
 import { Soon } from "@/components/ui/Soon";
 import { isOn } from "@/lib/features";
-import { billDate, currencySymbol, money, moneyShort, splitFigure } from "@/lib/format";
+import { billDate, money, splitFigure } from "@/lib/format";
 import { getBills, type Bill, type BillsPage, type HomeState } from "@/lib/mock";
 import { BillDetailSheet, BillFormSheet } from "./BillSheets";
 
@@ -35,12 +36,13 @@ const initials = (n: string) =>
     .toUpperCase();
 
 /* covered / short by X / due soon / paid, as one short chip */
-export function StatusChip({ b, currency }: { b: Bill; currency: BillsPage["currency"] }) {
+export function StatusChip({ b }: { b: Bill }) {
+  const fmt = useMoney();
   if (b.status === "paid") return <span className="rounded-full bg-sunken px-2.5 py-0.5 text-[12px] font-semibold text-muted">Paid</span>;
   if (b.status === "short")
     return (
       <span className="num rounded-full bg-error-soft px-2.5 py-0.5 text-[12px] font-semibold text-error">
-        Short {moneyShort(Math.round(b.shortByLocal ?? 0), currency)}
+        Short {fmt.short(Math.round(b.shortByLocal ?? 0))}
       </span>
     );
   if ((b.daysUntil ?? 99) <= 3)
@@ -52,14 +54,15 @@ export function StatusChip({ b, currency }: { b: Bill; currency: BillsPage["curr
   return <span className="rounded-full bg-[color-mix(in_srgb,var(--good)_14%,transparent)] px-2.5 py-0.5 text-[12px] font-semibold text-good-text">Covered</span>;
 }
 
-export function dueLine(b: Bill, currency: BillsPage["currency"]) {
+export function dueLine(b: Bill, fmt: MoneyFmt) {
   if (b.status === "paid") return `Paid. Next one ${billDate(b.dueDate)}`;
   if (b.repeat === "yearly" && b.monthlyShareLocal && (b.daysUntil ?? 0) > 31)
-    return `Due ${billDate(b.dueDate)}, ${moneyShort(Math.round(b.monthlyShareLocal), currency)} a month`;
+    return `Due ${billDate(b.dueDate)}, ${fmt.short(Math.round(b.monthlyShareLocal))} a month`;
   return `${b.kind === "subscription" ? "Renews" : "Due"} ${billDate(b.dueDate)}`;
 }
 
-function Row({ b, currency, onOpen, first, last }: { b: Bill; currency: BillsPage["currency"]; onOpen: () => void; first: boolean; last: boolean }) {
+function Row({ b, onOpen, first, last }: { b: Bill; onOpen: () => void; first: boolean; last: boolean }) {
+  const fmt = useMoney();
   const up = b.priceChange && b.status !== "paid";
   return (
     <button
@@ -81,17 +84,17 @@ function Row({ b, currency, onOpen, first, last }: { b: Bill; currency: BillsPag
           <span className="truncate text-[15px] font-semibold">{b.name}</span>
           {b.payWithCard && <CreditCard size={15} className="shrink-0 text-muted" aria-label="Paid with the Pawket card" />}
         </span>
-        <span className="block truncate text-[13px] text-muted">{dueLine(b, currency)}</span>
+        <span className="block truncate text-[13px] text-muted">{dueLine(b, fmt)}</span>
       </span>
       <span className="flex shrink-0 flex-col items-end gap-1">
-        <span className="num text-[15px] font-semibold">{moneyShort(b.amount, b.currency)}</span>
+        <span className="num text-[15px] font-semibold">{fmt.price(b.amount, b.currency)}</span>
         <span className="flex items-center gap-1">
           {up && (
             <span className="num rounded-full bg-amber px-2 py-0.5 text-[12px] font-semibold text-on-amber">
-              Up {moneyShort(b.priceChange!.to - b.priceChange!.from, b.currency)}
+              Up {fmt.price(b.priceChange!.to - b.priceChange!.from, b.currency)}
             </span>
           )}
-          <StatusChip b={b} currency={currency} />
+          <StatusChip b={b} />
         </span>
       </span>
       <ChevronRight size={16} className="shrink-0 text-muted" />
@@ -100,13 +103,14 @@ function Row({ b, currency, onOpen, first, last }: { b: Bill; currency: BillsPag
 }
 
 function Summary({ d, onAdd }: { d: BillsPage; onAdd: () => void }) {
-  const fig = splitFigure(d.setAsideLocal);
+  const fmt = useMoney();
+  const fig = splitFigure(fmt.value(d.setAsideLocal));
   const cardOn = isOn("card");
   return (
     <section className="hero enter rounded-[28px] p-6 lg:p-7" aria-label="Set aside for bills">
       <p className="text-[15px] font-medium text-on-tux-muted">Set aside for bills</p>
       <p className="num mt-3 whitespace-nowrap text-[clamp(2.4rem,11vw,3.25rem)] font-light leading-none tracking-[-0.05em]">
-        {currencySymbol(d.currency)}
+        {fmt.sym}
         {fig.whole}
         <span className="align-top text-[0.42em] text-on-tux-muted">.{fig.cents}</span>
       </p>
@@ -115,12 +119,12 @@ function Summary({ d, onAdd }: { d: BillsPage; onAdd: () => void }) {
       <div className="mt-5 grid grid-cols-2 gap-2">
         <div className="frost rounded-[18px] px-4 py-3">
           <p className="text-[12px] text-on-tux-muted">Due this month</p>
-          <p className="num mt-0.5 text-[17px] font-semibold">{money(d.dueThisMonthLocal, d.currency)}</p>
+          <p className="num mt-0.5 text-[17px] font-semibold">{fmt.m(d.dueThisMonthLocal)}</p>
         </div>
         <div className="frost rounded-[18px] px-4 py-3">
           <p className="text-[12px] text-on-tux-muted">{d.shortLocal > 0 ? "Still short" : "Short"}</p>
           <p className={`num mt-0.5 text-[17px] font-semibold ${d.shortLocal > 0 ? "text-amber" : ""}`}>
-            {d.shortLocal > 0 ? money(d.shortLocal, d.currency) : "Nothing"}
+            {d.shortLocal > 0 ? fmt.m(d.shortLocal) : "Nothing"}
           </p>
         </div>
       </div>
@@ -204,9 +208,12 @@ export function BillsPanel() {
   const sorted = [...bills].sort((a, b) => (a.daysUntil ?? 0) - (b.daysUntil ?? 0));
   const risen = bills.filter((b) => b.priceChange && b.status !== "paid");
 
+  const money_ = data ? { currency: data.currency, rate: data.rate.usdcToLocal } : { currency: "NGN" as const, rate: 1 };
+  const fmt = useMoney(money_);
   const upsert = (b: Bill) => setBills((list) => (list.some((x) => x.id === b.id) ? list.map((x) => (x.id === b.id ? b : x)) : [...list, b]));
 
   return (
+    <MoneyProvider {...money_}>
     <div>
       <div className="mt-2">
         {error ? (
@@ -238,8 +245,8 @@ export function BillsPanel() {
                 <div className="enter" style={{ "--i": 1 } as React.CSSProperties}>
                   <Note>
                     <b className="font-semibold">
-                      {risen[0].name} went up from {moneyShort(risen[0].priceChange!.from, risen[0].currency)} to{" "}
-                      {moneyShort(risen[0].priceChange!.to, risen[0].currency)} a {risen[0].repeat === "yearly" ? "year" : "month"}.
+                      {risen[0].name} went up from {fmt.price(risen[0].priceChange!.from, risen[0].currency)} to{" "}
+                      {fmt.price(risen[0].priceChange!.to, risen[0].currency)} a {risen[0].repeat === "yearly" ? "year" : "month"}.
                     </b>{" "}
                     Pawket now sets aside the new price.
                   </Note>
@@ -272,11 +279,11 @@ export function BillsPanel() {
                             {list.length}
                           </span>
                         </h2>
-                        <span className="num text-[13px] text-muted">{moneyShort(Math.round(monthly), data.currency)} a month</span>
+                        <span className="num text-[13px] text-muted">{fmt.short(Math.round(monthly))} a month</span>
                       </div>
                       <div className="grid gap-[3px]">
                         {list.map((b, i) => (
-                          <Row key={b.id} b={b} currency={data.currency} first={i === 0} last={i === list.length - 1} onOpen={() => setOpen(b)} />
+                          <Row key={b.id} b={b} first={i === 0} last={i === list.length - 1} onOpen={() => setOpen(b)} />
                         ))}
                       </div>
                       {g.note && <p className="mt-2 px-1 text-[12.5px] text-muted">{g.note}</p>}
@@ -291,7 +298,6 @@ export function BillsPanel() {
 
       <BillDetailSheet
         bill={open}
-        currency={data?.currency ?? "NGN"}
         onClose={() => setOpen(null)}
         onPaid={(id, next) => {
           setBills((list) => list.map((x) => (x.id === id ? { ...x, status: "paid", dueDate: next } : x)));
@@ -313,5 +319,6 @@ export function BillsPanel() {
         }}
       />
     </div>
+    </MoneyProvider>
   );
 }

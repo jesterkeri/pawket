@@ -3,6 +3,7 @@
 import { useId, useState } from "react";
 import { ArrowUpRight, ChevronRight } from "@/components/ui/icons";
 import { Shape } from "@/components/ui/Shape";
+import { useMoney } from "@/components/ui/money";
 import { money } from "@/lib/format";
 import type { CurrencyCode, HomeSummary } from "@/lib/mock";
 
@@ -19,8 +20,9 @@ function BarsIcon() {
 
 /* Caracal's "Money in": the last six months as pill bars, this month dark with its value on a stem.
    Phones: a row that opens on tap. Wide screens: always open. */
-export function MoneyIn({ data, currency }: { data: HomeSummary["moneyIn"]; currency: CurrencyCode }) {
+export function MoneyIn({ data }: { data: HomeSummary["moneyIn"]; currency: CurrencyCode }) {
   const [open, setOpen] = useState(false);
+  const fmt = useMoney();
   const id = useId();
   const max = Math.max(...data.months.map((m) => m.usdc), 1);
   const last = data.months.length - 1;
@@ -110,7 +112,7 @@ export function MoneyIn({ data, currency }: { data: HomeSummary["moneyIn"]; curr
               <div>
                 <p className="text-[13px] opacity-70">This month</p>
                 <p className="num mt-1 flex flex-wrap items-center gap-2 text-[19px] font-semibold tracking-[-0.01em]">
-                  {money(data.thisMonthLocal, currency)}
+                  {fmt.m(data.thisMonthLocal, data.months[data.months.length - 1].usdc)}
                   {data.changePercent !== null && (
                     <span
                       className={`rounded-full px-2 py-0.5 text-[12px] font-semibold ${
@@ -124,7 +126,7 @@ export function MoneyIn({ data, currency }: { data: HomeSummary["moneyIn"]; curr
               </div>
               <div>
                 <p className="text-[13px] opacity-70">So far in {data.year}</p>
-                <p className="num mt-1 text-[19px] font-semibold tracking-[-0.01em]">{two.format(data.yearUsdc)} USDC</p>
+                <p className="num mt-1 text-[19px] font-semibold tracking-[-0.01em]">{fmt.usd ? money(data.yearUsdc, "USD") : `${two.format(data.yearUsdc)} USDC`}</p>
               </div>
             </div>
           </div>

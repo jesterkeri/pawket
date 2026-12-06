@@ -3,7 +3,8 @@
 import Link from "next/link";
 import { useId, useState } from "react";
 import { ChevronRight } from "@/components/ui/icons";
-import { money, shortDate, usdc } from "@/lib/format";
+import { useMoney } from "@/components/ui/money";
+import { shortDate } from "@/lib/format";
 import type { ActivityItem, CurrencyCode } from "@/lib/mock";
 
 type Tab = "in" | "out";
@@ -37,8 +38,9 @@ function Curve({ side }: { side: "left" | "right" }) {
 
 /* Caracal's Paid/Unpaid folder, as Pawket's transaction history: Received and Sent, the latest five,
    each worth what it was on the day (CoinGecko rate then), each opening its transaction on Solana. */
-export function RecentActivity({ items, currency }: { items: ActivityItem[]; currency: CurrencyCode }) {
+export function RecentActivity({ items }: { items: ActivityItem[]; currency: CurrencyCode }) {
   const [tab, setTab] = useState<Tab>("in");
+  const fmt = useMoney();
   const base = useId();
   const list = items.filter((i) => i.direction === tab);
 
@@ -100,7 +102,7 @@ export function RecentActivity({ items, currency }: { items: ActivityItem[]; cur
                   href={a.txUrl}
                   target="_blank"
                   rel="noreferrer"
-                  aria-label={`${a.direction === "in" ? "From" : "To"} ${a.counterparty}, ${a.detail}, ${shortDate(a.at)}, ${money(a.localAtTime, currency)}. Opens the transaction on Solana Explorer.`}
+                  aria-label={`${a.direction === "in" ? "From" : "To"} ${a.counterparty}, ${a.detail}, ${shortDate(a.at)}, ${fmt.m(a.localAtTime, a.amountUsdc)}. Opens the transaction on Solana Explorer.`}
                   className="state grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 rounded-[18px] bg-[color-mix(in_srgb,var(--sunken)_70%,transparent)] px-3 py-3 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1.3fr)_90px_minmax(0,1.1fr)] lg:px-4"
                 >
                   <span className="flex min-w-0 items-center gap-3">
@@ -123,9 +125,9 @@ export function RecentActivity({ items, currency }: { items: ActivityItem[]; cur
                   <span className="text-right">
                     <span className={`num block whitespace-nowrap text-[15px] font-semibold ${a.direction === "in" ? "text-good-text" : ""}`}>
                       {a.direction === "in" ? "+" : "−"}
-                      {money(a.localAtTime, currency)}
+                      {fmt.m(a.localAtTime, a.amountUsdc)}
                     </span>
-                    <span className="num block whitespace-nowrap text-[13px] text-muted">{usdc(a.amountUsdc)}</span>
+                    <span className="num block whitespace-nowrap text-[13px] text-muted">{fmt.other(a.localAtTime, a.amountUsdc)}</span>
                   </span>
                 </a>
               </li>
