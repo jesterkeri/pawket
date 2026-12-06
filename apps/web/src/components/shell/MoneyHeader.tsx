@@ -27,7 +27,7 @@ export function MoneyHeader({ active }: { active: Tab }) {
               href={x.href}
               aria-current={on ? "page" : undefined}
               className={`grid h-10 flex-1 place-items-center rounded-full text-[14px] font-medium transition-[background-color,color,box-shadow] duration-200 ${
-                on ? "bg-card text-text shadow-[0_1px_2px_rgb(0_0_0/0.08),0_0_0_1px_var(--border)]" : "text-muted"
+                on ? "fill-lavender font-semibold" : "text-muted"
               }`}
             >
               {x.label}

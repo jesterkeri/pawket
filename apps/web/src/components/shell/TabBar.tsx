@@ -89,7 +89,7 @@ export function TabBar({ active }: { active: NavKey }) {
             aria-label={open ? "Close quick actions" : "Quick actions"}
             aria-expanded={open}
             onClick={() => setOpen((o) => !o)}
-            className={`state grid size-[58px] place-items-center bg-ink text-on-ink shadow-[var(--shadow-float)] transition-[border-radius] duration-300 ease-[var(--spring-fast)] ${
+            className={`state grid size-[58px] place-items-center fill-amber transition-[border-radius] duration-300 ease-[var(--spring-fast)] ${
               open ? "rounded-[29px]" : "rounded-[18px]"
             }`}
           >
