@@ -8,7 +8,9 @@ export type CatMood =
   | "watching" // loading: eyes look side to side
   | "happy" // a good answer: ^ ^ eyes, a little hop
   | "hooray" // money landed: hops with both paws up
-  | "oops"; // errors: ears down, sweat drop, a small shiver
+  | "oops" // errors: ears down, sweat drop, a small shiver
+  | "saving" // Goals: flips a coin, watches it drop behind the card into the pocket, then smiles
+  | "checking"; // Bills: holds up a receipt, ticks it off line by line, nods
 
 /** Peek by day, a yawn in the morning, asleep in the evening (device clock). */
 export function moodForHour(hour: number): CatMood {

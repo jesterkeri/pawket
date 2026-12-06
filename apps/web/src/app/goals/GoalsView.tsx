@@ -215,7 +215,7 @@ export function GoalsPanel() {
         ) : (
           <div className="grid grid-cols-[minmax(0,1fr)] gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)] lg:items-start lg:gap-6">
             <div className="grid gap-4 lg:sticky lg:top-24">
-              <Peek mood={cheer ? "hooray" : "happy"} className="mt-14">
+              <Peek mood={cheer ? "hooray" : "saving"} className="mt-14">
                 <Summary d={data} goals={goals} onAdd={() => setForm({ open: true, goal: null })} />
               </Peek>
               <p className="px-1 text-[12.5px] leading-relaxed text-muted">

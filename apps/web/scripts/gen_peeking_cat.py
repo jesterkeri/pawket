@@ -226,6 +226,24 @@ export function CatHead({{ className = "", style, mood = "peek" }}: Props) {{
         <text x={{142}} y={{31}} fontSize={{9}}>z</text>
       </g>
       <text className="cat-q" x={{128}} y={{40}} fontSize={{26}} fontWeight={{700}} fill="var(--pc-z)">?</text>
+      {{/* Bills: a receipt the cat holds up and ticks off line by line */}}
+      <g className="cat-bill">
+        <path d="M126 62 H150 V98 L147 101 L144 98 L141 101 L138 98 L135 101 L132 98 L129 101 L126 98 Z" fill="#fff" stroke="var(--pc-line)" strokeWidth={{1.5}} strokeLinejoin="round" />
+        <path d="M130 70 H139 M130 78 H141 M130 86 H137" stroke="#c9c9c4" strokeWidth={{2}} strokeLinecap="round" />
+        <g fill="none" stroke="#1d9a5c" strokeWidth={{2}} strokeLinecap="round" strokeLinejoin="round">
+          <path className="cat-tick cat-tick-1" d="M142.6 70 L144.4 71.8 L147.6 68" />
+          <path className="cat-tick cat-tick-2" d="M142.6 78 L144.4 79.8 L147.6 76" />
+          <path className="cat-tick cat-tick-3" d="M142.6 86 L144.4 87.8 L147.6 84" />
+        </g>
+      </g>
+      {{/* Goals: a coin the cat flips and drops behind the card, into the pocket */}}
+      <g className="cat-coin">
+        <g className="cat-coin-spin">
+          <circle cx={{120}} cy={{110}} r={{8.5}} fill="var(--amber)" stroke="var(--pc-line)" strokeWidth={{1.6}} />
+          <circle cx={{120}} cy={{110}} r={{5.2}} fill="none" stroke="#b07d00" strokeWidth={{1.3}} />
+          <path d="M116.4 106.4 Q117.8 105.2 119.4 105" fill="none" stroke="#fff" strokeWidth={{1.4}} strokeLinecap="round" />
+        </g>
+      </g>
       <path className="cat-sweat" d="M24 66 C27 72 29 76 27 79 C25 81.5 21 81 20.5 78 C20 75 22 71 24 66 Z" fill="#9ed1ff" stroke="var(--pc-line)" strokeWidth={{1.4}} />
     </svg>
   );

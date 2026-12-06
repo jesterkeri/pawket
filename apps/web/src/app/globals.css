@@ -716,6 +716,321 @@ body {
   border-radius: 16px;
 }
 
+/* checking (Bills, Joshua 6 Dec: "give bill its own emote"): a receipt rises from the pocket, the eyes
+   run down it as three green ticks land, a nod with a happy squint, then it drops back */
+.cat .cat-bill,
+.cat .cat-tick {
+  opacity: 0;
+}
+.cat .cat-tick {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+.cat[data-mood="checking"] .cat-bill {
+  animation: cat-bill-rise 5s infinite;
+}
+.cat[data-mood="checking"] .cat-tick-1 {
+  animation: cat-tick-1 5s infinite;
+}
+.cat[data-mood="checking"] .cat-tick-2 {
+  animation: cat-tick-2 5s infinite;
+}
+.cat[data-mood="checking"] .cat-tick-3 {
+  animation: cat-tick-3 5s infinite;
+}
+.cat[data-mood="checking"] .cat-pupil {
+  animation: cat-bill-look 5s var(--ease-standard) infinite;
+}
+.cat[data-mood="checking"] .cat-eyes {
+  animation: cat-bill-eyes 5s infinite;
+}
+.cat[data-mood="checking"] .cat-happy {
+  animation: cat-bill-happy 5s infinite;
+}
+.cat[data-mood="checking"] .cat-head {
+  animation: cat-bill-nod 5s var(--ease-standard) infinite;
+}
+.cat-paws[data-mood="checking"] .cat-paw-r {
+  animation: cat-coin-paw 5s var(--ease-standard) infinite;
+}
+@keyframes cat-bill-rise {
+  0%,
+  3% {
+    opacity: 1;
+    translate: 0 64px;
+    animation-timing-function: cubic-bezier(0.2, 0.9, 0.3, 1.15);
+  }
+  14%,
+  80% {
+    opacity: 1;
+    translate: 0 0;
+    animation-timing-function: cubic-bezier(0.5, 0, 0.9, 0.4);
+  }
+  90%,
+  100% {
+    opacity: 1;
+    translate: 0 64px;
+  }
+}
+@keyframes cat-tick-1 {
+  0%,
+  27% {
+    opacity: 0;
+    scale: 0.3;
+  }
+  31% {
+    opacity: 1;
+    scale: 1.25;
+  }
+  34%,
+  88% {
+    opacity: 1;
+    scale: 1;
+  }
+  90%,
+  100% {
+    opacity: 0;
+  }
+}
+@keyframes cat-tick-2 {
+  0%,
+  39% {
+    opacity: 0;
+    scale: 0.3;
+  }
+  43% {
+    opacity: 1;
+    scale: 1.25;
+  }
+  46%,
+  88% {
+    opacity: 1;
+    scale: 1;
+  }
+  90%,
+  100% {
+    opacity: 0;
+  }
+}
+@keyframes cat-tick-3 {
+  0%,
+  51% {
+    opacity: 0;
+    scale: 0.3;
+  }
+  55% {
+    opacity: 1;
+    scale: 1.25;
+  }
+  58%,
+  88% {
+    opacity: 1;
+    scale: 1;
+  }
+  90%,
+  100% {
+    opacity: 0;
+  }
+}
+@keyframes cat-bill-look {
+  0%,
+  12% {
+    transform: none;
+  }
+  20%,
+  30% {
+    transform: translate(3px, -3px);
+  }
+  36%,
+  42% {
+    transform: translate(3px, -1.4px);
+  }
+  48%,
+  56% {
+    transform: translate(3px, 0.4px);
+  }
+  62%,
+  100% {
+    transform: none;
+  }
+}
+@keyframes cat-bill-eyes {
+  0%,
+  62%,
+  80%,
+  100% {
+    opacity: 1;
+  }
+  64%,
+  78% {
+    opacity: 0;
+  }
+}
+@keyframes cat-bill-happy {
+  0%,
+  62%,
+  80%,
+  100% {
+    opacity: 0;
+  }
+  64%,
+  78% {
+    opacity: 1;
+  }
+}
+@keyframes cat-bill-nod {
+  0%,
+  60% {
+    transform: none;
+  }
+  66% {
+    transform: translateY(4px) rotate(2deg);
+  }
+  72% {
+    transform: translateY(-2px);
+  }
+  78%,
+  100% {
+    transform: none;
+  }
+}
+
+/* saving (Goals, Joshua 6 Dec: "a completely new emote"): the right paw flips a coin up, the eyes follow
+   it up and back down, it drops behind the card into the pocket, then a happy squint and a little hop */
+.cat .cat-coin {
+  opacity: 0;
+}
+.cat .cat-coin-spin {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+.cat[data-mood="saving"] .cat-coin {
+  animation: cat-coin-fly 4.2s infinite;
+}
+.cat[data-mood="saving"] .cat-coin-spin {
+  animation: cat-coin-spin 0.46s linear infinite;
+}
+.cat[data-mood="saving"] .cat-pupil {
+  animation: cat-coin-look 4.2s var(--ease-standard) infinite;
+}
+.cat[data-mood="saving"] .cat-eyes {
+  animation: cat-coin-eyes 4.2s infinite;
+}
+.cat[data-mood="saving"] .cat-happy {
+  animation: cat-coin-happy 4.2s infinite;
+}
+.cat[data-mood="saving"] .cat-head {
+  animation: cat-coin-head 4.2s var(--ease-standard) infinite;
+}
+.cat-paws[data-mood="saving"] .cat-paw-r {
+  animation: cat-coin-paw 4.2s var(--ease-standard) infinite;
+}
+@keyframes cat-coin-fly {
+  0%,
+  4% {
+    opacity: 0;
+    translate: 0 0;
+  }
+  8% {
+    opacity: 1;
+    translate: 0 -4px;
+    animation-timing-function: cubic-bezier(0.2, 0.7, 0.4, 1);
+  }
+  34% {
+    translate: 14px -92px;
+    animation-timing-function: cubic-bezier(0.6, 0, 0.9, 0.5);
+  }
+  60% {
+    opacity: 1;
+    translate: 16px 40px;
+  }
+  61%,
+  100% {
+    opacity: 0;
+    translate: 16px 40px;
+  }
+}
+@keyframes cat-coin-spin {
+  50% {
+    scale: 0.12 1;
+  }
+}
+@keyframes cat-coin-look {
+  0%,
+  10% {
+    transform: none;
+  }
+  22%,
+  36% {
+    transform: translate(2.6px, -3.4px);
+  }
+  46%,
+  58% {
+    transform: translate(1.6px, 3px);
+  }
+  64%,
+  100% {
+    transform: none;
+  }
+}
+@keyframes cat-coin-eyes {
+  0%,
+  62%,
+  88%,
+  100% {
+    opacity: 1;
+  }
+  64%,
+  86% {
+    opacity: 0;
+  }
+}
+@keyframes cat-coin-happy {
+  0%,
+  62%,
+  88%,
+  100% {
+    opacity: 0;
+  }
+  64%,
+  86% {
+    opacity: 1;
+  }
+}
+@keyframes cat-coin-head {
+  0%,
+  10% {
+    transform: none;
+  }
+  30% {
+    transform: translateY(-5px) rotate(-3deg);
+  }
+  50%,
+  60% {
+    transform: none;
+  }
+  68% {
+    transform: translateY(-6px);
+  }
+  78%,
+  100% {
+    transform: none;
+  }
+}
+@keyframes cat-coin-paw {
+  0%,
+  2% {
+    transform: none;
+  }
+  6% {
+    transform: translateY(-7px) rotate(-12deg);
+  }
+  14%,
+  100% {
+    transform: none;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .cat *,
   .cat-paws * {
