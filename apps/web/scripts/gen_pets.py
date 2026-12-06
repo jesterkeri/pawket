@@ -117,9 +117,9 @@ EARS = {
         floof=[(38, 78, 42, 60, 3, 21), (43, 76, 47, 62, 2.5, 22), (48, 74, 50, 64, 2, 23)],
     ),
     "small_round": dict(
-        outer=[((24, 96), (22, 80), (26, 62), (37, 52)), ((37, 52), (48, 50), (57, 58), (63, 70)), ((63, 70), (48, 76), (34, 86), (24, 96))],
-        inner=[((31, 88), (31, 76), (34, 64), (40, 58)), ((40, 58), (47, 58), (53, 64), (57, 71)), ((57, 71), (46, 75), (38, 81), (31, 88))],
-        floof=[(40, 82, 43, 68, 2, 24), (45, 80, 48, 70, 2, 25)],
+        outer=[((19, 98), (14, 82), (16, 62), (28, 50)), ((28, 50), (40, 47), (51, 55), (58, 70)), ((58, 70), (44, 76), (30, 88), (19, 98))],
+        inner=[((26, 90), (23, 78), (25, 64), (31, 57)), ((31, 57), (39, 56), (46, 62), (51, 70)), ((51, 70), (41, 75), (32, 82), (26, 90))],
+        floof=[(33, 84, 34, 68, 2, 24), (39, 81, 41, 70, 2, 25)],
     ),
     "tiny_round": dict(
         outer=[((28, 98), (27, 86), (30, 72), (39, 64)), ((39, 64), (48, 62), (55, 68), (60, 77)), ((60, 77), (48, 82), (37, 89), (28, 98))],
@@ -127,8 +127,8 @@ EARS = {
         floof=[(42, 86, 44, 75, 1.5, 26)],
     ),
     "serval": dict(
-        outer=[((18, 92), (10, 62), (8, 22), (30, 10)), ((30, 10), (50, 4), (62, 34), (66, 66)), ((66, 66), (50, 72), (32, 82), (18, 92))],
-        inner=[((27, 82), (20, 60), (20, 30), (33, 21)), ((33, 21), (47, 16), (55, 40), (58, 64)), ((58, 64), (46, 68), (36, 74), (27, 82))],
+        outer=[((20, 92), (12, 64), (14, 28), (33, 5)), ((33, 5), (47, 18), (60, 42), (66, 66)), ((66, 66), (50, 72), (32, 82), (20, 92))],
+        inner=[((28, 82), (22, 60), (24, 33), (35, 18)), ((35, 18), (45, 29), (54, 46), (58, 64)), ((58, 64), (46, 68), (36, 74), (28, 82))],
         floof=[(36, 76, 38, 52, 3, 27), (42, 74, 44, 50, 2, 28), (48, 72, 50, 54, 2, 29)],
     ),
     "tufted": dict(
@@ -160,8 +160,8 @@ EARS = {
         line_parts=4,
     ),
     "rabbit_up": dict(
-        outer=[((44, 80), (34, 40), (32, -20), (48, -38)), ((48, -38), (63, -30), (65, 20), (63, 72)), ((63, 72), (57, 76), (50, 78), (44, 80))],
-        inner=[((48, 68), (42, 38), (41, -12), (50, -27)), ((50, -27), (58, -20), (59, 20), (58, 64)), ((58, 64), (55, 66), (51, 67), (48, 68))],
+        outer=[((38, 82), (28, 52), (28, 2), (45, -14)), ((45, -14), (62, -8), (67, 30), (64, 76)), ((64, 76), (56, 80), (47, 82), (38, 82))],
+        inner=[((44, 70), (37, 48), (37, 8), (47, -3)), ((47, -3), (57, 3), (59, 32), (58, 68)), ((58, 68), (54, 70), (49, 71), (44, 70))],
         floof=[],
         line_parts=2,
     ),
@@ -219,16 +219,18 @@ HUSKY_CAP = blob(
     16,
     amp=0.6,
 )
-DUTCH_PATCH_L = blob(ellipse(53, 100, 21, 19), 17, amp=0.5)
-DUTCH_PATCH_R = blob(ellipse(97, 100, 21, 19), 18, amp=0.5)
+DUTCH_BLAZE = blob([((75, 60), (80, 74), (86, 90), (92, 104)), ((92, 104), (97, 114), (89, 123), (75, 123)), ((75, 123), (61, 123), (53, 114), (58, 104)), ((58, 104), (64, 90), (70, 74), (75, 60))], 17, amp=0.5)
 TABBY_M = stroke([((58, 82), (60, 76), (62, 72), (64, 69)), ((64, 69), (66, 72), (68, 76), (70, 79)), ((70, 79), (72, 74), (74, 69), (75, 65)), ((75, 65), (76, 69), (78, 74), (80, 79)), ((80, 79), (82, 76), (84, 72), (86, 69)), ((86, 69), (88, 72), (90, 76), (92, 82))], 41)
+TABBY_CROWN = " ".join([
+    stroke([((66, 68), (65, 63), (64, 59), (63, 54))], 93), stroke([((75, 64), (75, 59), (75, 55), (75, 50))], 94), stroke([((84, 68), (85, 63), (86, 59), (87, 54))], 95),
+])
 TABBY_SIDES = " ".join([
     stroke([((30, 96), (26, 94), (24, 92), (22, 90))], 42), stroke([((32, 102), (27, 101), (24, 100), (21, 99))], 43),
     stroke([((120, 96), (124, 94), (126, 92), (128, 90))], 44), stroke([((118, 102), (123, 101), (126, 100), (129, 99))], 45),
 ])
 SERVAL_STRIPES = " ".join([
-    stroke([((68, 62), (68, 68), (67, 74), (66, 80))], 46), stroke([((82, 62), (82, 68), (83, 74), (84, 80))], 47),
-    stroke([((75, 61), (75, 66), (75, 70), (75, 74))], 48),
+    stroke([((63, 84), (62, 76), (62, 68), (63, 61))], 46), stroke([((70, 82), (69, 74), (69, 66), (70, 59))], 47),
+    stroke([((80, 82), (81, 74), (81, 66), (80, 59))], 48), stroke([((87, 84), (88, 76), (88, 68), (87, 61))], 92),
 ])
 SERVAL_TEARS = " ".join([stroke([((47, 104), (45, 108), (44, 111), (43, 114))], 49), stroke([((103, 104), (105, 108), (106, 111), (107, 114))], 50)])
 SERVAL_SPOTS = " ".join([spot(56, 76, 3.2, 4.2, 51), spot(94, 76, 3.2, 4.2, 52), spot(47, 86, 2.6, 3.2, 53), spot(103, 86, 2.6, 3.2, 54), spot(62, 66, 2.2, 2.8, 55), spot(88, 66, 2.2, 2.8, 56), spot(34, 98, 2.4, 3, 57), spot(116, 98, 2.4, 3, 58)])
@@ -284,13 +286,13 @@ def pet(pid, name, kind, breed, vars, ear_kind, marks=(), lines=(), nose=CAT_NOS
 pet("tuxedo", "Tuxedo", "cat", "Tuxedo cat", {}, "cat", marks=[(TUX_BLAZE, "mark"), (TUX_CHIN, "mark")])
 pet("british", "British Shorthair", "cat", "British Shorthair",
     {"--pc-fur": "#8d97a8", "--pc-mark": "#a3acbb", "--pc-ear": "#c9a7ad", "--pc-eye": "#e3892b", "--pc-nose": "#6f7787", "--pc-lid": "#3d4350", "--pc-floof": "#c3cad6", "--pc-paw": "#9aa3b3", "--pc-whisker": "rgb(255 255 255 / 0.65)"},
-    "small_round", marks=[(MUZZLE, "mark")], face_args={"rx": 60, "ry": 50}, seed=4)
+    "small_round", marks=[(MUZZLE, "mark")], face_args={"rx": 65, "ry": 50}, seed=4)
 pet("serval", "Serval", "cat", "Serval",
-    {"--pc-fur": "#d8a560", "--pc-mark": "#f4e6cc", "--pc-dark": "#2a1d12", "--pc-ear": "#f1e4cf", "--pc-eye": "#c9b03a", "--pc-nose": "#b5705a", "--pc-lid": "#3a2a1a", "--pc-floof": "#ffffff", "--pc-paw": "#e2b574", "--pc-whisker": "rgb(255 255 255 / 0.8)"},
+    {"--pc-fur": "#d8a560", "--pc-mark": "#f4e6cc", "--pc-dark": "#2a1d12", "--pc-ear": "#fbf7ef", "--pc-eye": "#d4b13a", "--pc-nose": "#b5705a", "--pc-lid": "#3a2a1a", "--pc-floof": "#ffffff", "--pc-paw": "#e2b574", "--pc-whisker": "rgb(255 255 255 / 0.8)"},
     "serval", marks=[(MUZZLE, "mark"), (SERVAL_SPOTS, "dark")], lines=[(SERVAL_STRIPES, "dark", 2.6), (SERVAL_TEARS, "dark", 2.2)], seed=5)
 pet("mainecoon", "Maine Coon", "cat", "Maine Coon",
     {"--pc-fur": "#8a6544", "--pc-mark": "#ecdcc4", "--pc-dark": "#3a2717", "--pc-ear": "#d9a99c", "--pc-eye": "#86b23c", "--pc-nose": "#9a5a4a", "--pc-lid": "#ecdcc4", "--pc-floof": "#efe3d0", "--pc-paw": "#d8c4a6", "--pc-whisker": "rgb(255 255 255 / 0.8)"},
-    "tufted", marks=[(MUZZLE, "mark")], lines=[(COON_RUFF, "fur", 2.6), (TABBY_M, "dark", 2.4), (TABBY_SIDES, "dark", 2.2)],
+    "tufted", marks=[(MUZZLE, "mark")], lines=[(COON_RUFF, "fur", 2.6), (TABBY_M, "dark", 2.4), (TABBY_CROWN, "dark", 2.2), (TABBY_SIDES, "dark", 2.2)],
     face_args={"rx": 63, "ry": 52, "amp": 2.4, "wave": 6.5}, seed=6)
 pet("persian", "Persian", "cat", "White Persian",
     {"--pc-fur": "#f7f4ef", "--pc-ear": "#f0b8b4", "--pc-eye": "#4f9be6", "--pc-nose": "#e9a3a0", "--pc-lid": LIGHT_LID, "--pc-floof": "#d9d2c8", "--pc-paw": "#fbf9f5", "--pc-whisker": "rgb(150 140 130 / 0.55)", "--pc-dark": "#d9d2c8"},
@@ -314,8 +316,8 @@ pet("lop", "Holland Lop", "rabbit", "Holland Lop rabbit",
     {"--pc-fur": "#f2e3cc", "--pc-dark": "#dcbd94", "--pc-eye": "#3a2418", "--pc-nose": "#e59a9a", "--pc-lid": "#5a4030", "--pc-paw": "#f3e1c6", "--pc-whisker": "rgb(120 90 60 / 0.5)"},
     "rabbit_lop", nose=RABBIT_NOSE, seed=13)
 pet("dutch", "Dutch Rabbit", "rabbit", "Dutch rabbit",
-    {"--pc-fur": "#ffffff", "--pc-dark": "#1e1e21", "--pc-ear": "#f0b8b4", "--pc-eye": "#3a2a20", "--pc-nose": "#e9a3a0", "--pc-lid": "#ffffff", "--pc-paw": "#ffffff", "--pc-whisker": "rgb(140 140 150 / 0.6)"},
-    "rabbit_up", nose=RABBIT_NOSE, marks=[(DUTCH_PATCH_L, "dark"), (DUTCH_PATCH_R, "dark")], seed=14)
+    {"--pc-fur": "#1f1f23", "--pc-mark": "#ffffff", "--pc-dark": "#1f1f23", "--pc-ear": "#e9aeb0", "--pc-eye": "#5a3a26", "--pc-nose": "#e9a3a0", "--pc-lid": "#ffffff", "--pc-paw": "#ffffff", "--pc-whisker": "rgb(200 200 210 / 0.7)"},
+    "rabbit_up", nose=RABBIT_NOSE, marks=[(DUTCH_BLAZE, "mark")], seed=14)
 
 # the rabbit's long ears are dark; the lop's ears are a shade deeper than its face
 for p in PETS:
