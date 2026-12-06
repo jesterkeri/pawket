@@ -156,7 +156,8 @@ function Skeleton() {
   );
 }
 
-export function BillsView() {
+/* Bills: its own page on desktop, the Bills tab of Money on phones. */
+export function BillsPanel() {
   const params = useSearchParams();
   const demo = params.get("state") as HomeState | "loading" | null;
   const failSave = params.get("fail") === "save";
@@ -196,15 +197,8 @@ export function BillsView() {
   const upsert = (b: Bill) => setBills((list) => (list.some((x) => x.id === b.id) ? list.map((x) => (x.id === b.id ? b : x)) : [...list, b]));
 
   return (
-    <main className="mx-auto w-full max-w-[1180px] px-4 pt-10 lg:px-10 lg:pt-12">
-      <header className="enter flex items-end justify-between gap-4">
-        <div>
-          <h1 className="text-[34px] font-medium leading-[1.08] tracking-[-0.035em] lg:text-[40px]">Bills</h1>
-          <p className="mt-2 max-w-[560px] text-[15px] text-muted">Pawket sets money aside for these before anything reaches Spend.</p>
-        </div>
-      </header>
-
-      <div className="mt-8">
+    <div>
+      <div className="mt-2">
         {error ? (
           <div className="card mx-auto max-w-[480px] p-6">
             <ErrorNote>{error} Nothing about your bills has changed.</ErrorNote>
@@ -308,6 +302,6 @@ export function BillsView() {
           setForm({ open: false, bill: null });
         }}
       />
-    </main>
+    </div>
   );
 }

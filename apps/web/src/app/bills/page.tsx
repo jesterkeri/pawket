@@ -1,17 +1,21 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import { AppShell } from "@/components/shell/AppShell";
-import { BillsView } from "./BillsView";
+import { MoneyHeader } from "@/components/shell/MoneyHeader";
+import { BillsPanel } from "./BillsView";
 
 export const metadata: Metadata = { title: "Bills" };
 
-// Demo states (mock data only): ?state=new | loading | error, and ?fail=save to see saving a bill fail.
+// Demo states (mock data only): ?state=new | loading | error, ?fail=save, ?add=1 opens "Add a bill".
 export default function BillsPage() {
   return (
     <AppShell active="bills">
-      <Suspense>
-        <BillsView />
-      </Suspense>
+      <main className="mx-auto w-full max-w-[1180px] px-4 pt-10 lg:px-10 lg:pt-12">
+        <MoneyHeader active="bills" />
+        <Suspense>
+          <BillsPanel />
+        </Suspense>
+      </main>
     </AppShell>
   );
 }

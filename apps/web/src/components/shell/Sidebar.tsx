@@ -5,19 +5,26 @@ import { Activity, Calculator, Calendar, Flag, Home, Invoice, Plus, Settings, Ta
 
 export type NavKey = "home" | "agent" | "afford" | "invoices" | "bills" | "goals" | "activity" | "tax" | "settings";
 
-/* Pawket has more sections than Caracal. Desktop lists them all; the phone tab bar keeps five
-   (phone: true) and reaches the rest from Home and the + menu. Pockets have no page of their own
-   (Joshua, 6 Dec): they live on Home and in the pages that use them (Activity, Tax, Invoices). */
-export const NAV: { key: NavKey; label: string; href: string; Icon: typeof Home; phone: boolean }[] = [
-  { key: "home", label: "Home", href: "/home", Icon: Home, phone: true },
-  { key: "afford", label: "Can I afford this?", href: "/afford", Icon: Calculator, phone: false },
-  { key: "invoices", label: "Invoices", href: "/invoices", Icon: Invoice, phone: true },
-  { key: "bills", label: "Bills", href: "/bills", Icon: Calendar, phone: false },
-  { key: "goals", label: "Goals", href: "/goals", Icon: Flag, phone: false },
-  { key: "activity", label: "Activity", href: "/activity", Icon: Activity, phone: true },
-  { key: "tax", label: "Tax", href: "/tax", Icon: Tax, phone: true },
-  { key: "settings", label: "Settings", href: "/settings", Icon: Settings, phone: true },
+/* Where an item shows: "both", "desktop" (sidebar only) or "phone" (tab bar only).
+   Desktop lists every section. Phones keep five tabs: Bills, Goals and Activity sit under one
+   Money tab (Joshua, 6 Dec), switched with the tabs at the top of those pages.
+   Pockets have no page of their own: they live on Home and in the pages that use them. */
+export type NavItem = { key: NavKey | "money"; label: string; href: string; Icon: typeof Home; where: "both" | "desktop" | "phone" };
+export const NAV: NavItem[] = [
+  { key: "home", label: "Home", href: "/home", Icon: Home, where: "both" },
+  { key: "afford", label: "Can I afford this?", href: "/afford", Icon: Calculator, where: "desktop" },
+  { key: "invoices", label: "Invoices", href: "/invoices", Icon: Invoice, where: "both" },
+  { key: "bills", label: "Bills", href: "/bills", Icon: Calendar, where: "desktop" },
+  { key: "goals", label: "Goals", href: "/goals", Icon: Flag, where: "desktop" },
+  { key: "activity", label: "Activity", href: "/activity", Icon: Activity, where: "desktop" },
+  // opens Bills until Activity is built; then point it at /activity (the first Money tab)
+  { key: "money", label: "Money", href: "/bills", Icon: Activity, where: "phone" },
+  { key: "tax", label: "Tax", href: "/tax", Icon: Tax, where: "both" },
+  { key: "settings", label: "Settings", href: "/settings", Icon: Settings, where: "both" },
 ];
+
+/** The phone tab that holds a page (Bills, Goals and Activity live under Money). */
+export const phoneTabFor = (k?: NavKey) => (k === "bills" || k === "goals" || k === "activity" ? "money" : k);
 
 /* Desktop sidebar: a dark panel in both modes.
    During setup no item is active and the items are locked (none of those pages can open yet). */
@@ -36,7 +43,7 @@ export function Sidebar({ active, locked = false, user }: { active?: NavKey; loc
         </Link>
       )}
       <nav className={`${locked ? "mt-9" : "mt-5"} flex flex-col gap-1`} aria-label="Main">
-        {NAV.map(({ key, label, href, Icon }) => {
+        {NAV.filter((n) => n.where !== "phone").map(({ key, label, href, Icon }) => {
           const on = key === active && !locked;
           const cls = `flex h-11 items-center gap-3 rounded-full px-4 text-[14px] font-medium transition-colors ${
             on ? "bg-white/12 text-on-tux" : locked ? "text-white/32" : "text-white/70 hover:bg-white/6 hover:text-on-tux"

@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { Calculator, Calendar, Close, Flag, Invoice, Plus } from "@/components/ui/icons";
-import { NAV, type NavKey } from "./Sidebar";
+import { NAV, phoneTabFor, type NavKey } from "./Sidebar";
 
 const ACTIONS = [
   { label: "New invoice", href: "/invoices/new", Icon: Invoice },
@@ -36,8 +36,8 @@ export function TabBar({ active }: { active: NavKey }) {
 
       <div className="fixed inset-x-0 bottom-0 z-40 flex items-end justify-between gap-2 px-3 pb-[max(16px,env(safe-area-inset-bottom))]">
         <nav aria-label="Main" className="glass flex h-[58px] items-center gap-0.5 rounded-full p-[5px] shadow-[var(--shadow-float)]">
-          {NAV.filter((n) => n.phone).map(({ key, label, href, Icon }) => {
-            const on = key === active;
+          {NAV.filter((n) => n.where !== "desktop").map(({ key, label, href, Icon }) => {
+            const on = key === phoneTabFor(active);
             return (
               <Link
                 key={key}
