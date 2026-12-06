@@ -15,8 +15,8 @@ type Props = ButtonHTMLAttributes<HTMLButtonElement> & {
 
 const looks = {
   primary: "bg-ink text-on-ink",
-  lavender: "fill-lavender font-semibold",
-  amber: "fill-amber font-semibold",
+  lavender: "fill-lavender",
+  amber: "fill-amber",
   tonal: "bg-sunken text-text",
   onDark: "bg-white text-[#0b0b0c]",
   text: "bg-transparent text-text",
