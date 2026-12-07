@@ -59,14 +59,17 @@ function validYmd(y: number, m: number, d: number): boolean {
  * component by hand. NaN when any part is impossible. Never uses Date.parse,
  * which rolls 30 February over to 2 March.
  */
-function ms(iso: string): number {
+function us(iso: string): number {
   if (typeof iso !== "string") return Number.NaN;
   const m = INSTANT_RE.exec(iso);
   if (!m) return Number.NaN;
   const [y, mo, d, h, mi] = [m[1], m[2], m[3], m[4], m[5]].map(Number) as [number, number, number, number, number];
   const sec = m[6] === undefined ? 0 : Number(m[6]);
   if (!validYmd(y, mo, d) || h > 23 || mi > 59 || sec > 59) return Number.NaN;
-  const milli = m[7] === undefined ? 0 : Number(m[7].slice(0, 3).padEnd(3, "0"));
+  const frac = m[7] ?? "";
+  // finer than a microsecond cannot be compared exactly, so it is refused rather than rounded
+  if (/[1-9]/.test(frac.slice(6))) return Number.NaN;
+  const micro = Number(frac.slice(0, 6).padEnd(6, "0"));
   let offsetMin = 0;
   if (m[8] !== "Z") {
     const sign = m[8]!.startsWith("-") ? -1 : 1;
@@ -77,8 +80,9 @@ function ms(iso: string): number {
   }
   const dt = new Date(0);
   dt.setUTCFullYear(y, mo - 1, d);
-  dt.setUTCHours(h, mi, sec, milli);
-  return dt.getTime() - offsetMin * 60_000;
+  dt.setUTCHours(h, mi, sec, 0);
+  // whole microseconds: exact in a double until the year 2255
+  return (dt.getTime() - offsetMin * 60_000) * 1000 + micro;
 }
 
 /** True only for a real calendar date written YYYY-MM-DD. */
@@ -88,20 +92,30 @@ function validDate(d: unknown): d is string {
   return !!m && validYmd(Number(m[1]), Number(m[2]), Number(m[3]));
 }
 
+/** A finite positive number as the exact decimal JavaScript prints for it ("2.3", "2e-7"), as num / den. */
+function decimalOf(n: number): { num: bigint; den: bigint } {
+  const m = /^(\d+)(?:\.(\d+))?(?:e([+-]\d+))?$/.exec(String(n));
+  if (!m) throw new Error(`not a plain positive number: ${n}`);
+  const frac = m[2] ?? "";
+  const exp = Number(m[3] ?? 0) - frac.length;
+  const digits = BigInt(m[1]! + frac);
+  return exp >= 0 ? { num: digits * BigInt(10) ** BigInt(exp), den: BigInt(1) } : { num: digits, den: BigInt(10) ** BigInt(-exp) };
+}
+
 const nonEmpty = (s: unknown): boolean => typeof s === "string" && s.trim() !== "";
 
 /** Local calendar date (YYYY-MM-DD) of an instant, in the rules' timezone. */
-function localDate(instantMs: number, offset: string): string {
+function localDate(instantUs: number, offset: string): string {
   const sign = offset.startsWith("-") ? -1 : 1;
   const [h = "0", m = "0"] = offset.slice(1).split(":");
   const shift = sign * (Number(h) * 60 + Number(m)) * 60_000;
-  return new Date(instantMs + shift).toISOString().slice(0, 10);
+  return new Date(Math.floor(instantUs / 1000) + shift).toISOString().slice(0, 10);
 }
 
 type Quote = LedgerEntry["fx"]["statutory"] & object;
 
 /** Fields every quote needs, statutory or economic. Returns a reason or null. */
-function checkQuoteShape(e: LedgerEntry, q: Quote, label: string, asOfMs: number, assetBase: string | undefined, offset: string, currency: string): string | null {
+function checkQuoteShape(e: LedgerEntry, q: Quote, label: string, asOfUs: number, assetBase: string | undefined, offset: string, currency: string): string | null {
   const who = `Entry ${e.id}: the ${label}`;
   if (q === null || typeof q !== "object") return `${who} is malformed.`;
   if (!nonEmpty(q.provider)) return `${who} has no provider.`;
@@ -111,10 +125,10 @@ function checkQuoteShape(e: LedgerEntry, q: Quote, label: string, asOfMs: number
   }
   if (!nonEmpty(q.sourceUrl)) return `${who} has no sourceUrl.`;
   if (!validDate(q.date)) return `${who} date is not a valid YYYY-MM-DD date.`;
-  const got = ms(q.retrievedAt);
+  const got = us(q.retrievedAt);
   if (Number.isNaN(got)) return `${who}: retrievedAt is not a valid date with a Z or +HH:MM offset.`;
-  if (got > asOfMs) return `${who}: retrievedAt (${q.retrievedAt}) is after ${String(asOfMsLabel(asOfMs))}. That cannot be right.`;
-  if (got < ms(`${q.date}T00:00:00${offset}`)) {
+  if (got > asOfUs) return `${who}: retrievedAt (${q.retrievedAt}) is after ${String(asOfLabel(asOfUs))}. That cannot be right.`;
+  if (got < us(`${q.date}T00:00:00${offset}`)) {
     return `${who}: retrievedAt (${q.retrievedAt}) is before the start of the quote date ${q.date}. A rate cannot be fetched before its day begins.`;
   }
   try {
@@ -127,19 +141,19 @@ function checkQuoteShape(e: LedgerEntry, q: Quote, label: string, asOfMs: number
   return null;
 }
 
-const asOfMsLabel = (t: number): string => new Date(t).toISOString();
+const asOfLabel = (t: number): string => new Date(Math.floor(t / 1000)).toISOString();
 
 function baseFor(rules: Rules, asset: string): string | undefined {
   const map = rules.valuation.assetBase;
   return typeof asset === "string" && Object.prototype.hasOwnProperty.call(map, asset) ? map[asset] : undefined;
 }
 
-function checkStatutory(e: LedgerEntry, q: Quote, rules: Rules, asOfMs: number): string | null {
+function checkStatutory(e: LedgerEntry, q: Quote, rules: Rules, asOfUs: number): string | null {
   const base = baseFor(rules, e.asset);
   if (base === undefined) {
     return `Entry ${e.id}: ${String(e.asset)} cannot be valued yet. Only ${Object.keys(rules.valuation.assetBase).join(", ")} can be valued today.`;
   }
-  const bad = checkQuoteShape(e, q, "official naira rate", asOfMs, base, rules.timezoneOffset, rules.currency);
+  const bad = checkQuoteShape(e, q, "official naira rate", asOfUs, base, rules.timezoneOffset, rules.currency);
   if (bad) return bad;
   const prov = rules.valuation.statutoryProviders.find((p) => p.id === q.provider);
   if (!prov) return `Entry ${e.id}: the official naira rate comes from provider "${q.provider}", which is not an accepted official source.`;
@@ -149,8 +163,8 @@ function checkStatutory(e: LedgerEntry, q: Quote, rules: Rules, asOfMs: number):
   return null;
 }
 
-function checkEconomic(e: LedgerEntry, q: Quote, rules: Rules, asOfMs: number): string | null {
-  const bad = checkQuoteShape(e, q, "market rate", asOfMs, baseFor(rules, e.asset), rules.timezoneOffset, rules.currency);
+function checkEconomic(e: LedgerEntry, q: Quote, rules: Rules, asOfUs: number): string | null {
+  const bad = checkQuoteShape(e, q, "market rate", asOfUs, baseFor(rules, e.asset), rules.timezoneOffset, rules.currency);
   if (bad) return bad;
   if (!/^https:\/\/\S+$/.test(q.sourceUrl)) return `Entry ${e.id}: the market rate sourceUrl must be an https URL.`;
   try {
@@ -274,58 +288,59 @@ function estimateChecked(input: EstimateInput, rulesOverride?: Rules): EstimateR
   }
 
   const reasons: string[] = [];
-  const asOfMs = ms(input.asOf);
-  if (Number.isNaN(asOfMs)) {
+  const asOfUs = us(input.asOf);
+  if (Number.isNaN(asOfUs)) {
     return refuse([`asOf is not a valid date with a Z or +HH:MM offset: ${String(input.asOf)}`]);
   }
   if (rules.valuation.rateDateRule !== "same_day") {
     return refuse([`Unsupported rate date rule "${String(rules.valuation.rateDateRule)}" in the ${rules.country} ${rules.year} rules.`]);
   }
 
-  const periodStart = ms(`${input.taxYear}-01-01T00:00:00${rules.timezoneOffset}`);
-  const periodEnd = ms(`${input.taxYear + 1}-01-01T00:00:00${rules.timezoneOffset}`);
-  if (asOfMs < periodStart) {
+  const periodStart = us(`${input.taxYear}-01-01T00:00:00${rules.timezoneOffset}`);
+  const periodEnd = us(`${input.taxYear + 1}-01-01T00:00:00${rules.timezoneOffset}`);
+  if (asOfUs < periodStart) {
     return refuse([`asOf (${input.asOf}) is before ${input.taxYear} begins, so the tax year has not started.`]);
   }
   const staleHours = input.staleAfterHours ?? DEFAULT_STALE_HOURS;
   if (!Number.isFinite(staleHours) || staleHours <= 0) {
     return refuse([`staleAfterHours must be a positive number of hours, got ${String(input.staleAfterHours)}.`]);
   }
-  // whole milliseconds, like the timestamps: 2.3 * 3_600_000 is 8279999.999999999 in floating point
-  const staleMs = Math.round(staleHours * 3_600_000);
+  // Exact: the hours as the decimal they are written as (2.3, not 2.29999...), against whole microseconds.
+  const stale = decimalOf(staleHours);
+  const olderThanStale = (lagUs: number) => BigInt(lagUs) * stale.den > stale.num * BigInt(3_600_000_000);
 
   // Accounts: there must be at least one, and each must be fresh and gap free.
   if (input.accounts.length === 0) {
     reasons.push("No linked accounts, so Pawket cannot tell whether your history is complete.");
   }
   for (const a of input.accounts) {
-    const synced = ms(a.lastSyncedAt);
+    const synced = us(a.lastSyncedAt);
     if (Number.isNaN(synced)) {
       reasons.push(`Account "${a.label}": lastSyncedAt is not a valid date with a Z or +HH:MM offset.`);
-    } else if (synced > asOfMs) {
+    } else if (synced > asOfUs) {
       reasons.push(`Account "${a.label}" says it was synced at ${a.lastSyncedAt}, which is after ${input.asOf}. That cannot be right.`);
-    } else if (asOfMs - synced > staleMs) {
+    } else if (olderThanStale(asOfUs - synced)) {
       reasons.push(`Account "${a.label}" was last synced at ${a.lastSyncedAt}, which is too old. Sync it again.`);
     }
-    if (!Number.isNaN(synced) && asOfMs >= periodEnd && synced < periodEnd) {
+    if (!Number.isNaN(synced) && asOfUs >= periodEnd && synced < periodEnd) {
       reasons.push(`Account "${a.label}" was last synced at ${a.lastSyncedAt}, before ${input.taxYear} ended, so income from the end of the year may be missing. Sync it again.`);
     }
-    const cov = ms(a.coverageFrom);
+    const cov = us(a.coverageFrom);
     if (!Number.isNaN(synced) && !Number.isNaN(cov) && synced < cov) {
       reasons.push(`Account "${a.label}": lastSyncedAt (${a.lastSyncedAt}) is before coverageFrom (${a.coverageFrom}). That cannot be right.`);
     }
-    if (!Number.isNaN(cov) && cov > asOfMs) {
+    if (!Number.isNaN(cov) && cov > asOfUs) {
       reasons.push(`Account "${a.label}": coverageFrom (${a.coverageFrom}) is after ${input.asOf}. That cannot be right.`);
     }
     let required = periodStart;
     let openedOk = true;
     if (a.openedAt !== undefined) {
-      const opened = ms(a.openedAt);
+      const opened = us(a.openedAt);
       if (Number.isNaN(opened)) {
         openedOk = false;
         reasons.push(`Account "${a.label}": openedAt is not a valid date with a Z or +HH:MM offset.`);
       } else {
-        if (opened > asOfMs) {
+        if (opened > asOfUs) {
           openedOk = false;
           reasons.push(`Account "${a.label}": openedAt (${a.openedAt}) is after ${input.asOf}. That cannot be right.`);
         }
@@ -339,11 +354,11 @@ function estimateChecked(input: EstimateInput, rulesOverride?: Rules): EstimateR
     if (Number.isNaN(cov)) {
       reasons.push(`Account "${a.label}": coverageFrom is not a valid date with a Z or +HH:MM offset.`);
     } else if (openedOk && cov > required) {
-      reasons.push(`Account "${a.label}" only has complete history from ${a.coverageFrom}, which is after ${new Date(required).toISOString()}. Income before that date may be missing.`);
+      reasons.push(`Account "${a.label}" only has complete history from ${a.coverageFrom}, which is after ${new Date(Math.floor(required / 1000)).toISOString()}. Income before that date may be missing.`);
     }
     for (const g of a.gaps) {
-      const from = ms(g.from);
-      const to = ms(g.to);
+      const from = us(g.from);
+      const to = us(g.to);
       if (Number.isNaN(from) || Number.isNaN(to)) {
         if (Number.isNaN(from)) reasons.push(`Account "${a.label}": gap from is not a valid date with a Z or +HH:MM offset.`);
         if (Number.isNaN(to)) reasons.push(`Account "${a.label}": gap to is not a valid date with a Z or +HH:MM offset.`);
@@ -363,11 +378,11 @@ function estimateChecked(input: EstimateInput, rulesOverride?: Rules): EstimateR
   const parsed: Parsed[] = [];
   const seenIds = new Set<string>();
   const accountIds = new Set(input.accounts.map((a) => a.id));
-  const syncedById = new Map<string, { label: string; raw: string; ms: number }>();
-  for (const a of input.accounts) syncedById.set(a.id, { label: a.label, raw: a.lastSyncedAt, ms: ms(a.lastSyncedAt) });
-  const openedAtById = new Map<string, { label: string; raw: string; ms: number }>();
+  const syncedById = new Map<string, { label: string; raw: string; us: number }>();
+  for (const a of input.accounts) syncedById.set(a.id, { label: a.label, raw: a.lastSyncedAt, us: us(a.lastSyncedAt) });
+  const openedAtById = new Map<string, { label: string; raw: string; us: number }>();
   for (const a of input.accounts) {
-    if (a.openedAt !== undefined) openedAtById.set(a.id, { label: a.label, raw: a.openedAt, ms: ms(a.openedAt) });
+    if (a.openedAt !== undefined) openedAtById.set(a.id, { label: a.label, raw: a.openedAt, us: us(a.openedAt) });
   }
   // Every entry's kind and direction must be a known value, checked before any
   // filtering so an unknown value can never silently drop an entry.
@@ -380,7 +395,8 @@ function estimateChecked(input: EstimateInput, rulesOverride?: Rules): EstimateR
   // asset twice is rare, and refusing it is the safe failure.
   const paymentKeys = new Map<string, string>();
   for (const e of input.entries) {
-    if (e.kind !== "income") continue;
+    // only entries that can count as income: an outgoing one never does
+    if (e.kind !== "income" || e.direction !== "in") continue;
     // Compare the amount as a number (10000 = 10000.0) and the hash without its surrounding
     // spaces, so formatting cannot hide a duplicate. Case counts: Solana signatures are case-sensitive.
     const k = JSON.stringify([e.accountId, String(e.txHash).trim(), e.asset, canonicalAmount(e.amount)]);
@@ -400,18 +416,18 @@ function estimateChecked(input: EstimateInput, rulesOverride?: Rules): EstimateR
       reasons.push(`Entry ${e.id} belongs to account "${String(e.accountId)}", which is not one of your linked accounts.`);
       continue;
     }
-    const occurred = ms(e.occurredAt);
+    const occurred = us(e.occurredAt);
     if (Number.isNaN(occurred)) {
       reasons.push(`Entry ${e.id}: occurredAt is not a valid date with a Z or +HH:MM offset.`);
       continue;
     }
     const opened = openedAtById.get(e.accountId);
-    if (opened && !Number.isNaN(opened.ms) && occurred < opened.ms) {
+    if (opened && !Number.isNaN(opened.us) && occurred < opened.us) {
       reasons.push(`Entry ${e.id} is dated ${e.occurredAt}, before account "${opened.label}" was opened (${opened.raw}). That cannot be right.`);
       continue;
     }
     const sync = syncedById.get(e.accountId);
-    if (sync && !Number.isNaN(sync.ms) && occurred > sync.ms) {
+    if (sync && !Number.isNaN(sync.us) && occurred > sync.us) {
       reasons.push(`Entry ${e.id} is dated ${e.occurredAt}, after account "${sync.label}" was last synced (${sync.raw}), so that sync cannot have seen it. Sync the account again.`);
       continue;
     }
@@ -422,7 +438,7 @@ function estimateChecked(input: EstimateInput, rulesOverride?: Rules): EstimateR
     }
     if (e.kind !== "income" || e.direction !== "in") continue;
     if (!inYear) continue;
-    if (occurred > asOfMs) {
+    if (occurred > asOfUs) {
       reasons.push(`Entry ${e.id} is dated ${e.occurredAt}, after ${input.asOf}.`);
       continue;
     }
@@ -431,7 +447,7 @@ function estimateChecked(input: EstimateInput, rulesOverride?: Rules): EstimateR
       continue;
     }
     const q = e.fx.statutory;
-    const qReason = checkStatutory(e, q, rules, asOfMs);
+    const qReason = checkStatutory(e, q, rules, asOfUs);
     if (qReason) {
       reasons.push(qReason);
       continue;
@@ -444,7 +460,7 @@ function estimateChecked(input: EstimateInput, rulesOverride?: Rules): EstimateR
     // Absent means null or missing. Any other value (0, "", false) is a
     // malformed quote and is checked, never silently dropped.
     if (e.fx.economic !== null && e.fx.economic !== undefined) {
-      const eReason = checkEconomic(e, e.fx.economic, rules, asOfMs);
+      const eReason = checkEconomic(e, e.fx.economic, rules, asOfUs);
       if (eReason) {
         reasons.push(eReason);
         continue;
@@ -532,7 +548,7 @@ function estimateChecked(input: EstimateInput, rulesOverride?: Rules): EstimateR
       assumptionIds: [basisId, assetId],
     };
     const ecq = e.fx.economic;
-    if (ecq && ecq.date !== localDate(ms(e.occurredAt), rules.timezoneOffset)) {
+    if (ecq && ecq.date !== localDate(us(e.occurredAt), rules.timezoneOffset)) {
       informational.push({
         kind: "fx_gap_omitted",
         id: e.id,
