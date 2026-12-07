@@ -21,6 +21,8 @@ const TOKEN_PROGRAM = "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA";
 const TOKEN_2022_PROGRAM = "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb";
 const METAPLEX_METADATA_PROGRAM = "metaqbxxUerdq28cj1RbAWkYQm3ybzjb6a8bt518x1s";
 const MAX_COINGECKO_LOOKUPS = 25;
+/** CoinGecko lookups stop after this long, so a slow API cannot hold the whole check (one lookup may overrun it). */
+const COINGECKO_BUDGET_MS = 30_000;
 
 export type WalletError = { kind: "bad_address" | "rpc" | "rates"; message: string };
 export type WalletResult = { ok: true; data: WalletPage } | { ok: false; error: WalletError };
@@ -209,16 +211,19 @@ export async function checkWallet(addr: string, opts: CheckWalletOptions): Promi
   }
 
   let lookups = 0;
+  const lookupsEnd = Date.now() + COINGECKO_BUDGET_MS;
   for (const h of holdings) {
     const f = facts.get(h.mint);
     const isUsdc = h.mint === USDC_MINT[network];
     let view: CoinGeckoView = { state: "no-data", why: "not-covered" };
     let cgFacts: Awaited<ReturnType<typeof coingeckoView>> | null = null;
+    let skipped = false;
     if (!isUsdc && network === "mainnet") {
-      if (lookups++ < MAX_COINGECKO_LOOKUPS) {
+      if (lookups++ < MAX_COINGECKO_LOOKUPS && Date.now() < lookupsEnd) {
         cgFacts = await coingeckoView(cg, h.mint);
         view = cgFacts.view;
       } else {
+        skipped = true;
         view = { state: "no-data", why: "error" };
       }
     }
@@ -242,7 +247,7 @@ export async function checkWallet(addr: string, opts: CheckWalletOptions): Promi
       coingecko: view,
     });
     const reasons = [...v.reasons];
-    if (lookups > MAX_COINGECKO_LOOKUPS && !cgFacts && !isUsdc && network === "mainnet") reasons.push("Too many tokens to check them all, so this one was skipped");
+    if (skipped) reasons.push("Too many tokens to check them all, so this one was skipped");
     tokens.push({
       id: h.mint,
       symbol: symbol ?? shortMint(h.mint),

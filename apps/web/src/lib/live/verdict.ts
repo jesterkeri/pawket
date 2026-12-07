@@ -57,7 +57,7 @@ const LOOKALIKE: Record<string, string> = {
   "Ԁ": "D", "ԁ": "D", "Ꭰ": "D", "Ⅾ": "D", "ⅾ": "D", "ᴅ": "D", "Đ": "D", "đ": "D", "Ð": "D",
   "Е": "E", "е": "E", "Ε": "E", "ᴇ": "E", "3": "E",
   "Н": "H", "Η": "H", "ʜ": "H",
-  "І": "I", "і": "I", "Ι": "I", "ɪ": "I", "1": "I",
+  "І": "I", "і": "I", "Ι": "I", "ɪ": "I", "1": "I", "|": "I", "!": "I",
   "К": "K", "к": "K", "Κ": "K", "ᴋ": "K",
   "М": "M", "м": "M", "Μ": "M", "ᴍ": "M",
   "Ν": "N", "ɴ": "N",
@@ -73,17 +73,20 @@ const LOOKALIKE: Record<string, string> = {
 const plain = (s: string) => s.normalize("NFKD").replace(/[\p{M}\p{Cf}]/gu, "");
 /** Look-alikes replaced by the Latin letter they imitate; punctuation kept. */
 const fold = (s: string) => [...plain(s)].map((c) => LOOKALIKE[c] ?? c).join("");
-/** Each word reduced to its Latin capitals, so separators and look-alikes cannot hide a claim. */
-const words = (s: string) => plain(s).split(/\s+/).map((w) => fold(w).toUpperCase().replace(/[^A-Z]/g, "")).filter(Boolean);
+/** Each word reduced to its Latin capitals, so separators and look-alikes cannot hide a claim.
+ *  I and L are one letter here ("CIaim", "Alrdrop"); no brand or bait word needs them apart. */
+const words = (s: string) =>
+  plain(s).split(/\s+/).map((w) => fold(w).toUpperCase().replace(/[^A-Z]/g, "").replace(/L/g, "I")).filter(Boolean);
+const IL = (b: string) => b.replace(/L/g, "I");
 /** True when a name claims `brand`: inside one word ("USDC_v2"), or spelled across words that start at a word ("Official U S D C", "USD Coin"). */
 const claims = (text: string, brands: string[]) => {
   const w = words(text);
-  return brands.some((b) => w.some((x, i) => x.includes(b) || w.slice(i).join("").startsWith(b)));
+  return brands.map(IL).some((b) => w.some((x, i) => x.includes(b) || w.slice(i).join("").startsWith(b)));
 };
 /** A claim or airdrop call starting at a word, even spelled across words ("Claim", "CLAIM_NOW", "Airdrops", "C L A I M"). */
 const bait = (text: string) => {
   const w = words(text);
-  return w.some((_, i) => ["CLAIM", "AIRDROP"].some((b) => w.slice(i).join("").startsWith(b)));
+  return w.some((_, i) => ["CLAIM", "AIRDROP"].map(IL).some((b) => w.slice(i).join("").startsWith(b)));
 };
 /** Top-level domains a bare web address in a token name uses. A dotted name ending in anything
  *  else ("Mr.Pepe") is a name, not an address. */
@@ -91,8 +94,12 @@ const TLDS = "com|net|org|io|xyz|fun|app|gg|me|co|ly|to|cc|in|us|site|top|live|i
 /** Anything shaped like a web address: a scheme, www, a path after a domain ("t.co/x", "bit.ly/x"),
  *  t.me, or a bare domain with a web top-level domain ("sol.fun"). */
 const LINK = new RegExp(`https?:|www\\.|\\bt\\.me\\b|\\b[a-z0-9-]+\\.[a-z]{2,}\\/|\\b[a-z0-9-]+\\.(?:${TLDS})\\b`);
-/** Characters outside plain printable ASCII, once compatibility forms are folded. */
-const unusual = (text: string) => /[^\x20-\x7E]/.test(text.normalize("NFKC"));
+/** Characters outside plain printable ASCII, once compatibility forms are folded. A line break
+ *  is how wallet.ts joins the names different sources give, so it is not one. */
+const unusual = (text: string) => /[^\x20-\x7E\n]/.test(text.normalize("NFKC"));
+/** Dotted like a web address with a top-level domain outside TLDS ("rewards.biz", but also "Mr.Pepe"):
+ *  not called a link, but never plain either. */
+const DOTTED = /\b[a-z0-9-]+\.[a-z]{2,}\b/;
 
 export function tokenVerdict(t: VerdictInput): Verdict {
   if (t.mint === USDC_MINT[t.network]) {
@@ -147,6 +154,7 @@ export function tokenVerdict(t: VerdictInput): Verdict {
   if (active(t.mintAuthority)) why.push("Its issuer can create more of it whenever they like");
   if (t.freezeAuthority === undefined || t.mintAuthority === undefined) why.push("We couldn’t read who controls it");
   if (unusual(text)) why.push("Its name uses unusual characters, a common way to disguise a token");
+  if (DOTTED.test(fold(text).toLowerCase())) why.push("Its name looks like it could be a web address");
   if (cg.state === "data" && cg.isHoneypot !== false) why.push("CoinGecko couldn’t tell whether it can be sold");
 
   if (why.length === 0 && cg.state === "data" && renounced(t.mintAuthority) && renounced(t.freezeAuthority)) {
