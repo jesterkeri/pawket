@@ -491,6 +491,7 @@ export type Twin = {
   currency: CurrencyCode;
   rate: number;
   liveOnLocal: number; // Bills + Buffer + Spend pockets
+  spendLocal: number; // what's in Spend right now
   goalsLocal: number;
   monthlyCostsLocal: number; // bills, subscriptions and usual spending
   monthlyIncomeLocal: number; // average of the last 3 months
@@ -512,6 +513,7 @@ export const TWIN: Twin = {
   currency: "NGN",
   rate: 1612.4,
   liveOnLocal: 2535983,
+  spendLocal: 665598.72,
   goalsLocal: 838448,
   monthlyCostsLocal: 780000,
   monthlyIncomeLocal: 2600000,
@@ -541,7 +543,7 @@ export const TWIN: Twin = {
 };
 
 export type WhatIf =
-  | { kind: "buy"; amountLocal: number; months: number; label: string }
+  | { kind: "buy"; amountLocal: number; months: number; label: string } // months 0 = now
   | { kind: "stop"; months: number; useGoals: boolean }
   | { kind: "cost"; monthlyLocal: number; label: string }
   | { kind: "save"; extra: number }
@@ -549,6 +551,8 @@ export type WhatIf =
 export type WhatIfResult = {
   verdict: "fine" | "tight" | "no";
   headline: string;
+  /** one big number, when the answer has one (buying now: what's left, or what you're short) */
+  figure?: { label: string; value: number };
   sentence: string;
   runwayDays: number;
   runwayBefore: number;
@@ -583,7 +587,7 @@ export function whatIf(s: WhatIf, t: Twin = TWIN): WhatIfResult {
     if (s.kind === "cost") change = monthly - s.monthlyLocal;
     if (s.kind === "save") change = monthly - t.monthlyIncomeLocal * s.extra;
     if (s.kind === "cut") change = monthly + s.lessLocal;
-    if (s.kind === "buy" && m === s.months) change = monthly - s.amountLocal;
+    if (s.kind === "buy" && m === Math.max(1, s.months)) change = monthly - s.amountLocal;
     then += change;
     months.push({ month: addMonths(t.today, m).slice(0, 7), now: Math.round(now), then: Math.round(then) });
   }
@@ -664,6 +668,34 @@ export function whatIf(s: WhatIf, t: Twin = TWIN): WhatIfResult {
         { name: "Rent and subscriptions", status: "covered", detail: "Still covered every month" },
         tax,
         { name: t.goal.name, status: "on-track", detail: `On track for ${dayLabel(t.goal.date)}, sooner if you move the difference to Goals` },
+      ],
+    };
+  }
+  // buy something now: is it in Spend after bills, tax and goals? (the old "Can I afford this?")
+  if (s.kind === "buy" && s.months === 0) {
+    const left = t.spendLocal - s.amountLocal;
+    const what = s.label ? `the ${s.label}` : "it";
+    const verdict = left < 0 ? "no" : s.amountLocal <= 400000 ? "fine" : "tight";
+    const runwayAfter = Math.max(0, Math.floor(((t.liveOnLocal - Math.min(s.amountLocal, t.spendLocal)) / t.monthlyCostsLocal) * 30));
+    return {
+      verdict,
+      headline: verdict === "no" ? "Not right now" : verdict === "tight" ? "Yes, but your goal slips" : "Yes, you can",
+      figure: verdict === "no" ? { label: "You’d be short by", value: -left } : { label: "Left to spend after", value: left },
+      sentence:
+        verdict === "no"
+          ? `That’s ${ngnShort(-left)} more than Spend has. Bills, tax and goals are kept apart, so they stay safe.`
+          : verdict === "tight"
+            ? `You can buy ${what}, but it takes money your ${t.goal.name.toLowerCase()} goal was going to get this month, so it lands about three weeks later.`
+            : `Buy ${what} today and you’ll have ${ngnShort(left)} left to spend. Rent and your subscriptions stay covered.`,
+      runwayDays: runwayAfter,
+      runwayBefore,
+      months,
+      checks: [
+        { name: "Rent and subscriptions", status: "covered", detail: "Kept apart in Bills, so still covered" },
+        tax,
+        verdict === "fine"
+          ? { name: t.goal.name, status: "on-track", detail: `Still on track for ${dayLabel(t.goal.date)}` }
+          : { name: t.goal.name, status: "slips", detail: verdict === "no" ? "Untouched, but you can’t buy it from Spend" : "About three weeks later, mid-March" },
       ],
     };
   }
