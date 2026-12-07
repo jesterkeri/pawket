@@ -66,4 +66,7 @@ pub struct Invoice {
     pub amount: u64,
     pub status: u8,
     pub bump: u8,
+    /// This invoice's own split (Bills, Tax, Goals, Buffer, in basis points), used instead of the
+    /// profile's when it is paid. None: the profile's split at the time of payment.
+    pub shares_bps: Option<[u16; FUNDED]>,
 }

@@ -16,9 +16,13 @@ pub const SPEND: usize = 4;
 pub const FUNDED: usize = 4;
 pub const BPS: u64 = 10_000;
 
+/// The shares add up to at most 100%.
+pub fn valid_shares(shares_bps: &[u16; FUNDED]) -> bool {
+    shares_bps.iter().map(|&s| s as u64).sum::<u64>() <= BPS
+}
+
 /// The shares add up to at most 100% and the order names each funded pocket once.
 pub fn valid_split(shares_bps: &[u16; FUNDED], order: &[u8; FUNDED]) -> bool {
-    let total: u64 = shares_bps.iter().map(|&s| s as u64).sum();
     let mut seen = [false; FUNDED];
     for &p in order {
         let p = p as usize;
@@ -27,7 +31,7 @@ pub fn valid_split(shares_bps: &[u16; FUNDED], order: &[u8; FUNDED]) -> bool {
         }
         seen[p] = true;
     }
-    total <= BPS
+    valid_shares(shares_bps)
 }
 
 /// Splits `amount`. `room[p]` is what funded pocket p can still take before it is fully

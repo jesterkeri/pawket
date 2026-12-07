@@ -114,16 +114,21 @@ impl T {
     }
 
     fn open_invoice(&mut self, id: [u8; 16], amount: u64) -> Pubkey {
+        self.open_invoice_with(id, amount, None).unwrap();
+        self.invoice_key(id)
+    }
+
+    /// Opens an invoice with its own split, or the profile's (None).
+    fn open_invoice_with(&mut self, id: [u8; 16], amount: u64, shares_bps: Option<[u16; 4]>) -> Result<(), litesvm::types::FailedTransactionMetadata> {
         let invoice = self.invoice_key(id);
         let i = Instruction::new_with_bytes(
             pockets::ID,
-            &ix::OpenInvoice { id, amount }.data(),
+            &ix::OpenInvoice { id, amount, shares_bps }.data(),
             acc::OpenInvoice { payer: self.sponsor.pubkey(), owner: self.owner.pubkey(), profile: self.profile, invoice, system_program: system_program::ID, event_authority: event_authority(), program: pockets::ID }
                 .to_account_metas(None),
         );
         let owner = self.owner.insecure_clone();
-        self.send(i, &[&owner]).unwrap();
-        invoice
+        self.send(i, &[&owner])
     }
 
     fn pay_invoice(&mut self, payer: &Keypair, from: Pubkey, id: [u8; 16], amount: u64, goals: &[Pubkey]) -> Result<(), litesvm::types::FailedTransactionMetadata> {
@@ -288,7 +293,7 @@ fn a_cancelled_invoice_cannot_be_paid_or_reopened() {
     // The same id cannot be opened again.
     let i = Instruction::new_with_bytes(
         pockets::ID,
-        &ix::OpenInvoice { id: ID1, amount: 5 * USDC }.data(),
+        &ix::OpenInvoice { id: ID1, amount: 5 * USDC, shares_bps: None }.data(),
         acc::OpenInvoice { payer: t.sponsor.pubkey(), owner: t.owner.pubkey(), profile: t.profile, invoice, system_program: system_program::ID, event_authority: event_authority(), program: pockets::ID }.to_account_metas(None),
     );
     let owner = t.owner.insecure_clone();
@@ -511,4 +516,48 @@ fn changing_pocket_display_order_does_not_change_split() {
     for order in [[3, 2, 1, 0], [2, 0, 3, 1], [1, 3, 0, 2]] {
         assert_eq!(run(order), first, "order {order:?} changed the split");
     }
+}
+
+/// An invoice can carry its own split (a Caracal user's request): its payment is shared out by
+/// that split, the profile's default stays as it was, and other payments still use the default.
+#[test]
+fn an_invoice_with_its_own_split_uses_it_and_leaves_the_default() {
+    let mut t = T::new();
+    let client = Keypair::new();
+    let from = t.wallet(&client.pubkey(), 1_000 * USDC);
+    let own = [0, 3000, 0, 2000]; // Tax 30%, Buffer 20%, the rest to Spend
+    t.open_invoice_with([7; 16], 100 * USDC, Some(own)).unwrap();
+    assert_eq!(read::<Invoice>(&t.svm, &t.invoice_key([7; 16])).shares_bps, Some(own));
+    t.pay_invoice(&client, from, [7; 16], 100 * USDC, &[]).unwrap();
+    assert_eq!(t.profile().balances, [0, 30 * USDC, 0, 20 * USDC, 50 * USDC]);
+    assert_eq!(t.profile().shares_bps, SHARES, "the default split must not change");
+
+    // An invoice without its own split uses the default (no targets, no goals: Goals' share to Spend).
+    t.open_invoice(ID1, 100 * USDC);
+    t.pay_invoice(&client, from, ID1, 100 * USDC, &[]).unwrap();
+    assert_eq!(t.profile().balances, [40 * USDC, 45 * USDC, 0, 25 * USDC, 90 * USDC]);
+    t.assert_books_balance();
+}
+
+/// An invoice's own split follows the same rule as the profile's: at most 100% in all.
+#[test]
+fn an_invoice_split_over_100_percent_is_refused() {
+    let mut t = T::new();
+    assert_err(t.open_invoice_with([8; 16], 10 * USDC, Some([5000, 3000, 2000, 1])), PocketsError::BadSplit);
+    t.open_invoice_with([8; 16], 10 * USDC, Some([5000, 3000, 2000, 0])).unwrap();
+}
+
+/// Caps still apply to an invoice's own split: a pocket never takes more than it still needs.
+#[test]
+fn an_invoice_split_still_respects_targets_and_goals() {
+    let mut t = T::new();
+    t.owner_ix(ix::SetTargets { bills: 10 * USDC, buffer: NONE }.data(), t.owner_only()).unwrap();
+    let goal = t.create_goal(5 * USDC, 0);
+    let client = Keypair::new();
+    let from = t.wallet(&client.pubkey(), 1_000 * USDC);
+    t.open_invoice_with([9; 16], 100 * USDC, Some([5000, 0, 5000, 0])).unwrap();
+    t.pay_invoice(&client, from, [9; 16], 100 * USDC, &[goal]).unwrap();
+    assert_eq!(t.profile().balances, [10 * USDC, 0, 5 * USDC, 0, 85 * USDC]);
+    assert_eq!(read::<Goal>(&t.svm, &goal).saved, 5 * USDC);
+    t.assert_books_balance();
 }

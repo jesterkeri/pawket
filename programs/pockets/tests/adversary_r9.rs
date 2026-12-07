@@ -123,7 +123,7 @@ impl T {
         let invoice = self.invoice_key(id);
         let i = Instruction::new_with_bytes(
             pockets::ID,
-            &ix::OpenInvoice { id, amount }.data(),
+            &ix::OpenInvoice { id, amount, shares_bps: None }.data(),
             acc::OpenInvoice { payer: self.sponsor.pubkey(), owner: self.owner.pubkey(), profile: self.profile, invoice, system_program: system_program::ID, event_authority: event_authority(), program: pockets::ID }.to_account_metas(None),
         );
         let owner = self.owner.insecure_clone();

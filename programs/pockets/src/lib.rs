@@ -69,15 +69,19 @@ pub mod pockets {
         Ok(())
     }
 
-    pub fn open_invoice(ctx: Context<OpenInvoice>, id: [u8; 16], amount: u64) -> Result<()> {
+    /// `shares_bps`: this invoice's own split, if it should be shared out differently from the
+    /// profile's default (which it does not change). Same rule: at most 100% in all.
+    pub fn open_invoice(ctx: Context<OpenInvoice>, id: [u8; 16], amount: u64, shares_bps: Option<[u16; FUNDED]>) -> Result<()> {
         require!(amount > 0, PocketsError::ZeroAmount);
+        require!(shares_bps.is_none_or(|s| allocate::valid_shares(&s)), PocketsError::BadSplit);
         let inv = &mut ctx.accounts.invoice;
         inv.profile = ctx.accounts.profile.key();
         inv.id = id;
         inv.amount = amount;
         inv.status = INVOICE_OPEN;
         inv.bump = ctx.bumps.invoice;
-        emit_cpi!(InvoiceOpened { profile: inv.profile, id, amount });
+        inv.shares_bps = shares_bps;
+        emit_cpi!(InvoiceOpened { profile: inv.profile, id, amount, shares_bps });
         Ok(())
     }
 
@@ -106,8 +110,8 @@ pub mod pockets {
         require!(inv.status == INVOICE_OPEN, PocketsError::InvoiceNotOpen);
         require!(amount == inv.amount, PocketsError::WrongAmount);
         inv.status = INVOICE_PAID;
-        let id = Some(inv.id);
-        let event = receive(&mut ctx.accounts.pay, ctx.remaining_accounts, amount, true, id)?;
+        let (id, shares) = (Some(inv.id), inv.shares_bps);
+        let event = receive(&mut ctx.accounts.pay, ctx.remaining_accounts, amount, true, id, shares)?;
         emit_cpi!(event);
         Ok(())
     }
@@ -118,7 +122,7 @@ pub mod pockets {
     pub fn deposit<'info>(ctx: Context<'info, Deposit<'info>>, amount: u64, use_split: bool) -> Result<()> {
         let a = &mut ctx.accounts.pay;
         let use_split = use_split || a.payer.key() != a.profile.owner;
-        let event = receive(a, ctx.remaining_accounts, amount, use_split, None)?;
+        let event = receive(a, ctx.remaining_accounts, amount, use_split, None, None)?;
         emit_cpi!(event);
         Ok(())
     }
@@ -256,7 +260,7 @@ pub mod pockets {
 
 /// Takes `amount` from the payer into the vault and books it to the pockets. Returns the
 /// event for the caller to emit by self-CPI: a payer can fill the logs, not inner instructions.
-fn receive<'info>(a: &mut PayIn<'info>, goal_infos: &'info [AccountInfo<'info>], amount: u64, use_split: bool, invoice: Option<[u8; 16]>) -> Result<PaymentSplit> {
+fn receive<'info>(a: &mut PayIn<'info>, goal_infos: &'info [AccountInfo<'info>], amount: u64, use_split: bool, invoice: Option<[u8; 16]>, invoice_shares: Option<[u16; FUNDED]>) -> Result<PaymentSplit> {
     require!(amount > 0, PocketsError::ZeroAmount);
     let profile_key = a.profile.key();
     let p = &mut a.profile;
@@ -287,7 +291,7 @@ fn receive<'info>(a: &mut PayIn<'info>, goal_infos: &'info [AccountInfo<'info>],
             goals_room,
             p.targets[BUFFER].saturating_sub(p.balances[BUFFER]),
         ];
-        let (got, rest) = allocate::split(amount, &p.shares_bps, &room);
+        let (got, rest) = allocate::split(amount, &invoice_shares.unwrap_or(p.shares_bps), &room);
         parts = got;
         spend = rest;
         for (g, add) in goals.iter_mut().zip(allocate::fill_goals(parts[GOALS], &goal_rooms)) {
@@ -499,6 +503,8 @@ pub struct InvoiceOpened {
     pub profile: Pubkey,
     pub id: [u8; 16],
     pub amount: u64,
+    /// The invoice's own split, if it has one.
+    pub shares_bps: Option<[u16; FUNDED]>,
 }
 
 #[event]

@@ -123,7 +123,7 @@ impl T {
         let invoice = self.invoice_key(id);
         let i = Instruction::new_with_bytes(
             pockets::ID,
-            &ix::OpenInvoice { id, amount }.data(),
+            &ix::OpenInvoice { id, amount, shares_bps: None }.data(),
             acc::OpenInvoice { payer: self.sponsor.pubkey(), owner: self.owner.pubkey(), profile: self.profile, invoice, system_program: system_program::ID, event_authority: event_authority(), program: pockets::ID }.to_account_metas(None),
         );
         let owner = self.owner.insecure_clone();
@@ -206,7 +206,7 @@ fn nobody_but_the_owner_can_create_goals_open_invoices_or_init_the_owners_profil
             let invoice = t.invoice_key([9; 16]);
             let mut cases: Vec<(Vec<u8>, Vec<AccountMeta>)> = vec![
                 (ix::CreateGoal { target: 1, unlock_at: 0 }.data(), acc::CreateGoal { payer: w, owner: o, profile, goal, system_program: system_program::ID }.to_account_metas(None)),
-                (ix::OpenInvoice { id: [9; 16], amount: 1 }.data(), acc::OpenInvoice { payer: w, owner: o, profile, invoice, system_program: system_program::ID, event_authority: event_authority(), program: pockets::ID }.to_account_metas(None)),
+                (ix::OpenInvoice { id: [9; 16], amount: 1, shares_bps: None }.data(), acc::OpenInvoice { payer: w, owner: o, profile, invoice, system_program: system_program::ID, event_authority: event_authority(), program: pockets::ID }.to_account_metas(None)),
             ];
             // init_profile naming the victim as owner again (already exists) must also not pass
             cases.push((ix::InitProfile { shares_bps: [0; 4], order: ORDER }.data(), acc::InitProfile { payer: w, owner: o, profile, mint, vault: t.vault, token_program: spl_token::ID, system_program: system_program::ID }.to_account_metas(None)));
