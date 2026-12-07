@@ -17,6 +17,7 @@ export type CatMood =
   | "stamping" // Pay page: lifts a rubber stamp and stamps the invoice twice, a happy squint each time
   | "guarding" // Escrow: holds a padlock, keeps watch side to side, then it pops open and a happy squint
   | "growing" // Yield: pats a little sprout on the rim; it grows and a coin pops up on top
+  | "sorting" // Book: drops a coin into each of four little jars, one after another, eyes following, then a pleased squint
   | "forecasting" // What if: watches the sand run through an hourglass, eyes following, then flips it over
   | "reflecting" // Digest: reads through a little kakeibo notebook, turns the pages, nods, pleased squint
   | "sending" // Send: aims a paper plane, throws it up and away, watches it go, then a fresh one
@@ -30,14 +31,14 @@ export const dayPart = (hour: number): DayPart => (hour >= 5 && hour < 12 ? "mor
 
 /** A page's resting emote at this time of day. Reactions (happy, hooray, oops, thinking, hello)
  *  always play: something happening wakes the cat up. */
-const RESTING: CatMood[] = ["peek", "watching", "checking", "saving", "searching", "preening", "writing", "stamping", "guarding", "growing", "counting", "sharing", "sending", "reflecting", "forecasting"];
+const RESTING: CatMood[] = ["peek", "watching", "checking", "saving", "searching", "preening", "writing", "stamping", "guarding", "growing", "counting", "sharing", "sending", "reflecting", "forecasting", "sorting"];
 export function timeMood(mood: CatMood, part: DayPart | null): CatMood {
   if (!part || part === "day" || !RESTING.includes(mood)) return mood;
   return part === "morning" ? "morning" : "sleepy";
 }
 
 /** The object a page's emote uses, kept in hand while the cat yawns or dozes. */
-export const MOOD_PROP: Partial<Record<CatMood, string>> = { checking: "bill", saving: "coin", searching: "lens", preening: "mirror", writing: "pencil", stamping: "stamp", guarding: "padlock", growing: "sprout", counting: "calculator", sharing: "pie", sending: "plane", reflecting: "book", forecasting: "hourglass" };
+export const MOOD_PROP: Partial<Record<CatMood, string>> = { checking: "bill", saving: "coin", searching: "lens", preening: "mirror", writing: "pencil", stamping: "stamp", guarding: "padlock", growing: "sprout", counting: "calculator", sharing: "pie", sending: "plane", reflecting: "book", forecasting: "hourglass", sorting: "jars" };
 
 /** Peek by day, a yawn in the morning, asleep in the evening (device clock). */
 export function moodForHour(hour: number): CatMood {

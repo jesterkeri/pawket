@@ -1535,6 +1535,97 @@ export async function getSendPage(opts: { state?: HomeState } = {}): Promise<Sen
   };
 }
 
+/* ----------------------------------------------------------------------- Book */
+// The book (kakeibo, the household account book): what the Spend pocket went on, month by month, in
+// kakeibo's four groups. Bills, tax and goals have their own pockets, so this is everyday spending and
+// indulgences (Joshua, 7 Dec: "so basically book tracks indulgences"). Each payment out of Spend gets a
+// group: from the "What was it for?" tag, or by the user here.
+
+export type BookGroup = "needs" | "wants" | "culture" | "unexpected";
+export const BOOK_GROUPS: Record<BookGroup, { name: string; line: string }> = {
+  needs: { name: "Needs", line: "Food, transport, the home" },
+  wants: { name: "Wants", line: "Eating out, shopping, treats" },
+  culture: { name: "Culture", line: "Books, courses, events" },
+  unexpected: { name: "Unexpected", line: "Repairs, gifts, surprises" },
+};
+export type BookEntry = { id: string; what: string; at: string; local: number; usdc: number; group: BookGroup | null };
+export type BookPage = {
+  month: "this" | "last";
+  monthLabel: string;
+  currency: CurrencyCode;
+  rate: number;
+  spendLeftLocal: number;
+  entries: BookEntry[];
+  limits: Record<BookGroup, number | null>;
+  lastMonth: Record<BookGroup, number>;
+  monthLabelBefore: string;
+};
+
+const be = (id: string, what: string, at: string, local: number, group: BookGroup | null): BookEntry => ({ id, what, at, local, usdc: r2(local / 1612.4), group });
+
+export async function getBook(opts: { month?: "this" | "last"; state?: HomeState } = {}): Promise<BookPage> {
+  await wait(600);
+  if (opts.state === "error") throw new Error("We couldn’t open your book just now.");
+  const month = opts.month ?? "this";
+  const base = {
+    currency: "NGN" as CurrencyCode,
+    rate: 1612.4,
+    spendLeftLocal: opts.state === "new" ? 0 : HOME_READY.availableLocal,
+    limits: { needs: 180000, wants: 80000, culture: 30000, unexpected: 50000 } as Record<BookGroup, number | null>,
+  };
+  if (opts.state === "new")
+    return { ...base, month, monthLabel: "December", monthLabelBefore: "November", entries: [], limits: { needs: null, wants: null, culture: null, unexpected: null }, lastMonth: { needs: 0, wants: 0, culture: 0, unexpected: 0 } };
+  if (month === "last")
+    return {
+      ...base,
+      month,
+      monthLabel: "November",
+      monthLabelBefore: "October",
+      entries: [
+        be("bk_n1", "Shoprite", "2026-11-02", 41200, "needs"),
+        be("bk_n2", "Bolt rides", "2026-11-04", 18600, "needs"),
+        be("bk_n3", "Dinner at Nok", "2026-11-07", 32000, "wants"),
+        be("bk_n4", "Mum", "2026-11-18", 96744, "needs"),
+        be("bk_n5", "Concert tickets", "2026-11-15", 25000, "culture"),
+        be("bk_n6", "Sneakers", "2026-11-21", 46000, "wants"),
+        be("bk_n7", "Fuel", "2026-11-23", 24000, "needs"),
+        be("bk_n8", "Suya and drinks", "2026-11-27", 18000, "wants"),
+        be("bk_n9", "Laptop charger", "2026-11-29", 20000, "unexpected"),
+      ],
+      lastMonth: { needs: 162000, wants: 112000, culture: 8000, unexpected: 35000 },
+    };
+  return {
+    ...base,
+    month,
+    monthLabel: "December",
+    monthLabelBefore: "November",
+    entries: [
+      be("bk_d1", "Shoprite", "2026-12-01", 38500, "needs"),
+      be("bk_d2", "Bolt rides", "2026-12-02", 12400, "needs"),
+      be("bk_d3", "Dinner at Nok", "2026-12-03", 24000, "wants"),
+      be("bk_d4", "Tunde Bakare", "2026-12-04", 64496, null),
+      be("bk_d5", "Udemy course", "2026-12-05", 14900, "culture"),
+      be("bk_d6", "Phone case", "2026-12-05", 18000, "wants"),
+      be("bk_d7", "Phone screen repair", "2026-12-06", 45000, "unexpected"),
+      be("bk_d8", "Mama Put lunch", "2026-12-06", 6500, null),
+      be("bk_d9", "Fuel", "2026-12-07", 20000, null),
+    ],
+    lastMonth: { needs: 180544, wants: 96000, culture: 25000, unexpected: 20000 },
+  };
+}
+
+/** Puts a payment from Spend in one of the four groups. */
+export async function mockTagEntry(id: string, group: BookGroup): Promise<{ ok: true; id: string; group: BookGroup }> {
+  await wait(350);
+  return { ok: true, id, group };
+}
+
+/** Sets (or clears, with null) a group's monthly limit. */
+export async function mockSaveBookLimit(group: BookGroup, limit: number | null): Promise<{ ok: true; group: BookGroup; limit: number | null }> {
+  await wait(500);
+  return { ok: true, group, limit };
+}
+
 /* --------------------------------------------------------------------- Digest */
 // The weekly look back (kakeibo's weekly review): who paid, what's still owed, where it went, and
 // what the exchange rate did to the dollars you hold ("dollar shield").

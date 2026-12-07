@@ -32,7 +32,7 @@ function Pencil({ id }: { id: string }) {
   );
 }
 
-/** prop: the page's object the cat keeps holding while it dozes or yawns ("bill", "coin", "lens", "mirror", "pencil", "stamp", "padlock", "sprout", "calculator", "pie", "plane", "book", "hourglass").
+/** prop: the page's object the cat keeps holding while it dozes or yawns ("bill", "coin", "lens", "mirror", "pencil", "stamp", "padlock", "sprout", "calculator", "pie", "plane", "book", "hourglass", "jars").
  *  pet: draw this animal instead of the user's choice (the picker shows them all). */
 type Props = { className?: string; style?: CSSProperties; mood?: CatMood; prop?: string; pet?: PetId };
 
@@ -254,6 +254,34 @@ export function CatPaws({ className = "", style, mood = "peek", prop, pet }: Pro
       aria-hidden
     >
       <Pencil id={id} />
+      {/* Book: four little jars on the card rim (needs, wants, culture, unexpected); a coin drops into each */}
+      {prop === "jars" && (
+        <g className="cat-jars" strokeLinejoin="round">
+          <g className="cat-jar">
+            <path d="M48.5 9 H59.5 V21 Q59.5 24 56.5 24 H51.5 Q48.5 24 48.5 21 Z" fill="rgb(214 232 255 / 0.55)" stroke="var(--pc-line)" strokeWidth={1.1} />
+            <rect className="cat-jar-fill" x={49.6} y={15} width={8.8} height={8} rx={1.5} fill="#8d93a1" />
+            <rect x={47.8} y={7.2} width={12.4} height={2.6} rx={1} fill="#8a5a3c" stroke="var(--pc-line)" strokeWidth={1} />
+          </g>
+          <g className="cat-jar">
+            <path d="M62.5 9 H73.5 V21 Q73.5 24 70.5 24 H65.5 Q62.5 24 62.5 21 Z" fill="rgb(214 232 255 / 0.55)" stroke="var(--pc-line)" strokeWidth={1.1} />
+            <rect className="cat-jar-fill" x={63.6} y={15} width={8.8} height={8} rx={1.5} fill="#b3a3ee" />
+            <rect x={61.8} y={7.2} width={12.4} height={2.6} rx={1} fill="#8a5a3c" stroke="var(--pc-line)" strokeWidth={1} />
+          </g>
+          <g className="cat-jar">
+            <path d="M76.5 9 H87.5 V21 Q87.5 24 84.5 24 H79.5 Q76.5 24 76.5 21 Z" fill="rgb(214 232 255 / 0.55)" stroke="var(--pc-line)" strokeWidth={1.1} />
+            <rect className="cat-jar-fill" x={77.6} y={15} width={8.8} height={8} rx={1.5} fill="#f2b705" />
+            <rect x={75.8} y={7.2} width={12.4} height={2.6} rx={1} fill="#8a5a3c" stroke="var(--pc-line)" strokeWidth={1} />
+          </g>
+          <g className="cat-jar">
+            <path d="M90.5 9 H101.5 V21 Q101.5 24 98.5 24 H93.5 Q90.5 24 90.5 21 Z" fill="rgb(214 232 255 / 0.55)" stroke="var(--pc-line)" strokeWidth={1.1} />
+            <rect className="cat-jar-fill" x={91.6} y={15} width={8.8} height={8} rx={1.5} fill="#3b3d44" />
+            <rect x={89.8} y={7.2} width={12.4} height={2.6} rx={1} fill="#8a5a3c" stroke="var(--pc-line)" strokeWidth={1} />
+          </g>
+          <g className="cat-jar-coin">
+            <circle cx={54} cy={-4} r={3.4} fill="var(--amber)" stroke="var(--pc-line)" strokeWidth={1} />
+          </g>
+        </g>
+      )}
       {/* What if: an hourglass held between the paws, in front of the card (runway: how long money lasts) */}
       {prop === "hourglass" && (
         <g className="cat-glass" strokeLinejoin="round" strokeLinecap="round">
