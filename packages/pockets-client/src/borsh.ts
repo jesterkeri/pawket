@@ -30,6 +30,8 @@ export class Writer {
     return this.u64(BigInt.asUintN(64, n));
   }
   bool(b: boolean) {
+    // not truthiness: a missing flag (undefined) must not quietly encode as false
+    if (typeof b !== "boolean") throw new Error(`not a boolean: ${String(b)}`);
     return this.u8(b ? 1 : 0);
   }
   /** Fixed-size arrays have no length prefix. */

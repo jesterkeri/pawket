@@ -1,4 +1,4 @@
-import { BPS, FUNDED } from "./constants";
+import { BPS, FUNDED, U64_MAX } from "./constants";
 
 export interface SplitPreview {
   /** Bills, Tax, Goals, Buffer. */
@@ -37,10 +37,11 @@ export function validSplit(shares: readonly number[], order: readonly number[]):
  * goals' rooms. For display only: the program is authoritative.
  */
 export function previewSplit(amount: bigint, shares: readonly number[], rooms: readonly bigint[]): SplitPreview {
-  if (amount < 0n) throw new Error("amount must not be negative");
+  if (typeof amount !== "bigint" || amount < 0n || amount > U64_MAX) throw new Error("amount must be a u64");
   if (!validShares(shares)) throw new Error("shares must be four basis-point values adding up to at most 10000");
   if (rooms.length !== FUNDED) throw new Error("rooms needs four entries");
-  const parts = shares.map((s, i) => {
+  // Array.from, not shares.map: a typed array's map would keep its own element type
+  const parts = Array.from(shares, (s, i) => {
     const share = (amount * BigInt(s)) / BigInt(BPS);
     const room = rooms[i]!;
     return share < room ? share : room;
