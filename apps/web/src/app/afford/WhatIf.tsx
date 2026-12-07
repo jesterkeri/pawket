@@ -3,7 +3,7 @@
 import { useId, useState } from "react";
 import { Peek } from "@/components/brand/Peek";
 import { LOOK } from "@/components/pockets/look";
-import { CardStack } from "@/components/ui/CardStack";
+import { CardStack, type StackItem } from "@/components/ui/CardStack";
 import { InfoNote } from "@/components/ui/InfoNote";
 import { Segmented } from "@/components/ui/Segmented";
 import { Shape, type ShapeName } from "@/components/ui/Shape";
@@ -79,19 +79,16 @@ function Runway({ r }: { r: WhatIfResult }) {
 
 /* what the averages come from (Joshua 7 Dec: "Yes, show it"): the last three months and spending by
    category, from Bills and the "What was it for?" tags */
-function Basis() {
+function useBasis(): StackItem[] {
   const fmt = useMoney();
   const b = TWIN.basis;
   const max = Math.max(...b.categories.map((c) => c.monthlyLocal));
   const monthName = (m: string) => new Date(`${m}-01T12:00:00Z`).toLocaleDateString("en-GB", { month: "short", timeZone: "UTC" });
   const tile = "rounded-[18px] bg-[color-mix(in_srgb,currentColor_9%,transparent)] px-4 py-3";
-  return (
-    <CardStack
-      label="Based on your last 3 months"
-      items={[
+  return [
         {
           key: "month",
-          look: { ...LOOK.bills, Icon: Calendar },
+          look: { ...LOOK.goals, Icon: Calendar },
           title: "Your usual month",
           line: `Based on ${monthName(b.months[0].month)} to ${monthName(b.months[b.months.length - 1].month)}`,
           aside: `${fmt.short(TWIN.monthlyCostsLocal)} out`,
@@ -122,7 +119,7 @@ function Basis() {
         },
         {
           key: "where",
-          look: { ...LOOK.tax, Icon: Pockets },
+          look: { ...LOOK.spend, Icon: Pockets },
           title: "Where a month goes",
           line: "Bills first, then everyday spending",
           children: (
@@ -144,9 +141,7 @@ function Basis() {
             </div>
           ),
         },
-      ]}
-    />
-  );
+  ];
 }
 
 /* a year ahead: as things are (dashed) vs with the change (solid); hover or drag for a month */
@@ -220,6 +215,7 @@ const CHECK: Record<WhatIfResult["checks"][number]["status"], { tint: string; Ic
 
 function Answer({ r }: { r: WhatIfResult }) {
   const fmt = useMoney();
+  const basis = useBasis();
   const v = VERDICT[r.verdict];
   const slips = r.checks.filter((c) => c.status === "slips" || c.status === "short").length;
   return (
@@ -230,11 +226,11 @@ function Answer({ r }: { r: WhatIfResult }) {
         <p className="mt-2 text-[14.5px] leading-relaxed text-muted">{r.sentence}</p>
       </section>
       <CardStack
-        label="More about this change"
+        label="More about this change and your usual month"
         items={[
           {
             key: "ahead",
-            look: { ...LOOK.spend, Icon: TrendUp },
+            look: { ...LOOK.bills, Icon: TrendUp },
             title: "A year ahead",
             line: "With this change vs as things are",
             aside: fmt.short(r.months[r.months.length - 1].then),
@@ -242,7 +238,7 @@ function Answer({ r }: { r: WhatIfResult }) {
           },
           {
             key: "means",
-            look: { ...LOOK.goals, Icon: Flag },
+            look: { ...LOOK.tax, Icon: Flag },
             title: "What it means",
             line: "For your bills, tax and goal",
             aside: slips ? `${slips} to watch` : "All fine",
@@ -266,6 +262,7 @@ function Answer({ r }: { r: WhatIfResult }) {
               </ul>
             ),
           },
+          ...basis,
         ]}
       />
       <p className="px-1 text-[12.5px] text-muted">Not financial advice: a check against your own numbers.</p>
@@ -326,7 +323,6 @@ function WhatIfInner() {
         <Peek mood="forecasting" className="mt-14">
           <Runway r={r} />
         </Peek>
-        <Basis />
         <InfoNote label="How this is worked out">
           <span className="grid gap-2">
             <span className="block">Pawket uses your last three months: what usually comes in, what bills and everyday spending usually cost, and your split.</span>
