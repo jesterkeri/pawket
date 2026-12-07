@@ -61,7 +61,7 @@ function rpcFor(opts: { mint: string; mintInfo: Record<string, unknown> }): Sola
       send({
         value: keys.map(() => (o.encoding === "jsonParsed" ? { data: { parsed: { info: opts.mintInfo } } } : null)),
       }),
-    getBalance: () => send({ value: 0n }),
+    getBalance: () => send({ value: BigInt(0) }),
   };
   return fake as unknown as SolanaRpc;
 }
