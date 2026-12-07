@@ -1,0 +1,491 @@
+//! Pawket pockets. Each user's money sits in their own vault and is split into pockets
+//! (Bills, Tax, Goals, Buffer, Spend) as it arrives. Non-custodial: only the owner's
+//! signature can move money out of a pocket or the vault, and no other key can. Anyone
+//! can pay in. The fee payer is a separate account, so Pawket can cover fees and rent
+//! without being able to touch the money.
+
+pub mod allocate;
+pub mod error;
+pub mod state;
+
+use anchor_lang::prelude::*;
+use anchor_spl::token::{self, Mint, Token, TokenAccount, TransferChecked};
+
+use allocate::{BILLS, BUFFER, FUNDED, GOALS, SPEND, TAX};
+use error::PocketsError;
+use state::*;
+
+declare_id!("65fNUkFcqv13aAmqNJuCGUtCBiVWAsAYqsbKfnCmAgcM");
+
+pub const PROFILE_SEED: &[u8] = b"profile";
+pub const VAULT_SEED: &[u8] = b"vault";
+pub const GOAL_SEED: &[u8] = b"goal";
+pub const INVOICE_SEED: &[u8] = b"invoice";
+
+#[program]
+pub mod pockets {
+    use super::*;
+
+    pub fn init_profile(ctx: Context<InitProfile>, shares_bps: [u16; FUNDED], order: [u8; FUNDED]) -> Result<()> {
+        require!(allocate::valid_split(&shares_bps, &order), PocketsError::BadSplit);
+        let p = &mut ctx.accounts.profile;
+        p.owner = ctx.accounts.owner.key();
+        p.mint = ctx.accounts.mint.key();
+        p.vault = ctx.accounts.vault.key();
+        p.shares_bps = shares_bps;
+        p.order = order;
+        p.targets = [u64::MAX; FUNDED];
+        p.balances = [0; 5];
+        p.next_goal_id = 0;
+        p.bump = ctx.bumps.profile;
+        p.vault_bump = ctx.bumps.vault;
+        Ok(())
+    }
+
+    pub fn set_split(ctx: Context<OwnerOnly>, shares_bps: [u16; FUNDED], order: [u8; FUNDED]) -> Result<()> {
+        require!(allocate::valid_split(&shares_bps, &order), PocketsError::BadSplit);
+        let p = &mut ctx.accounts.profile;
+        p.shares_bps = shares_bps;
+        p.order = order;
+        emit!(SplitChanged { profile: p.key(), shares_bps, order });
+        Ok(())
+    }
+
+    /// What Bills and Buffer aim to hold, in USDC base units (u64::MAX: no target).
+    pub fn set_targets(ctx: Context<OwnerOnly>, bills: u64, buffer: u64) -> Result<()> {
+        let p = &mut ctx.accounts.profile;
+        p.targets[BILLS] = bills;
+        p.targets[BUFFER] = buffer;
+        Ok(())
+    }
+
+    pub fn open_invoice(ctx: Context<OpenInvoice>, id: [u8; 16], amount: u64) -> Result<()> {
+        require!(amount > 0, PocketsError::ZeroAmount);
+        let inv = &mut ctx.accounts.invoice;
+        inv.profile = ctx.accounts.profile.key();
+        inv.id = id;
+        inv.amount = amount;
+        inv.status = INVOICE_OPEN;
+        inv.bump = ctx.bumps.invoice;
+        emit!(InvoiceOpened { profile: inv.profile, id, amount });
+        Ok(())
+    }
+
+    /// The owner re-prices an open invoice (a local-currency invoice after the rate moves).
+    pub fn set_invoice_amount(ctx: Context<OwnerInvoice>, amount: u64) -> Result<()> {
+        require!(amount > 0, PocketsError::ZeroAmount);
+        let inv = &mut ctx.accounts.invoice;
+        require!(inv.status == INVOICE_OPEN, PocketsError::InvoiceNotOpen);
+        inv.amount = amount;
+        emit!(InvoiceOpened { profile: inv.profile, id: inv.id, amount });
+        Ok(())
+    }
+
+    pub fn cancel_invoice(ctx: Context<OwnerInvoice>) -> Result<()> {
+        let inv = &mut ctx.accounts.invoice;
+        require!(inv.status == INVOICE_OPEN, PocketsError::InvoiceNotOpen);
+        inv.status = INVOICE_CANCELLED;
+        emit!(InvoiceCancelled { profile: inv.profile, id: inv.id });
+        Ok(())
+    }
+
+    /// Anyone pays an open invoice, once, for exactly its amount. The owner's goals that
+    /// should fill go in remaining_accounts, writable, in goal id order.
+    pub fn pay_invoice<'info>(ctx: Context<'info, PayInvoice<'info>>, amount: u64) -> Result<()> {
+        let inv = &mut ctx.accounts.invoice;
+        require!(inv.status == INVOICE_OPEN, PocketsError::InvoiceNotOpen);
+        require!(amount == inv.amount, PocketsError::WrongAmount);
+        inv.status = INVOICE_PAID;
+        let id = Some(inv.id);
+        let a = &mut ctx.accounts.pay;
+        receive(a, ctx.remaining_accounts, amount, true, id)
+    }
+
+    /// Anyone pays in without an invoice (the permanent pay link, or the owner sorting
+    /// money that arrived in their wallet). `use_split: false` puts it all in Spend.
+    pub fn deposit<'info>(ctx: Context<'info, Deposit<'info>>, amount: u64, use_split: bool) -> Result<()> {
+        let a = &mut ctx.accounts.pay;
+        receive(a, ctx.remaining_accounts, amount, use_split, None)
+    }
+
+    /// The owner moves money out of a pocket to any token account of the same mint.
+    pub fn withdraw(ctx: Context<Withdraw>, pocket: u8, amount: u64) -> Result<()> {
+        require!(amount > 0, PocketsError::ZeroAmount);
+        let pocket = pocket as usize;
+        require!(pocket != GOALS && pocket <= SPEND, PocketsError::BadPocket);
+        let p = &mut ctx.accounts.profile;
+        p.balances[pocket] = p.balances[pocket].checked_sub(amount).ok_or(PocketsError::NotEnough)?;
+        let owner = p.owner;
+        let seeds: &[&[u8]] = &[PROFILE_SEED, owner.as_ref(), &[p.bump]];
+        token::transfer_checked(
+            CpiContext::new_with_signer(
+                ctx.accounts.token_program.key(),
+                TransferChecked {
+                    from: ctx.accounts.vault.to_account_info(),
+                    mint: ctx.accounts.mint.to_account_info(),
+                    to: ctx.accounts.to.to_account_info(),
+                    authority: ctx.accounts.profile.to_account_info(),
+                },
+                &[seeds],
+            ),
+            amount,
+            ctx.accounts.mint.decimals,
+        )?;
+        emit!(Withdrawn { profile: ctx.accounts.profile.key(), pocket: pocket as u8, to: ctx.accounts.to.key(), amount });
+        Ok(())
+    }
+
+    /// The owner moves money between pockets (not Goals: use fund_goal and release_goal).
+    pub fn move_between(ctx: Context<OwnerOnly>, from: u8, to: u8, amount: u64) -> Result<()> {
+        require!(amount > 0, PocketsError::ZeroAmount);
+        let (from, to) = (from as usize, to as usize);
+        require!(from != to && from != GOALS && to != GOALS && from <= SPEND && to <= SPEND, PocketsError::BadPocket);
+        let p = &mut ctx.accounts.profile;
+        p.balances[from] = p.balances[from].checked_sub(amount).ok_or(PocketsError::NotEnough)?;
+        p.balances[to] = p.balances[to].checked_add(amount).ok_or(PocketsError::Overflow)?;
+        emit!(Moved { profile: p.key(), from: from as u8, to: to as u8, amount });
+        Ok(())
+    }
+
+    /// A new goal. `unlock_at` 0 is flexible; a future time locks it until then.
+    pub fn create_goal(ctx: Context<CreateGoal>, target: u64, unlock_at: i64) -> Result<()> {
+        let p = &mut ctx.accounts.profile;
+        let g = &mut ctx.accounts.goal;
+        g.profile = p.key();
+        g.id = p.next_goal_id;
+        g.target = target;
+        g.saved = 0;
+        g.unlock_at = unlock_at;
+        g.bump = ctx.bumps.goal;
+        p.next_goal_id = p.next_goal_id.checked_add(1).ok_or(PocketsError::Overflow)?;
+        Ok(())
+    }
+
+    /// Change a goal's target or date. A locked goal's date can only move later.
+    pub fn update_goal(ctx: Context<OwnerGoal>, target: u64, unlock_at: i64) -> Result<()> {
+        let now = Clock::get()?.unix_timestamp;
+        let g = &mut ctx.accounts.goal;
+        require!(!g.locked(now) || unlock_at >= g.unlock_at, PocketsError::LockShortened);
+        g.target = target;
+        g.unlock_at = unlock_at;
+        Ok(())
+    }
+
+    /// The owner moves money from a pocket into a goal.
+    pub fn fund_goal(ctx: Context<OwnerGoal>, from: u8, amount: u64) -> Result<()> {
+        require!(amount > 0, PocketsError::ZeroAmount);
+        let from = from as usize;
+        require!(from != GOALS && from <= SPEND, PocketsError::BadPocket);
+        let p = &mut ctx.accounts.profile;
+        let g = &mut ctx.accounts.goal;
+        p.balances[from] = p.balances[from].checked_sub(amount).ok_or(PocketsError::NotEnough)?;
+        p.balances[GOALS] = p.balances[GOALS].checked_add(amount).ok_or(PocketsError::Overflow)?;
+        g.saved = g.saved.checked_add(amount).ok_or(PocketsError::Overflow)?;
+        emit!(GoalMoved { profile: p.key(), goal: g.id, amount, into_goal: true });
+        Ok(())
+    }
+
+    /// The owner moves money from a goal back to Spend. Refused while the goal is locked.
+    pub fn release_goal(ctx: Context<OwnerGoal>, amount: u64) -> Result<()> {
+        require!(amount > 0, PocketsError::ZeroAmount);
+        let now = Clock::get()?.unix_timestamp;
+        let p = &mut ctx.accounts.profile;
+        let g = &mut ctx.accounts.goal;
+        require!(!g.locked(now), PocketsError::GoalLocked);
+        g.saved = g.saved.checked_sub(amount).ok_or(PocketsError::NotEnough)?;
+        p.balances[GOALS] = p.balances[GOALS].checked_sub(amount).ok_or(PocketsError::Overflow)?;
+        p.balances[SPEND] = p.balances[SPEND].checked_add(amount).ok_or(PocketsError::Overflow)?;
+        emit!(GoalMoved { profile: p.key(), goal: g.id, amount, into_goal: false });
+        Ok(())
+    }
+
+    /// Deletes a goal; what it held goes to Spend. Refused while it is locked and holds money.
+    pub fn close_goal(ctx: Context<CloseGoal>) -> Result<()> {
+        let now = Clock::get()?.unix_timestamp;
+        let p = &mut ctx.accounts.profile;
+        let g = &ctx.accounts.goal;
+        require!(g.saved == 0 || !g.locked(now), PocketsError::GoalLocked);
+        p.balances[GOALS] = p.balances[GOALS].checked_sub(g.saved).ok_or(PocketsError::Overflow)?;
+        p.balances[SPEND] = p.balances[SPEND].checked_add(g.saved).ok_or(PocketsError::Overflow)?;
+        Ok(())
+    }
+
+    /// Money sent straight to the vault (not through this program) is added to Spend.
+    pub fn reconcile(ctx: Context<Reconcile>) -> Result<()> {
+        let p = &mut ctx.accounts.profile;
+        let mut held: u64 = 0;
+        for b in p.balances {
+            held = held.checked_add(b).ok_or(PocketsError::Overflow)?;
+        }
+        let surplus = ctx.accounts.vault.amount.saturating_sub(held);
+        if surplus > 0 {
+            p.balances[SPEND] = p.balances[SPEND].checked_add(surplus).ok_or(PocketsError::Overflow)?;
+            emit!(Reconciled { profile: p.key(), amount: surplus });
+        }
+        Ok(())
+    }
+}
+
+/// Takes `amount` from the payer into the vault and books it to the pockets.
+fn receive<'info>(a: &mut PayIn<'info>, goal_infos: &'info [AccountInfo<'info>], amount: u64, use_split: bool, invoice: Option<[u8; 16]>) -> Result<()> {
+    require!(amount > 0, PocketsError::ZeroAmount);
+    let profile_key = a.profile.key();
+    let p = &mut a.profile;
+
+    // The goals to fill: this profile's, each once, in id order.
+    let mut goals: Vec<Account<'info, Goal>> = Vec::with_capacity(goal_infos.len());
+    for info in goal_infos {
+        require!(info.is_writable, PocketsError::BadGoal);
+        let g = Account::<Goal>::try_from(info).map_err(|_| PocketsError::BadGoal)?;
+        require!(g.profile == profile_key, PocketsError::BadGoal);
+        if let Some(prev) = goals.last() {
+            require!(g.id > prev.id, PocketsError::BadGoal);
+        }
+        goals.push(g);
+    }
+
+    let mut parts = [0u64; FUNDED];
+    let spend;
+    if use_split {
+        let goal_rooms: Vec<u64> = goals.iter().map(|g| g.room()).collect();
+        let goals_room = goal_rooms.iter().fold(0u64, |acc, r| acc.saturating_add(*r));
+        let room = [
+            p.targets[BILLS].saturating_sub(p.balances[BILLS]),
+            u64::MAX, // Tax never fills.
+            goals_room,
+            p.targets[BUFFER].saturating_sub(p.balances[BUFFER]),
+        ];
+        let (got, rest) = allocate::split(amount, &p.shares_bps, &room);
+        parts = got;
+        spend = rest;
+        for (g, add) in goals.iter_mut().zip(allocate::fill_goals(parts[GOALS], &goal_rooms)) {
+            if add > 0 {
+                g.saved = g.saved.checked_add(add).ok_or(PocketsError::Overflow)?;
+                g.exit(&crate::ID)?;
+            }
+        }
+    } else {
+        spend = amount;
+    }
+    for i in 0..FUNDED {
+        p.balances[i] = p.balances[i].checked_add(parts[i]).ok_or(PocketsError::Overflow)?;
+    }
+    p.balances[SPEND] = p.balances[SPEND].checked_add(spend).ok_or(PocketsError::Overflow)?;
+
+    token::transfer_checked(
+        CpiContext::new(
+            a.token_program.key(),
+            TransferChecked {
+                from: a.payer_token.to_account_info(),
+                mint: a.mint.to_account_info(),
+                to: a.vault.to_account_info(),
+                authority: a.payer.to_account_info(),
+            },
+        ),
+        amount,
+        a.mint.decimals,
+    )?;
+
+    emit!(PaymentSplit {
+        profile: profile_key,
+        invoice,
+        payer: a.payer.key(),
+        amount,
+        bills: parts[BILLS],
+        tax: parts[TAX],
+        goals: parts[GOALS],
+        buffer: parts[BUFFER],
+        spend,
+    });
+    Ok(())
+}
+
+/* ------------------------------------------------------------------ accounts */
+
+#[derive(Accounts)]
+pub struct InitProfile<'info> {
+    /// Pays rent and fees only (Pawket's sponsor, or the user).
+    #[account(mut)]
+    pub payer: Signer<'info>,
+    pub owner: Signer<'info>,
+    #[account(init, payer = payer, space = 8 + Profile::INIT_SPACE, seeds = [PROFILE_SEED, owner.key().as_ref()], bump)]
+    pub profile: Account<'info, Profile>,
+    pub mint: Account<'info, Mint>,
+    #[account(init, payer = payer, seeds = [VAULT_SEED, profile.key().as_ref()], bump, token::mint = mint, token::authority = profile)]
+    pub vault: Account<'info, TokenAccount>,
+    pub token_program: Program<'info, Token>,
+    pub system_program: Program<'info, System>,
+}
+
+#[derive(Accounts)]
+pub struct OwnerOnly<'info> {
+    pub owner: Signer<'info>,
+    #[account(mut, has_one = owner, seeds = [PROFILE_SEED, owner.key().as_ref()], bump = profile.bump)]
+    pub profile: Account<'info, Profile>,
+}
+
+#[derive(Accounts)]
+#[instruction(id: [u8; 16])]
+pub struct OpenInvoice<'info> {
+    #[account(mut)]
+    pub payer: Signer<'info>,
+    pub owner: Signer<'info>,
+    #[account(has_one = owner, seeds = [PROFILE_SEED, owner.key().as_ref()], bump = profile.bump)]
+    pub profile: Account<'info, Profile>,
+    #[account(init, payer = payer, space = 8 + Invoice::INIT_SPACE, seeds = [INVOICE_SEED, profile.key().as_ref(), id.as_ref()], bump)]
+    pub invoice: Account<'info, Invoice>,
+    pub system_program: Program<'info, System>,
+}
+
+#[derive(Accounts)]
+pub struct OwnerInvoice<'info> {
+    pub owner: Signer<'info>,
+    #[account(has_one = owner, seeds = [PROFILE_SEED, owner.key().as_ref()], bump = profile.bump)]
+    pub profile: Account<'info, Profile>,
+    #[account(mut, has_one = profile, seeds = [INVOICE_SEED, profile.key().as_ref(), invoice.id.as_ref()], bump = invoice.bump)]
+    pub invoice: Account<'info, Invoice>,
+}
+
+/// The accounts every payment in uses.
+#[derive(Accounts)]
+pub struct PayIn<'info> {
+    /// Whoever pays: signs for their own token account.
+    pub payer: Signer<'info>,
+    #[account(mut, token::mint = mint, token::authority = payer)]
+    pub payer_token: Account<'info, TokenAccount>,
+    #[account(mut, seeds = [PROFILE_SEED, profile.owner.as_ref()], bump = profile.bump, has_one = mint, has_one = vault)]
+    pub profile: Account<'info, Profile>,
+    #[account(mut)]
+    pub vault: Account<'info, TokenAccount>,
+    pub mint: Account<'info, Mint>,
+    pub token_program: Program<'info, Token>,
+}
+
+#[derive(Accounts)]
+pub struct PayInvoice<'info> {
+    pub pay: PayIn<'info>,
+    #[account(mut, constraint = invoice.profile == pay.profile.key() @ PocketsError::InvoiceNotOpen, seeds = [INVOICE_SEED, pay.profile.key().as_ref(), invoice.id.as_ref()], bump = invoice.bump)]
+    pub invoice: Account<'info, Invoice>,
+}
+
+#[derive(Accounts)]
+pub struct Deposit<'info> {
+    pub pay: PayIn<'info>,
+}
+
+#[derive(Accounts)]
+pub struct Withdraw<'info> {
+    pub owner: Signer<'info>,
+    #[account(mut, has_one = owner, has_one = mint, has_one = vault, seeds = [PROFILE_SEED, owner.key().as_ref()], bump = profile.bump)]
+    pub profile: Account<'info, Profile>,
+    #[account(mut)]
+    pub vault: Account<'info, TokenAccount>,
+    pub mint: Account<'info, Mint>,
+    #[account(mut, token::mint = mint, constraint = to.key() != vault.key() @ PocketsError::BadPocket)]
+    pub to: Account<'info, TokenAccount>,
+    pub token_program: Program<'info, Token>,
+}
+
+#[derive(Accounts)]
+pub struct CreateGoal<'info> {
+    #[account(mut)]
+    pub payer: Signer<'info>,
+    pub owner: Signer<'info>,
+    #[account(mut, has_one = owner, seeds = [PROFILE_SEED, owner.key().as_ref()], bump = profile.bump)]
+    pub profile: Account<'info, Profile>,
+    #[account(init, payer = payer, space = 8 + Goal::INIT_SPACE, seeds = [GOAL_SEED, profile.key().as_ref(), &profile.next_goal_id.to_le_bytes()], bump)]
+    pub goal: Account<'info, Goal>,
+    pub system_program: Program<'info, System>,
+}
+
+#[derive(Accounts)]
+pub struct OwnerGoal<'info> {
+    pub owner: Signer<'info>,
+    #[account(mut, has_one = owner, seeds = [PROFILE_SEED, owner.key().as_ref()], bump = profile.bump)]
+    pub profile: Account<'info, Profile>,
+    #[account(mut, has_one = profile, seeds = [GOAL_SEED, profile.key().as_ref(), &goal.id.to_le_bytes()], bump = goal.bump)]
+    pub goal: Account<'info, Goal>,
+}
+
+#[derive(Accounts)]
+pub struct CloseGoal<'info> {
+    #[account(mut)]
+    pub owner: Signer<'info>,
+    #[account(mut, has_one = owner, seeds = [PROFILE_SEED, owner.key().as_ref()], bump = profile.bump)]
+    pub profile: Account<'info, Profile>,
+    #[account(mut, close = owner, has_one = profile, seeds = [GOAL_SEED, profile.key().as_ref(), &goal.id.to_le_bytes()], bump = goal.bump)]
+    pub goal: Account<'info, Goal>,
+}
+
+#[derive(Accounts)]
+pub struct Reconcile<'info> {
+    pub owner: Signer<'info>,
+    #[account(mut, has_one = owner, has_one = vault, seeds = [PROFILE_SEED, owner.key().as_ref()], bump = profile.bump)]
+    pub profile: Account<'info, Profile>,
+    pub vault: Account<'info, TokenAccount>,
+}
+
+/* -------------------------------------------------------------------- events */
+
+#[event]
+pub struct PaymentSplit {
+    pub profile: Pubkey,
+    pub invoice: Option<[u8; 16]>,
+    pub payer: Pubkey,
+    pub amount: u64,
+    pub bills: u64,
+    pub tax: u64,
+    pub goals: u64,
+    pub buffer: u64,
+    pub spend: u64,
+}
+
+#[event]
+pub struct InvoiceOpened {
+    pub profile: Pubkey,
+    pub id: [u8; 16],
+    pub amount: u64,
+}
+
+#[event]
+pub struct InvoiceCancelled {
+    pub profile: Pubkey,
+    pub id: [u8; 16],
+}
+
+#[event]
+pub struct SplitChanged {
+    pub profile: Pubkey,
+    pub shares_bps: [u16; FUNDED],
+    pub order: [u8; FUNDED],
+}
+
+#[event]
+pub struct Withdrawn {
+    pub profile: Pubkey,
+    pub pocket: u8,
+    pub to: Pubkey,
+    pub amount: u64,
+}
+
+#[event]
+pub struct Moved {
+    pub profile: Pubkey,
+    pub from: u8,
+    pub to: u8,
+    pub amount: u64,
+}
+
+#[event]
+pub struct GoalMoved {
+    pub profile: Pubkey,
+    pub goal: u32,
+    pub amount: u64,
+    pub into_goal: bool,
+}
+
+#[event]
+pub struct Reconciled {
+    pub profile: Pubkey,
+    pub amount: u64,
+}
