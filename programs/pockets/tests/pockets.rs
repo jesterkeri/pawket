@@ -1,5 +1,5 @@
 //! The pockets program run in LiteSVM: payments split into pockets, invoices paid once,
-//! goals filling and locking, and only the owner moving money. Build first: `anchor build`.
+//! goals filling and locking, and only the owner moving money. Build first as programs/pockets/README.md says (cargo-build-sbf).
 
 use anchor_lang::{
     prelude::{Clock, Pubkey},
