@@ -2,11 +2,13 @@
 
 import { useId, useState } from "react";
 import { Peek } from "@/components/brand/Peek";
+import { LOOK } from "@/components/pockets/look";
+import { CardStack } from "@/components/ui/CardStack";
 import { InfoNote } from "@/components/ui/InfoNote";
 import { Segmented } from "@/components/ui/Segmented";
 import { Shape, type ShapeName } from "@/components/ui/Shape";
 import { StickyColumn } from "@/components/ui/StickyColumn";
-import { Alert, Calendar, Check, Flag, Gift, Piggy, Tax, Wallet } from "@/components/ui/icons";
+import { Alert, Calendar, Check, Flag, Gift, Piggy, Pockets, Tax, TrendUp, Wallet } from "@/components/ui/icons";
 
 /* scissors for "Spend less" (not in the shared icon set) */
 const Scissors = ({ size = 18 }: { size?: number }) => (
@@ -72,6 +74,9 @@ function Runway({ r }: { r: WhatIfResult }) {
   );
 }
 
+/* What if folds its longer parts into stacked cards (Joshua, 7 Dec: "use stacked cards to reduce
+   scrolling in what if page"). Inside a card, text takes the card's colour; quieter parts use opacity. */
+
 /* what the averages come from (Joshua 7 Dec: "Yes, show it"): the last three months and spending by
    category, from Bills and the "What was it for?" tags */
 function Basis() {
@@ -79,53 +84,72 @@ function Basis() {
   const b = TWIN.basis;
   const max = Math.max(...b.categories.map((c) => c.monthlyLocal));
   const monthName = (m: string) => new Date(`${m}-01T12:00:00Z`).toLocaleDateString("en-GB", { month: "short", timeZone: "UTC" });
+  const tile = "rounded-[18px] bg-[color-mix(in_srgb,currentColor_9%,transparent)] px-4 py-3";
   return (
-    <section className="card p-5 lg:p-6" aria-label="Based on your last 3 months">
-      <h2 className="text-[17px] font-semibold">Based on your last 3 months</h2>
-      <p className="mt-0.5 text-[13px] text-muted">
-        {billDate(b.from)} to {billDate(b.to)}
-      </p>
-      <div className="mt-4 grid grid-cols-2 gap-2">
-        <div className="rounded-[18px] bg-sunken px-4 py-3">
-          <p className="text-[12px] text-muted">Usually comes in</p>
-          <p className="num mt-0.5 text-[17px] font-semibold">{fmt.short(TWIN.monthlyIncomeLocal)}</p>
-          <p className="text-[11.5px] text-muted">a month</p>
-        </div>
-        <div className="rounded-[18px] bg-sunken px-4 py-3">
-          <p className="text-[12px] text-muted">Usually goes out</p>
-          <p className="num mt-0.5 text-[17px] font-semibold">{fmt.short(TWIN.monthlyCostsLocal)}</p>
-          <p className="text-[11.5px] text-muted">a month</p>
-        </div>
-      </div>
-      <p className="mt-3 text-[12.5px] text-muted">
-        {b.months.map((m) => `${monthName(m.month)}: ${fmt.short(m.inLocal)} in, ${fmt.short(m.outLocal)} out`).join(". ")}.
-      </p>
-      <p className="mt-4 text-[13px] font-semibold">Where a month goes</p>
-      <ul className="mt-2 grid gap-2">
-        {b.categories.map((c) => (
-          <li key={c.name} className="grid grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)_76px] items-center gap-3 text-[13.5px]">
-            <span className="truncate">{c.name}</span>
-            <span className="h-2 rounded-full bg-sunken">
-              <span className={`block h-full rounded-full ${c.kind === "bill" ? "bg-text/35" : "bg-[color-mix(in_srgb,var(--lavender)_85%,var(--text))]"}`} style={{ width: `${Math.max(4, (c.monthlyLocal / max) * 100)}%` }} />
-            </span>
-            <span className="num text-right font-medium">{fmt.short(c.monthlyLocal)}</span>
-          </li>
-        ))}
-      </ul>
-      <ul className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-[12px] text-muted" aria-hidden>
-        <li className="flex items-center gap-1.5">
-          <span className="size-2.5 rounded-full bg-text/35" /> Bills
-        </li>
-        <li className="flex items-center gap-1.5">
-          <span className="size-2.5 rounded-full bg-[color-mix(in_srgb,var(--lavender)_85%,var(--text))]" /> Everyday spending
-        </li>
-      </ul>
-      <p className="mt-3 text-[12.5px] leading-snug text-muted">Categories come from your bills and the “What was it for?” tags on what you send. Anything untagged is Other.</p>
-    </section>
+    <CardStack
+      label="Based on your last 3 months"
+      items={[
+        {
+          key: "month",
+          look: { ...LOOK.bills, Icon: Calendar },
+          title: "Your usual month",
+          line: `Based on ${monthName(b.months[0].month)} to ${monthName(b.months[b.months.length - 1].month)}`,
+          aside: `${fmt.short(TWIN.monthlyCostsLocal)} out`,
+          children: (
+            <div>
+              <div className="grid grid-cols-2 gap-2">
+                <div className={tile}>
+                  <p className="text-[12px] opacity-70">Usually comes in</p>
+                  <p className="num mt-0.5 text-[17px] font-semibold">{fmt.short(TWIN.monthlyIncomeLocal)}</p>
+                </div>
+                <div className={tile}>
+                  <p className="text-[12px] opacity-70">Usually goes out</p>
+                  <p className="num mt-0.5 text-[17px] font-semibold">{fmt.short(TWIN.monthlyCostsLocal)}</p>
+                </div>
+              </div>
+              <ul className="mt-3 grid gap-1 text-[13px]">
+                {b.months.map((m) => (
+                  <li key={m.month} className="flex justify-between gap-3">
+                    <span className="opacity-70">{monthName(m.month)}</span>
+                    <span className="num">
+                      {fmt.short(m.inLocal)} in, {fmt.short(m.outLocal)} out
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ),
+        },
+        {
+          key: "where",
+          look: { ...LOOK.tax, Icon: Pockets },
+          title: "Where a month goes",
+          line: "Bills first, then everyday spending",
+          children: (
+            <div>
+              <ul className="grid gap-2">
+                {b.categories.map((c) => (
+                  <li key={c.name} className="grid grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)_76px] items-center gap-3 text-[13.5px]">
+                    <span className="truncate">{c.name}</span>
+                    <span className="h-2 rounded-full bg-[color-mix(in_srgb,currentColor_12%,transparent)]">
+                      <span className={`block h-full rounded-full bg-current ${c.kind === "bill" ? "opacity-40" : "opacity-90"}`} style={{ width: `${Math.max(4, (c.monthlyLocal / max) * 100)}%` }} />
+                    </span>
+                    <span className="num text-right font-medium">{fmt.short(c.monthlyLocal)}</span>
+                  </li>
+                ))}
+              </ul>
+              <p className="mt-3 text-[12.5px] leading-snug opacity-75">
+                Faint bars are bills, solid bars everyday spending. Categories come from your bills and the “What was it for?” tags on what you send; anything untagged is Other.
+              </p>
+            </div>
+          ),
+        },
+      ]}
+    />
   );
 }
 
-/* a year ahead: as things are (quiet, dashed) vs with the change (solid); hover or drag for a month */
+/* a year ahead: as things are (dashed) vs with the change (solid); hover or drag for a month */
 function Ahead({ r }: { r: WhatIfResult }) {
   const fmt = useMoney();
   const id = useId();
@@ -146,14 +170,14 @@ function Ahead({ r }: { r: WhatIfResult }) {
   return (
     <div>
       <div className="flex items-baseline justify-between gap-3 text-[13px]">
-        <span className="text-muted">{month(pts[cur].month)}</span>
+        <span className="opacity-70">{month(pts[cur].month)}</span>
         <span className="num text-right">
-          <b className="font-semibold">{fmt.short(pts[cur].then)}</b> <span className="text-muted">vs {fmt.short(pts[cur].now)}</span>
+          <b className="font-semibold">{fmt.short(pts[cur].then)}</b> <span className="opacity-70">vs {fmt.short(pts[cur].now)}</span>
         </span>
       </div>
       <svg
         viewBox={`0 0 ${W} ${H}`}
-        className="mt-2 h-[140px] w-full touch-none overflow-visible"
+        className="mt-2 h-[130px] w-full touch-none overflow-visible"
         role="img"
         aria-labelledby={id}
         onPointerMove={(e) => {
@@ -163,24 +187,24 @@ function Ahead({ r }: { r: WhatIfResult }) {
         onPointerLeave={() => setAt(null)}
       >
         <title id={id}>{`What you have to live on over the next year: ${fmt.short(pts[pts.length - 1].then)} with this change, ${fmt.short(pts[pts.length - 1].now)} as things are.`}</title>
-        {lo < 0 && <rect x={pad} y={y(0)} width={W - pad * 2} height={H - pad - y(0)} fill="var(--error)" opacity={0.08} />}
-        <path d={`M${pad} ${y(0)} H${W - pad}`} stroke="var(--border-strong)" strokeWidth={1} vectorEffect="non-scaling-stroke" />
-        <path d={line("now")} fill="none" stroke="var(--muted)" strokeWidth={2} strokeDasharray="4 4" strokeLinecap="round" vectorEffect="non-scaling-stroke" />
-        <path d={line("then")} fill="none" stroke="var(--text)" strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" vectorEffect="non-scaling-stroke" />
-        <line x1={x(cur)} x2={x(cur)} y1={pad} y2={H - pad} stroke="var(--border-strong)" strokeWidth={1} vectorEffect="non-scaling-stroke" />
-        <circle cx={x(cur)} cy={y(pts[cur].then)} r={4.5} fill="var(--amber)" stroke="var(--card)" strokeWidth={2} />
-        {out >= 0 && <circle cx={x(out)} cy={y(pts[out].then)} r={4} fill="var(--error)" stroke="var(--card)" strokeWidth={2} />}
+        {lo < 0 && <rect x={pad} y={y(0)} width={W - pad * 2} height={H - pad - y(0)} fill="var(--error)" opacity={0.18} />}
+        <path d={`M${pad} ${y(0)} H${W - pad}`} stroke="currentColor" strokeOpacity={0.25} strokeWidth={1} vectorEffect="non-scaling-stroke" />
+        <path d={line("now")} fill="none" stroke="currentColor" strokeOpacity={0.5} strokeWidth={2} strokeDasharray="4 4" strokeLinecap="round" vectorEffect="non-scaling-stroke" />
+        <path d={line("then")} fill="none" stroke="currentColor" strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" vectorEffect="non-scaling-stroke" />
+        <line x1={x(cur)} x2={x(cur)} y1={pad} y2={H - pad} stroke="currentColor" strokeOpacity={0.3} strokeWidth={1} vectorEffect="non-scaling-stroke" />
+        <circle cx={x(cur)} cy={y(pts[cur].then)} r={4.5} fill="var(--amber)" stroke="currentColor" strokeWidth={1.5} />
+        {out >= 0 && <circle cx={x(out)} cy={y(pts[out].then)} r={4} fill="var(--error)" stroke="currentColor" strokeWidth={1.5} />}
       </svg>
-      <div className="mt-1 flex justify-between text-[12px] text-muted">
+      <div className="mt-1 flex justify-between text-[12px] opacity-70">
         <span>{month(pts[0].month)}</span>
         <span>{month(pts[pts.length - 1].month)}</span>
       </div>
       <ul className="mt-3 flex flex-wrap gap-x-5 gap-y-1 text-[12.5px]" aria-hidden>
         <li className="flex items-center gap-2">
-          <span className="h-0.5 w-5 rounded-full bg-text" /> With this change
+          <span className="h-0.5 w-5 rounded-full bg-current" /> With this change
         </li>
-        <li className="flex items-center gap-2 text-muted">
-          <span className="w-5 border-t-2 border-dashed border-muted" /> As things are
+        <li className="flex items-center gap-2 opacity-70">
+          <span className="w-5 border-t-2 border-dashed border-current" /> As things are
         </li>
       </ul>
     </div>
@@ -188,41 +212,64 @@ function Ahead({ r }: { r: WhatIfResult }) {
 }
 
 const CHECK: Record<WhatIfResult["checks"][number]["status"], { tint: string; Icon: typeof Check }> = {
-  covered: { tint: "bg-[color-mix(in_srgb,var(--good)_16%,transparent)] text-good-text", Icon: Check },
-  "on-track": { tint: "bg-[color-mix(in_srgb,var(--good)_16%,transparent)] text-good-text", Icon: Check },
-  slips: { tint: "bg-amber-soft text-amber-text", Icon: Flag },
-  short: { tint: "bg-error-soft text-error", Icon: Alert },
+  covered: { tint: "bg-good text-white", Icon: Check },
+  "on-track": { tint: "bg-good text-white", Icon: Check },
+  slips: { tint: "bg-amber text-on-amber", Icon: Flag },
+  short: { tint: "bg-error text-white", Icon: Alert },
 };
 
 function Answer({ r }: { r: WhatIfResult }) {
+  const fmt = useMoney();
   const v = VERDICT[r.verdict];
+  const slips = r.checks.filter((c) => c.status === "slips" || c.status === "short").length;
   return (
-    <section className="card p-5 lg:p-6" aria-label="The answer" aria-live="polite">
-      <span className={`inline-flex h-7 items-center rounded-full px-3 text-[13px] font-semibold ${v.tone}`}>{v.chip}</span>
-      <h2 className="mt-3 text-[24px] font-medium leading-tight tracking-[-0.02em]">{r.headline}</h2>
-      <p className="mt-2 text-[14.5px] leading-relaxed text-muted">{r.sentence}</p>
-      <div className="mt-5">
-        <Ahead r={r} />
-      </div>
-      <ul className="mt-5 grid gap-[3px]">
-        {r.checks.map((c) => {
-          const L = CHECK[c.status];
-          const Icon = c.name === "Tax" ? Tax : L.Icon;
-          return (
-            <li key={c.name} className="flex items-center gap-3 rounded-[14px] bg-sunken/60 px-3 py-2.5">
-              <span className={`grid size-8 shrink-0 place-items-center rounded-full ${L.tint}`}>
-                <Icon size={15} />
-              </span>
-              <span className="min-w-0">
-                <span className="block text-[14.5px] font-medium">{c.name}</span>
-                <span className="block text-[12.5px] text-muted">{c.detail}</span>
-              </span>
-            </li>
-          );
-        })}
-      </ul>
-      <p className="mt-4 text-[12.5px] text-muted">Not financial advice: a check against your own numbers.</p>
-    </section>
+    <div className="grid gap-4">
+      <section className="card p-5 lg:p-6" aria-label="The answer" aria-live="polite">
+        <span className={`inline-flex h-7 items-center rounded-full px-3 text-[13px] font-semibold ${v.tone}`}>{v.chip}</span>
+        <h2 className="mt-3 text-[24px] font-medium leading-tight tracking-[-0.02em]">{r.headline}</h2>
+        <p className="mt-2 text-[14.5px] leading-relaxed text-muted">{r.sentence}</p>
+      </section>
+      <CardStack
+        label="More about this change"
+        items={[
+          {
+            key: "ahead",
+            look: { ...LOOK.spend, Icon: TrendUp },
+            title: "A year ahead",
+            line: "With this change vs as things are",
+            aside: fmt.short(r.months[r.months.length - 1].then),
+            children: <Ahead r={r} />,
+          },
+          {
+            key: "means",
+            look: { ...LOOK.goals, Icon: Flag },
+            title: "What it means",
+            line: "For your bills, tax and goal",
+            aside: slips ? `${slips} to watch` : "All fine",
+            children: (
+              <ul className="grid gap-[3px]">
+                {r.checks.map((c) => {
+                  const L = CHECK[c.status];
+                  const Icon = c.name === "Tax" ? Tax : L.Icon;
+                  return (
+                    <li key={c.name} className="flex items-center gap-3 rounded-[14px] bg-[color-mix(in_srgb,currentColor_8%,transparent)] px-3 py-2.5">
+                      <span className={`grid size-8 shrink-0 place-items-center rounded-full ${L.tint}`}>
+                        <Icon size={15} />
+                      </span>
+                      <span className="min-w-0">
+                        <span className="block text-[14.5px] font-medium">{c.name}</span>
+                        <span className="block text-[12.5px] opacity-75">{c.detail}</span>
+                      </span>
+                    </li>
+                  );
+                })}
+              </ul>
+            ),
+          },
+        ]}
+      />
+      <p className="px-1 text-[12.5px] text-muted">Not financial advice: a check against your own numbers.</p>
+    </div>
   );
 }
 
