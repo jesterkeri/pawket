@@ -130,7 +130,7 @@ impl T {
     }
 
     fn pay_invoice(&mut self, payer: &Keypair, from: Pubkey, id: [u8; 16], amount: u64, goals: &[Pubkey]) -> R {
-        let mut metas = acc::PayInvoice { pay: self.pay_in(&payer.pubkey(), from), invoice: self.invoice_key(id) }.to_account_metas(None);
+        let mut metas = acc::PayInvoice { pay: self.pay_in(&payer.pubkey(), from), invoice: self.invoice_key(id), event_authority: event_authority(), program: pockets::ID }.to_account_metas(None);
         metas.extend(goals.iter().map(|g| AccountMeta::new(*g, false)));
         self.send(Instruction::new_with_bytes(pockets::ID, &ix::PayInvoice { amount }.data(), metas), &[payer])
     }
@@ -155,7 +155,7 @@ impl T {
     }
 
     fn deposit(&mut self, payer: &Keypair, from: Pubkey, amount: u64, use_split: bool, goals: &[Pubkey]) -> R {
-        let mut metas = acc::Deposit { pay: self.pay_in(&payer.pubkey(), from) }.to_account_metas(None);
+        let mut metas = acc::Deposit { pay: self.pay_in(&payer.pubkey(), from), event_authority: event_authority(), program: pockets::ID }.to_account_metas(None);
         metas.extend(goals.iter().map(|g| AccountMeta::new(*g, false)));
         self.send(Instruction::new_with_bytes(pockets::ID, &ix::Deposit { amount, use_split }.data(), metas), &[payer])
     }
@@ -200,7 +200,7 @@ fn a_payment_with_sixteen_goals_fits_a_legacy_transaction() {
     let client = Keypair::new();
     let from = t.wallet(&client.pubkey(), 1_000 * USDC);
     t.open_invoice([1; 16], 1_000 * USDC).unwrap();
-    let mut metas = acc::PayInvoice { pay: t.pay_in(&client.pubkey(), from), invoice: t.invoice_key([1; 16]) }.to_account_metas(None);
+    let mut metas = acc::PayInvoice { pay: t.pay_in(&client.pubkey(), from), invoice: t.invoice_key([1; 16]), event_authority: event_authority(), program: pockets::ID }.to_account_metas(None);
     metas.extend(goals.iter().map(|g| AccountMeta::new(*g, false)));
     let mut ixs = budget_ixs();
     ixs.push(Instruction::new_with_bytes(pockets::ID, &ix::PayInvoice { amount: 1_000 * USDC }.data(), metas));
@@ -245,7 +245,7 @@ fn an_invoice_cannot_be_paid_twice_in_one_transaction() {
     t.open_invoice([3; 16], 10 * USDC).unwrap();
     let c = Keypair::new();
     let from = t.wallet(&c.pubkey(), 100 * USDC);
-    let metas = acc::PayInvoice { pay: t.pay_in(&c.pubkey(), from), invoice: t.invoice_key([3; 16]) }.to_account_metas(None);
+    let metas = acc::PayInvoice { pay: t.pay_in(&c.pubkey(), from), invoice: t.invoice_key([3; 16]), event_authority: event_authority(), program: pockets::ID }.to_account_metas(None);
     let i = Instruction::new_with_bytes(pockets::ID, &ix::PayInvoice { amount: 10 * USDC }.data(), metas);
     assert!(t.send_many(&[i.clone(), i], &[&c]).is_err(), "paid twice");
     assert_eq!(t.token_balance(&t.vault), 0);
@@ -259,7 +259,7 @@ fn a_closed_goal_cannot_be_named_in_the_same_transaction() {
     let c = Keypair::new();
     let from = t.wallet(&c.pubkey(), 100 * USDC);
     let g0 = t.goal_key(0);
-    let mut metas = acc::Deposit { pay: t.pay_in(&c.pubkey(), from) }.to_account_metas(None);
+    let mut metas = acc::Deposit { pay: t.pay_in(&c.pubkey(), from), event_authority: event_authority(), program: pockets::ID }.to_account_metas(None);
     metas.push(AccountMeta::new(g0, false));
     let dep = Instruction::new_with_bytes(pockets::ID, &ix::Deposit { amount: 100 * USDC, use_split: true }.data(), metas);
     let owner = t.owner.insecure_clone();
@@ -327,3 +327,8 @@ fn a_paid_invoice_stays_paid() {
     assert!(t.pay_invoice(&c, from, [5; 16], 10 * USDC, &[]).is_err());
 }
 
+
+/// The PDA a payment signs its event with (`emit_cpi!`).
+fn event_authority() -> Pubkey {
+    Pubkey::find_program_address(&[b"__event_authority"], &pockets::ID).0
+}

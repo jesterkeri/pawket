@@ -106,8 +106,9 @@ pub mod pockets {
         require!(amount == inv.amount, PocketsError::WrongAmount);
         inv.status = INVOICE_PAID;
         let id = Some(inv.id);
-        let a = &mut ctx.accounts.pay;
-        receive(a, ctx.remaining_accounts, amount, true, id)
+        let event = receive(&mut ctx.accounts.pay, ctx.remaining_accounts, amount, true, id)?;
+        emit_cpi!(event);
+        Ok(())
     }
 
     /// Anyone pays in without an invoice (the permanent pay link, or the owner sorting
@@ -116,7 +117,9 @@ pub mod pockets {
     pub fn deposit<'info>(ctx: Context<'info, Deposit<'info>>, amount: u64, use_split: bool) -> Result<()> {
         let a = &mut ctx.accounts.pay;
         let use_split = use_split || a.payer.key() != a.profile.owner;
-        receive(a, ctx.remaining_accounts, amount, use_split, None)
+        let event = receive(a, ctx.remaining_accounts, amount, use_split, None)?;
+        emit_cpi!(event);
+        Ok(())
     }
 
     /// The owner moves money out of a pocket to their own token account. Sending to someone
@@ -248,8 +251,9 @@ pub mod pockets {
     }
 }
 
-/// Takes `amount` from the payer into the vault and books it to the pockets.
-fn receive<'info>(a: &mut PayIn<'info>, goal_infos: &'info [AccountInfo<'info>], amount: u64, use_split: bool, invoice: Option<[u8; 16]>) -> Result<()> {
+/// Takes `amount` from the payer into the vault and books it to the pockets. Returns the
+/// event for the caller to emit by self-CPI: a payer can fill the logs, not inner instructions.
+fn receive<'info>(a: &mut PayIn<'info>, goal_infos: &'info [AccountInfo<'info>], amount: u64, use_split: bool, invoice: Option<[u8; 16]>) -> Result<PaymentSplit> {
     require!(amount > 0, PocketsError::ZeroAmount);
     let profile_key = a.profile.key();
     let p = &mut a.profile;
@@ -267,6 +271,7 @@ fn receive<'info>(a: &mut PayIn<'info>, goal_infos: &'info [AccountInfo<'info>],
     }
 
     let mut parts = [0u64; FUNDED];
+    let mut goal_fills = Vec::new();
     let spend;
     if use_split {
         // With every goal named (ids increasing, so each once), the Goals share cannot be skipped.
@@ -286,7 +291,7 @@ fn receive<'info>(a: &mut PayIn<'info>, goal_infos: &'info [AccountInfo<'info>],
             if add > 0 {
                 g.saved = g.saved.checked_add(add).ok_or(PocketsError::Overflow)?;
                 g.exit(&crate::ID)?;
-                emit!(GoalFilled { profile: profile_key, goal: g.id, amount: add });
+                goal_fills.push(GoalFill { goal: g.id, amount: add });
             }
         }
     } else {
@@ -311,7 +316,7 @@ fn receive<'info>(a: &mut PayIn<'info>, goal_infos: &'info [AccountInfo<'info>],
         a.mint.decimals,
     )?;
 
-    emit!(PaymentSplit {
+    Ok(PaymentSplit {
         profile: profile_key,
         invoice,
         payer: a.payer.key(),
@@ -321,8 +326,8 @@ fn receive<'info>(a: &mut PayIn<'info>, goal_infos: &'info [AccountInfo<'info>],
         goals: parts[GOALS],
         buffer: parts[BUFFER],
         spend,
-    });
-    Ok(())
+        goal_fills,
+    })
 }
 
 /* ------------------------------------------------------------------ accounts */
@@ -387,6 +392,7 @@ pub struct PayIn<'info> {
     pub token_program: Program<'info, Token>,
 }
 
+#[event_cpi]
 #[derive(Accounts)]
 pub struct PayInvoice<'info> {
     pub pay: PayIn<'info>,
@@ -394,6 +400,7 @@ pub struct PayInvoice<'info> {
     pub invoice: Account<'info, Invoice>,
 }
 
+#[event_cpi]
 #[derive(Accounts)]
 pub struct Deposit<'info> {
     pub pay: PayIn<'info>,
@@ -467,6 +474,14 @@ pub struct PaymentSplit {
     pub goals: u64,
     pub buffer: u64,
     pub spend: u64,
+    /// What each goal received out of `goals`, in goal id order.
+    pub goal_fills: Vec<GoalFill>,
+}
+
+#[derive(AnchorSerialize, AnchorDeserialize, Clone, Debug, PartialEq, Eq)]
+pub struct GoalFill {
+    pub goal: u32,
+    pub amount: u64,
 }
 
 #[event]
@@ -523,13 +538,6 @@ pub struct GoalMoved {
 }
 
 /// One goal's part of a payment's Goals share (they add up to PaymentSplit.goals).
-#[event]
-pub struct GoalFilled {
-    pub profile: Pubkey,
-    pub goal: u32,
-    pub amount: u64,
-}
-
 #[event]
 pub struct GoalClosed {
     pub profile: Pubkey,

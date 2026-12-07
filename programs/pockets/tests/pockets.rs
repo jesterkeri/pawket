@@ -127,7 +127,7 @@ impl T {
     }
 
     fn pay_invoice(&mut self, payer: &Keypair, from: Pubkey, id: [u8; 16], amount: u64, goals: &[Pubkey]) -> Result<(), litesvm::types::FailedTransactionMetadata> {
-        let mut metas = acc::PayInvoice { pay: self.pay_in(&payer.pubkey(), from), invoice: self.invoice_key(id) }.to_account_metas(None);
+        let mut metas = acc::PayInvoice { pay: self.pay_in(&payer.pubkey(), from), invoice: self.invoice_key(id), event_authority: event_authority(), program: pockets::ID }.to_account_metas(None);
         metas.extend(goals.iter().map(|g| anchor_lang::solana_program::instruction::AccountMeta::new(*g, false)));
         let i = Instruction::new_with_bytes(pockets::ID, &ix::PayInvoice { amount }.data(), metas);
         self.send(i, &[payer])
@@ -358,7 +358,7 @@ fn a_locked_goal_stays_until_its_date() {
     let goal = t.create_goal(100 * USDC, unlock);
     let client = Keypair::new();
     let from = t.wallet(&client.pubkey(), 100 * USDC);
-    let mut metas = acc::Deposit { pay: t.pay_in(&client.pubkey(), from) }.to_account_metas(None);
+    let mut metas = acc::Deposit { pay: t.pay_in(&client.pubkey(), from), event_authority: event_authority(), program: pockets::ID }.to_account_metas(None);
     metas.extend([anchor_lang::solana_program::instruction::AccountMeta::new(goal, false)]);
     t.send(Instruction::new_with_bytes(pockets::ID, &ix::Deposit { amount: 100 * USDC, use_split: true }.data(), metas), &[&client]).unwrap();
     let m = t.goal_metas(goal);
@@ -387,7 +387,7 @@ fn deposit_without_split_goes_to_spend_and_reconcile_books_strays() {
     let owner_pk = t.owner.pubkey();
     let from = t.wallet(&owner_pk, 50 * USDC);
     let owner = t.owner.insecure_clone();
-    let metas = acc::Deposit { pay: t.pay_in(&owner_pk, from) }.to_account_metas(None);
+    let metas = acc::Deposit { pay: t.pay_in(&owner_pk, from), event_authority: event_authority(), program: pockets::ID }.to_account_metas(None);
     t.send(Instruction::new_with_bytes(pockets::ID, &ix::Deposit { amount: 50 * USDC, use_split: false }.data(), metas), &[&owner]).unwrap();
     assert_eq!(t.profile().balances, [0, 0, 0, 0, 50 * USDC]);
 
@@ -483,4 +483,9 @@ fn a_profile_only_holds_usdc() {
         acc::InitProfile { payer: t.sponsor.pubkey(), owner: other_owner.pubkey(), profile, mint: fake_mint, vault, token_program: spl_token::ID, system_program: system_program::ID }.to_account_metas(None),
     );
     assert_err(t.send(i, &[&other_owner]), PocketsError::BadPocket);
+}
+
+/// The PDA a payment signs its event with (`emit_cpi!`).
+fn event_authority() -> Pubkey {
+    Pubkey::find_program_address(&[b"__event_authority"], &pockets::ID).0
 }

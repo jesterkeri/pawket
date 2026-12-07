@@ -130,7 +130,7 @@ impl T {
     }
 
     fn pay_invoice(&mut self, payer: &Keypair, from: Pubkey, id: [u8; 16], amount: u64, goals: &[Pubkey]) -> R {
-        let mut metas = acc::PayInvoice { pay: self.pay_in(&payer.pubkey(), from), invoice: self.invoice_key(id) }.to_account_metas(None);
+        let mut metas = acc::PayInvoice { pay: self.pay_in(&payer.pubkey(), from), invoice: self.invoice_key(id), event_authority: event_authority(), program: pockets::ID }.to_account_metas(None);
         metas.extend(goals.iter().map(|g| AccountMeta::new(*g, false)));
         self.send(Instruction::new_with_bytes(pockets::ID, &ix::PayInvoice { amount }.data(), metas), &[payer])
     }
@@ -155,7 +155,7 @@ impl T {
     }
 
     fn deposit(&mut self, payer: &Keypair, from: Pubkey, amount: u64, use_split: bool, goals: &[Pubkey]) -> R {
-        let mut metas = acc::Deposit { pay: self.pay_in(&payer.pubkey(), from) }.to_account_metas(None);
+        let mut metas = acc::Deposit { pay: self.pay_in(&payer.pubkey(), from), event_authority: event_authority(), program: pockets::ID }.to_account_metas(None);
         metas.extend(goals.iter().map(|g| AccountMeta::new(*g, false)));
         self.send(Instruction::new_with_bytes(pockets::ID, &ix::Deposit { amount, use_split }.data(), metas), &[payer])
     }
@@ -232,4 +232,9 @@ fn closing_a_goal_does_not_hand_the_sponsors_rent_to_the_owner() {
     }
     let gained = t.svm.get_balance(&t.owner.pubkey()).unwrap_or(0);
     assert_eq!(gained, 0, "the owner now holds {gained} lamports of rent the sponsor paid");
+}
+
+/// The PDA a payment signs its event with (`emit_cpi!`).
+fn event_authority() -> Pubkey {
+    Pubkey::find_program_address(&[b"__event_authority"], &pockets::ID).0
 }

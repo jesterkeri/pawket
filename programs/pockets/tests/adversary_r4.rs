@@ -130,7 +130,7 @@ impl T {
     }
 
     fn pay_invoice(&mut self, payer: &Keypair, from: Pubkey, id: [u8; 16], amount: u64, goals: &[Pubkey]) -> R {
-        let mut metas = acc::PayInvoice { pay: self.pay_in(&payer.pubkey(), from), invoice: self.invoice_key(id) }.to_account_metas(None);
+        let mut metas = acc::PayInvoice { pay: self.pay_in(&payer.pubkey(), from), invoice: self.invoice_key(id), event_authority: event_authority(), program: pockets::ID }.to_account_metas(None);
         metas.extend(goals.iter().map(|g| AccountMeta::new(*g, false)));
         self.send(Instruction::new_with_bytes(pockets::ID, &ix::PayInvoice { amount }.data(), metas), &[payer])
     }
@@ -155,7 +155,7 @@ impl T {
     }
 
     fn deposit(&mut self, payer: &Keypair, from: Pubkey, amount: u64, use_split: bool, goals: &[Pubkey]) -> R {
-        let mut metas = acc::Deposit { pay: self.pay_in(&payer.pubkey(), from) }.to_account_metas(None);
+        let mut metas = acc::Deposit { pay: self.pay_in(&payer.pubkey(), from), event_authority: event_authority(), program: pockets::ID }.to_account_metas(None);
         metas.extend(goals.iter().map(|g| AccountMeta::new(*g, false)));
         self.send(Instruction::new_with_bytes(pockets::ID, &ix::Deposit { amount, use_split }.data(), metas), &[payer])
     }
@@ -203,13 +203,16 @@ fn b64(s: &str) -> Vec<u8> {
 }
 
 impl T {
-    fn send_logs(&mut self, i: Instruction, signers: &[&Keypair]) -> Vec<String> {
+    /// Every event's bytes: from the logs (`emit!`) and from inner-instruction data (`emit_cpi!`).
+    fn send_events(&mut self, i: Instruction, signers: &[&Keypair]) -> Vec<Vec<u8>> {
         self.svm.expire_blockhash();
         let msg = Message::new_with_blockhash(&[i], Some(&self.sponsor.pubkey()), &self.svm.latest_blockhash());
         let mut all: Vec<&Keypair> = vec![&self.sponsor];
         all.extend(signers.iter().filter(|k| k.pubkey() != self.sponsor.pubkey()));
         let tx = VersionedTransaction::try_new(VersionedMessage::Legacy(msg), &all).unwrap();
-        self.svm.send_transaction(tx).expect("tx failed").logs
+        let meta = self.svm.send_transaction(tx).expect("tx failed");
+        let logged = meta.logs.iter().filter_map(|l| l.strip_prefix("Program data: ")).map(b64);
+        logged.chain(meta.inner_instructions.iter().flatten().map(|i| i.instruction.data.clone())).collect()
     }
 }
 
@@ -244,14 +247,13 @@ fn a_split_payment_reports_how_much_each_goal_received() {
     let (g0, g1) = (t.goal_key(0), t.goal_key(1));
     let client = Keypair::new();
     let from = t.wallet(&client.pubkey(), 1_000 * USDC);
-    let mut metas = acc::Deposit { pay: t.pay_in(&client.pubkey(), from) }.to_account_metas(None);
+    let mut metas = acc::Deposit { pay: t.pay_in(&client.pubkey(), from), event_authority: event_authority(), program: pockets::ID }.to_account_metas(None);
     metas.push(AccountMeta::new(g0, false));
     metas.push(AccountMeta::new(g1, false));
     let amount = 7_000_000u64; // Goals share (10%): 700_000
-    let logs = t.send_logs(Instruction::new_with_bytes(pockets::ID, &ix::Deposit { amount, use_split: true }.data(), metas), &[&client]);
+    let blobs = t.send_events(Instruction::new_with_bytes(pockets::ID, &ix::Deposit { amount, use_split: true }.data(), metas), &[&client]);
     let (s0, s1) = (read::<Goal>(&t.svm, &g0).saved, read::<Goal>(&t.svm, &g1).saved);
     assert_eq!((s0, s1), (30_001, 700_000 - 30_001));
-    let blobs: Vec<Vec<u8>> = logs.iter().filter_map(|l| l.strip_prefix("Program data: ")).map(|s| b64(s)).collect();
     assert!(!blobs.is_empty());
     for (i, s) in [s0, s1].iter().enumerate() {
         let needle = s.to_le_bytes();
@@ -272,4 +274,9 @@ fn prefunded_goal_and_invoice_pdas_do_not_block_creation() {
     t.svm.airdrop(&inv, 1).unwrap();
     t.create_goal(USDC, 0).unwrap();
     t.open_invoice([9; 16], USDC).unwrap();
+}
+
+/// The PDA a payment signs its event with (`emit_cpi!`).
+fn event_authority() -> Pubkey {
+    Pubkey::find_program_address(&[b"__event_authority"], &pockets::ID).0
 }
