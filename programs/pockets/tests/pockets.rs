@@ -446,3 +446,17 @@ fn a_full_set_of_goals_fits_in_one_payment() {
     assert_eq!(t.profile().balances[2], pockets::MAX_GOALS as u64 * USDC);
     t.assert_books_balance();
 }
+
+#[test]
+fn money_cannot_be_withdrawn_into_an_account_the_profile_owns() {
+    let mut t = T::new();
+    let client = Keypair::new();
+    let from = t.wallet(&client.pubkey(), 10 * USDC);
+    t.open_invoice(ID1, 10 * USDC);
+    t.pay_invoice(&client, from, ID1, 10 * USDC, &[]).unwrap();
+    let profile = t.profile;
+    let trap = t.wallet(&profile, 0);
+    let metas = acc::Withdraw { owner: t.owner.pubkey(), profile, vault: t.vault, mint: t.mint, to: trap, token_program: spl_token::ID }.to_account_metas(None);
+    assert_err(t.owner_ix(ix::Withdraw { pocket: 4, amount: USDC }.data(), metas), PocketsError::BadPocket);
+    assert_eq!(t.token_balance(&trap), 0);
+}

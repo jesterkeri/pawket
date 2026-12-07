@@ -80,7 +80,7 @@ pub mod pockets {
         let inv = &mut ctx.accounts.invoice;
         require!(inv.status == INVOICE_OPEN, PocketsError::InvoiceNotOpen);
         inv.amount = amount;
-        emit!(InvoiceOpened { profile: inv.profile, id: inv.id, amount });
+        emit!(InvoiceRepriced { profile: inv.profile, id: inv.id, amount });
         Ok(())
     }
 
@@ -391,7 +391,8 @@ pub struct Withdraw<'info> {
     #[account(mut)]
     pub vault: Account<'info, TokenAccount>,
     pub mint: Account<'info, Mint>,
-    #[account(mut, token::mint = mint, constraint = to.key() != vault.key() @ PocketsError::BadPocket)]
+    /// Not the vault, and no other account the profile owns: nothing could ever move it out.
+    #[account(mut, token::mint = mint, constraint = to.key() != vault.key() && to.owner != profile.key() @ PocketsError::BadPocket)]
     pub to: Account<'info, TokenAccount>,
     pub token_program: Program<'info, Token>,
 }
@@ -452,6 +453,13 @@ pub struct PaymentSplit {
 
 #[event]
 pub struct InvoiceOpened {
+    pub profile: Pubkey,
+    pub id: [u8; 16],
+    pub amount: u64,
+}
+
+#[event]
+pub struct InvoiceRepriced {
     pub profile: Pubkey,
     pub id: [u8; 16],
     pub amount: u64,
