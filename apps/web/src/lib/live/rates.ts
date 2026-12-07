@@ -30,10 +30,13 @@ export type LiveRates = {
 /** Within 0.5% of 1 USD is on peg. Beyond 2% is off peg. */
 export const PEG_OK_PERCENT = 0.5;
 export const PEG_OFF_PERCENT = 2;
+/** The dollar-to-local rate implied by USDC, USDT and SOL must agree within 5%, or one of them is wrong. */
+export const RATE_AGREEMENT = 0.05;
 
 export function pegCheck(coin: "USDC" | "USDT", usd: number): Peg {
   const off = (usd - 1) * 100;
-  const abs = Math.abs(off);
+  // compared in hundredths of a basis point, so 0.995 is exactly 0.5% and not 0.50000000000000044
+  const abs = Math.round(Math.abs(off) * 1e4) / 1e4;
   const status: PegStatus = abs <= PEG_OK_PERCENT ? "on-peg" : abs <= PEG_OFF_PERCENT ? "drifting" : "off-peg";
   const pct = `${abs.toFixed(2)}%`;
   const dir = off < 0 ? "under" : "over";
@@ -67,6 +70,10 @@ export async function getRates(currency: CurrencyCode, cg: CoinGecko = defaultCl
   // A price of zero or less, or not a number, is not a rate: report it unavailable rather than show it.
   if (![usdc, usdt, sol, usdcUsd, usdtUsd, solUsd].every((n) => typeof n === "number" && Number.isFinite(n) && n > 0)) {
     return { ok: false, error: { kind: "parse", message: "CoinGecko returned a price that cannot be right" } };
+  }
+  const implied = [usdc / usdcUsd, usdt / usdtUsd, sol / solUsd];
+  if (!implied.every(Number.isFinite) || Math.max(...implied) / Math.min(...implied) > 1 + RATE_AGREEMENT) {
+    return { ok: false, error: { kind: "parse", message: "CoinGecko's prices don't agree with each other" } };
   }
   return {
     ok: true,

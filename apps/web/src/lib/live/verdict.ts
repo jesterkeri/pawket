@@ -51,14 +51,23 @@ const renounced = (a: string | null | undefined) => a === null || a === "no";
 const LOOKALIKE: Record<string, string> = {
   "С": "C", "с": "C", "Ϲ": "C", "ϲ": "C", "Ꮯ": "C", "Ⅽ": "C", "ⅽ": "C",
   "Ѕ": "S", "ѕ": "S", "$": "S",
-  "Т": "T", "т": "T", "Τ": "T", "₮": "T",
+  "Т": "T", "т": "T", "Τ": "T", "τ": "T", "₮": "T",
   "Ս": "U", "υ": "U", "∪": "U",
-  "Ꭰ": "D", "Ⅾ": "D", "ⅾ": "D",
+  "Ꭰ": "D", "Ⅾ": "D", "ⅾ": "D", "ԁ": "D",
 };
-/** A name reduced to its Latin letters, so separators, invisible characters and look-alike letters cannot hide a claim. */
+/** Compatibility forms folded (fullwidth, ligatures), accents and invisible characters removed. */
+const plain = (s: string) => s.normalize("NFKD").replace(/[\p{M}\p{Cf}]/gu, "");
+/** A word reduced to its Latin capitals, so separators and look-alike letters cannot hide a claim. */
 const skeleton = (s: string) =>
-  [...s.normalize("NFKC")].map((c) => LOOKALIKE[c] ?? c).join("").toUpperCase().replace(/[^A-Z]/g, "");
-const LINKISH = /https?:|www\.|\.(com|net|org|io|xyz|click|link|top|site|app)\b|\bclaim\b|\bairdrop\b/i;
+  [...plain(s)].map((c) => LOOKALIKE[c] ?? c).join("").toUpperCase().replace(/[^A-Z]/g, "");
+/** True when a name or symbol claims `brand`: inside any one word ("USDC_v2"), or spelled out from the start ("U S D C", "USD Coin"). */
+const claims = (text: string | null, brands: string[]) => {
+  if (!text) return false;
+  const words = plain(text).split(/\s+/).map(skeleton);
+  const whole = words.join("");
+  return brands.some((b) => words.some((w) => w.includes(b)) || whole.startsWith(b));
+};
+const LINKISH = /https?:|www\.|\bt\.me\b|\.(com|net|org|io|xyz|click|link|top|site|app|me)\b|\bclaim\b|\bairdrop\b/i;
 
 export function tokenVerdict(t: VerdictInput): Verdict {
   if (t.mint === USDC_MINT[t.network]) {
@@ -72,7 +81,6 @@ export function tokenVerdict(t: VerdictInput): Verdict {
   }
 
   const text = `${t.claimedName ?? ""} ${t.claimedSymbol ?? ""}`;
-  const letters = skeleton(text);
   // The line is the first reason's headline, in the wording approved for the Your wallet page.
   const scam: string[] = [];
   let line = "";
@@ -80,13 +88,13 @@ export function tokenVerdict(t: VerdictInput): Verdict {
     if (!line) line = headline;
     scam.push(reason);
   };
-  if (letters.includes("USDC")) {
+  if (claims(t.claimedName, ["USDC"]) || claims(t.claimedSymbol, ["USDC"])) {
     flag("Looks like USDC, but it isn’t Circle’s.", "Same name or symbol as USDC, but a different mint");
   }
-  if (letters.includes("USDT") || letters.includes("TETHER")) {
+  if (claims(t.claimedName, ["USDT", "TETHER"]) || claims(t.claimedSymbol, ["USDT", "TETHER"])) {
     flag("Looks like USDT, but it isn’t Tether’s.", "Same name or symbol as USDT, but a different mint");
   }
-  if (LINKISH.test(text)) {
+  if (LINKISH.test(plain(text))) {
     flag("Its name is a link: a common trick to empty wallets.", "The name sends you to a website or tells you to claim something");
   }
   if (t.coingecko.state === "data" && t.coingecko.isHoneypot === true) {

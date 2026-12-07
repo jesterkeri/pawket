@@ -205,15 +205,15 @@ export async function checkWallet(addr: string, opts: CheckWalletOptions): Promi
     const claimedSymbol = f?.symbol ?? clean(cgFacts?.symbol);
     const name = isUsdc ? (network === "mainnet" ? "USD Coin" : "Pawket test dollars") : cap(claimedName, 60);
     const symbol = isUsdc ? "USDC" : cap(claimedSymbol, 12);
-    // The chain's own authority fields win over CoinGecko's copy, a renounced one (null) included
-    const chainOr = <T,>(chain: T | undefined, copy: T | undefined) => (chain !== undefined ? chain : copy);
+    // Who controls a token comes from the chain alone: without the chain's answer it stays unknown,
+    // so CoinGecko's copy can never make a token look safe.
     const v = tokenVerdict({
       mint: h.mint,
       network,
       claimedName,
       claimedSymbol,
-      mintAuthority: chainOr(f?.mintAuthority, cgFacts?.mintAuthority),
-      freezeAuthority: chainOr(f?.freezeAuthority, cgFacts?.freezeAuthority),
+      mintAuthority: f?.mintAuthority,
+      freezeAuthority: f?.freezeAuthority,
       coingecko: view,
     });
     const reasons = [...v.reasons];

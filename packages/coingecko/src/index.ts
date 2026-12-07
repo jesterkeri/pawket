@@ -33,7 +33,7 @@ export interface Sourced<T> {
 
 export type FetchLike = (
   url: string,
-  init: { headers: Record<string, string>; signal?: AbortSignal },
+  init: { headers: Record<string, string>; signal?: AbortSignal; redirect?: "error" },
 ) => Promise<{
   status: number;
   headers: { get(name: string): string | null };
@@ -280,14 +280,25 @@ export function createCoinGecko(options: ClientOptions = {}) {
     const attempt = (async (): Promise<Result<{ json: unknown; fetchedAt: string }>> => {
       let res;
       try {
-        res = await doFetch(base.url + path, { headers: { accept: "application/json", [base.header]: apiKey }, signal: abort.signal });
+        res = await doFetch(base.url + path, {
+          headers: { accept: "application/json", [base.header]: apiKey },
+          signal: abort.signal,
+          // fetch keeps custom headers across redirects, so never follow one: the key goes only to CoinGecko.
+          redirect: "error",
+        });
       } catch (e) {
         const name = e instanceof Error ? e.name : "Error";
         return fail("network", scrub(`request failed (${name}) for ${path.split("?")[0]}`));
       }
       const endpoint = path.split("?")[0] as string;
+      if (typeof res?.status !== "number") return fail("http", `CoinGecko gave no status on ${endpoint}`);
       if (res.status === 429) {
-        const ra = Number(res.headers.get("retry-after"));
+        let ra = NaN;
+        try {
+          ra = Number(res.headers.get("retry-after"));
+        } catch {
+          // no usable retry-after
+        }
         return fail("rate_limited", `CoinGecko rate limit hit on ${endpoint}`, {
           status: 429,
           ...(Number.isFinite(ra) && ra > 0 ? { retryAfterSec: ra } : {}),
@@ -383,7 +394,11 @@ export function createCoinGecko(options: ClientOptions = {}) {
     /** GET /onchain/networks/solana/tokens/{address}/info */
     async solanaTokenInfo(address: string, o: CallOpts = {}) {
       if (!SOLANA_ADDRESS.test(address)) return badInput("Solana address");
-      return call(`/onchain/networks/solana/tokens/${address}/info`, o.ttlMs ?? TTL.tokenInfo, parseTokenInfo);
+      return call(`/onchain/networks/solana/tokens/${address}/info`, o.ttlMs ?? TTL.tokenInfo, (j) => {
+        const info = parseTokenInfo(j);
+        if (info.address !== address) throw new ParseError("data.attributes.address: not the token asked for");
+        return info;
+      });
     },
 
     /** GET /onchain/networks/solana/tokens/{address}/pools (up to 20, ranked by CoinGecko). */

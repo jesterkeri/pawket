@@ -91,9 +91,11 @@ describe("parsing docs examples (onchain needs a key, see fixtures/README.md)", 
 
   it("calls the solana onchain paths", async () => {
     const { cg, f } = make(JSON.stringify(TOKEN_INFO_EXAMPLE));
-    const r = await cg.solanaTokenInfo(USDC);
+    // ask for the token the docs example describes: info for any other address is refused
+    const asked = TOKEN_INFO_EXAMPLE.data.attributes.address;
+    const r = await cg.solanaTokenInfo(asked);
     expect(r.ok).toBe(true);
-    expect(f.mock.calls[0]?.[0]).toBe(`https://api.coingecko.com/api/v3/onchain/networks/solana/tokens/${USDC}/info`);
+    expect(f.mock.calls[0]?.[0]).toBe(`https://api.coingecko.com/api/v3/onchain/networks/solana/tokens/${asked}/info`);
   });
 });
 
