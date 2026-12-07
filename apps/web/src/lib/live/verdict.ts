@@ -27,8 +27,8 @@ export type CoinGeckoView =
       coinId: string | null;
       isHoneypot: boolean | string | null;
       gtVerified: boolean | null;
-      /** Biggest pool, null when CoinGecko lists none */
-      liquidityUsd: number | null;
+      /** Biggest pool, null when CoinGecko lists none; "unread" when the pools lookup failed */
+      liquidityUsd: number | null | "unread";
     };
 
 export type VerdictInput = {
@@ -71,6 +71,8 @@ const LOOKALIKE: Record<string, string> = {
 };
 /** Compatibility forms folded (fullwidth, ligatures), accents and invisible characters removed. */
 const plain = (s: string) => s.normalize("NFKD").replace(/[\p{M}\p{Cf}]/gu, "");
+/** Only non-ASCII look-alikes replaced, so digits stay digits: "Pepe 1.50" is a price, not a web address. */
+const foldLetters = (s: string) => [...plain(s)].map((c) => (c > "\x7f" ? LOOKALIKE[c] ?? c : c)).join("");
 /** Look-alikes replaced by the Latin letter they imitate; punctuation kept. */
 const fold = (s: string) => [...plain(s)].map((c) => LOOKALIKE[c] ?? c).join("");
 /** Each word reduced to its Latin capitals, so separators and look-alikes cannot hide a claim.
@@ -97,8 +99,8 @@ const LINK = new RegExp(`https?:|www\\.|\\bt\\.me\\b|\\b[a-z0-9-]+\\.[a-z]{2,}\\
 /** Characters outside plain printable ASCII, once compatibility forms are folded. A line break
  *  is how wallet.ts joins the names different sources give, so it is not one. */
 const unusual = (text: string) => /[^\x20-\x7E\n]/.test(text.normalize("NFKC"));
-/** Dotted like a web address with a top-level domain outside TLDS ("rewards.biz", but also "Mr.Pepe"):
- *  not called a link, but never plain either. */
+/** Dotted like a web address with a top-level domain outside TLDS ("rewards.biz", but also "Mr.Pepe"),
+ *  or one disguised with digits or spaces ("sol . c0m"): not called a link, but never plain either. */
 const DOTTED = /\b[a-z0-9-]+\.[a-z]{2,}\b/;
 
 export function tokenVerdict(t: VerdictInput): Verdict {
@@ -129,7 +131,7 @@ export function tokenVerdict(t: VerdictInput): Verdict {
   if (claims(name, ["USDT", "TETHER"]) || claims(symbol, ["USDT", "TETHER"])) {
     flag("Looks like USDT, but it isn’t Tether’s.", "Same name or symbol as USDT, but a different mint");
   }
-  if (LINK.test(fold(text).toLowerCase()) || bait(name) || bait(symbol)) {
+  if (LINK.test(foldLetters(text).toLowerCase()) || bait(name) || bait(symbol)) {
     flag("Its name is a link: a common trick to empty wallets.", "The name sends you to a website or tells you to claim something");
   }
   if (t.coingecko.state === "data" && t.coingecko.isHoneypot === true) {
@@ -147,6 +149,8 @@ export function tokenVerdict(t: VerdictInput): Verdict {
           ? "We couldn’t reach CoinGecko, so this token is unchecked"
           : "No CoinGecko listing",
     );
+  } else if (cg.liquidityUsd === "unread") {
+    why.push("We couldn’t read its trading on CoinGecko, so this token is unchecked");
   } else if (cg.liquidityUsd === null || cg.liquidityUsd < MIN_LIQUIDITY_USD) {
     why.push("Little or no trading: no pool on CoinGecko holds enough to sell into");
   }
@@ -154,7 +158,7 @@ export function tokenVerdict(t: VerdictInput): Verdict {
   if (active(t.mintAuthority)) why.push("Its issuer can create more of it whenever they like");
   if (t.freezeAuthority === undefined || t.mintAuthority === undefined) why.push("We couldn’t read who controls it");
   if (unusual(text)) why.push("Its name uses unusual characters, a common way to disguise a token");
-  if (DOTTED.test(fold(text).toLowerCase())) why.push("Its name looks like it could be a web address");
+  if (DOTTED.test(fold(text).toLowerCase().replace(/\s*\.\s*/g, "."))) why.push("Its name looks like it could be a web address");
   if (cg.state === "data" && cg.isHoneypot !== false) why.push("CoinGecko couldn’t tell whether it can be sold");
 
   if (why.length === 0 && cg.state === "data" && renounced(t.mintAuthority) && renounced(t.freezeAuthority)) {

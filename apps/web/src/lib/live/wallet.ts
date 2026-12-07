@@ -160,10 +160,11 @@ async function coingeckoView(cg: CoinGecko, mint: string): Promise<{ view: CoinG
     return { view: { state: "no-data", why: missing ? "not-found" : "error" } };
   }
   const t = info.data.value;
+  // A failed pools lookup leaves the token info in force (a honeypot flag or a USDC name still counts),
+  // but its trading stays unread, so it can never look known.
   const liquidity = pools.ok
     ? pools.data.value.reduce<number | null>((best, p) => (p.liquidityUsd === null ? best : Math.max(best ?? 0, p.liquidityUsd)), null)
-    : null;
-  if (!pools.ok) return { view: { state: "no-data", why: "error" } };
+    : "unread";
   return {
     view: { state: "data", coinId: t.coingeckoCoinId, isHoneypot: t.isHoneypot, gtVerified: t.gtVerified, liquidityUsd: liquidity },
     name: t.name,
