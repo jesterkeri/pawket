@@ -43,7 +43,7 @@ language sql stable security definer set search_path = '' as $$
   select address from public.wallets where user_id = p_user_id
 $$;
 
--- Reserve the one sign-up grant. outcome: ok | no_wallet | wallet_changed | already_granted | bad_amount
+-- Reserve the one sign-up grant. outcome: ok | no_wallet | wallet_changed | no_email | already_granted | bad_amount
 create function public.claim_signup_grant(p_user_id uuid, p_wallet text, p_amount bigint, p_signature text, p_request uuid)
 returns table (outcome text, grant_id uuid)
 language plpgsql security definer set search_path = '' as $$
@@ -57,6 +57,8 @@ begin
     return query select 'wallet_changed'::text, null::uuid; return;
   end if;
   select md5(lower(trim(u.email))) into v_email from auth.users u where u.id = p_user_id and u.email is not null and trim(u.email) <> '';
+  -- once per email needs an email: an account without one (an anonymous sign-in) gets nothing
+  if v_email is null then return query select 'no_email'::text, null::uuid; return; end if;
   -- once per account, per wallet and per email: any of the three unique indexes says no
   insert into public.test_dollar_grants (kind, user_id, user_key, email_key, wallet, amount, signature, request_id)
   values ('signup', p_user_id, p_user_id, v_email, p_wallet, p_amount, p_signature, p_request)

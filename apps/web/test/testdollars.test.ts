@@ -37,6 +37,14 @@ describe("constants", () => {
 });
 
 describe("sign-up grant", () => {
+  it("an account without an email (an anonymous sign-in) gets nothing, so once per email cannot be skipped", async () => {
+    const wallet = newWallet();
+    const user = await addUser(db, wallet, null);
+    const r = await grantSignup(rig.deps(), user);
+    expect(r.ok).toBe(false);
+    expect(rig.balance(wallet)).toBeNull();
+  });
+
   it("mints exactly 50 to the recorded wallet's token account, creating it, and records the signature", async () => {
     const wallet = newWallet();
     const other = newWallet();

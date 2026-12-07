@@ -53,8 +53,8 @@ export function pgRpc(db: PGlite, role = "service_role"): Rpc {
   };
 }
 
-export async function addUser(db: PGlite, wallet?: string): Promise<string> {
-  const { rows } = await db.query<{ id: string }>("insert into auth.users default values returning id");
+export async function addUser(db: PGlite, wallet?: string, email: string | null = `${crypto.randomUUID()}@example.com`): Promise<string> {
+  const { rows } = await db.query<{ id: string }>("insert into auth.users (email) values ($1) returning id", [email]);
   if (wallet) await db.query("insert into public.wallets (user_id, address) values ($1, $2)", [rows[0].id, wallet]);
   return rows[0].id;
 }

@@ -131,6 +131,7 @@ export async function grantSignup(deps: Deps, userId: string): Promise<GrantResu
     already_granted: MESSAGES.alreadySignup,
     no_wallet: MESSAGES.noWallet,
     wallet_changed: MESSAGES.walletChanged,
+    no_email: MESSAGES.noEmail,
   });
 }
 

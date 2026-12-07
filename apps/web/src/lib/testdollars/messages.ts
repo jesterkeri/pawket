@@ -8,6 +8,7 @@ export const MESSAGES = {
   noWallet: "Finish setting up your wallet first, then you can get your test dollars.",
   walletChanged: "Your wallet changed while we were sending. Try again.",
   alreadySignup: "You've already received your test dollars.",
+  noEmail: "Sign in with your Google account to get your test dollars.",
   invoiceNotOpen: "This invoice isn't open, so we can't send test dollars for it.",
   invoiceNotDollars: "Test dollars only cover invoices priced in US dollars.",
   invoiceAmount: "We can't work out a test dollar amount for this invoice.",
