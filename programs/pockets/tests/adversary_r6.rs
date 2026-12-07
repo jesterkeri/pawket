@@ -123,7 +123,7 @@ impl T {
         let i = Instruction::new_with_bytes(
             pockets::ID,
             &ix::OpenInvoice { id, amount }.data(),
-            acc::OpenInvoice { payer: self.sponsor.pubkey(), owner: self.owner.pubkey(), profile: self.profile, invoice, system_program: system_program::ID }.to_account_metas(None),
+            acc::OpenInvoice { payer: self.sponsor.pubkey(), owner: self.owner.pubkey(), profile: self.profile, invoice, system_program: system_program::ID, event_authority: event_authority(), program: pockets::ID }.to_account_metas(None),
         );
         let owner = self.owner.insecure_clone();
         self.send(i, &[&owner])
@@ -141,7 +141,7 @@ impl T {
     }
 
     fn owner_only(&self) -> Vec<AccountMeta> {
-        acc::OwnerOnly { owner: self.owner.pubkey(), profile: self.profile }.to_account_metas(None)
+        acc::OwnerOnly { owner: self.owner.pubkey(), profile: self.profile, event_authority: event_authority(), program: pockets::ID }.to_account_metas(None)
     }
 
     fn goal_key(&self, id: u32) -> Pubkey {
@@ -260,7 +260,7 @@ fn books_never_exceed_the_vault_around_stray_tokens() {
         let i = spl_token::instruction::transfer(&spl_token::ID, &from, &vault, &client.pubkey(), &[], 1 + step).unwrap();
         t.send(i, &[&client]).unwrap();
         assert!(t.profile().balances.iter().sum::<u64>() <= t.token_balance(&vault));
-        let metas = acc::Reconcile { owner: t.owner.pubkey(), profile: t.profile, vault }.to_account_metas(None);
+        let metas = acc::Reconcile { owner: t.owner.pubkey(), profile: t.profile, vault, event_authority: event_authority(), program: pockets::ID }.to_account_metas(None);
         t.owner_ix(ix::Reconcile {}.data(), metas).unwrap();
         assert_eq!(t.profile().balances.iter().sum::<u64>(), t.token_balance(&vault));
     }

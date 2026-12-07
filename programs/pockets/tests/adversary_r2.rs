@@ -123,7 +123,7 @@ impl T {
         let i = Instruction::new_with_bytes(
             pockets::ID,
             &ix::OpenInvoice { id, amount }.data(),
-            acc::OpenInvoice { payer: self.sponsor.pubkey(), owner: self.owner.pubkey(), profile: self.profile, invoice, system_program: system_program::ID }.to_account_metas(None),
+            acc::OpenInvoice { payer: self.sponsor.pubkey(), owner: self.owner.pubkey(), profile: self.profile, invoice, system_program: system_program::ID, event_authority: event_authority(), program: pockets::ID }.to_account_metas(None),
         );
         let owner = self.owner.insecure_clone();
         self.send(i, &[&owner])
@@ -141,7 +141,7 @@ impl T {
     }
 
     fn owner_only(&self) -> Vec<AccountMeta> {
-        acc::OwnerOnly { owner: self.owner.pubkey(), profile: self.profile }.to_account_metas(None)
+        acc::OwnerOnly { owner: self.owner.pubkey(), profile: self.profile, event_authority: event_authority(), program: pockets::ID }.to_account_metas(None)
     }
 
     fn goal_key(&self, id: u32) -> Pubkey {
@@ -225,10 +225,10 @@ impl T {
         self.svm.send_transaction(tx).map(|_| ())
     }
     fn og(&self, id: u32) -> Vec<AccountMeta> {
-        acc::OwnerGoal { owner: self.owner.pubkey(), profile: self.profile, goal: self.goal_key(id) }.to_account_metas(None)
+        acc::OwnerGoal { owner: self.owner.pubkey(), profile: self.profile, goal: self.goal_key(id), event_authority: event_authority(), program: pockets::ID }.to_account_metas(None)
     }
     fn close_ix(&self, id: u32) -> Instruction {
-        let metas = acc::CloseGoal { owner: self.owner.pubkey(), profile: self.profile, goal: self.goal_key(id), rent_payer: self.sponsor.pubkey() }.to_account_metas(None);
+        let metas = acc::CloseGoal { owner: self.owner.pubkey(), profile: self.profile, goal: self.goal_key(id), rent_payer: self.sponsor.pubkey(), event_authority: event_authority(), program: pockets::ID }.to_account_metas(None);
         Instruction::new_with_bytes(pockets::ID, &ix::CloseGoal {}.data(), metas)
     }
     fn books_match(&self) {
@@ -320,7 +320,7 @@ fn a_paid_invoice_stays_paid() {
     let c = Keypair::new();
     let from = t.wallet(&c.pubkey(), 100 * USDC);
     t.pay_invoice(&c, from, [5; 16], 10 * USDC, &[]).unwrap();
-    let m = acc::OwnerInvoice { owner: t.owner.pubkey(), profile: t.profile, invoice: t.invoice_key([5; 16]) }.to_account_metas(None);
+    let m = acc::OwnerInvoice { owner: t.owner.pubkey(), profile: t.profile, invoice: t.invoice_key([5; 16]), event_authority: event_authority(), program: pockets::ID }.to_account_metas(None);
     assert!(t.owner_ix(ix::CancelInvoice {}.data(), m.clone()).is_err());
     assert!(t.owner_ix(ix::SetInvoiceAmount { amount: 1 }.data(), m).is_err());
     assert!(t.open_invoice([5; 16], 10 * USDC).is_err(), "id reused");

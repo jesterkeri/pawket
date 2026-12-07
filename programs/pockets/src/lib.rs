@@ -56,7 +56,7 @@ pub mod pockets {
         let p = &mut ctx.accounts.profile;
         p.shares_bps = shares_bps;
         p.order = order;
-        emit!(SplitChanged { profile: p.key(), shares_bps, order });
+        emit_cpi!(SplitChanged { profile: p.key(), shares_bps, order });
         Ok(())
     }
 
@@ -76,7 +76,7 @@ pub mod pockets {
         inv.amount = amount;
         inv.status = INVOICE_OPEN;
         inv.bump = ctx.bumps.invoice;
-        emit!(InvoiceOpened { profile: inv.profile, id, amount });
+        emit_cpi!(InvoiceOpened { profile: inv.profile, id, amount });
         Ok(())
     }
 
@@ -86,7 +86,7 @@ pub mod pockets {
         let inv = &mut ctx.accounts.invoice;
         require!(inv.status == INVOICE_OPEN, PocketsError::InvoiceNotOpen);
         inv.amount = amount;
-        emit!(InvoiceRepriced { profile: inv.profile, id: inv.id, amount });
+        emit_cpi!(InvoiceRepriced { profile: inv.profile, id: inv.id, amount });
         Ok(())
     }
 
@@ -94,7 +94,7 @@ pub mod pockets {
         let inv = &mut ctx.accounts.invoice;
         require!(inv.status == INVOICE_OPEN, PocketsError::InvoiceNotOpen);
         inv.status = INVOICE_CANCELLED;
-        emit!(InvoiceCancelled { profile: inv.profile, id: inv.id });
+        emit_cpi!(InvoiceCancelled { profile: inv.profile, id: inv.id });
         Ok(())
     }
 
@@ -147,7 +147,7 @@ pub mod pockets {
             amount,
             ctx.accounts.mint.decimals,
         )?;
-        emit!(Withdrawn { profile: ctx.accounts.profile.key(), pocket: pocket as u8, to: ctx.accounts.to.key(), amount });
+        emit_cpi!(Withdrawn { profile: ctx.accounts.profile.key(), pocket: pocket as u8, to: ctx.accounts.to.key(), amount });
         Ok(())
     }
 
@@ -159,7 +159,7 @@ pub mod pockets {
         let p = &mut ctx.accounts.profile;
         p.balances[from] = p.balances[from].checked_sub(amount).ok_or(PocketsError::NotEnough)?;
         p.balances[to] = p.balances[to].checked_add(amount).ok_or(PocketsError::Overflow)?;
-        emit!(Moved { profile: p.key(), from: from as u8, to: to as u8, amount });
+        emit_cpi!(Moved { profile: p.key(), from: from as u8, to: to as u8, amount });
         Ok(())
     }
 
@@ -200,7 +200,7 @@ pub mod pockets {
         p.balances[from] = p.balances[from].checked_sub(amount).ok_or(PocketsError::NotEnough)?;
         p.balances[GOALS] = p.balances[GOALS].checked_add(amount).ok_or(PocketsError::Overflow)?;
         g.saved = g.saved.checked_add(amount).ok_or(PocketsError::Overflow)?;
-        emit!(GoalMoved { profile: p.key(), goal: g.id, pocket: from as u8, amount, into_goal: true });
+        emit_cpi!(GoalMoved { profile: p.key(), goal: g.id, pocket: from as u8, amount, into_goal: true });
         Ok(())
     }
 
@@ -214,7 +214,7 @@ pub mod pockets {
         g.saved = g.saved.checked_sub(amount).ok_or(PocketsError::NotEnough)?;
         p.balances[GOALS] = p.balances[GOALS].checked_sub(amount).ok_or(PocketsError::Overflow)?;
         p.balances[SPEND] = p.balances[SPEND].checked_add(amount).ok_or(PocketsError::Overflow)?;
-        emit!(GoalMoved { profile: p.key(), goal: g.id, pocket: SPEND as u8, amount, into_goal: false });
+        emit_cpi!(GoalMoved { profile: p.key(), goal: g.id, pocket: SPEND as u8, amount, into_goal: false });
         Ok(())
     }
 
@@ -229,9 +229,9 @@ pub mod pockets {
         p.balances[SPEND] = p.balances[SPEND].checked_add(g.saved).ok_or(PocketsError::Overflow)?;
         p.goal_count -= 1;
         if g.saved > 0 {
-            emit!(GoalMoved { profile: p.key(), goal: g.id, pocket: SPEND as u8, amount: g.saved, into_goal: false });
+            emit_cpi!(GoalMoved { profile: p.key(), goal: g.id, pocket: SPEND as u8, amount: g.saved, into_goal: false });
         }
-        emit!(GoalClosed { profile: p.key(), goal: g.id });
+        emit_cpi!(GoalClosed { profile: p.key(), goal: g.id });
         Ok(())
     }
 
@@ -245,7 +245,7 @@ pub mod pockets {
         let surplus = ctx.accounts.vault.amount.saturating_sub(held);
         if surplus > 0 {
             p.balances[SPEND] = p.balances[SPEND].checked_add(surplus).ok_or(PocketsError::Overflow)?;
-            emit!(Reconciled { profile: p.key(), amount: surplus });
+            emit_cpi!(Reconciled { profile: p.key(), amount: surplus });
         }
         Ok(())
     }
@@ -348,6 +348,7 @@ pub struct InitProfile<'info> {
     pub system_program: Program<'info, System>,
 }
 
+#[event_cpi]
 #[derive(Accounts)]
 pub struct OwnerOnly<'info> {
     pub owner: Signer<'info>,
@@ -355,6 +356,7 @@ pub struct OwnerOnly<'info> {
     pub profile: Account<'info, Profile>,
 }
 
+#[event_cpi]
 #[derive(Accounts)]
 #[instruction(id: [u8; 16])]
 pub struct OpenInvoice<'info> {
@@ -368,6 +370,7 @@ pub struct OpenInvoice<'info> {
     pub system_program: Program<'info, System>,
 }
 
+#[event_cpi]
 #[derive(Accounts)]
 pub struct OwnerInvoice<'info> {
     pub owner: Signer<'info>,
@@ -406,6 +409,7 @@ pub struct Deposit<'info> {
     pub pay: PayIn<'info>,
 }
 
+#[event_cpi]
 #[derive(Accounts)]
 pub struct Withdraw<'info> {
     pub owner: Signer<'info>,
@@ -432,6 +436,7 @@ pub struct CreateGoal<'info> {
     pub system_program: Program<'info, System>,
 }
 
+#[event_cpi]
 #[derive(Accounts)]
 pub struct OwnerGoal<'info> {
     pub owner: Signer<'info>,
@@ -441,6 +446,7 @@ pub struct OwnerGoal<'info> {
     pub goal: Account<'info, Goal>,
 }
 
+#[event_cpi]
 #[derive(Accounts)]
 pub struct CloseGoal<'info> {
     pub owner: Signer<'info>,
@@ -453,6 +459,7 @@ pub struct CloseGoal<'info> {
     pub rent_payer: UncheckedAccount<'info>,
 }
 
+#[event_cpi]
 #[derive(Accounts)]
 pub struct Reconcile<'info> {
     pub owner: Signer<'info>,

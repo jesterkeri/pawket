@@ -123,7 +123,7 @@ impl T {
         let i = Instruction::new_with_bytes(
             pockets::ID,
             &ix::OpenInvoice { id, amount }.data(),
-            acc::OpenInvoice { payer: self.sponsor.pubkey(), owner: self.owner.pubkey(), profile: self.profile, invoice, system_program: system_program::ID }.to_account_metas(None),
+            acc::OpenInvoice { payer: self.sponsor.pubkey(), owner: self.owner.pubkey(), profile: self.profile, invoice, system_program: system_program::ID, event_authority: event_authority(), program: pockets::ID }.to_account_metas(None),
         );
         let owner = self.owner.insecure_clone();
         self.send(i, &[&owner])
@@ -141,7 +141,7 @@ impl T {
     }
 
     fn owner_only(&self) -> Vec<AccountMeta> {
-        acc::OwnerOnly { owner: self.owner.pubkey(), profile: self.profile }.to_account_metas(None)
+        acc::OwnerOnly { owner: self.owner.pubkey(), profile: self.profile, event_authority: event_authority(), program: pockets::ID }.to_account_metas(None)
     }
 
     fn goal_key(&self, id: u32) -> Pubkey {
@@ -229,7 +229,7 @@ fn withdraw_refuses_a_token_account_owned_by_the_programs_own_goal_pda() {
     let goal = t.goal_key(0);
     t.deposit(&client, from, 100 * USDC, true, &[goal]).unwrap();
     let trap = t.wallet(&goal, 0);
-    let metas = acc::Withdraw { owner: t.owner.pubkey(), profile: t.profile, vault: t.vault, mint: t.mint, to: trap, token_program: spl_token::ID }.to_account_metas(None);
+    let metas = acc::Withdraw { owner: t.owner.pubkey(), profile: t.profile, vault: t.vault, mint: t.mint, to: trap, token_program: spl_token::ID, event_authority: event_authority(), program: pockets::ID }.to_account_metas(None);
     let r = t.owner_ix(ix::Withdraw { pocket: 4, amount: USDC }.data(), metas);
     assert!(r.is_err(), "withdraw into a token account owned by the goal PDA {goal} succeeded: {USDC} units now unspendable by anyone");
     assert_eq!(t.token_balance(&trap), 0);

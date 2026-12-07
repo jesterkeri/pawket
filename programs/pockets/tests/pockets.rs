@@ -118,7 +118,7 @@ impl T {
         let i = Instruction::new_with_bytes(
             pockets::ID,
             &ix::OpenInvoice { id, amount }.data(),
-            acc::OpenInvoice { payer: self.sponsor.pubkey(), owner: self.owner.pubkey(), profile: self.profile, invoice, system_program: system_program::ID }
+            acc::OpenInvoice { payer: self.sponsor.pubkey(), owner: self.owner.pubkey(), profile: self.profile, invoice, system_program: system_program::ID, event_authority: event_authority(), program: pockets::ID }
                 .to_account_metas(None),
         );
         let owner = self.owner.insecure_clone();
@@ -139,7 +139,7 @@ impl T {
     }
 
     fn owner_only(&self) -> Vec<anchor_lang::solana_program::instruction::AccountMeta> {
-        acc::OwnerOnly { owner: self.owner.pubkey(), profile: self.profile }.to_account_metas(None)
+        acc::OwnerOnly { owner: self.owner.pubkey(), profile: self.profile, event_authority: event_authority(), program: pockets::ID }.to_account_metas(None)
     }
 
     fn create_goal(&mut self, target: u64, unlock_at: i64) -> Pubkey {
@@ -152,7 +152,7 @@ impl T {
     }
 
     fn goal_metas(&self, goal: Pubkey) -> Vec<anchor_lang::solana_program::instruction::AccountMeta> {
-        acc::OwnerGoal { owner: self.owner.pubkey(), profile: self.profile, goal }.to_account_metas(None)
+        acc::OwnerGoal { owner: self.owner.pubkey(), profile: self.profile, goal, event_authority: event_authority(), program: pockets::ID }.to_account_metas(None)
     }
 
     fn now(&self) -> i64 {
@@ -279,7 +279,7 @@ fn an_invoice_is_paid_once_for_exactly_its_amount() {
 fn a_cancelled_invoice_cannot_be_paid_or_reopened() {
     let mut t = T::new();
     let invoice = t.open_invoice(ID1, 5 * USDC);
-    let metas = acc::OwnerInvoice { owner: t.owner.pubkey(), profile: t.profile, invoice }.to_account_metas(None);
+    let metas = acc::OwnerInvoice { owner: t.owner.pubkey(), profile: t.profile, invoice, event_authority: event_authority(), program: pockets::ID }.to_account_metas(None);
     t.owner_ix(ix::CancelInvoice {}.data(), metas.clone()).unwrap();
     let client = Keypair::new();
     let from = t.wallet(&client.pubkey(), 10 * USDC);
@@ -289,7 +289,7 @@ fn a_cancelled_invoice_cannot_be_paid_or_reopened() {
     let i = Instruction::new_with_bytes(
         pockets::ID,
         &ix::OpenInvoice { id: ID1, amount: 5 * USDC }.data(),
-        acc::OpenInvoice { payer: t.sponsor.pubkey(), owner: t.owner.pubkey(), profile: t.profile, invoice, system_program: system_program::ID }.to_account_metas(None),
+        acc::OpenInvoice { payer: t.sponsor.pubkey(), owner: t.owner.pubkey(), profile: t.profile, invoice, system_program: system_program::ID, event_authority: event_authority(), program: pockets::ID }.to_account_metas(None),
     );
     let owner = t.owner.insecure_clone();
     assert!(t.send(i, &[&owner]).is_err());
@@ -306,17 +306,17 @@ fn only_the_owner_moves_money_or_changes_the_rules() {
     let thief = Keypair::new();
     let thief_token = t.wallet(&thief.pubkey(), 0);
     // The thief signs as "owner" against the victim's profile.
-    let w = acc::Withdraw { owner: thief.pubkey(), profile: t.profile, vault: t.vault, mint: t.mint, to: thief_token, token_program: spl_token::ID };
+    let w = acc::Withdraw { owner: thief.pubkey(), profile: t.profile, vault: t.vault, mint: t.mint, to: thief_token, token_program: spl_token::ID, event_authority: event_authority(), program: pockets::ID };
     let i = Instruction::new_with_bytes(pockets::ID, &ix::Withdraw { pocket: 4, amount: 1 }.data(), w.to_account_metas(None));
     assert!(t.send(i, &[&thief]).is_err());
     let i = Instruction::new_with_bytes(
         pockets::ID,
         &ix::SetSplit { shares_bps: [0; 4], order: ORDER }.data(),
-        acc::OwnerOnly { owner: thief.pubkey(), profile: t.profile }.to_account_metas(None),
+        acc::OwnerOnly { owner: thief.pubkey(), profile: t.profile, event_authority: event_authority(), program: pockets::ID }.to_account_metas(None),
     );
     assert!(t.send(i, &[&thief]).is_err());
     // Not signing as the owner does not work either.
-    let mut metas = acc::Withdraw { owner: t.owner.pubkey(), profile: t.profile, vault: t.vault, mint: t.mint, to: thief_token, token_program: spl_token::ID }.to_account_metas(None);
+    let mut metas = acc::Withdraw { owner: t.owner.pubkey(), profile: t.profile, vault: t.vault, mint: t.mint, to: thief_token, token_program: spl_token::ID, event_authority: event_authority(), program: pockets::ID }.to_account_metas(None);
     metas[0].is_signer = false;
     let i = Instruction::new_with_bytes(pockets::ID, &ix::Withdraw { pocket: 4, amount: 1 }.data(), metas);
     assert!(t.send(i, &[]).is_err());
@@ -336,7 +336,7 @@ fn the_owner_withdraws_from_a_pocket_but_not_more_than_it_holds() {
     let w = |pocket: u8, amount: u64, t: &T| {
         (
             ix::Withdraw { pocket, amount }.data(),
-            acc::Withdraw { owner: t.owner.pubkey(), profile: t.profile, vault: t.vault, mint: t.mint, to, token_program: spl_token::ID }.to_account_metas(None),
+            acc::Withdraw { owner: t.owner.pubkey(), profile: t.profile, vault: t.vault, mint: t.mint, to, token_program: spl_token::ID, event_authority: event_authority(), program: pockets::ID }.to_account_metas(None),
         )
     };
     let spend = t.profile().balances[4];
@@ -368,7 +368,7 @@ fn a_locked_goal_stays_until_its_date() {
     assert_err(t.owner_ix(ix::ReleaseGoal { amount: 1 }.data(), m.clone()), PocketsError::GoalLocked);
     assert_err(t.owner_ix(ix::UpdateGoal { target: 100 * USDC, unlock_at: 0 }.data(), m.clone()), PocketsError::LockShortened);
     assert_err(t.owner_ix(ix::UpdateGoal { target: 100 * USDC, unlock_at: unlock - 1 }.data(), m.clone()), PocketsError::LockShortened);
-    let close = acc::CloseGoal { owner: t.owner.pubkey(), profile: t.profile, goal, rent_payer: t.sponsor.pubkey() }.to_account_metas(None);
+    let close = acc::CloseGoal { owner: t.owner.pubkey(), profile: t.profile, goal, rent_payer: t.sponsor.pubkey(), event_authority: event_authority(), program: pockets::ID }.to_account_metas(None);
     assert_err(t.owner_ix(ix::CloseGoal {}.data(), close.clone()), PocketsError::GoalLocked);
     // Moving the date later is fine.
     t.owner_ix(ix::UpdateGoal { target: 100 * USDC, unlock_at: unlock + 10 }.data(), m.clone()).unwrap();
@@ -397,7 +397,7 @@ fn deposit_without_split_goes_to_spend_and_reconcile_books_strays() {
     state.amount += 7 * USDC;
     state.pack_into_slice(&mut vault.data);
     t.svm.set_account(t.vault, vault).unwrap();
-    let metas = acc::Reconcile { owner: owner_pk, profile: t.profile, vault: t.vault }.to_account_metas(None);
+    let metas = acc::Reconcile { owner: owner_pk, profile: t.profile, vault: t.vault, event_authority: event_authority(), program: pockets::ID }.to_account_metas(None);
     t.owner_ix(ix::Reconcile {}.data(), metas).unwrap();
     assert_eq!(t.profile().balances[4], 57 * USDC);
     t.assert_books_balance();
@@ -456,14 +456,14 @@ fn money_cannot_be_withdrawn_into_an_account_the_profile_owns() {
     t.pay_invoice(&client, from, ID1, 10 * USDC, &[]).unwrap();
     let profile = t.profile;
     let trap = t.wallet(&profile, 0);
-    let metas = acc::Withdraw { owner: t.owner.pubkey(), profile, vault: t.vault, mint: t.mint, to: trap, token_program: spl_token::ID }.to_account_metas(None);
+    let metas = acc::Withdraw { owner: t.owner.pubkey(), profile, vault: t.vault, mint: t.mint, to: trap, token_program: spl_token::ID, event_authority: event_authority(), program: pockets::ID }.to_account_metas(None);
     // Refused: withdrawals go only to the owner's own token account.
     assert!(t.owner_ix(ix::Withdraw { pocket: 4, amount: USDC }.data(), metas).is_err());
     assert_eq!(t.token_balance(&trap), 0);
     // Someone else's account is refused the same way.
     let stranger = Keypair::new().pubkey();
     let theirs = t.wallet(&stranger, 0);
-    let metas = acc::Withdraw { owner: t.owner.pubkey(), profile, vault: t.vault, mint: t.mint, to: theirs, token_program: spl_token::ID }.to_account_metas(None);
+    let metas = acc::Withdraw { owner: t.owner.pubkey(), profile, vault: t.vault, mint: t.mint, to: theirs, token_program: spl_token::ID, event_authority: event_authority(), program: pockets::ID }.to_account_metas(None);
     assert!(t.owner_ix(ix::Withdraw { pocket: 4, amount: USDC }.data(), metas).is_err());
 }
 

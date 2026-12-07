@@ -123,7 +123,7 @@ impl T {
         let i = Instruction::new_with_bytes(
             pockets::ID,
             &ix::OpenInvoice { id, amount }.data(),
-            acc::OpenInvoice { payer: self.sponsor.pubkey(), owner: self.owner.pubkey(), profile: self.profile, invoice, system_program: system_program::ID }.to_account_metas(None),
+            acc::OpenInvoice { payer: self.sponsor.pubkey(), owner: self.owner.pubkey(), profile: self.profile, invoice, system_program: system_program::ID, event_authority: event_authority(), program: pockets::ID }.to_account_metas(None),
         );
         let owner = self.owner.insecure_clone();
         self.send(i, &[&owner])
@@ -141,7 +141,7 @@ impl T {
     }
 
     fn owner_only(&self) -> Vec<AccountMeta> {
-        acc::OwnerOnly { owner: self.owner.pubkey(), profile: self.profile }.to_account_metas(None)
+        acc::OwnerOnly { owner: self.owner.pubkey(), profile: self.profile, event_authority: event_authority(), program: pockets::ID }.to_account_metas(None)
     }
 
     fn goal_key(&self, id: u32) -> Pubkey {
@@ -251,4 +251,59 @@ fn a_payer_cannot_push_a_payments_event_out_of_the_logs() {
 /// The PDA a payment signs its event with (`emit_cpi!`).
 fn event_authority() -> Pubkey {
     Pubkey::find_program_address(&[b"__event_authority"], &pockets::ID).0
+}
+
+/// Codex review r1: every owner instruction that moves money must keep its event when other
+/// instructions fill the 10 KB log budget, so events go out as self-CPI instruction data.
+#[test]
+fn every_money_movement_event_survives_transaction_log_truncation() {
+    use anchor_lang::Discriminator;
+    let mut t = T::new(false);
+    t.create_goal(10 * USDC, 0).unwrap();
+    let g0 = t.goal_key(0);
+    let client = Keypair::new();
+    let from = t.wallet(&client.pubkey(), 200 * USDC);
+    t.deposit(&client, from, 100 * USDC, true, &[g0]).unwrap();
+    let mine = t.wallet(&t.owner.pubkey(), 0);
+    let (owner, owner_pk, profile, vault, mint) = (t.owner.insecure_clone(), t.owner.pubkey(), t.profile, t.vault, t.mint);
+    let (ea, prog) = (event_authority(), pockets::ID);
+    let goal_metas = acc::OwnerGoal { owner: owner_pk, profile, goal: g0, event_authority: ea, program: prog }.to_account_metas(None);
+
+    let stray = spl_token::instruction::transfer(&spl_token::ID, &from, &vault, &client.pubkey(), &[], USDC).unwrap();
+    let cases: Vec<(&str, Vec<Instruction>, Vec<[u8; 8]>)> = vec![
+        ("withdraw", vec![Instruction::new_with_bytes(pockets::ID, &ix::Withdraw { pocket: 4, amount: USDC }.data(),
+            acc::Withdraw { owner: owner_pk, profile, vault, mint, to: mine, token_program: spl_token::ID, event_authority: ea, program: prog }.to_account_metas(None))],
+            vec![disc::<pockets::Withdrawn>()]),
+        ("move_between", vec![Instruction::new_with_bytes(pockets::ID, &ix::MoveBetween { from: 4, to: 1, amount: USDC }.data(), t.owner_only())],
+            vec![disc::<pockets::Moved>()]),
+        ("fund_goal", vec![Instruction::new_with_bytes(pockets::ID, &ix::FundGoal { from: 4, amount: USDC }.data(), goal_metas.clone())],
+            vec![disc::<pockets::GoalMoved>()]),
+        ("release_goal", vec![Instruction::new_with_bytes(pockets::ID, &ix::ReleaseGoal { amount: USDC }.data(), goal_metas.clone())],
+            vec![disc::<pockets::GoalMoved>()]),
+        ("reconcile", vec![stray, Instruction::new_with_bytes(pockets::ID, &ix::Reconcile {}.data(),
+            acc::Reconcile { owner: owner_pk, profile, vault, event_authority: ea, program: prog }.to_account_metas(None))],
+            vec![disc::<pockets::Reconciled>()]),
+        ("close_goal (funded)", vec![Instruction::new_with_bytes(pockets::ID, &ix::CloseGoal {}.data(),
+            acc::CloseGoal { owner: owner_pk, profile, goal: g0, rent_payer: t.sponsor.pubkey(), event_authority: ea, program: prog }.to_account_metas(None))],
+            vec![disc::<pockets::GoalMoved>(), disc::<pockets::GoalClosed>()]),
+    ];
+    let memo: Pubkey = "MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr".parse().unwrap();
+    for (name, ops, want) in cases {
+        let mut ixs: Vec<Instruction> = (0..60).map(|_| Instruction::new_with_bytes(memo, b"x", vec![])).collect();
+        ixs.extend(ops);
+        let signers: Vec<&Keypair> = if name == "reconcile" { vec![&owner, &client] } else { vec![&owner] };
+        let meta = t.send_meta(&ixs, &signers).unwrap_or_else(|e| panic!("{name} failed: {:?}", e.err));
+        assert!(meta.logs.iter().any(|l| l.contains("truncated")), "{name}: the logs were not filled, so the test proves nothing");
+        let events: Vec<&[u8]> = meta.inner_instructions.iter().flatten()
+            .map(|i| &i.instruction.data[..])
+            .filter(|d| d.starts_with(anchor_lang::event::EVENT_IX_TAG_LE))
+            .map(|d| &d[8..16]).collect();
+        for d in want {
+            assert!(events.contains(&&d[..]), "{name} succeeded but its event is missing from the transaction record");
+        }
+    }
+}
+
+fn disc<E: anchor_lang::Discriminator>() -> [u8; 8] {
+    E::DISCRIMINATOR.try_into().unwrap()
 }

@@ -123,7 +123,7 @@ impl T {
         let i = Instruction::new_with_bytes(
             pockets::ID,
             &ix::OpenInvoice { id, amount }.data(),
-            acc::OpenInvoice { payer: self.sponsor.pubkey(), owner: self.owner.pubkey(), profile: self.profile, invoice, system_program: system_program::ID }.to_account_metas(None),
+            acc::OpenInvoice { payer: self.sponsor.pubkey(), owner: self.owner.pubkey(), profile: self.profile, invoice, system_program: system_program::ID, event_authority: event_authority(), program: pockets::ID }.to_account_metas(None),
         );
         let owner = self.owner.insecure_clone();
         self.send(i, &[&owner])
@@ -141,7 +141,7 @@ impl T {
     }
 
     fn owner_only(&self) -> Vec<AccountMeta> {
-        acc::OwnerOnly { owner: self.owner.pubkey(), profile: self.profile }.to_account_metas(None)
+        acc::OwnerOnly { owner: self.owner.pubkey(), profile: self.profile, event_authority: event_authority(), program: pockets::ID }.to_account_metas(None)
     }
 
     fn goal_key(&self, id: u32) -> Pubkey {
@@ -345,7 +345,7 @@ fn run_fuzz(seed: u64, steps: usize) {
                 if !goals.is_empty() {
                     let (_, g) = goals[rng.below(goals.len() as u64) as usize];
                     let before: Goal = read(&t.svm, &g);
-                    let metas = acc::OwnerGoal { owner: owner_pk, profile: t.profile, goal: g }.to_account_metas(None);
+                    let metas = acc::OwnerGoal { owner: owner_pk, profile: t.profile, goal: g, event_authority: event_authority(), program: pockets::ID }.to_account_metas(None);
                     let locked_before = before.unlock_at > t.now();
                     let r;
                     if rng.below(2) == 0 {
@@ -381,7 +381,7 @@ fn run_fuzz(seed: u64, steps: usize) {
                     let (_, g) = goals[i];
                     let before: Goal = read(&t.svm, &g);
                     let locked = before.unlock_at > t.now();
-                    let metas = acc::CloseGoal { owner: owner_pk, profile: t.profile, goal: g, rent_payer: t.sponsor.pubkey() }.to_account_metas(None);
+                    let metas = acc::CloseGoal { owner: owner_pk, profile: t.profile, goal: g, rent_payer: t.sponsor.pubkey(), event_authority: event_authority(), program: pockets::ID }.to_account_metas(None);
                     let r = t.owner_ix(ix::CloseGoal {}.data(), metas);
                     no_panic(&r, &tag);
                     if locked && before.saved > 0 {
@@ -396,7 +396,7 @@ fn run_fuzz(seed: u64, steps: usize) {
             7 | 8 => {
                 let pocket = rng.below(6) as u8;
                 let amt = if rng.below(2) == 0 { rng.amount() } else { p.balances[(pocket % 5) as usize] };
-                let metas = acc::Withdraw { owner: owner_pk, profile: t.profile, vault: t.vault, mint: t.mint, to: owner_wallet, token_program: spl_token::ID }.to_account_metas(None);
+                let metas = acc::Withdraw { owner: owner_pk, profile: t.profile, vault: t.vault, mint: t.mint, to: owner_wallet, token_program: spl_token::ID, event_authority: event_authority(), program: pockets::ID }.to_account_metas(None);
                 let r = t.owner_ix(ix::Withdraw { pocket, amount: amt }.data(), metas);
                 no_panic(&r, &tag);
                 assert_eq!(t.profile().balances[2], p.balances[2], "{tag}: Goals pocket changed by withdraw");
@@ -444,7 +444,7 @@ fn run_fuzz(seed: u64, steps: usize) {
                     0 => t.warp_to(now + rng.below(2000) as i64),
                     1 => t.warp_to(now - rng.below(50) as i64),
                     _ => {
-                        let metas = acc::Reconcile { owner: owner_pk, profile: t.profile, vault: t.vault }.to_account_metas(None);
+                        let metas = acc::Reconcile { owner: owner_pk, profile: t.profile, vault: t.vault, event_authority: event_authority(), program: pockets::ID }.to_account_metas(None);
                         let r = t.owner_ix(ix::Reconcile {}.data(), metas);
                         no_panic(&r, &tag);
                     }
@@ -479,17 +479,17 @@ fn only_the_owner_signature_moves_anything() {
         let mut cases: Vec<(Vec<u8>, Vec<AccountMeta>)> = vec![];
         // the victim named as owner but not signing, and the signer named as owner
         for o in [victim, w] {
-            cases.push((ix::Withdraw { pocket: 4, amount: 1 }.data(), acc::Withdraw { owner: o, profile, vault, mint, to: att_wallet, token_program: spl_token::ID }.to_account_metas(None)));
-            cases.push((ix::MoveBetween { from: 4, to: 1, amount: 1 }.data(), acc::OwnerOnly { owner: o, profile }.to_account_metas(None)));
-            cases.push((ix::SetSplit { shares_bps: [0; 4], order: ORDER }.data(), acc::OwnerOnly { owner: o, profile }.to_account_metas(None)));
-            cases.push((ix::SetTargets { bills: 0, buffer: 0 }.data(), acc::OwnerOnly { owner: o, profile }.to_account_metas(None)));
-            cases.push((ix::FundGoal { from: 4, amount: 1 }.data(), acc::OwnerGoal { owner: o, profile, goal }.to_account_metas(None)));
-            cases.push((ix::ReleaseGoal { amount: 1 }.data(), acc::OwnerGoal { owner: o, profile, goal }.to_account_metas(None)));
-            cases.push((ix::UpdateGoal { target: 1, unlock_at: 0 }.data(), acc::OwnerGoal { owner: o, profile, goal }.to_account_metas(None)));
-            cases.push((ix::CloseGoal {}.data(), acc::CloseGoal { owner: o, profile, goal, rent_payer: sponsor.pubkey() }.to_account_metas(None)));
-            cases.push((ix::CancelInvoice {}.data(), acc::OwnerInvoice { owner: o, profile, invoice }.to_account_metas(None)));
-            cases.push((ix::SetInvoiceAmount { amount: 1 }.data(), acc::OwnerInvoice { owner: o, profile, invoice }.to_account_metas(None)));
-            cases.push((ix::Reconcile {}.data(), acc::Reconcile { owner: o, profile, vault }.to_account_metas(None)));
+            cases.push((ix::Withdraw { pocket: 4, amount: 1 }.data(), acc::Withdraw { owner: o, profile, vault, mint, to: att_wallet, token_program: spl_token::ID, event_authority: event_authority(), program: pockets::ID }.to_account_metas(None)));
+            cases.push((ix::MoveBetween { from: 4, to: 1, amount: 1 }.data(), acc::OwnerOnly { owner: o, profile, event_authority: event_authority(), program: pockets::ID }.to_account_metas(None)));
+            cases.push((ix::SetSplit { shares_bps: [0; 4], order: ORDER }.data(), acc::OwnerOnly { owner: o, profile, event_authority: event_authority(), program: pockets::ID }.to_account_metas(None)));
+            cases.push((ix::SetTargets { bills: 0, buffer: 0 }.data(), acc::OwnerOnly { owner: o, profile, event_authority: event_authority(), program: pockets::ID }.to_account_metas(None)));
+            cases.push((ix::FundGoal { from: 4, amount: 1 }.data(), acc::OwnerGoal { owner: o, profile, goal, event_authority: event_authority(), program: pockets::ID }.to_account_metas(None)));
+            cases.push((ix::ReleaseGoal { amount: 1 }.data(), acc::OwnerGoal { owner: o, profile, goal, event_authority: event_authority(), program: pockets::ID }.to_account_metas(None)));
+            cases.push((ix::UpdateGoal { target: 1, unlock_at: 0 }.data(), acc::OwnerGoal { owner: o, profile, goal, event_authority: event_authority(), program: pockets::ID }.to_account_metas(None)));
+            cases.push((ix::CloseGoal {}.data(), acc::CloseGoal { owner: o, profile, goal, rent_payer: sponsor.pubkey(), event_authority: event_authority(), program: pockets::ID }.to_account_metas(None)));
+            cases.push((ix::CancelInvoice {}.data(), acc::OwnerInvoice { owner: o, profile, invoice, event_authority: event_authority(), program: pockets::ID }.to_account_metas(None)));
+            cases.push((ix::SetInvoiceAmount { amount: 1 }.data(), acc::OwnerInvoice { owner: o, profile, invoice, event_authority: event_authority(), program: pockets::ID }.to_account_metas(None)));
+            cases.push((ix::Reconcile {}.data(), acc::Reconcile { owner: o, profile, vault, event_authority: event_authority(), program: pockets::ID }.to_account_metas(None)));
         }
         for (data, mut metas) in cases {
             for m in metas.iter_mut() {

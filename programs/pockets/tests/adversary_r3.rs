@@ -123,7 +123,7 @@ impl T {
         let i = Instruction::new_with_bytes(
             pockets::ID,
             &ix::OpenInvoice { id, amount }.data(),
-            acc::OpenInvoice { payer: self.sponsor.pubkey(), owner: self.owner.pubkey(), profile: self.profile, invoice, system_program: system_program::ID }.to_account_metas(None),
+            acc::OpenInvoice { payer: self.sponsor.pubkey(), owner: self.owner.pubkey(), profile: self.profile, invoice, system_program: system_program::ID, event_authority: event_authority(), program: pockets::ID }.to_account_metas(None),
         );
         let owner = self.owner.insecure_clone();
         self.send(i, &[&owner])
@@ -141,7 +141,7 @@ impl T {
     }
 
     fn owner_only(&self) -> Vec<AccountMeta> {
-        acc::OwnerOnly { owner: self.owner.pubkey(), profile: self.profile }.to_account_metas(None)
+        acc::OwnerOnly { owner: self.owner.pubkey(), profile: self.profile, event_authority: event_authority(), program: pockets::ID }.to_account_metas(None)
     }
 
     fn goal_key(&self, id: u32) -> Pubkey {
@@ -182,7 +182,7 @@ fn read<A: AccountDeserialize>(svm: &LiteSVM, key: &Pubkey) -> A {
 
 impl T {
     fn close_ix(&self, id: u32) -> Instruction {
-        let metas = acc::CloseGoal { owner: self.owner.pubkey(), profile: self.profile, goal: self.goal_key(id), rent_payer: self.sponsor.pubkey() }.to_account_metas(None);
+        let metas = acc::CloseGoal { owner: self.owner.pubkey(), profile: self.profile, goal: self.goal_key(id), rent_payer: self.sponsor.pubkey(), event_authority: event_authority(), program: pockets::ID }.to_account_metas(None);
         Instruction::new_with_bytes(pockets::ID, &ix::CloseGoal {}.data(), metas)
     }
     fn send_logs(&mut self, i: Instruction, signers: &[&Keypair]) -> Vec<String> {
@@ -191,7 +191,12 @@ impl T {
         let mut all: Vec<&Keypair> = vec![&self.sponsor];
         all.extend(signers.iter().filter(|k| k.pubkey() != self.sponsor.pubkey()));
         let tx = VersionedTransaction::try_new(VersionedMessage::Legacy(msg), &all).unwrap();
-        self.svm.send_transaction(tx).expect("tx failed").logs
+        // Events land in the logs (`emit!`) or as self-CPI instruction data (`emit_cpi!`).
+        let meta = self.svm.send_transaction(tx).expect("tx failed");
+        let cpi_events = meta.inner_instructions.iter().flatten()
+            .filter(|i| i.instruction.data.starts_with(anchor_lang::event::EVENT_IX_TAG_LE))
+            .map(|_| "Program data: (event CPI)".to_string());
+        meta.logs.into_iter().chain(cpi_events).collect()
     }
 }
 
