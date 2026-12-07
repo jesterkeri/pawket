@@ -12,7 +12,7 @@ import { LoadingHero } from "@/components/ui/LoadingHero";
 import { MoneyProvider } from "@/components/ui/money";
 import { Services } from "@/components/home/Services";
 import { ErrorNote } from "@/components/ui/bits";
-import { ChevronRight, Moon, Sun } from "@/components/ui/icons";
+import { ChevronRight, Moon, Send, Sun } from "@/components/ui/icons";
 import { longDate, money } from "@/lib/format";
 import { getHome, type HomeState, type HomeSummary } from "@/lib/mock";
 import { effectiveHour } from "@/lib/preview";
@@ -109,7 +109,17 @@ export function HomeView() {
   return (
     <MoneyProvider currency={data?.profile.currency ?? "NGN"} rate={data?.rate.usdcToLocal ?? 1}>
     <main className="mx-auto w-full max-w-[1180px] px-4 pt-10 lg:px-10 lg:pt-12">
-      <Greeting name={data?.user.firstName ?? "Ada"} />
+      <Greeting name={data?.user.firstName ?? "Ada"}>
+        {/* Send money lives here, top right next to the bell (Joshua, 7 Dec), not in the sidebar */}
+        <Link
+          href="/send"
+          aria-label="Send money"
+          className="state fill-ink mt-1 inline-flex h-11 shrink-0 items-center justify-center gap-2 rounded-full px-3.5 text-[14.5px] font-medium transition-[border-radius] duration-300 active:rounded-[14px] lg:px-5"
+        >
+          <Send size={18} />
+          <span className="hidden sm:inline">Send money</span>
+        </Link>
+      </Greeting>
 
       <div className="mt-[52px] lg:mt-8">
         {error ? (

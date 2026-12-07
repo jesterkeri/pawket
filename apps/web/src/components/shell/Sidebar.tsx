@@ -4,7 +4,7 @@ import Link from "next/link";
 import { PetAvatar } from "@/components/brand/PetAvatar";
 import { Wordmark } from "@/components/brand/TuxedoCat";
 import { NetworkPill } from "@/components/ui/bits";
-import { Activity, Calculator, Calendar, Flag, Home, Invoice, Person, Plus, Pockets, QrCode, Send, Spark, Tax, TrendUp } from "@/components/ui/icons";
+import { Activity, Calculator, Calendar, Flag, Home, Invoice, Person, Plus, Pockets, QrCode, Spark, Tax, TrendUp } from "@/components/ui/icons";
 import { openReceive } from "@/components/receive/ReceiveSheet";
 
 export type NavKey = "home" | "agent" | "afford" | "invoices" | "bills" | "goals" | "activity" | "tax" | "me" | "escrow" | "yield" | "split" | "send" | "digest" | "book";
@@ -18,7 +18,6 @@ export const NAV: NavItem[] = [
   { key: "home", label: "Home", href: "/home", Icon: Home, where: "both" },
   { key: "afford", label: "Can I afford this?", href: "/afford", Icon: Calculator, where: "desktop" },
   { key: "invoices", label: "Invoices", href: "/invoices", Icon: Invoice, where: "both" },
-  { key: "send", label: "Send money", href: "/send", Icon: Send, where: "desktop" },
   { key: "bills", label: "Bills", href: "/bills", Icon: Calendar, where: "desktop" },
   { key: "goals", label: "Goals", href: "/goals", Icon: Flag, where: "desktop" },
   { key: "activity", label: "Activity", href: "/activity", Icon: Activity, where: "desktop" },
