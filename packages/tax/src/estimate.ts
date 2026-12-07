@@ -628,6 +628,8 @@ function estimateChecked(input: EstimateInput, rulesOverride?: Rules): EstimateR
       taxInBand: formatKobo(tax),
       ruleId: b.id,
     });
+    // each band's rule id resolves to a source: the income tax rule's own citation
+    usedSources.push(toSource({ ...rules.pit, id: b.id }));
   }
 
   // Informational notes.
