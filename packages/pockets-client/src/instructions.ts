@@ -1,0 +1,241 @@
+import { PublicKey, SystemProgram, TransactionInstruction } from "@solana/web3.js";
+import { Writer } from "./borsh.js";
+import { FUNDED, PROGRAM_ID, mintFor, type Cluster } from "./constants.js";
+import { eventAuthorityPda, goalPda, invoicePda, profilePda, vaultPda } from "./pda.js";
+import { discriminator } from "./sha256.js";
+
+export const TOKEN_PROGRAM_ID = new PublicKey("TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA");
+export const ASSOCIATED_TOKEN_PROGRAM_ID = new PublicKey("ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL");
+
+/** The associated token account address of `owner` for `mint` (owner may be a PDA). */
+export function associatedTokenAddress(owner: PublicKey, mint: PublicKey): PublicKey {
+  return PublicKey.findProgramAddressSync([owner.toBytes(), TOKEN_PROGRAM_ID.toBytes(), mint.toBytes()], ASSOCIATED_TOKEN_PROGRAM_ID)[0];
+}
+
+/** Anchor's instruction discriminator: sha256("global:<name>")[..8]. */
+export function instructionDiscriminator(name: string): Uint8Array {
+  return discriminator(`global:${name}`);
+}
+
+/** The four shares (Bills, Tax, Goals, Buffer) in basis points, and the pocket order (display only). */
+export type Shares = readonly [number, number, number, number];
+export type Order = readonly [number, number, number, number];
+
+type Meta = { pubkey: PublicKey; isSigner: boolean; isWritable: boolean };
+const m = (pubkey: PublicKey, isSigner: boolean, isWritable: boolean): Meta => ({ pubkey, isSigner, isWritable });
+
+/** The two accounts `#[event_cpi]` appends to a struct. */
+function eventMetas(programId: PublicKey): Meta[] {
+  return [m(eventAuthorityPda(programId)[0], false, false), m(programId, false, false)];
+}
+
+function build(programId: PublicKey, name: string, args: Writer, keys: Meta[]): TransactionInstruction {
+  const data = new Writer().bytes(instructionDiscriminator(name)).bytes(args.out()).out();
+  return new TransactionInstruction({ programId, keys, data: Buffer.from(data) });
+}
+
+interface Common {
+  programId?: PublicKey;
+}
+
+/** Accounts of OwnerOnly: owner (signer), profile (writable) + event accounts. */
+function ownerOnlyKeys(owner: PublicKey, programId: PublicKey): Meta[] {
+  return [m(owner, true, false), m(profilePda(owner, programId)[0], false, true), ...eventMetas(programId)];
+}
+
+/** Accounts of OwnerGoal: owner, profile (writable), goal (writable) + event accounts. */
+function ownerGoalKeys(owner: PublicKey, goalId: number, programId: PublicKey): Meta[] {
+  const profile = profilePda(owner, programId)[0];
+  return [m(owner, true, false), m(profile, false, true), m(goalPda(profile, goalId, programId)[0], false, true), ...eventMetas(programId)];
+}
+
+/** Accounts of PayIn: payer (signer, not the fee payer), payer token, profile, vault, mint, token program. */
+function payInKeys(payer: PublicKey, payerToken: PublicKey, profileOwner: PublicKey, cluster: Cluster, programId: PublicKey): Meta[] {
+  const profile = profilePda(profileOwner, programId)[0];
+  return [
+    m(payer, true, false),
+    m(payerToken, false, true),
+    m(profile, false, true),
+    m(vaultPda(profile, programId)[0], false, true),
+    m(mintFor(cluster), false, false),
+    m(TOKEN_PROGRAM_ID, false, false),
+  ];
+}
+
+/** Goals as writable remaining accounts, in goal id order. Required by split payments. */
+function goalMetas(profile: PublicKey, goalIds: readonly number[], programId: PublicKey): Meta[] {
+  for (let i = 1; i < goalIds.length; i++) {
+    if (goalIds[i]! <= goalIds[i - 1]!) throw new Error("goalIds must be strictly increasing");
+  }
+  return goalIds.map((id) => m(goalPda(profile, id, programId)[0], false, true));
+}
+
+export function initProfile(a: Common & { payer: PublicKey; owner: PublicKey; cluster: Cluster; shares: Shares; order: Order }): TransactionInstruction {
+  const programId = a.programId ?? PROGRAM_ID;
+  const profile = profilePda(a.owner, programId)[0];
+  return build(programId, "init_profile", new Writer().u16Array(a.shares, FUNDED).u8Array(a.order, FUNDED), [
+    m(a.payer, true, true),
+    m(a.owner, true, false),
+    m(profile, false, true),
+    m(mintFor(a.cluster), false, false),
+    m(vaultPda(profile, programId)[0], false, true),
+    m(TOKEN_PROGRAM_ID, false, false),
+    m(SystemProgram.programId, false, false),
+  ]);
+}
+
+export function setSplit(a: Common & { owner: PublicKey; shares: Shares; order: Order }): TransactionInstruction {
+  const programId = a.programId ?? PROGRAM_ID;
+  return build(programId, "set_split", new Writer().u16Array(a.shares, FUNDED).u8Array(a.order, FUNDED), ownerOnlyKeys(a.owner, programId));
+}
+
+/** `bills` and `buffer` are base units; U64_MAX means no target. */
+export function setTargets(a: Common & { owner: PublicKey; bills: bigint; buffer: bigint }): TransactionInstruction {
+  const programId = a.programId ?? PROGRAM_ID;
+  return build(programId, "set_targets", new Writer().u64(a.bills).u64(a.buffer), ownerOnlyKeys(a.owner, programId));
+}
+
+/** `shares`: the invoice's own split, or omitted/null to use the profile's at payment time. */
+export function openInvoice(
+  a: Common & { payer: PublicKey; owner: PublicKey; id: Uint8Array; amount: bigint; shares?: Shares | null },
+): TransactionInstruction {
+  const programId = a.programId ?? PROGRAM_ID;
+  const profile = profilePda(a.owner, programId)[0];
+  return build(programId, "open_invoice", new Writer().u8Array(a.id, 16).u64(a.amount).optU16Array(a.shares, FUNDED), [
+    m(a.payer, true, true),
+    m(a.owner, true, false),
+    m(profile, false, false),
+    m(invoicePda(profile, a.id, programId)[0], false, true),
+    m(SystemProgram.programId, false, false),
+    ...eventMetas(programId),
+  ]);
+}
+
+function ownerInvoice(name: string, args: Writer, owner: PublicKey, id: Uint8Array, programId: PublicKey): TransactionInstruction {
+  const profile = profilePda(owner, programId)[0];
+  return build(programId, name, args, [
+    m(owner, true, false),
+    m(profile, false, false),
+    m(invoicePda(profile, id, programId)[0], false, true),
+    ...eventMetas(programId),
+  ]);
+}
+
+export function setInvoiceAmount(a: Common & { owner: PublicKey; id: Uint8Array; amount: bigint }): TransactionInstruction {
+  return ownerInvoice("set_invoice_amount", new Writer().u64(a.amount), a.owner, a.id, a.programId ?? PROGRAM_ID);
+}
+
+export function cancelInvoice(a: Common & { owner: PublicKey; id: Uint8Array }): TransactionInstruction {
+  return ownerInvoice("cancel_invoice", new Writer(), a.owner, a.id, a.programId ?? PROGRAM_ID);
+}
+
+interface PayArgs extends Common {
+  /** Signs for `payerToken`. Not the fee payer (that is the transaction's own). */
+  payer: PublicKey;
+  payerToken: PublicKey;
+  /** The recipient: the owner of the profile being paid. */
+  profileOwner: PublicKey;
+  cluster: Cluster;
+  /** Ids of every goal the profile has, increasing. A split payment must name them all. */
+  goalIds: readonly number[];
+  amount: bigint;
+}
+
+export function payInvoice(a: PayArgs & { id: Uint8Array }): TransactionInstruction {
+  const programId = a.programId ?? PROGRAM_ID;
+  const profile = profilePda(a.profileOwner, programId)[0];
+  return build(programId, "pay_invoice", new Writer().u64(a.amount), [
+    ...payInKeys(a.payer, a.payerToken, a.profileOwner, a.cluster, programId),
+    m(invoicePda(profile, a.id, programId)[0], false, true),
+    ...eventMetas(programId),
+    ...goalMetas(profile, a.goalIds, programId),
+  ]);
+}
+
+/** `useSplit: false` only works when the payer is the owner; for anyone else the program splits anyway. */
+export function deposit(a: PayArgs & { useSplit: boolean }): TransactionInstruction {
+  const programId = a.programId ?? PROGRAM_ID;
+  const profile = profilePda(a.profileOwner, programId)[0];
+  return build(programId, "deposit", new Writer().u64(a.amount).bool(a.useSplit), [
+    ...payInKeys(a.payer, a.payerToken, a.profileOwner, a.cluster, programId),
+    ...eventMetas(programId),
+    ...goalMetas(profile, a.goalIds, programId),
+  ]);
+}
+
+/** `to` must be a token account whose authority is the owner. `pocket` is not Goals. */
+export function withdraw(a: Common & { owner: PublicKey; cluster: Cluster; to: PublicKey; pocket: number; amount: bigint }): TransactionInstruction {
+  const programId = a.programId ?? PROGRAM_ID;
+  const profile = profilePda(a.owner, programId)[0];
+  return build(programId, "withdraw", new Writer().u8(a.pocket).u64(a.amount), [
+    m(a.owner, true, false),
+    m(profile, false, true),
+    m(vaultPda(profile, programId)[0], false, true),
+    m(mintFor(a.cluster), false, false),
+    m(a.to, false, true),
+    m(TOKEN_PROGRAM_ID, false, false),
+    ...eventMetas(programId),
+  ]);
+}
+
+export function moveBetween(a: Common & { owner: PublicKey; from: number; to: number; amount: bigint }): TransactionInstruction {
+  const programId = a.programId ?? PROGRAM_ID;
+  return build(programId, "move_between", new Writer().u8(a.from).u8(a.to).u64(a.amount), ownerOnlyKeys(a.owner, programId));
+}
+
+/**
+ * `goalId` must be the profile's current `nextGoalId` (read it from the decoded profile): the
+ * goal's address is derived from it. `unlockAt` is a unix time, 0 for flexible.
+ */
+export function createGoal(
+  a: Common & { payer: PublicKey; owner: PublicKey; goalId: number; target: bigint; unlockAt: bigint },
+): TransactionInstruction {
+  const programId = a.programId ?? PROGRAM_ID;
+  const profile = profilePda(a.owner, programId)[0];
+  return build(programId, "create_goal", new Writer().u64(a.target).i64(a.unlockAt), [
+    m(a.payer, true, true),
+    m(a.owner, true, false),
+    m(profile, false, true),
+    m(goalPda(profile, a.goalId, programId)[0], false, true),
+    m(SystemProgram.programId, false, false),
+  ]);
+}
+
+export function updateGoal(a: Common & { owner: PublicKey; goalId: number; target: bigint; unlockAt: bigint }): TransactionInstruction {
+  const programId = a.programId ?? PROGRAM_ID;
+  return build(programId, "update_goal", new Writer().u64(a.target).i64(a.unlockAt), ownerGoalKeys(a.owner, a.goalId, programId));
+}
+
+export function fundGoal(a: Common & { owner: PublicKey; goalId: number; from: number; amount: bigint }): TransactionInstruction {
+  const programId = a.programId ?? PROGRAM_ID;
+  return build(programId, "fund_goal", new Writer().u8(a.from).u64(a.amount), ownerGoalKeys(a.owner, a.goalId, programId));
+}
+
+export function releaseGoal(a: Common & { owner: PublicKey; goalId: number; amount: bigint }): TransactionInstruction {
+  const programId = a.programId ?? PROGRAM_ID;
+  return build(programId, "release_goal", new Writer().u64(a.amount), ownerGoalKeys(a.owner, a.goalId, programId));
+}
+
+/** `rentPayer` must be the goal's recorded `rentPayer`; it gets the rent back. */
+export function closeGoal(a: Common & { owner: PublicKey; goalId: number; rentPayer: PublicKey }): TransactionInstruction {
+  const programId = a.programId ?? PROGRAM_ID;
+  const profile = profilePda(a.owner, programId)[0];
+  return build(programId, "close_goal", new Writer(), [
+    m(a.owner, true, false),
+    m(profile, false, true),
+    m(goalPda(profile, a.goalId, programId)[0], false, true),
+    m(a.rentPayer, false, true),
+    ...eventMetas(programId),
+  ]);
+}
+
+export function reconcile(a: Common & { owner: PublicKey }): TransactionInstruction {
+  const programId = a.programId ?? PROGRAM_ID;
+  const profile = profilePda(a.owner, programId)[0];
+  return build(programId, "reconcile", new Writer(), [
+    m(a.owner, true, false),
+    m(profile, false, true),
+    m(vaultPda(profile, programId)[0], false, false),
+    ...eventMetas(programId),
+  ]);
+}

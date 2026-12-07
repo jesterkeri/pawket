@@ -1,0 +1,149 @@
+import { PublicKey } from "@solana/web3.js";
+import { Reader } from "./borsh.js";
+import { PROGRAM_ID } from "./constants.js";
+import { eventAuthorityPda } from "./pda.js";
+import { discriminator } from "./sha256.js";
+
+type Four = [number, number, number, number];
+
+export interface GoalFill {
+  goal: number;
+  amount: bigint;
+}
+
+export type PocketsEvent =
+  | { name: "PaymentSplit"; profile: PublicKey; invoice: Uint8Array | null; payer: PublicKey; amount: bigint; bills: bigint; tax: bigint; goals: bigint; buffer: bigint; spend: bigint; goalFills: GoalFill[] }
+  | { name: "InvoiceOpened"; profile: PublicKey; id: Uint8Array; amount: bigint; sharesBps: Four | null }
+  | { name: "InvoiceRepriced"; profile: PublicKey; id: Uint8Array; amount: bigint }
+  | { name: "InvoiceCancelled"; profile: PublicKey; id: Uint8Array }
+  | { name: "SplitChanged"; profile: PublicKey; sharesBps: Four; order: Four }
+  | { name: "Withdrawn"; profile: PublicKey; pocket: number; to: PublicKey; amount: bigint }
+  | { name: "Moved"; profile: PublicKey; from: number; to: number; amount: bigint }
+  | { name: "GoalMoved"; profile: PublicKey; goal: number; pocket: number; amount: bigint; intoGoal: boolean }
+  | { name: "GoalClosed"; profile: PublicKey; goal: number }
+  | { name: "Reconciled"; profile: PublicKey; amount: bigint };
+
+/** Anchor's EVENT_IX_TAG_LE: 0x1d9acb512ea545e4 as little-endian bytes. */
+export const EVENT_IX_TAG = Uint8Array.from([0xe4, 0x45, 0xa5, 0x2e, 0x51, 0xcb, 0x9a, 0x1d]);
+
+const readers: Record<string, (r: Reader) => PocketsEvent> = {
+  PaymentSplit: (r) => {
+    const profile = r.pubkey();
+    const invoice = r.optionTag() ? r.bytes(16) : null;
+    const payer = r.pubkey();
+    const [amount, bills, tax, goals, buffer, spend] = r.u64Array(6) as [bigint, bigint, bigint, bigint, bigint, bigint];
+    const n = r.u32();
+    if (n > 1024) throw new Error("PaymentSplit: implausible goal count");
+    const goalFills = Array.from({ length: n }, () => ({ goal: r.u32(), amount: r.u64() }));
+    return { name: "PaymentSplit", profile, invoice, payer, amount, bills, tax, goals, buffer, spend, goalFills };
+  },
+  InvoiceOpened: (r) => ({
+    name: "InvoiceOpened",
+    profile: r.pubkey(),
+    id: r.bytes(16),
+    amount: r.u64(),
+    sharesBps: r.optionTag() ? r.u16Array4() : null,
+  }),
+  InvoiceRepriced: (r) => ({ name: "InvoiceRepriced", profile: r.pubkey(), id: r.bytes(16), amount: r.u64() }),
+  InvoiceCancelled: (r) => ({ name: "InvoiceCancelled", profile: r.pubkey(), id: r.bytes(16) }),
+  SplitChanged: (r) => ({ name: "SplitChanged", profile: r.pubkey(), sharesBps: r.u16Array4(), order: r.u8Array4() }),
+  Withdrawn: (r) => ({ name: "Withdrawn", profile: r.pubkey(), pocket: r.u8(), to: r.pubkey(), amount: r.u64() }),
+  Moved: (r) => ({ name: "Moved", profile: r.pubkey(), from: r.u8(), to: r.u8(), amount: r.u64() }),
+  GoalMoved: (r) => ({ name: "GoalMoved", profile: r.pubkey(), goal: r.u32(), pocket: r.u8(), amount: r.u64(), intoGoal: r.bool() }),
+  GoalClosed: (r) => ({ name: "GoalClosed", profile: r.pubkey(), goal: r.u32() }),
+  Reconciled: (r) => ({ name: "Reconciled", profile: r.pubkey(), amount: r.u64() }),
+};
+
+const hex = (b: Uint8Array) => Array.from(b, (x) => x.toString(16).padStart(2, "0")).join("");
+
+const byDiscriminator = new Map<string, { name: string; read: (r: Reader) => PocketsEvent }>(
+  Object.entries(readers).map(([name, read]) => [hex(discriminator(`event:${name}`)), { name, read }]),
+);
+
+/** Decodes an instruction's data as an `emit_cpi!` event: tag, event discriminator, Borsh body. Throws if it is not one. */
+export function decodeEventData(data: Uint8Array): PocketsEvent {
+  if (data.length < 16) throw new Error("event data too short");
+  for (let i = 0; i < 8; i++) if (data[i] !== EVENT_IX_TAG[i]) throw new Error("not an event-CPI instruction");
+  const entry = byDiscriminator.get(hex(data.subarray(8, 16)));
+  if (!entry) throw new Error("unknown event discriminator");
+  const r = new Reader(data);
+  r.pos = 16;
+  const ev = entry.read(r);
+  r.end();
+  return ev;
+}
+
+/** A self-CPI as found in a transaction's inner instructions, with account keys already resolved. */
+export interface InnerIx {
+  programId: PublicKey;
+  accounts: PublicKey[];
+  data: Uint8Array;
+}
+
+/**
+ * Returns the event if `ix` is this program's own event CPI (program id matches, the only account is
+ * the event authority) and decodes; otherwise null. A payer can put any bytes in logs or call this
+ * program with fake data from another program, but only this program can sign with the event authority.
+ * The signature itself is not visible in compiled instructions, so callers must use inner instructions
+ * of successful transactions only.
+ */
+export function eventFromInstruction(ix: InnerIx, programId = PROGRAM_ID): PocketsEvent | null {
+  if (!ix.programId.equals(programId)) return null;
+  if (ix.accounts.length !== 1 || !ix.accounts[0]!.equals(eventAuthorityPda(programId)[0])) return null;
+  try {
+    return decodeEventData(ix.data);
+  } catch {
+    return null;
+  }
+}
+
+const B58 = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
+function base58Decode(s: string): Uint8Array {
+  const bytes: number[] = [];
+  for (const ch of s) {
+    let carry = B58.indexOf(ch);
+    if (carry < 0) throw new Error("bad base58");
+    for (let j = 0; j < bytes.length; j++) {
+      carry += bytes[j]! * 58;
+      bytes[j] = carry & 0xff;
+      carry >>= 8;
+    }
+    while (carry > 0) {
+      bytes.push(carry & 0xff);
+      carry >>= 8;
+    }
+  }
+  for (const ch of s) {
+    if (ch !== "1") break;
+    bytes.push(0);
+  }
+  return Uint8Array.from(bytes.reverse());
+}
+
+/** Compiled inner instructions as `getTransaction` returns them (`meta.innerInstructions`). */
+export interface CompiledInner {
+  index: number;
+  instructions: { programIdIndex: number; accounts: number[]; data: string | Uint8Array }[];
+}
+
+/**
+ * All of this program's events in a transaction's inner instructions, in order. `accountKeys` is the
+ * full list of the transaction's accounts, loaded addresses included (`message.getAccountKeys({
+ * accountKeysFromLookups: meta.loadedAddresses }).keySegments().flat()`). `data` may be base58 (RPC
+ * JSON) or bytes. Call only for successful transactions.
+ */
+export function eventsFromInnerInstructions(inner: readonly CompiledInner[], accountKeys: readonly PublicKey[], programId = PROGRAM_ID): PocketsEvent[] {
+  const out: PocketsEvent[] = [];
+  for (const group of inner) {
+    for (const ix of group.instructions) {
+      const pid = accountKeys[ix.programIdIndex];
+      if (!pid) continue;
+      const accounts = ix.accounts.map((i) => accountKeys[i]);
+      if (accounts.some((a) => !a)) continue;
+      const data = typeof ix.data === "string" ? base58Decode(ix.data) : ix.data;
+      const ev = eventFromInstruction({ programId: pid, accounts: accounts as PublicKey[], data }, programId);
+      if (ev) out.push(ev);
+    }
+  }
+  return out;
+}
