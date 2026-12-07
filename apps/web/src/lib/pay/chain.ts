@@ -1,4 +1,5 @@
 import { Connection, PublicKey } from "@solana/web3.js";
+import { fetchWithDeadline } from "@/lib/supabase/deadline";
 
 export type RawAccount = { owner: PublicKey; data: Uint8Array };
 
@@ -10,10 +11,12 @@ export interface ChainReader {
 }
 
 /** getMultipleAccounts takes at most 100 keys. */
+/** Longest wait for one RPC request, so a silent node cannot hold a request open. */
+const RPC_TIMEOUT_MS = 15_000;
 const BATCH = 100;
 
 export function rpcReader(rpcUrl: string): ChainReader {
-  const conn = new Connection(rpcUrl, "confirmed");
+  const conn = new Connection(rpcUrl, { commitment: "confirmed", fetch: fetchWithDeadline(RPC_TIMEOUT_MS) });
   return {
     async getAccounts(keys) {
       const out: (RawAccount | null)[] = [];

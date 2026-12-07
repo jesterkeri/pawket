@@ -163,8 +163,8 @@ beforeAll(() => {
 const savedEnv = { ...process.env };
 let logged: string[] = [];
 beforeEach(() => {
-  process.env.PAWKET_CLUSTER = "devnet";
-  process.env.PAWKET_RPC_URL = "https://rpc.example.test/?api-key=SECRET-RPC-KEY";
+  process.env.PAWKET_SOLANA_CLUSTER = "devnet";
+  process.env.SOLANA_RPC_URL = "https://rpc.example.test/?api-key=SECRET-RPC-KEY";
   process.env.PAWKET_SPONSOR_SECRET_KEY = JSON.stringify(Array.from(sponsor.secretKey));
   defaultDeps.limiter.reset();
   h.readerThrows = null;
@@ -315,7 +315,7 @@ describe("refusals, each in plain English", () => {
   });
   it("a profile that does not hold the cluster's mint (the server is set to mainnet, the profile is devnet)", async () => {
     const { uuid, s } = await ready();
-    process.env.PAWKET_CLUSTER = "mainnet";
+    process.env.PAWKET_SOLANA_CLUSTER = "mainnet";
     await refused(uuid, s.publicKey.toBase58(), 409, /hasn't finished setting up/);
   });
   it("a payer with no dollars, too few dollars, or a locked dollar account", async () => {
@@ -485,7 +485,7 @@ describe("the sponsor key never leaves the server", () => {
   });
 
   it("loadPayConfig accepts both key formats, and its errors never contain the value", () => {
-    const base = { PAWKET_CLUSTER: "devnet", PAWKET_RPC_URL: "https://rpc.example.test" };
+    const base = { PAWKET_SOLANA_CLUSTER: "devnet", SOLANA_RPC_URL: "https://rpc.example.test" };
     for (const key of [JSON.stringify(Array.from(sponsor.secretKey)), bs58.encode(sponsor.secretKey)]) {
       expect(loadPayConfig({ ...base, PAWKET_SPONSOR_SECRET_KEY: key }).sponsor.publicKey.equals(sponsor.publicKey)).toBe(true);
     }
@@ -498,8 +498,8 @@ describe("the sponsor key never leaves the server", () => {
         expect((e as Error).message).not.toContain(bad.length > 4 ? bad : "\u0000");
       }
     }
-    expect(() => loadPayConfig({ ...base, PAWKET_CLUSTER: "testnet", PAWKET_SPONSOR_SECRET_KEY: "x" })).toThrow(/devnet" or "mainnet/);
-    expect(() => loadPayConfig({ ...base, PAWKET_RPC_URL: "", PAWKET_SPONSOR_SECRET_KEY: "x" })).toThrow(/PAWKET_RPC_URL/);
+    expect(() => loadPayConfig({ ...base, PAWKET_SOLANA_CLUSTER: "testnet", PAWKET_SPONSOR_SECRET_KEY: "x" })).toThrow(/devnet" or "mainnet/);
+    expect(() => loadPayConfig({ ...base, SOLANA_RPC_URL: "", PAWKET_SPONSOR_SECRET_KEY: "x" })).toThrow(/SOLANA_RPC_URL/);
   });
 });
 

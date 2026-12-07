@@ -53,7 +53,7 @@ function json(status: number, body: unknown, extra: Record<string, string> = {})
 
 /** The chain id header needs the cluster; without valid settings it is left out. */
 function clusterChain(): string | undefined {
-  const c = process.env.PAWKET_CLUSTER?.trim();
+  const c = process.env.PAWKET_SOLANA_CLUSTER?.trim();
   return c === "devnet" ? SOLANA_DEVNET : c === "mainnet" ? SOLANA_MAINNET : undefined;
 }
 
