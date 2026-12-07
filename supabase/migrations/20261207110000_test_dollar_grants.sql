@@ -12,8 +12,8 @@ create table public.test_dollar_grants (
   user_id uuid references auth.users (id) on delete set null,
   -- kept even if the account is deleted, so deleting and re-creating cannot earn a second grant
   user_key uuid,
-  -- md5 of the account's lower-cased email at grant time: a new account for the same person
-  -- (same email) cannot earn a second sign-up grant either
+  -- md5 of the account's inbox at grant time (test_dollar_inbox): a new account for the same
+  -- inbox cannot earn a second sign-up grant either
   email_key text,
   invoice_id uuid,
   wallet text not null check (char_length(wallet) between 32 and 44),
@@ -37,13 +37,40 @@ create index test_dollar_grants_day on public.test_dollar_grants (created_at) wh
 alter table public.test_dollar_grants enable row level security;
 revoke all on public.test_dollar_grants from anon, authenticated, public;
 
+-- Requests that gave their reservation back. A reservation that reaches the database after its
+-- request already gave up (a slow database, not a dead one) is refused instead of left orphaned.
+create table public.test_dollar_released (
+  request_id uuid primary key,
+  released_at timestamptz not null default now()
+);
+alter table public.test_dollar_released enable row level security;
+revoke all on public.test_dollar_released from anon, authenticated, public;
+
+-- One inbox, however it is written: lower-cased and trimmed, a +tag dropped, and for Gmail the
+-- dots dropped and googlemail.com read as gmail.com. Null when there is no usable address.
+create function public.test_dollar_inbox(p_email text) returns text
+language plpgsql immutable set search_path = '' as $$
+declare v text := lower(trim(coalesce(p_email, ''))); v_local text; v_domain text;
+begin
+  v_domain := substring(v from '@([^@]+)$');
+  if v_domain is null then return null; end if;
+  v_local := split_part(left(v, length(v) - length(v_domain) - 1), '+', 1);
+  if v_domain in ('gmail.com', 'googlemail.com') then
+    v_local := replace(v_local, '.', '');
+    v_domain := 'gmail.com';
+  end if;
+  if v_local = '' then return null; end if;
+  return v_local || '@' || v_domain;
+end $$;
+revoke all on function public.test_dollar_inbox(text) from public, anon, authenticated;
+
 -- The wallet recorded for an account, or null.
 create function public.test_dollar_wallet(p_user_id uuid) returns text
 language sql stable security definer set search_path = '' as $$
   select address from public.wallets where user_id = p_user_id
 $$;
 
--- Reserve the one sign-up grant. outcome: ok | no_wallet | wallet_changed | no_email | already_granted | bad_amount
+-- Reserve the one sign-up grant. outcome: ok | no_wallet | wallet_changed | no_email | already_granted | bad_amount | released
 create function public.claim_signup_grant(p_user_id uuid, p_wallet text, p_amount bigint, p_signature text, p_request uuid)
 returns table (outcome text, grant_id uuid)
 language plpgsql security definer set search_path = '' as $$
@@ -56,7 +83,12 @@ begin
   if not exists (select 1 from public.wallets where user_id = p_user_id and address = p_wallet) then
     return query select 'wallet_changed'::text, null::uuid; return;
   end if;
-  select md5(lower(trim(u.email))) into v_email from auth.users u where u.id = p_user_id and u.email is not null and trim(u.email) <> '';
+  -- a request that already gave up gets nothing, so its late reservation cannot be orphaned
+  perform pg_advisory_xact_lock(hashtext('test-dollars-request:' || p_request::text));
+  if exists (select 1 from public.test_dollar_released where request_id = p_request) then
+    return query select 'released'::text, null::uuid; return;
+  end if;
+  select md5(public.test_dollar_inbox(u.email)) into v_email from auth.users u where u.id = p_user_id;
   -- once per email needs an email: an account without one (an anonymous sign-in) gets nothing
   if v_email is null then return query select 'no_email'::text, null::uuid; return; end if;
   -- once per account, per wallet and per email: any of the three unique indexes says no
@@ -86,7 +118,7 @@ end $$;
 
 -- Reserve a pay-page grant. The amount is recomputed here and must equal p_amount.
 -- outcome: ok | invoice_not_open | invoice_not_dollars | invoice_amount_invalid | over_cap |
---          invoice_changed | already_granted | wallet_limit | global_cap
+--          invoice_changed | already_granted | wallet_limit | global_cap | released
 create function public.claim_pay_grant(
   p_invoice_id uuid, p_wallet text, p_amount bigint, p_signature text, p_cap bigint, p_global_cap bigint, p_request uuid)
 returns table (outcome text, grant_id uuid)
@@ -96,6 +128,10 @@ begin
   -- one at a time per wallet and overall, so the day limits cannot be raced
   perform pg_advisory_xact_lock(hashtext('test-dollars-global'));
   perform pg_advisory_xact_lock(hashtext('test-dollars-wallet:' || p_wallet));
+  perform pg_advisory_xact_lock(hashtext('test-dollars-request:' || p_request::text));
+  if exists (select 1 from public.test_dollar_released where request_id = p_request) then
+    return query select 'released'::text, null::uuid; return;
+  end if;
   select a.outcome, a.amount into v_out, v_amt from public.pay_grant_amount(p_invoice_id, p_cap) a;
   if v_out <> 'ok' then return query select v_out, null::uuid; return; end if;
   if v_amt <> p_amount then return query select 'invoice_changed'::text, null::uuid; return; end if;
@@ -125,10 +161,15 @@ $$;
 -- request's own random id, so it works even when the answer to the reservation itself was lost,
 -- and a request can only ever give back its own reservation (two requests can build byte-identical
 -- transactions, so the signature alone does not tell them apart).
+-- It also records the request as given up, so its reservation, if it reaches the database later,
+-- is refused (the claim functions take the same per-request lock, so the two never interleave).
 create function public.release_grant(p_request uuid) returns void
-language sql security definer set search_path = '' as $$
-  delete from public.test_dollar_grants where request_id = p_request and status = 'claimed'
-$$;
+language plpgsql security definer set search_path = '' as $$
+begin
+  perform pg_advisory_xact_lock(hashtext('test-dollars-request:' || p_request::text));
+  insert into public.test_dollar_released (request_id) values (p_request) on conflict do nothing;
+  delete from public.test_dollar_grants where request_id = p_request and status = 'claimed';
+end $$;
 
 do $$
 declare f text;

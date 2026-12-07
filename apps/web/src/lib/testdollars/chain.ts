@@ -50,7 +50,8 @@ export function rpcChain(rpcUrl: string): Chain {
     genesisHash: () => connection.getGenesisHash(),
     latestBlockhash: async () => (await connection.getLatestBlockhash("confirmed")).blockhash,
     async sendAndConfirm(tx, blockhash) {
-      let signature: string;
+      // Our own signature, not whatever the node answers: only it names the transaction we signed.
+      const signature = bs58.encode(tx.signature as Uint8Array);
       let lastValidBlockHeight: number;
       try {
         ({ lastValidBlockHeight } = await connection.getLatestBlockhash("confirmed"));
@@ -59,7 +60,7 @@ export function rpcChain(rpcUrl: string): Chain {
       }
       try {
         // Preflight on: a transaction the network rejects never lands.
-        signature = await connection.sendRawTransaction(tx.serialize(), { skipPreflight: false });
+        await connection.sendRawTransaction(tx.serialize(), { skipPreflight: false });
       } catch (e) {
         // An answer saying the simulation failed means it was not submitted; a timeout or dropped connection does not.
         if (e instanceof Error && e.name === "SendTransactionError") throw new NotSentError("rejected before sending");

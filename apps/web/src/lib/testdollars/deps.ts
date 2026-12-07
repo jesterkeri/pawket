@@ -14,5 +14,11 @@ export function defaultDeps(): Deps | null {
     console.error("test dollars: not configured (authority key or database key missing or unusable)");
     return null;
   }
-  return { chain: rpcChain(settings.rpcUrl), store, authority };
+  try {
+    return { chain: rpcChain(settings.rpcUrl), store, authority };
+  } catch (e) {
+    // a mistyped RPC address: the route answers in words instead of throwing
+    console.error("test dollars: not configured (RPC address unusable)", e instanceof Error ? e.name : "");
+    return null;
+  }
 }

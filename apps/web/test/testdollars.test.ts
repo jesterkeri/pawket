@@ -146,6 +146,8 @@ describe("database rules", () => {
     for (const role of ["anon", "authenticated"]) {
       await db.exec(`set role ${role}`);
       await expect(db.query("select * from public.test_dollar_grants")).rejects.toThrow(/permission denied/);
+      await expect(db.query("select * from public.test_dollar_released")).rejects.toThrow(/permission denied/);
+      await expect(db.query("select public.test_dollar_inbox('a@b.c')")).rejects.toThrow(/permission denied/);
       await expect(db.query("select * from public.claim_signup_grant(gen_random_uuid(), 'x', 50000000, 'y', gen_random_uuid())")).rejects.toThrow(/permission denied/);
       await expect(db.query("select * from public.claim_pay_grant(gen_random_uuid(), 'x', 1, 'y', 1, 1, gen_random_uuid())")).rejects.toThrow(/permission denied/);
       await expect(db.query("select * from public.confirm_grant(gen_random_uuid())")).rejects.toThrow(/permission denied/);
