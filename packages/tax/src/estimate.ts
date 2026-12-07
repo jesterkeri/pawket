@@ -645,6 +645,11 @@ function estimateChecked(input: EstimateInput, rulesOverride?: Rules): EstimateR
   };
 }
 
+/** Decimal places that show a rate as a percent exactly: at least 2, more if the rate needs them. */
+function pctDp(rate: string): number {
+  return Math.max(2, parseDec(rate).scale - 2);
+}
+
 /**
  * Stamp duty notice for the cash-out screen. Information only: it never
  * computes an amount and never deducts anything from the user's payout,
@@ -652,11 +657,6 @@ function estimateChecked(input: EstimateInput, rulesOverride?: Rules): EstimateR
  * the duty, and on a cash-out that is the buyer, not the user. Decided by
  * Joshua on 2026-11-25 after review.
  */
-/** Decimal places that show a rate as a percent exactly: at least 2, more if the rate needs them. */
-function pctDp(rate: string): number {
-  return Math.max(2, parseDec(rate).scale - 2);
-}
-
 export function stampDutyNotice(rules: Rules): {
   status: "requires_review";
   ratePct: string;
