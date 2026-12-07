@@ -1,0 +1,137 @@
+import { PublicKey } from "@solana/web3.js";
+import { getPublicInvoiceRecord, type PublicInvoiceRecord } from "@/lib/data/invoices";
+import type { Result } from "@/lib/data/shared";
+import { buildPayTransaction, REASONS } from "./build";
+import { rpcReader, type ChainReader } from "./chain";
+import { loadPayConfig, PayConfigError, type PayConfig } from "./config";
+import { GLOBAL_LIMIT, INVOICE_LIMIT, PAYER_LIMIT, RateLimiter } from "./ratelimit";
+
+/**
+ * Both public endpoints for paying an invoice share this file:
+ *   /api/pay/<invoice id>            Solana Pay transaction request
+ *   /api/actions/pay/<invoice id>    Solana Actions (Blink)
+ * They differ only in the JSON they wrap around the same buildPayTransaction.
+ */
+export type Kind = "pay" | "action";
+
+export type PayDeps = {
+  lookup: (id: string) => Promise<Result<PublicInvoiceRecord>>;
+  config: () => PayConfig;
+  reader: (cfg: PayConfig) => ChainReader;
+  limiter: RateLimiter;
+};
+
+const limiter = new RateLimiter();
+export const defaultDeps: PayDeps = {
+  lookup: getPublicInvoiceRecord,
+  config: () => loadPayConfig(),
+  reader: (cfg) => rpcReader(cfg.rpcUrl),
+  limiter,
+};
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+/** Wallets read these from any website, so every response allows any origin (the Solana Actions rule). */
+const SOLANA_DEVNET = "solana:EtWTRABZaYq6iMfeYKouRu166VU2xqa1";
+const SOLANA_MAINNET = "solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp";
+const MAX_BODY_BYTES = 2048;
+
+export function corsHeaders(chain?: string): Record<string, string> {
+  return {
+    "Access-Control-Allow-Origin": "*",
+    "Access-Control-Allow-Methods": "GET,POST,PUT,OPTIONS",
+    "Access-Control-Allow-Headers": "Content-Type, Authorization, Content-Encoding, Accept-Encoding, X-Accept-Action-Version, X-Accept-Blockchain-Ids",
+    "Access-Control-Expose-Headers": "X-Action-Version, X-Blockchain-Ids",
+    "Cache-Control": "no-store",
+    "X-Action-Version": "2.4",
+    ...(chain ? { "X-Blockchain-Ids": chain } : {}),
+  };
+}
+
+function json(status: number, body: unknown, extra: Record<string, string> = {}): Response {
+  return Response.json(body, { status, headers: { ...corsHeaders(clusterChain()), ...extra } });
+}
+
+/** The chain id header needs the cluster; without valid settings it is left out. */
+function clusterChain(): string | undefined {
+  const c = process.env.PAWKET_CLUSTER?.trim();
+  return c === "devnet" ? SOLANA_DEVNET : c === "mainnet" ? SOLANA_MAINNET : undefined;
+}
+
+export function optionsResponse(): Response {
+  return new Response(null, { status: 204, headers: corsHeaders(clusterChain()) });
+}
+
+const errorBody = (_kind: Kind, message: string) => ({ message });
+
+/** GET: what a wallet shows before it asks for a transaction. */
+export async function handleInfo(kind: Kind, id: string, origin: string, deps: PayDeps = defaultDeps): Promise<Response> {
+  if (!UUID.test(id)) return json(404, errorBody(kind, REASONS.missing));
+  const found = await deps.lookup(id.toLowerCase());
+  if (!found.ok) return json(503, errorBody(kind, found.reason));
+  const rec = found.data;
+  if (rec.state === "missing") return json(404, errorBody(kind, REASONS.missing));
+  if (rec.state === "cancelled") return json(409, errorBody(kind, REASONS.cancelled));
+  const icon = `${origin}/icon.svg`;
+  const from = rec.from.name ?? "Pawket";
+  if (kind === "pay") return json(200, { label: `Pawket: ${from}`, icon });
+  return json(200, {
+    type: "action",
+    icon,
+    title: `Pay invoice ${rec.number}`,
+    description: `Invoice ${rec.number} from ${from}. You pay in dollars, Pawket covers the network fee, and the money goes straight into ${from}'s pockets.`,
+    label: "Pay invoice",
+  });
+}
+
+async function readAccount(request: Request): Promise<string | null> {
+  const raw = await request.text();
+  if (raw.length > MAX_BODY_BYTES) return null;
+  try {
+    const body: unknown = JSON.parse(raw);
+    const account = (body as { account?: unknown } | null)?.account;
+    return typeof account === "string" ? account : null;
+  } catch {
+    return null;
+  }
+}
+
+/** POST: the signed-by-sponsor transaction for the payer's `account`. */
+export async function handleBuild(kind: Kind, id: string, request: Request, deps: PayDeps = defaultDeps): Promise<Response> {
+  if (!UUID.test(id)) return json(404, errorBody(kind, REASONS.missing));
+  const account = await readAccount(request);
+  if (account === null) return json(400, errorBody(kind, "Send the wallet address as {\"account\": \"...\"}."));
+  try {
+    new PublicKey(account);
+  } catch {
+    return json(400, errorBody(kind, REASONS.badWallet));
+  }
+
+  let cfg: PayConfig;
+  try {
+    cfg = deps.config();
+  } catch (e) {
+    // The message names the setting, never its value.
+    console.error("pay routes are not configured:", e instanceof PayConfigError ? e.message : "unreadable settings");
+    return json(503, errorBody(kind, REASONS.notOn));
+  }
+
+  const invoiceKey = id.toLowerCase();
+  const taken = deps.limiter.take([
+    ["global", GLOBAL_LIMIT],
+    [`invoice:${invoiceKey}`, INVOICE_LIMIT],
+    [`payer:${account}`, PAYER_LIMIT],
+  ]);
+  if (!taken.ok) return json(429, errorBody(kind, REASONS.tooBusy), { "Retry-After": String(taken.retryAfterSec) });
+
+  try {
+    const found = await deps.lookup(invoiceKey);
+    if (!found.ok) return json(503, errorBody(kind, found.reason));
+    const built = await buildPayTransaction({ record: found.data, account, cluster: cfg.cluster, sponsor: cfg.sponsor, chain: deps.reader(cfg) });
+    if (!built.ok) return json(built.status, errorBody(kind, built.reason));
+    return json(200, kind === "action" ? { type: "transaction", transaction: built.transaction, message: built.message } : { transaction: built.transaction, message: built.message });
+  } catch (e) {
+    // Only the error's name: an RPC error's text can carry the RPC url, which may hold an API key.
+    console.error("building a pay transaction failed:", e instanceof Error ? e.name : "unknown error");
+    return json(503, errorBody(kind, REASONS.network));
+  }
+}

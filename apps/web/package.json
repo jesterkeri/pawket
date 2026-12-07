@@ -10,8 +10,11 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@pawket/pockets-client": "workspace:*",
+    "@solana/web3.js": "^1.99.0",
     "@supabase/ssr": "^0.12.7",
     "@supabase/supabase-js": "^2.120.0",
+    "bs58": "4.0.1",
     "motion": "^15.0.1",
     "next": "16.5.0",
     "qrcode-generator": "^2.0.4",
@@ -20,13 +23,16 @@
   },
   "devDependencies": {
     "@tailwindcss/turbopack": "4.3.3",
+    "@types/bs58": "4.0.4",
     "@types/node": "^20",
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "eslint": "^10",
     "eslint-config-next": "16.5.0",
+    "litesvm": "^1.6.3",
     "tailwindcss": "4.3.3",
     "typescript": "^5",
+    "vite": "^8.4.1",
     "vitest": "^5.1.2"
   },
   "packageManager": "pnpm@10.32.1"

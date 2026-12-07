@@ -1,0 +1,165 @@
+import { ComputeBudgetProgram, Keypair, PublicKey, Transaction } from "@solana/web3.js";
+import {
+  INVOICE_CANCELLED,
+  INVOICE_OPEN,
+  INVOICE_PAID,
+  PROGRAM_ID,
+  TOKEN_PROGRAM_ID,
+  associatedTokenAddress,
+  decodeGoal,
+  decodeInvoice,
+  decodeProfile,
+  goalPda,
+  invoicePda,
+  mintFor,
+  payInvoice,
+  profilePda,
+  type Cluster,
+} from "@pawket/pockets-client";
+import type { PublicInvoiceRecord } from "@/lib/data/invoices";
+import type { ChainReader } from "./chain";
+import { onchainInvoiceId } from "./invoice-id";
+import { signAsSponsor } from "./sponsor";
+
+/** Compute units asked for. pay_invoice with the most goals a profile may have is measured in the tests. */
+export const COMPUTE_UNIT_LIMIT = 400_000;
+/** A profile's goal ids only go up. Past this many ids ever used, we refuse rather than read them all. */
+export const MAX_GOAL_IDS = 1000;
+
+export type Built = { ok: true; transaction: string; message: string };
+export type Refused = { ok: false; status: number; reason: string };
+
+const refuse = (status: number, reason: string): Refused => ({ ok: false, status, reason });
+
+const NOT_READY = "This invoice isn't ready to be paid yet. Ask the person who sent it to check it in Pawket.";
+export const REASONS = {
+  badWallet: "That wallet address doesn't look right.",
+  cantSign: "This wallet can't sign a payment on its own, so it can't pay this invoice here.",
+  missing: "We can't find that invoice. Check the link with the person who sent it.",
+  cancelled: "This invoice was cancelled, so it can't be paid.",
+  paid: "This invoice has already been paid.",
+  notReady: NOT_READY,
+  notSetUp: "The person you're paying hasn't finished setting up to get paid. Ask them to open Pawket.",
+  notYours: "That invoice doesn't belong to this account, so it can't be paid.",
+  noDollars: "Your wallet doesn't hold any of the dollars this invoice is paid in.",
+  frozen: "Your wallet's dollar account is locked, so it can't pay this invoice.",
+  tooBusy: "Too many people are paying this invoice right now. Try again in a few minutes.",
+  network: "Pawket can't reach the network right now. Nothing was sent. Try again in a moment.",
+  notOn: "Payments aren't switched on yet. Try again later.",
+} as const;
+
+export const dollars = (units: bigint): string => {
+  const whole = units / 1_000_000n;
+  const cents = (units % 1_000_000n) / 10_000n;
+  return `${whole.toLocaleString("en-US")}.${cents.toString().padStart(2, "0")}`;
+};
+
+/** The payer's token account fields (SPL layout: mint 0, owner 32, amount 64, state 108). */
+function readTokenAccount(data: Uint8Array) {
+  if (data.length < 165) return null;
+  const b = Buffer.from(data.buffer, data.byteOffset, data.length);
+  return { mint: new PublicKey(b.subarray(0, 32)), owner: new PublicKey(b.subarray(32, 64)), amount: b.readBigUInt64LE(64), state: b[108]! };
+}
+
+/**
+ * Builds the sponsor-signed pay_invoice transaction for `account` to pay `record`, or says why not.
+ *
+ * Checks on chain, before anything is built: the invoice exists and is open, belongs to the recipient's
+ * profile, the profile holds the cluster's mint, and the payer holds enough of that mint. The
+ * transaction is built here from those facts (never from anything the client sent but its address),
+ * and only then does the sponsor sign it, through signAsSponsor.
+ */
+export async function buildPayTransaction(a: {
+  record: PublicInvoiceRecord;
+  account: string;
+  cluster: Cluster;
+  sponsor: Keypair;
+  chain: ChainReader;
+}): Promise<Built | Refused> {
+  const { record, cluster, sponsor, chain } = a;
+
+  let payer: PublicKey;
+  try {
+    payer = new PublicKey(a.account);
+  } catch {
+    return refuse(400, REASONS.badWallet);
+  }
+  if (payer.toBase58() !== a.account || payer.equals(sponsor.publicKey) || payer.equals(PROGRAM_ID)) return refuse(400, REASONS.badWallet);
+  if (!PublicKey.isOnCurve(payer.toBytes())) return refuse(400, REASONS.cantSign);
+
+  if (record.state === "missing") return refuse(404, REASONS.missing);
+  if (record.state === "cancelled") return refuse(409, REASONS.cancelled);
+  if (!record.from.wallet) return refuse(409, REASONS.notReady);
+  let owner: PublicKey;
+  try {
+    owner = new PublicKey(record.from.wallet);
+  } catch {
+    return refuse(409, REASONS.notReady);
+  }
+
+  const mint = mintFor(cluster);
+  const profileAddr = profilePda(owner)[0];
+  const invoiceAddr = invoicePda(profileAddr, onchainInvoiceId(record.id))[0];
+  const payerToken = associatedTokenAddress(payer, mint);
+
+  const [profileAcct, invoiceAcct, tokenAcct] = await chain.getAccounts([profileAddr, invoiceAddr, payerToken]);
+
+  if (!profileAcct || !profileAcct.owner.equals(PROGRAM_ID)) return refuse(409, REASONS.notSetUp);
+  let profile;
+  try {
+    profile = decodeProfile(profileAcct.data);
+  } catch {
+    return refuse(409, REASONS.notSetUp);
+  }
+  if (!profile.owner.equals(owner) || !profile.mint.equals(mint)) return refuse(409, REASONS.notSetUp);
+
+  if (!invoiceAcct || !invoiceAcct.owner.equals(PROGRAM_ID)) return refuse(409, NOT_READY);
+  let invoice;
+  try {
+    invoice = decodeInvoice(invoiceAcct.data);
+  } catch {
+    return refuse(409, NOT_READY);
+  }
+  if (!invoice.profile.equals(profileAddr)) return refuse(409, REASONS.notYours);
+  if (invoice.status === INVOICE_PAID) return refuse(409, REASONS.paid);
+  if (invoice.status === INVOICE_CANCELLED) return refuse(409, REASONS.cancelled);
+  if (invoice.status !== INVOICE_OPEN || invoice.amount <= 0n) return refuse(409, NOT_READY);
+
+  // Every goal the profile has: ids 0 to next-1, minus the closed ones, which no longer exist.
+  if (profile.nextGoalId > MAX_GOAL_IDS) return refuse(409, REASONS.notSetUp);
+  const goalAddrs = Array.from({ length: profile.nextGoalId }, (_, id) => goalPda(profileAddr, id)[0]);
+  const goalAccts = goalAddrs.length ? await chain.getAccounts(goalAddrs) : [];
+  const goalIds: number[] = [];
+  for (let id = 0; id < goalAccts.length; id++) {
+    const g = goalAccts[id];
+    if (!g) continue;
+    let goal;
+    try {
+      goal = decodeGoal(g.data);
+    } catch {
+      return refuse(409, REASONS.notSetUp);
+    }
+    if (!g.owner.equals(PROGRAM_ID) || !goal.profile.equals(profileAddr) || goal.id !== id) return refuse(409, REASONS.notSetUp);
+    goalIds.push(id);
+  }
+  if (goalIds.length !== profile.goalCount) {
+    // The chain read and the profile disagree (a read that lagged): never send a payment that would fail.
+    return refuse(503, REASONS.network);
+  }
+
+  if (!tokenAcct || !tokenAcct.owner.equals(TOKEN_PROGRAM_ID)) return refuse(409, REASONS.noDollars);
+  const token = readTokenAccount(tokenAcct.data);
+  if (!token || !token.mint.equals(mint) || !token.owner.equals(payer) || token.state === 0) return refuse(409, REASONS.noDollars);
+  if (token.state === 2) return refuse(409, REASONS.frozen);
+  if (token.amount < invoice.amount) {
+    return refuse(409, `Your wallet doesn't hold enough dollars to pay this invoice. It needs ${dollars(invoice.amount)} and has ${dollars(token.amount)}.`);
+  }
+
+  const tx = new Transaction({ feePayer: sponsor.publicKey, recentBlockhash: await chain.latestBlockhash() });
+  tx.add(ComputeBudgetProgram.setComputeUnitLimit({ units: COMPUTE_UNIT_LIMIT }));
+  tx.add(payInvoice({ payer, payerToken, profileOwner: owner, cluster, goalIds, amount: invoice.amount, id: onchainInvoiceId(record.id) }));
+
+  const transaction = signAsSponsor(tx, sponsor, payer);
+  const who = record.from.name ? ` from ${record.from.name}` : "";
+  return { ok: true, transaction, message: `Pay invoice ${record.number}${who}: ${dollars(invoice.amount)} dollars.` };
+}
