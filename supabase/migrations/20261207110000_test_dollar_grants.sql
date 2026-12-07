@@ -19,6 +19,8 @@ create table public.test_dollar_grants (
   wallet text not null check (char_length(wallet) between 32 and 44),
   amount bigint not null check (amount > 0),
   signature text not null check (char_length(signature) between 64 and 100),
+  -- a random id per request: only the request that made a reservation can give it back
+  request_id uuid not null,
   status text not null default 'claimed' check (status in ('claimed', 'confirmed')),
   created_at timestamptz not null default now(),
   check (kind <> 'signup' or (user_key is not null and invoice_id is null and amount = 50000000)),
@@ -42,7 +44,7 @@ language sql stable security definer set search_path = '' as $$
 $$;
 
 -- Reserve the one sign-up grant. outcome: ok | no_wallet | wallet_changed | already_granted | bad_amount
-create function public.claim_signup_grant(p_user_id uuid, p_wallet text, p_amount bigint, p_signature text)
+create function public.claim_signup_grant(p_user_id uuid, p_wallet text, p_amount bigint, p_signature text, p_request uuid)
 returns table (outcome text, grant_id uuid)
 language plpgsql security definer set search_path = '' as $$
 declare v_id uuid; v_email text;
@@ -56,8 +58,8 @@ begin
   end if;
   select md5(lower(trim(u.email))) into v_email from auth.users u where u.id = p_user_id and u.email is not null and trim(u.email) <> '';
   -- once per account, per wallet and per email: any of the three unique indexes says no
-  insert into public.test_dollar_grants (kind, user_id, user_key, email_key, wallet, amount, signature)
-  values ('signup', p_user_id, p_user_id, v_email, p_wallet, p_amount, p_signature)
+  insert into public.test_dollar_grants (kind, user_id, user_key, email_key, wallet, amount, signature, request_id)
+  values ('signup', p_user_id, p_user_id, v_email, p_wallet, p_amount, p_signature, p_request)
   on conflict do nothing
   returning id into v_id;
   if v_id is null then return query select 'already_granted'::text, null::uuid; return; end if;
@@ -84,7 +86,7 @@ end $$;
 -- outcome: ok | invoice_not_open | invoice_not_dollars | invoice_amount_invalid | over_cap |
 --          invoice_changed | already_granted | wallet_limit | global_cap
 create function public.claim_pay_grant(
-  p_invoice_id uuid, p_wallet text, p_amount bigint, p_signature text, p_cap bigint, p_global_cap bigint)
+  p_invoice_id uuid, p_wallet text, p_amount bigint, p_signature text, p_cap bigint, p_global_cap bigint, p_request uuid)
 returns table (outcome text, grant_id uuid)
 language plpgsql security definer set search_path = '' as $$
 declare v_out text; v_amt bigint; v_id uuid; v_used numeric;
@@ -105,8 +107,8 @@ begin
   select coalesce(sum(amount), 0) into v_used from public.test_dollar_grants
     where kind = 'pay' and created_at > now() - interval '24 hours';
   if v_used + p_amount > p_global_cap then return query select 'global_cap'::text, null::uuid; return; end if;
-  insert into public.test_dollar_grants (kind, invoice_id, wallet, amount, signature)
-  values ('pay', p_invoice_id, p_wallet, p_amount, p_signature)
+  insert into public.test_dollar_grants (kind, invoice_id, wallet, amount, signature, request_id)
+  values ('pay', p_invoice_id, p_wallet, p_amount, p_signature, p_request)
   returning id into v_id;
   return query select 'ok'::text, v_id;
 end $$;
@@ -118,22 +120,20 @@ language sql security definer set search_path = '' as $$
 $$;
 
 -- Give a reservation back, only when its transaction certainly minted nothing. Keyed by the
--- transaction signature, so it works even when the answer to the reservation itself was lost,
--- and by the grant's own kind and account or invoice, so a request can only ever give back its
--- own reservation (two grants can build the same transaction, so a signature alone is not enough).
-create function public.release_grant(p_signature text, p_kind text, p_key uuid) returns void
+-- request's own random id, so it works even when the answer to the reservation itself was lost,
+-- and a request can only ever give back its own reservation (two requests can build byte-identical
+-- transactions, so the signature alone does not tell them apart).
+create function public.release_grant(p_request uuid) returns void
 language sql security definer set search_path = '' as $$
-  delete from public.test_dollar_grants
-  where signature = p_signature and status = 'claimed' and kind = p_kind
-    and ((kind = 'signup' and user_key = p_key) or (kind = 'pay' and invoice_id = p_key))
+  delete from public.test_dollar_grants where request_id = p_request and status = 'claimed'
 $$;
 
 do $$
 declare f text;
 begin
   foreach f in array array[
-    'test_dollar_wallet(uuid)', 'claim_signup_grant(uuid,text,bigint,text)', 'pay_grant_amount(uuid,bigint)',
-    'claim_pay_grant(uuid,text,bigint,text,bigint,bigint)', 'confirm_grant(uuid)', 'release_grant(text,text,uuid)']
+    'test_dollar_wallet(uuid)', 'claim_signup_grant(uuid,text,bigint,text,uuid)', 'pay_grant_amount(uuid,bigint)',
+    'claim_pay_grant(uuid,text,bigint,text,bigint,bigint,uuid)', 'confirm_grant(uuid)', 'release_grant(uuid)']
   loop
     execute format('revoke all on function public.%s from public, anon, authenticated', f);
     execute format('grant execute on function public.%s to service_role', f);

@@ -123,7 +123,7 @@ describe("database rules", () => {
     const user = await addUser(db, newWallet());
     const insert = (kind: string, userKey: string | null, invoice: string | null, amount: number, sig: string) =>
       db.query(
-        "insert into public.test_dollar_grants (kind, user_id, user_key, invoice_id, wallet, amount, signature) values ($1, $2, $2, $3, $4, $5, $6)",
+        "insert into public.test_dollar_grants (kind, user_id, user_key, invoice_id, wallet, amount, signature, request_id) values ($1, $2, $2, $3, $4, $5, $6, gen_random_uuid())",
         [kind, userKey, invoice, newWallet(), amount, sig.repeat(70).slice(0, 70)],
       );
     await insert("signup", user, null, 50_000_000, "a");
@@ -138,10 +138,10 @@ describe("database rules", () => {
     for (const role of ["anon", "authenticated"]) {
       await db.exec(`set role ${role}`);
       await expect(db.query("select * from public.test_dollar_grants")).rejects.toThrow(/permission denied/);
-      await expect(db.query("select * from public.claim_signup_grant(gen_random_uuid(), 'x', 50000000, 'y')")).rejects.toThrow(/permission denied/);
-      await expect(db.query("select * from public.claim_pay_grant(gen_random_uuid(), 'x', 1, 'y', 1, 1)")).rejects.toThrow(/permission denied/);
+      await expect(db.query("select * from public.claim_signup_grant(gen_random_uuid(), 'x', 50000000, 'y', gen_random_uuid())")).rejects.toThrow(/permission denied/);
+      await expect(db.query("select * from public.claim_pay_grant(gen_random_uuid(), 'x', 1, 'y', 1, 1, gen_random_uuid())")).rejects.toThrow(/permission denied/);
       await expect(db.query("select * from public.confirm_grant(gen_random_uuid())")).rejects.toThrow(/permission denied/);
-      await expect(db.query("select * from public.release_grant('x', 'pay', gen_random_uuid())")).rejects.toThrow(/permission denied/);
+      await expect(db.query("select * from public.release_grant(gen_random_uuid())")).rejects.toThrow(/permission denied/);
       await db.exec("reset role");
     }
     await expect(pgRpc(db, "anon")("test_dollar_wallet", { p_user_id: "00000000-0000-0000-0000-000000000000" })).rejects.toThrow(/permission denied/);

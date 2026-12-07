@@ -62,16 +62,17 @@ async function mint(
   deps: Deps,
   owner: PublicKey,
   amount: bigint,
-  grant: { kind: "signup" | "pay"; key: string },
-  reserve: (signature: string) => Promise<Claim>,
+  reserve: (signature: string, request: string) => Promise<Claim>,
   refusals: Record<string, string>,
 ): Promise<GrantResult> {
   let built: ReturnType<typeof buildMintTransaction>;
   let blockhash: string;
   let claim: Claim;
-  const giveBack = async (signature: string) => {
+  // This request's own id: the only handle that can give its reservation back.
+  const request = crypto.randomUUID();
+  const giveBack = async () => {
     try {
-      await deps.store.release(signature, grant.kind, grant.key);
+      await deps.store.release(request);
     } catch (e) {
       logFailure("could not release an unsent grant", e);
     }
@@ -84,11 +85,11 @@ async function mint(
     return refuse(503, MESSAGES.busy);
   }
   try {
-    claim = await reserve(built.signature);
+    claim = await reserve(built.signature, request);
   } catch (e) {
     // The reservation may have been written before the answer was lost; nothing was sent, so give it back.
     logFailure("could not reserve the grant", e);
-    await giveBack(built.signature);
+    await giveBack();
     return refuse(503, MESSAGES.busy);
   }
   if (claim.outcome !== "ok" || !claim.grantId) {
@@ -98,7 +99,7 @@ async function mint(
     await deps.chain.sendAndConfirm(built.tx, blockhash);
   } catch (e) {
     if (e instanceof NotSentError) {
-      await giveBack(built.signature);
+      await giveBack();
       return refuse(503, MESSAGES.busy);
     }
     // It may still land, so the reservation stays and nothing is sent twice.
@@ -126,7 +127,7 @@ export async function grantSignup(deps: Deps, userId: string): Promise<GrantResu
   if (!address) return refuse(409, MESSAGES.noWallet);
   const owner = canonicalWallet(address);
   if (!owner) return refuse(409, MESSAGES.badWallet);
-  return mint(deps, owner, SIGNUP_GRANT, { kind: "signup", key: userId }, (sig) => deps.store.claimSignup(userId, address, SIGNUP_GRANT, sig), {
+  return mint(deps, owner, SIGNUP_GRANT, (sig, request) => deps.store.claimSignup(userId, address, SIGNUP_GRANT, sig, request), {
     already_granted: MESSAGES.alreadySignup,
     no_wallet: MESSAGES.noWallet,
     wallet_changed: MESSAGES.walletChanged,
@@ -162,5 +163,5 @@ export async function grantForInvoice(deps: Deps, invoiceId: unknown, wallet: un
   if (quote.outcome !== "ok" || amount === null || amount <= BigInt(0) || amount > MAX_PAY_GRANT) {
     return refuse(409, refusals[quote.outcome] ?? MESSAGES.busy);
   }
-  return mint(deps, owner, amount, { kind: "pay", key: id }, (sig) => deps.store.claimPay(id, address, amount, sig, MAX_PAY_GRANT, GLOBAL_DAILY_CAP), refusals);
+  return mint(deps, owner, amount, (sig, request) => deps.store.claimPay(id, address, amount, sig, MAX_PAY_GRANT, GLOBAL_DAILY_CAP, request), refusals);
 }
