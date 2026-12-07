@@ -21,6 +21,12 @@ pub const PROFILE_SEED: &[u8] = b"profile";
 pub const VAULT_SEED: &[u8] = b"vault";
 pub const GOAL_SEED: &[u8] = b"goal";
 pub const INVOICE_SEED: &[u8] = b"invoice";
+/// The only mint a profile can hold: Circle's USDC (devnet unless built with `mainnet`).
+#[cfg(not(feature = "mainnet"))]
+pub const USDC_MINT: Pubkey = pubkey!("4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU");
+#[cfg(feature = "mainnet")]
+pub const USDC_MINT: Pubkey = pubkey!("EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v");
+
 /// Every payment names every goal, so this keeps a payment within one transaction.
 pub const MAX_GOALS: u32 = 16;
 
@@ -162,6 +168,7 @@ pub mod pockets {
         g.target = target;
         g.saved = 0;
         g.unlock_at = unlock_at;
+        g.rent_payer = ctx.accounts.payer.key();
         g.bump = ctx.bumps.goal;
         p.next_goal_id = p.next_goal_id.checked_add(1).ok_or(PocketsError::Overflow)?;
         p.goal_count += 1;
@@ -188,7 +195,7 @@ pub mod pockets {
         p.balances[from] = p.balances[from].checked_sub(amount).ok_or(PocketsError::NotEnough)?;
         p.balances[GOALS] = p.balances[GOALS].checked_add(amount).ok_or(PocketsError::Overflow)?;
         g.saved = g.saved.checked_add(amount).ok_or(PocketsError::Overflow)?;
-        emit!(GoalMoved { profile: p.key(), goal: g.id, amount, into_goal: true });
+        emit!(GoalMoved { profile: p.key(), goal: g.id, pocket: from as u8, amount, into_goal: true });
         Ok(())
     }
 
@@ -202,11 +209,12 @@ pub mod pockets {
         g.saved = g.saved.checked_sub(amount).ok_or(PocketsError::NotEnough)?;
         p.balances[GOALS] = p.balances[GOALS].checked_sub(amount).ok_or(PocketsError::Overflow)?;
         p.balances[SPEND] = p.balances[SPEND].checked_add(amount).ok_or(PocketsError::Overflow)?;
-        emit!(GoalMoved { profile: p.key(), goal: g.id, amount, into_goal: false });
+        emit!(GoalMoved { profile: p.key(), goal: g.id, pocket: SPEND as u8, amount, into_goal: false });
         Ok(())
     }
 
-    /// Deletes a goal; what it held goes to Spend. Refused while it is locked and holds money.
+    /// Deletes a goal; what it held goes to Spend, and its rent back to whoever paid it.
+    /// Refused while it is locked and holds money.
     pub fn close_goal(ctx: Context<CloseGoal>) -> Result<()> {
         let now = Clock::get()?.unix_timestamp;
         let p = &mut ctx.accounts.profile;
@@ -215,6 +223,10 @@ pub mod pockets {
         p.balances[GOALS] = p.balances[GOALS].checked_sub(g.saved).ok_or(PocketsError::Overflow)?;
         p.balances[SPEND] = p.balances[SPEND].checked_add(g.saved).ok_or(PocketsError::Overflow)?;
         p.goal_count -= 1;
+        if g.saved > 0 {
+            emit!(GoalMoved { profile: p.key(), goal: g.id, pocket: SPEND as u8, amount: g.saved, into_goal: false });
+        }
+        emit!(GoalClosed { profile: p.key(), goal: g.id });
         Ok(())
     }
 
@@ -320,6 +332,7 @@ pub struct InitProfile<'info> {
     pub owner: Signer<'info>,
     #[account(init, payer = payer, space = 8 + Profile::INIT_SPACE, seeds = [PROFILE_SEED, owner.key().as_ref()], bump)]
     pub profile: Account<'info, Profile>,
+    #[account(address = USDC_MINT @ PocketsError::BadPocket)]
     pub mint: Account<'info, Mint>,
     #[account(init, payer = payer, seeds = [VAULT_SEED, profile.key().as_ref()], bump, token::mint = mint, token::authority = profile)]
     pub vault: Account<'info, TokenAccount>,
@@ -420,12 +433,14 @@ pub struct OwnerGoal<'info> {
 
 #[derive(Accounts)]
 pub struct CloseGoal<'info> {
-    #[account(mut)]
     pub owner: Signer<'info>,
     #[account(mut, has_one = owner, seeds = [PROFILE_SEED, owner.key().as_ref()], bump = profile.bump)]
     pub profile: Account<'info, Profile>,
-    #[account(mut, close = owner, has_one = profile, seeds = [GOAL_SEED, profile.key().as_ref(), &goal.id.to_le_bytes()], bump = goal.bump)]
+    #[account(mut, close = rent_payer, has_one = profile, has_one = rent_payer, seeds = [GOAL_SEED, profile.key().as_ref(), &goal.id.to_le_bytes()], bump = goal.bump)]
     pub goal: Account<'info, Goal>,
+    /// CHECK: only receives the goal's rent back; `has_one` ties it to who paid it.
+    #[account(mut)]
+    pub rent_payer: UncheckedAccount<'info>,
 }
 
 #[derive(Accounts)]
@@ -498,8 +513,16 @@ pub struct Moved {
 pub struct GoalMoved {
     pub profile: Pubkey,
     pub goal: u32,
+    /// Where the money came from (into a goal) or went to (out of one).
+    pub pocket: u8,
     pub amount: u64,
     pub into_goal: bool,
+}
+
+#[event]
+pub struct GoalClosed {
+    pub profile: Pubkey,
+    pub goal: u32,
 }
 
 #[event]

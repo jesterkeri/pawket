@@ -38,6 +38,8 @@ pub struct Goal {
     pub saved: u64,
     /// Unix time the money becomes free. 0: flexible.
     pub unlock_at: i64,
+    /// Whoever paid the account's rent gets it back when the goal is closed.
+    pub rent_payer: Pubkey,
     pub bump: u8,
 }
 

@@ -18,6 +18,8 @@ idl-build = ["anchor-lang/idl-build", "anchor-spl/idl-build"]
 anchor-debug = []
 custom-heap = []
 custom-panic = []
+# Build for mainnet: pins the mainnet USDC mint instead of devnet.
+mainnet = []
 
 [dependencies]
 anchor-lang = "=1.1.2"

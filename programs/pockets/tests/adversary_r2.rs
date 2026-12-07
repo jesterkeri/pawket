@@ -40,7 +40,7 @@ impl T {
         let sponsor = Keypair::new();
         svm.airdrop(&sponsor.pubkey(), 100_000_000_000).unwrap();
         let owner = Keypair::new();
-        let mint = Keypair::new().pubkey();
+        let mint = pockets::USDC_MINT;
         let mut data = vec![0u8; spl_token::state::Mint::LEN];
         spl_token::state::Mint { mint_authority: Some(sponsor.pubkey()).into(), supply: 0, decimals: 6, is_initialized: true, freeze_authority: None.into() }
             .pack_into_slice(&mut data);
@@ -228,7 +228,7 @@ impl T {
         acc::OwnerGoal { owner: self.owner.pubkey(), profile: self.profile, goal: self.goal_key(id) }.to_account_metas(None)
     }
     fn close_ix(&self, id: u32) -> Instruction {
-        let metas = acc::CloseGoal { owner: self.owner.pubkey(), profile: self.profile, goal: self.goal_key(id) }.to_account_metas(None);
+        let metas = acc::CloseGoal { owner: self.owner.pubkey(), profile: self.profile, goal: self.goal_key(id), rent_payer: self.sponsor.pubkey() }.to_account_metas(None);
         Instruction::new_with_bytes(pockets::ID, &ix::CloseGoal {}.data(), metas)
     }
     fn books_match(&self) {

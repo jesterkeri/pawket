@@ -41,7 +41,7 @@ impl T {
         svm.airdrop(&sponsor.pubkey(), 10_000_000_000).unwrap();
         // The owner has no SOL at all: the sponsor pays every fee and all rent.
         let owner = Keypair::new();
-        let mint = Keypair::new().pubkey();
+        let mint = pockets::USDC_MINT;
         let mut data = vec![0u8; spl_token::state::Mint::LEN];
         spl_token::state::Mint { mint_authority: Some(sponsor.pubkey()).into(), supply: 0, decimals: 6, is_initialized: true, freeze_authority: None.into() }
             .pack_into_slice(&mut data);
@@ -368,7 +368,7 @@ fn a_locked_goal_stays_until_its_date() {
     assert_err(t.owner_ix(ix::ReleaseGoal { amount: 1 }.data(), m.clone()), PocketsError::GoalLocked);
     assert_err(t.owner_ix(ix::UpdateGoal { target: 100 * USDC, unlock_at: 0 }.data(), m.clone()), PocketsError::LockShortened);
     assert_err(t.owner_ix(ix::UpdateGoal { target: 100 * USDC, unlock_at: unlock - 1 }.data(), m.clone()), PocketsError::LockShortened);
-    let close = acc::CloseGoal { owner: t.owner.pubkey(), profile: t.profile, goal }.to_account_metas(None);
+    let close = acc::CloseGoal { owner: t.owner.pubkey(), profile: t.profile, goal, rent_payer: t.sponsor.pubkey() }.to_account_metas(None);
     assert_err(t.owner_ix(ix::CloseGoal {}.data(), close.clone()), PocketsError::GoalLocked);
     // Moving the date later is fine.
     t.owner_ix(ix::UpdateGoal { target: 100 * USDC, unlock_at: unlock + 10 }.data(), m.clone()).unwrap();
@@ -459,4 +459,22 @@ fn money_cannot_be_withdrawn_into_an_account_the_profile_owns() {
     let metas = acc::Withdraw { owner: t.owner.pubkey(), profile, vault: t.vault, mint: t.mint, to: trap, token_program: spl_token::ID }.to_account_metas(None);
     assert_err(t.owner_ix(ix::Withdraw { pocket: 4, amount: USDC }.data(), metas), PocketsError::BadPocket);
     assert_eq!(t.token_balance(&trap), 0);
+}
+
+#[test]
+fn a_profile_only_holds_usdc() {
+    let mut t = T::new();
+    let other_owner = Keypair::new();
+    let fake_mint = Keypair::new().pubkey();
+    let mut data = vec![0u8; spl_token::state::Mint::LEN];
+    spl_token::state::Mint { mint_authority: Some(t.sponsor.pubkey()).into(), supply: 0, decimals: 6, is_initialized: true, freeze_authority: None.into() }.pack_into_slice(&mut data);
+    set_token_account(&mut t.svm, fake_mint, data);
+    let profile = pda(&[pockets::PROFILE_SEED, other_owner.pubkey().as_ref()]);
+    let vault = pda(&[pockets::VAULT_SEED, profile.as_ref()]);
+    let i = Instruction::new_with_bytes(
+        pockets::ID,
+        &ix::InitProfile { shares_bps: SHARES, order: ORDER }.data(),
+        acc::InitProfile { payer: t.sponsor.pubkey(), owner: other_owner.pubkey(), profile, mint: fake_mint, vault, token_program: spl_token::ID, system_program: system_program::ID }.to_account_metas(None),
+    );
+    assert_err(t.send(i, &[&other_owner]), PocketsError::BadPocket);
 }

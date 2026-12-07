@@ -40,7 +40,7 @@ impl T {
         let sponsor = Keypair::new();
         svm.airdrop(&sponsor.pubkey(), 100_000_000_000).unwrap();
         let owner = Keypair::new();
-        let mint = Keypair::new().pubkey();
+        let mint = pockets::USDC_MINT;
         let mut data = vec![0u8; spl_token::state::Mint::LEN];
         spl_token::state::Mint { mint_authority: Some(sponsor.pubkey()).into(), supply: 0, decimals: 6, is_initialized: true, freeze_authority: None.into() }
             .pack_into_slice(&mut data);
@@ -381,7 +381,7 @@ fn run_fuzz(seed: u64, steps: usize) {
                     let (_, g) = goals[i];
                     let before: Goal = read(&t.svm, &g);
                     let locked = before.unlock_at > t.now();
-                    let metas = acc::CloseGoal { owner: owner_pk, profile: t.profile, goal: g }.to_account_metas(None);
+                    let metas = acc::CloseGoal { owner: owner_pk, profile: t.profile, goal: g, rent_payer: t.sponsor.pubkey() }.to_account_metas(None);
                     let r = t.owner_ix(ix::CloseGoal {}.data(), metas);
                     no_panic(&r, &tag);
                     if locked && before.saved > 0 {
@@ -486,7 +486,7 @@ fn only_the_owner_signature_moves_anything() {
             cases.push((ix::FundGoal { from: 4, amount: 1 }.data(), acc::OwnerGoal { owner: o, profile, goal }.to_account_metas(None)));
             cases.push((ix::ReleaseGoal { amount: 1 }.data(), acc::OwnerGoal { owner: o, profile, goal }.to_account_metas(None)));
             cases.push((ix::UpdateGoal { target: 1, unlock_at: 0 }.data(), acc::OwnerGoal { owner: o, profile, goal }.to_account_metas(None)));
-            cases.push((ix::CloseGoal {}.data(), acc::CloseGoal { owner: o, profile, goal }.to_account_metas(None)));
+            cases.push((ix::CloseGoal {}.data(), acc::CloseGoal { owner: o, profile, goal, rent_payer: sponsor.pubkey() }.to_account_metas(None)));
             cases.push((ix::CancelInvoice {}.data(), acc::OwnerInvoice { owner: o, profile, invoice }.to_account_metas(None)));
             cases.push((ix::SetInvoiceAmount { amount: 1 }.data(), acc::OwnerInvoice { owner: o, profile, invoice }.to_account_metas(None)));
             cases.push((ix::Reconcile {}.data(), acc::Reconcile { owner: o, profile, vault }.to_account_metas(None)));
