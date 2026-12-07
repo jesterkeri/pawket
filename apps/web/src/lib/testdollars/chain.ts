@@ -41,7 +41,12 @@ export function rpcChain(rpcUrl: string): Chain {
     latestBlockhash: async () => (await connection.getLatestBlockhash("confirmed")).blockhash,
     async sendAndConfirm(tx, blockhash) {
       let signature: string;
-      const { lastValidBlockHeight } = await connection.getLatestBlockhash("confirmed");
+      let lastValidBlockHeight: number;
+      try {
+        ({ lastValidBlockHeight } = await connection.getLatestBlockhash("confirmed"));
+      } catch {
+        throw new NotSentError("could not reach the network before sending");
+      }
       try {
         // Preflight on: a transaction the network rejects never lands.
         signature = await connection.sendRawTransaction(tx.serialize(), { skipPreflight: false });
