@@ -4,7 +4,7 @@ import Link from "next/link";
 import { PetAvatar } from "@/components/brand/PetAvatar";
 import { Wordmark } from "@/components/brand/TuxedoCat";
 import { NetworkPill } from "@/components/ui/bits";
-import { Activity, Calculator, Calendar, Flag, Home, Invoice, Person, Plus, Pockets, QrCode, Spark, Tax, TrendUp } from "@/components/ui/icons";
+import { Activity, Calculator, Calendar, Flag, Home, Invoice, Person, Plus, Pockets, QrCode, Spark, Tax } from "@/components/ui/icons";
 import { openReceive } from "@/components/receive/ReceiveSheet";
 
 export type NavKey = "home" | "agent" | "afford" | "invoices" | "bills" | "goals" | "activity" | "tax" | "me" | "escrow" | "yield" | "split" | "send" | "digest" | "book";
@@ -23,7 +23,7 @@ export const NAV: NavItem[] = [
   { key: "activity", label: "Activity", href: "/activity", Icon: Activity, where: "desktop" },
   { key: "book", label: "Book", href: "/book", Icon: Invoice, where: "desktop" },
   { key: "digest", label: "Your week", href: "/digest", Icon: Spark, where: "desktop" },
-  { key: "yield", label: "Yield", href: "/yield", Icon: TrendUp, where: "desktop" },
+  // Yield: in the services row's More sheet, not the sidebar (Joshua, 7 Dec)
   { key: "split", label: "Split", href: "/split", Icon: Pockets, where: "desktop" },
   // opens Activity, the first Money tab
   { key: "money", label: "Money", href: "/activity", Icon: Activity, where: "phone" },
