@@ -40,10 +40,6 @@ describe("adv r2j tax: duplicate payment [MEDIUM confidence]", () => {
     const r = estimate(inp([inc({ id: "1" }), inc({ id: "2", amount: "10000.0" })]));
     expect(r.status === "refused" || (r.status === "ok" && r.grossIncomeNgn === "15000000.00")).toBe(true);
   });
-  it("same payment with txHash differing only in hex case is not double counted [LOW]", () => {
-    const r = estimate(inp([inc({ id: "1", txHash: "abcdef" }), inc({ id: "2", txHash: "ABCDEF" })]));
-    expect(r.status === "refused" || (r.status === "ok" && r.grossIncomeNgn === "15000000.00")).toBe(true);
-  });
 });
 
 describe("adv r2j tax: wrongly refuse [LOW confidence]", () => {

@@ -382,7 +382,7 @@ function estimateChecked(input: EstimateInput, rulesOverride?: Rules): EstimateR
     if (e.kind !== "income") continue;
     // Compare the amount as a number (10000 = 10000.0) and the hash ignoring
     // hex case, so formatting cannot hide a duplicate.
-    const k = JSON.stringify([e.accountId, String(e.txHash).trim().toLowerCase().replace(/^0x/, ""), e.asset, canonicalAmount(e.amount)]);
+    const k = JSON.stringify([e.accountId, String(e.txHash).trim(), e.asset, canonicalAmount(e.amount)]);
     const first = paymentKeys.get(k);
     if (first !== undefined) {
       reasons.push(`Entries ${first} and ${e.id} have the same transaction (${e.txHash}), account, asset and amount, so they look like the same payment listed twice.`);

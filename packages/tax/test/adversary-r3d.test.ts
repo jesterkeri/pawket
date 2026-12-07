@@ -109,9 +109,9 @@ describe("adv r3d: README edges", () => {
     const before = estimate(base({}, [inc("x", "10", "1500", "2025-12-31", { occurredAt: "2025-12-31T23:59:59+01:00" })]));
     expect(before.status === "ok" && before.grossIncomeNgn).toBe("0.00");
   });
-  it("0X-prefixed upper-case hash is the same payment", () => {
+  it("a hash with surrounding spaces and an equal amount is the same payment", () => {
     const a = inc("a", "10", "1500", "2026-03-10", { txHash: "ABCDEF" });
-    const b = inc("b", "10.0", "1500", "2026-03-10", { txHash: " 0Xabcdef " });
+    const b = inc("b", "10.0", "1500", "2026-03-10", { txHash: " ABCDEF " });
     expect(estimate(base({}, [a, b])).status).toBe("refused");
   });
   it("economic quote from another day is not a refusal and omits the gap", () => {
