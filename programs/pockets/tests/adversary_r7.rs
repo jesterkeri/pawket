@@ -74,13 +74,30 @@ impl T {
 
     /// Wraps `inner` in a call to the wallet program, which signs for its PDA.
     fn via_wallet(&mut self, inner: Instruction, signers: &[&Keypair]) -> R {
+        let i = self.wrap(inner);
+        self.send(i, signers)
+    }
+
+    /// The instruction the stand-in wallet runs to forward `inner`, signing as the owner PDA.
+    fn wrap(&self, inner: Instruction) -> Instruction {
         let mut accounts = vec![AccountMeta::new_readonly(inner.program_id, false)];
         for m in inner.accounts {
             accounts.push(if m.pubkey == self.owner { AccountMeta { is_signer: false, ..m } } else { m });
         }
         let mut data = vec![self.bump];
         data.extend_from_slice(&inner.data);
-        self.send(Instruction::new_with_bytes(wallet_program(), &data, accounts), signers)
+        Instruction::new_with_bytes(wallet_program(), &data, accounts)
+    }
+
+    /// Sends and also returns the transaction's size on the wire.
+    fn send_sized(&mut self, ixs: &[Instruction], signers: &[&Keypair]) -> (R, usize) {
+        self.svm.expire_blockhash();
+        let msg = Message::new_with_blockhash(ixs, Some(&self.sponsor.pubkey()), &self.svm.latest_blockhash());
+        let mut all: Vec<&Keypair> = vec![&self.sponsor];
+        all.extend(signers.iter().filter(|k| k.pubkey() != self.sponsor.pubkey()));
+        let tx = VersionedTransaction::try_new(VersionedMessage::Legacy(msg), &all).unwrap();
+        let size = 1 + 64 * tx.signatures.len() + tx.message.serialize().len();
+        (self.svm.send_transaction(tx), size)
     }
 
     fn send(&mut self, i: Instruction, signers: &[&Keypair]) -> R {
@@ -185,7 +202,8 @@ fn read<A: AccountDeserialize>(svm: &LiteSVM, key: &Pubkey) -> A {
 
 /// Spec: "The program must work with a smart-wallet owner (a PDA of another program that signs
 /// via CPI, so the program itself runs one CPI level deep) and a fee payer that is not the owner."
-/// Every owner instruction, run one CPI deep, must succeed and keep the books equal to the vault.
+/// Every owner instruction, run one CPI deep through a stand-in wallet (not LazorKit itself), must
+/// succeed and keep the books equal to the vault after each step.
 #[test]
 fn a_smart_wallet_owner_can_run_every_owner_instruction() {
     let mut t = T::new();
@@ -198,38 +216,87 @@ fn a_smart_wallet_owner_can_run_every_owner_instruction() {
     // the owner pays into their own profile from the wallet's token account, with and without the split
     let i = t.deposit_ix(&owner, own_wallet, 100 * USDC, true, &[g0, g1]);
     t.via_wallet(i, &[]).expect("owner deposit, split, one CPI deep");
+    assert_books(&t, "deposit split");
     let i = t.deposit_ix(&owner, own_wallet, 10 * USDC, false, &[]);
     t.via_wallet(i, &[]).expect("owner deposit, no split, one CPI deep");
+    assert_books(&t, "deposit no split");
 
     t.open_invoice([1; 16], 50 * USDC).expect("open_invoice via wallet");
     let i = t.pay_invoice_ix(&owner, own_wallet, [1; 16], 50 * USDC, &[g0, g1]);
     t.via_wallet(i, &[]).expect("owner pays own invoice, one CPI deep");
+    assert_books(&t, "pay_invoice");
+
+    // configuration and invoice changes
+    let i = Instruction::new_with_bytes(pockets::ID, &ix::SetTargets { bills: 500 * USDC, buffer: 50 * USDC }.data(), t.owner_only());
+    t.via_wallet(i, &[]).expect("set_targets");
+    let metas = acc::OwnerGoal { owner, profile: t.profile, goal: g1, event_authority: event_authority(), program: pockets::ID }.to_account_metas(None);
+    let i = Instruction::new_with_bytes(pockets::ID, &ix::UpdateGoal { target: 6 * USDC, unlock_at: t.now() + 2_000 }.data(), metas);
+    t.via_wallet(i, &[]).expect("update_goal");
+    t.open_invoice([3; 16], 20 * USDC).expect("second open_invoice via wallet");
+    let metas = acc::OwnerInvoice { owner, profile: t.profile, invoice: t.invoice_key([3; 16]), event_authority: event_authority(), program: pockets::ID }.to_account_metas(None);
+    let i = Instruction::new_with_bytes(pockets::ID, &ix::SetInvoiceAmount { amount: 25 * USDC }.data(), metas.clone());
+    t.via_wallet(i, &[]).expect("set_invoice_amount");
+    let i = Instruction::new_with_bytes(pockets::ID, &ix::CancelInvoice {}.data(), metas);
+    t.via_wallet(i, &[]).expect("cancel_invoice");
+    assert_eq!(read::<Invoice>(&t.svm, &t.invoice_key([3; 16])).status, INVOICE_CANCELLED);
+    let g1_state = read::<Goal>(&t.svm, &g1);
+    assert_eq!((g1_state.target, g1_state.unlock_at), (6 * USDC, t.now() + 2_000));
+    assert_eq!(t.profile().targets[0], 500 * USDC);
+    assert_books(&t, "configuration");
 
     // moves, withdraw, fund, release, reconcile, close, set_split
     let i = Instruction::new_with_bytes(pockets::ID, &ix::MoveBetween { from: 4, to: 0, amount: USDC }.data(), t.owner_only());
     t.via_wallet(i, &[]).expect("move_between");
+    assert_books(&t, "move_between");
     let i = Instruction::new_with_bytes(pockets::ID, &ix::SetSplit { shares_bps: [1000, 1000, 1000, 1000], order: ORDER }.data(), t.owner_only());
     t.via_wallet(i, &[]).expect("set_split");
+    assert_books(&t, "set_split");
     let metas = acc::Withdraw { owner, profile: t.profile, vault: t.vault, mint: t.mint, to: own_wallet, token_program: spl_token::ID, event_authority: event_authority(), program: pockets::ID }.to_account_metas(None);
     let i = Instruction::new_with_bytes(pockets::ID, &ix::Withdraw { pocket: 4, amount: USDC }.data(), metas);
     t.via_wallet(i, &[]).expect("withdraw");
+    assert_books(&t, "withdraw");
     let metas = acc::OwnerGoal { owner, profile: t.profile, goal: g0, event_authority: event_authority(), program: pockets::ID }.to_account_metas(None);
     let i = Instruction::new_with_bytes(pockets::ID, &ix::FundGoal { from: 4, amount: USDC }.data(), metas.clone());
     t.via_wallet(i, &[]).expect("fund_goal");
+    assert_books(&t, "fund_goal");
     let i = Instruction::new_with_bytes(pockets::ID, &ix::ReleaseGoal { amount: USDC }.data(), metas);
     t.via_wallet(i, &[]).expect("release_goal");
+    assert_books(&t, "release_goal");
     let metas = acc::Reconcile { owner, profile: t.profile, vault: t.vault, event_authority: event_authority(), program: pockets::ID }.to_account_metas(None);
     let i = Instruction::new_with_bytes(pockets::ID, &ix::Reconcile {}.data(), metas);
     t.via_wallet(i, &[]).expect("reconcile");
+    assert_books(&t, "reconcile");
     let metas = acc::CloseGoal { owner, profile: t.profile, goal: g0, rent_payer: sponsor, event_authority: event_authority(), program: pockets::ID }.to_account_metas(None);
     let i = Instruction::new_with_bytes(pockets::ID, &ix::CloseGoal {}.data(), metas);
     t.via_wallet(i, &[]).expect("close_goal");
-
-    let held: u64 = t.profile().balances.iter().sum();
-    assert_eq!(held, t.token_balance(&t.vault));
+    assert_books(&t, "close_goal");
 }
 
-/// A third party can pay a smart-wallet owner's profile, 16 goals deep, through the wallet too.
+fn assert_books(t: &T, step: &str) {
+    let held: u64 = t.profile().balances.iter().sum();
+    assert_eq!(held, t.token_balance(&t.vault), "books and vault disagree after {step}");
+}
+
+/// A third party (its own signer, the sponsor paying fees) pays a smart-wallet owner's 16-goal invoice:
+/// within the compute budget and a legacy transaction's 1232 bytes.
+#[test]
+fn a_third_party_pays_a_smart_wallet_owner_with_sixteen_goals() {
+    let mut t = T::new();
+    let goals: Vec<Pubkey> = (0..pockets::MAX_GOALS).map(|_| t.create_goal(USDC, 0)).collect();
+    t.open_invoice([2; 16], 1_000 * USDC).unwrap();
+    let client = Keypair::new();
+    let from = t.wallet(&client.pubkey(), 1_000 * USDC);
+    let i = t.pay_invoice_ix(&client.pubkey(), from, [2; 16], 1_000 * USDC, &goals);
+    let (r, size) = t.send_sized(&[i], &[&client]);
+    let meta = r.unwrap_or_else(|e| panic!("16-goal third-party payment failed: {:?}\n{}", e.err, e.meta.logs.join("\n")));
+    assert!(meta.compute_units_consumed < 200_000, "used {} compute units", meta.compute_units_consumed);
+    assert!(size <= 1232, "transaction is {size} bytes, over the 1232 limit");
+    assert_eq!(read::<Invoice>(&t.svm, &t.invoice_key([2; 16])).status, INVOICE_PAID);
+    assert_books(&t, "third-party payment");
+}
+
+/// The owner (a smart wallet) pays its own 16-goal invoice through the wallet's CPI. The stand-in wallet
+/// adds less than a real passkey wallet would, so the size margin here is a floor, not LazorKit's figure.
 #[test]
 fn sixteen_goals_through_a_wallet_cpi_fit_the_compute_budget() {
     let mut t = T::new();
@@ -238,10 +305,9 @@ fn sixteen_goals_through_a_wallet_cpi_fit_the_compute_budget() {
     let own_wallet = t.wallet(&owner, 1_000 * USDC);
     t.open_invoice([2; 16], 1_000 * USDC).unwrap();
     let i = t.pay_invoice_ix(&owner, own_wallet, [2; 16], 1_000 * USDC, &goals);
-    let r = t.via_wallet(i, &[]);
-    if let Err(e) = &r {
-        panic!("16-goal invoice payment via the wallet failed: {:?}\n{}", e.err, e.meta.logs.join("\n"));
-    }
-    let meta = r.unwrap();
-    eprintln!("compute units used: {}", meta.compute_units_consumed);
+    let (r, size) = t.send_sized(&[t.wrap(i)], &[]);
+    let meta = r.unwrap_or_else(|e| panic!("16-goal payment via the wallet failed: {:?}\n{}", e.err, e.meta.logs.join("\n")));
+    assert!(meta.compute_units_consumed < 200_000, "used {} compute units", meta.compute_units_consumed);
+    assert!(size <= 1232, "transaction is {size} bytes, over the 1232 limit");
+    assert_books(&t, "wallet payment");
 }

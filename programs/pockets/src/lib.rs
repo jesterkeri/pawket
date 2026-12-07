@@ -235,7 +235,8 @@ pub mod pockets {
         Ok(())
     }
 
-    /// Money sent straight to the vault (not through this program) is added to Spend.
+    /// Money sent straight to the vault (not through this program) is added to Spend, as one total:
+    /// such transfers have no event of their own, so the `Reconciled` event carries no sender or time.
     pub fn reconcile(ctx: Context<Reconcile>) -> Result<()> {
         let p = &mut ctx.accounts.profile;
         let mut held: u64 = 0;
