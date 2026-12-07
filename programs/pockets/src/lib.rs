@@ -1,8 +1,9 @@
 //! Pawket pockets. Each user's money sits in their own vault and is split into pockets
-//! (Bills, Tax, Goals, Buffer, Spend) as it arrives. Non-custodial: only the owner's
-//! signature can move money out of a pocket or the vault, and no other key can. Anyone
-//! can pay in. The fee payer is a separate account, so Pawket can cover fees and rent
-//! without being able to touch the money.
+//! (Bills, Tax, Goals, Buffer, Spend) as it arrives. Under this code only the owner's
+//! signature can move money out of a pocket or the vault. Anyone can pay in. The fee payer
+//! is a separate account, so Pawket can cover fees and rent without touching the money.
+//! While the program is upgradeable, its upgrade authority could replace this code: see
+//! the README's trust model.
 
 pub mod allocate;
 pub mod error;
@@ -27,7 +28,7 @@ pub const USDC_MINT: Pubkey = pubkey!("4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDn
 #[cfg(feature = "mainnet")]
 pub const USDC_MINT: Pubkey = pubkey!("EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v");
 
-/// Every payment names every goal, so this keeps a payment within one transaction.
+/// Every split payment names every goal, so this keeps a payment within one transaction.
 pub const MAX_GOALS: u32 = 16;
 
 #[program]
@@ -122,9 +123,10 @@ pub mod pockets {
         Ok(())
     }
 
-    /// The owner moves money out of a pocket to their own token account. Sending to someone
-    /// else is this plus an ordinary token transfer, signed together: nothing can be sent
-    /// to an account no one can spend from.
+    /// The owner moves money out of a pocket to a token account whose authority is the owner's
+    /// address. Sending to someone else is this plus an ordinary token transfer, signed
+    /// together. For a smart-wallet owner, the money is spendable only if that wallet can sign
+    /// token transfers (LazorKit can; see the README's trust model).
     pub fn withdraw(ctx: Context<Withdraw>, pocket: u8, amount: u64) -> Result<()> {
         require!(amount > 0, PocketsError::ZeroAmount);
         let pocket = pocket as usize;

@@ -489,3 +489,26 @@ fn a_profile_only_holds_usdc() {
 fn event_authority() -> Pubkey {
     Pubkey::find_program_address(&[b"__event_authority"], &pockets::ID).0
 }
+
+/// The pocket order is for display only (Codex review r3): the same payment into the same
+/// state splits identically whatever order the user chose, even when caps bind.
+#[test]
+fn changing_pocket_display_order_does_not_change_split() {
+    let run = |order: [u8; 4]| {
+        let mut t = T::new();
+        t.owner_ix(ix::SetSplit { shares_bps: SHARES, order }.data(), t.owner_only()).unwrap();
+        t.owner_ix(ix::SetTargets { bills: 30 * USDC, buffer: NONE }.data(), t.owner_only()).unwrap();
+        let goal = t.create_goal(5 * USDC, 0);
+        let client = Keypair::new();
+        let from = t.wallet(&client.pubkey(), 100 * USDC);
+        let mut metas = acc::Deposit { pay: t.pay_in(&client.pubkey(), from), event_authority: event_authority(), program: pockets::ID }.to_account_metas(None);
+        metas.push(anchor_lang::solana_program::instruction::AccountMeta::new(goal, false));
+        t.send(Instruction::new_with_bytes(pockets::ID, &ix::Deposit { amount: 100 * USDC, use_split: true }.data(), metas), &[&client]).unwrap();
+        (t.profile().balances, read::<Goal>(&t.svm, &goal).saved)
+    };
+    let first = run(ORDER);
+    assert_eq!(first.0, [30 * USDC, 15 * USDC, 5 * USDC, 5 * USDC, 45 * USDC], "caps must bind for this test to mean anything");
+    for order in [[3, 2, 1, 0], [2, 0, 3, 1], [1, 3, 0, 2]] {
+        assert_eq!(run(order), first, "order {order:?} changed the split");
+    }
+}

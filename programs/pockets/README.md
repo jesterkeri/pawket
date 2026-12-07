@@ -4,6 +4,23 @@ The on-chain program that splits each USDC payment into the owner's pockets. Dev
 
 Program id: `65fNUkFcqv13aAmqNJuCGUtCBiVWAsAYqsbKfnCmAgcM` (devnet).
 
+## Trust model
+
+Under this code, only the owner's signature moves money out of the vault or between pockets, and a locked
+goal's money stays until its date. Two things sit outside that promise:
+
+- **The upgrade authority.** On devnet the program is upgradeable, and the upgrade authority is Pawket's
+  deploy wallet (`HXN8oAJFnbaeGLwLdJ129qwSrXUv4xfZ2Em8myu4rciy`). Whoever holds it could replace this code
+  with code that moves money or ignores locks. That is accepted for devnet with test funds, so fixes can
+  ship. Before any mainnet use, the program is made immutable after an independent audit, or the authority
+  moves to a multisig.
+- **What a withdrawal reaches.** A withdrawal only goes to a token account whose authority is the owner's
+  address. For a smart-wallet owner (a PDA of another program), the money is then spendable only if that
+  wallet program can sign token transfers. Pawket supports LazorKit, which can; its devnet test covers a
+  withdrawal followed by a transfer out. Mint powers (Circle's freeze authority) also apply.
+
+The order of the pockets is for display only: each pocket takes its share of a payment independently.
+
 ## Build and test
 
 Tests (LiteSVM) load `target/deploy/pockets.so` and need an SBPF v0 build. They also load a stand-in smart

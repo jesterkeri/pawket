@@ -3,8 +3,8 @@ use anchor_lang::prelude::*;
 use crate::allocate::FUNDED;
 
 /// One per user. Holds the split, the targets and what each pocket holds. The money
-/// itself sits in the vault, a token account only this program can move from, and only
-/// when the owner signs.
+/// itself sits in the vault, a token account only this program can move from, and (under
+/// this code) only when the owner signs.
 #[account]
 #[derive(InitSpace)]
 pub struct Profile {
@@ -13,7 +13,8 @@ pub struct Profile {
     pub vault: Pubkey,
     /// Bills, Tax, Goals, Buffer, in basis points. Spend gets what is left.
     pub shares_bps: [u16; FUNDED],
-    /// The order the user put the funded pockets in (shown on the Split page).
+    /// The order the user put the funded pockets in, for display on the Split page only:
+    /// each pocket takes its share independently, so the order never changes a split.
     pub order: [u8; FUNDED],
     /// What Bills and Buffer aim to hold (u64::MAX: no target). Tax never fills, and
     /// Goals' target is its goals' targets, so their entries are unused.
@@ -21,7 +22,7 @@ pub struct Profile {
     /// Bills, Tax, Goals (every goal's savings added up), Buffer, Spend.
     pub balances: [u64; 5],
     pub next_goal_id: u32,
-    /// Goals that exist now. Every payment must name all of them, so none can be skipped.
+    /// Goals that exist now. Every split payment must name all of them, so none can be skipped.
     pub goal_count: u32,
     pub bump: u8,
     pub vault_bump: u8,

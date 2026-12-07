@@ -1,7 +1,7 @@
 [package]
 name = "pockets"
 version = "0.1.0"
-description = "Pawket pockets: each payment split into the user's own pockets, in the order they chose"
+description = "Pawket pockets: each payment split into the user's own pockets"
 edition.workspace = true
 rust-version.workspace = true
 
