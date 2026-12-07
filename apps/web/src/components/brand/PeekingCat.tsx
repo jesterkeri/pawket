@@ -32,7 +32,7 @@ function Pencil({ id }: { id: string }) {
   );
 }
 
-/** prop: the page's object the cat keeps holding while it dozes or yawns ("bill", "coin", "lens", "mirror", "pencil", "stamp", "padlock", "sprout", "calculator", "pie", "plane", "book", "hourglass", "jars").
+/** prop: the page's object the cat keeps holding while it dozes or yawns ("bill", "coin", "lens", "mirror", "pencil", "stamp", "padlock", "sprout", "calculator", "pie", "plane", "book", "hourglass", "jars", "testcoin").
  *  pet: draw this animal instead of the user's choice (the picker shows them all). */
 type Props = { className?: string; style?: CSSProperties; mood?: CatMood; prop?: string; pet?: PetId };
 
@@ -254,6 +254,21 @@ export function CatPaws({ className = "", style, mood = "peek", prop, pet }: Pro
       aria-hidden
     >
       <Pencil id={id} />
+      {/* Wallet: a coin Pawket lifts to its mouth and bites to test it; a tick says it's real */}
+      {prop === "testcoin" && (
+        <g className="cat-test">
+          <g className="cat-test-coin">
+            <circle cx={75} cy={10} r={8.5} fill="var(--amber)" stroke="var(--pc-line)" strokeWidth={1.4} />
+            <circle cx={75} cy={10} r={5.6} fill="none" stroke="#c98f00" strokeWidth={1} />
+            <path d="M72.2 7.6 Q73.6 6.2 75.6 6" fill="none" stroke="#fff" strokeWidth={1.1} strokeLinecap="round" />
+            <path className="cat-test-bite" d="M70.5 2.4 q1.2 1.6 2.4 0 q1.2 1.6 2.4 0 q1.2 1.6 2.4 0" fill="none" stroke="var(--pc-line)" strokeWidth={1} strokeLinecap="round" />
+          </g>
+          <g className="cat-test-tick">
+            <circle cx={89} cy={-4} r={5} fill="var(--good, #1d9a5c)" stroke="var(--pc-line)" strokeWidth={1} />
+            <path d="M86.6 -4 l1.7 1.7 3.2 -3.4" fill="none" stroke="#fff" strokeWidth={1.4} strokeLinecap="round" strokeLinejoin="round" />
+          </g>
+        </g>
+      )}
       {/* Book: four little jars on the card rim (needs, wants, culture, unexpected); a coin drops into each */}
       {prop === "jars" && (
         <g className="cat-jars" strokeLinejoin="round">

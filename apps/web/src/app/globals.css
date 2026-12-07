@@ -2792,6 +2792,119 @@ body {
   100% { transform: none; }
 }
 
+/* testing (Wallet, the token check): Pawket lifts a coin up to its mouth with both paws and bites it,
+   the old way of telling real gold from fake; little tooth marks appear, it lowers the coin, and a green
+   tick pops up beside it. At night it dozes holding the coin. */
+.cat-paws .cat-test-coin {
+  transform-box: fill-box;
+  transform-origin: 50% 50%;
+}
+.cat-paws .cat-test-bite,
+.cat-paws .cat-test-tick {
+  opacity: 0;
+}
+.cat-paws .cat-test-tick {
+  transform-box: fill-box;
+  transform-origin: 50% 50%;
+}
+.cat-paws[data-prop="testcoin"] .cat-paw-l {
+  transform: translate(17px, 3px);
+}
+.cat-paws[data-prop="testcoin"] .cat-paw-r {
+  transform: translate(-17px, 3px);
+}
+.cat-paws[data-mood="testing"] .cat-test-coin {
+  animation: cat-test-coin 5s var(--ease-standard) infinite;
+}
+.cat-paws[data-mood="testing"] .cat-test-bite {
+  animation: cat-test-bite 5s infinite;
+}
+.cat-paws[data-mood="testing"] .cat-test-tick {
+  animation: cat-test-tick 5s var(--ease-standard) infinite;
+}
+.cat-paws[data-mood="testing"] .cat-paw-l {
+  animation: cat-test-paw-l 5s var(--ease-standard) infinite;
+}
+.cat-paws[data-mood="testing"] .cat-paw-r {
+  animation: cat-test-paw-r 5s var(--ease-standard) infinite;
+}
+.cat[data-mood="testing"] .cat-pupil {
+  animation: cat-test-look 5s var(--ease-standard) infinite;
+}
+.cat[data-mood="testing"] .cat-head {
+  animation: cat-test-head 5s var(--ease-standard) infinite;
+}
+.cat[data-mood="testing"] .cat-eyes {
+  animation: cat-send-eyes 5s infinite;
+}
+.cat[data-mood="testing"] .cat-happy {
+  animation: cat-send-happy 5s infinite;
+}
+@keyframes cat-test-coin {
+  0%,
+  10% { transform: none; }
+  24% { transform: translateY(-15px); }
+  28% { transform: translateY(-13.5px) scaleY(0.92); }
+  32% { transform: translateY(-15px); }
+  36% { transform: translateY(-13.5px) scaleY(0.92); }
+  40%,
+  44% { transform: translateY(-15px); }
+  56%,
+  100% { transform: none; }
+}
+@keyframes cat-test-bite {
+  0%,
+  29% { opacity: 0; }
+  30%,
+  84% { opacity: 1; }
+  90%,
+  100% { opacity: 0; }
+}
+@keyframes cat-test-tick {
+  0%,
+  56% { opacity: 0; transform: scale(0.4); }
+  62% { opacity: 1; transform: scale(1.15); }
+  66%,
+  84% { opacity: 1; transform: scale(1); }
+  90%,
+  100% { opacity: 0; transform: scale(0.8); }
+}
+@keyframes cat-test-paw-l {
+  0%,
+  10% { transform: translate(17px, 3px); }
+  24%,
+  44% { transform: translate(17px, -11px); }
+  56%,
+  100% { transform: translate(17px, 3px); }
+}
+@keyframes cat-test-paw-r {
+  0%,
+  10% { transform: translate(-17px, 3px); }
+  24%,
+  44% { transform: translate(-17px, -11px); }
+  56%,
+  100% { transform: translate(-17px, 3px); }
+}
+@keyframes cat-test-look {
+  0%,
+  10% { transform: translate(0, 3px); }
+  24%,
+  44% { transform: translate(0, 4px); }
+  58%,
+  70% { transform: translate(2.5px, 1px); }
+  80%,
+  100% { transform: none; }
+}
+@keyframes cat-test-head {
+  0%,
+  22% { transform: none; }
+  28% { transform: translateY(2px); }
+  32% { transform: none; }
+  36% { transform: translateY(2px); }
+  40%,
+  100% { transform: none; }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .cat *,
   .cat-paws * {

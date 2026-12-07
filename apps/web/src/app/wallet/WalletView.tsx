@@ -1,0 +1,254 @@
+"use client";
+
+import { useSearchParams } from "next/navigation";
+import { useEffect, useState } from "react";
+import { Peek } from "@/components/brand/Peek";
+import { segRadius } from "@/components/pockets/OrderList";
+import { LOOK } from "@/components/pockets/look";
+import { Button } from "@/components/ui/Button";
+import { CardStack } from "@/components/ui/CardStack";
+import { InfoNote } from "@/components/ui/InfoNote";
+import { LoadingHero } from "@/components/ui/LoadingHero";
+import { StickyColumn } from "@/components/ui/StickyColumn";
+import { ErrorNote } from "@/components/ui/bits";
+import { Alert, Check, Shield } from "@/components/ui/icons";
+import { MoneyProvider, useMoney } from "@/components/ui/money";
+import { billDate, clock } from "@/lib/format";
+import { getWallet, mockHideToken, type HomeState, type TokenStatus, type WalletPage, type WalletToken } from "@/lib/mock";
+
+/* Your wallet (FRONTEND_SCOPE "Token safety + scam-token flag": the wallet notice). Anyone can send a
+   token to any wallet, and fake tokens are how drainers find people: a fake USDC, or a token whose name
+   is a link to a site that asks you to sign. Every token here is checked with CoinGecko (the verified
+   mint, a listing, trading). Pawket never offers to sell or swap a flagged token; the one safe action is
+   to hide it. */
+
+const STATUS: Record<TokenStatus, { label: string; short: string; chip: string }> = {
+  verified: { label: "Verified", short: "Verified", chip: "bg-[color-mix(in_srgb,var(--good)_16%,transparent)] text-good-text" },
+  known: { label: "Known", short: "Known", chip: "bg-sunken text-muted" },
+  unknown: { label: "Don’t recognise", short: "Unknown", chip: "bg-amber-soft text-on-amber-soft" },
+  scam: { label: "Looks like a scam", short: "Scam", chip: "bg-error-soft text-error" },
+};
+
+function Hero({ d, flagged, onHideAll, busy }: { d: WalletPage; flagged: WalletToken[]; onHideAll: () => void; busy: boolean }) {
+  const scams = flagged.filter((t) => t.status === "scam").length;
+  return (
+    <section className="hero rounded-[28px] p-6 lg:p-7" aria-label="Wallet check" aria-live="polite">
+      <p className="text-[15px] font-medium text-on-tux-muted">Checked today at {clock(d.checkedAt)}</p>
+      <p className="mt-3 text-[clamp(2rem,9vw,2.6rem)] font-light leading-[1.05] tracking-[-0.04em]">
+        {flagged.length ? `${flagged.length} ${flagged.length === 1 ? "token" : "tokens"} to leave alone` : "All clear"}
+      </p>
+      <p className="mt-2 text-[13.5px] leading-snug text-on-tux-muted">
+        {flagged.length
+          ? "Don’t open their links, and don’t try to sell or swap them: that’s how these empty wallets. Hiding them is safe."
+          : "Every token in your wallet is one Pawket recognises."}
+      </p>
+      <div className="mt-5 grid grid-cols-2 gap-2">
+        <div className="frost rounded-[18px] px-4 py-3">
+          <p className="text-[12px] text-on-tux-muted">Tokens checked</p>
+          <p className="num mt-0.5 text-[17px] font-semibold">{d.tokens.length}</p>
+        </div>
+        <div className="frost rounded-[18px] px-4 py-3">
+          <p className="text-[12px] text-on-tux-muted">Look like scams</p>
+          <p className="num mt-0.5 text-[17px] font-semibold">{scams}</p>
+        </div>
+      </div>
+      {flagged.length > 0 && (
+        <div className="mt-5">
+          <Button variant="amber" icon={<Shield size={18} />} loading={busy} onClick={onHideAll}>
+            Hide {flagged.length === 1 ? "it" : `all ${flagged.length}`}
+          </Button>
+        </div>
+      )}
+    </section>
+  );
+}
+
+function TokenRow({ t, i, n, onHide }: { t: WalletToken; i: number; n: number; onHide?: () => void }) {
+  const fmt = useMoney();
+  const s = STATUS[t.status];
+  const bad = t.status === "scam" || t.status === "unknown";
+  return (
+    <li className={`bg-card px-4 py-3.5 shadow-[0_0_0_1px_var(--border)] ${segRadius(i, n)}`}>
+      <div className="flex items-center gap-3">
+        <span
+          className={`grid size-10 shrink-0 place-items-center rounded-full text-[12px] font-bold ${
+            t.status === "scam" ? "bg-error text-white" : t.status === "unknown" ? "bg-amber text-on-amber" : "bg-sunken text-text"
+          }`}
+          aria-hidden
+        >
+          {bad ? <Alert size={17} /> : t.symbol.slice(0, 4)}
+        </span>
+        <span className="min-w-0 flex-1">
+          <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
+            <span className="text-[15px] font-semibold">{t.symbol}</span>
+            <span className={`rounded-full px-2 py-px text-[11.5px] font-semibold ${s.chip}`}>{s.label}</span>
+          </span>
+          {/* a scam token's name can be a link: show it as plain text, never as a link */}
+          <span className="block truncate text-[12.5px] text-muted">{t.name}</span>
+        </span>
+        <span className="num shrink-0 text-right">
+          <span className="block text-[14.5px] font-semibold">{t.amount.toLocaleString("en-US", { maximumFractionDigits: 2 })}</span>
+          <span className="block text-[12px] text-muted">{t.valueLocal != null ? fmt.short(t.valueLocal) : "No value"}</span>
+        </span>
+      </div>
+      {t.reasons && bad && (
+        <ul className="mt-2 grid gap-1 text-[12.5px] leading-snug text-muted">
+          {t.reasons.map((r) => (
+            <li key={r} className="flex gap-2">
+              <span className="mt-[7px] size-1 shrink-0 rounded-full bg-current" aria-hidden />
+              {r}
+            </li>
+          ))}
+        </ul>
+      )}
+      {onHide && (
+        <div className="mt-3 flex items-center justify-between gap-3">
+          <span className="text-[12px] text-muted">{t.arrived ? `Arrived ${billDate(t.arrived)}` : ""}</span>
+          <button type="button" onClick={onHide} className="state h-9 rounded-full bg-ink px-4 text-[13px] font-medium text-on-ink">
+            Hide it
+          </button>
+        </div>
+      )}
+    </li>
+  );
+}
+
+function Skeleton() {
+  const b = "shimmer rounded-[24px]";
+  return (
+    <div className="mt-2 grid gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)]" aria-busy="true" aria-label="Checking your wallet">
+      <LoadingHero className="mt-14 h-[300px] rounded-[28px]">Checking your wallet</LoadingHero>
+      <div className="grid content-start gap-3">
+        <div className={`${b} h-[200px]`} />
+        <div className={`${b} h-[160px]`} />
+      </div>
+    </div>
+  );
+}
+
+export function WalletPanel() {
+  const params = useSearchParams();
+  const demo = params.get("state") as HomeState | "loading" | null;
+  const [attempt, setAttempt] = useState(0);
+  const [data, setData] = useState<WalletPage | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [hidden, setHidden] = useState<string[]>([]);
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    if (demo === "loading") return;
+    let live = true;
+    getWallet({ state: demo ?? "ready" })
+      .then((d) => live && setData(d))
+      .catch((e: Error) => live && setError(e.message));
+    return () => {
+      live = false;
+    };
+  }, [demo, attempt]);
+
+  const money = data ? { currency: data.currency, rate: data.rate } : { currency: "NGN" as const, rate: 1 };
+  const shown = data?.tokens.filter((t) => !hidden.includes(t.id)) ?? [];
+  const flagged = shown.filter((t) => t.status === "scam" || t.status === "unknown");
+  const fine = shown.filter((t) => t.status === "verified" || t.status === "known");
+
+  const hide = async (ids: string[]) => {
+    setBusy(true);
+    await Promise.all(ids.map((id) => mockHideToken(id)));
+    setHidden((h) => [...h, ...ids]);
+    setBusy(false);
+  };
+
+  return (
+    <MoneyProvider {...money}>
+      <div className="mt-2">
+        {error ? (
+          <div className="card mx-auto max-w-[480px] p-6">
+            <ErrorNote>{error} Your money is safe: this only affects what you see.</ErrorNote>
+            <Button
+              className="mt-4"
+              onClick={() => {
+                setError(null);
+                setAttempt((a) => a + 1);
+              }}
+            >
+              Try again
+            </Button>
+          </div>
+        ) : !data ? (
+          <Skeleton />
+        ) : (
+          <div className="grid grid-cols-[minmax(0,1fr)] gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)] lg:items-start lg:gap-6">
+            <StickyColumn className="grid gap-4">
+              <Peek mood={flagged.length ? "testing" : "happy"} className="mt-14">
+                <Hero d={data} flagged={flagged} busy={busy} onHideAll={() => hide(flagged.map((t) => t.id))} />
+              </Peek>
+              <InfoNote label="How tokens are checked">
+                <span className="grid gap-2">
+                  <span className="block">Anyone can send a token to any wallet, without asking. Most are harmless junk; some are bait.</span>
+                  <span className="block">Pawket checks each one with CoinGecko: is it the verified mint, is it listed, does anyone trade it. A copy of USDC from a different mint is worth nothing.</span>
+                  <span className="block">Hiding a token only removes it from your view. Nothing is signed or sent, and your money isn’t touched.</span>
+                </span>
+              </InfoNote>
+            </StickyColumn>
+
+            <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] content-start gap-7">
+              {flagged.length > 0 && (
+                <section className="enter" style={{ "--i": 1 } as React.CSSProperties} aria-label="Leave these alone">
+                  <h2 className="mb-2.5 px-1 text-[22px] font-normal tracking-[-0.02em]">Leave these alone</h2>
+                  <CardStack
+                    label="Tokens to leave alone"
+                    items={flagged.map((t, i) => ({
+                      key: t.id,
+                      look: { ...[LOOK.bills, LOOK.tax, LOOK.goals, LOOK.spend][i % 4], Icon: Alert },
+                      title: t.symbol,
+                      line: t.line,
+                      aside: STATUS[t.status].short,
+                      children: (
+                        <div>
+                          {/* a scam token's name can be a link: plain text, never a link */}
+                          <p className="text-[13px] opacity-80">Its name: “{t.name}”</p>
+                          {t.reasons && (
+                            <ul className="mt-2 grid gap-1 text-[13px] leading-snug">
+                              {t.reasons.map((r) => (
+                                <li key={r} className="flex gap-2">
+                                  <span className="mt-[8px] size-1 shrink-0 rounded-full bg-current" aria-hidden />
+                                  {r}
+                                </li>
+                              ))}
+                            </ul>
+                          )}
+                          <div className="mt-3 flex items-center justify-between gap-3">
+                            <span className="text-[12px] opacity-70">{t.arrived ? `Arrived ${billDate(t.arrived)}` : ""}</span>
+                            <button type="button" onClick={() => hide([t.id])} className="state h-9 rounded-full bg-[color-mix(in_srgb,currentColor_16%,transparent)] px-4 text-[13px] font-semibold">
+                              Hide it
+                            </button>
+                          </div>
+                        </div>
+                      ),
+                    }))}
+                  />
+                </section>
+              )}
+              <section className="enter" style={{ "--i": 2 } as React.CSSProperties} aria-label="Safe">
+                <h2 className="mb-2.5 px-1 text-[22px] font-normal tracking-[-0.02em]">Safe</h2>
+                <ul className="grid grid-cols-[minmax(0,1fr)] gap-[3px]">
+                  {fine.map((t, i) => (
+                    <TokenRow key={t.id} t={t} i={i} n={fine.length} />
+                  ))}
+                </ul>
+              </section>
+              {hidden.length > 0 && (
+                <p className="flex items-center gap-2 px-1 text-[13px] text-muted" role="status">
+                  <Check size={15} /> {hidden.length} hidden. Nothing was signed or sent.{" "}
+                  <button type="button" onClick={() => setHidden([])} className="font-medium text-text underline underline-offset-2">
+                    Show them again
+                  </button>
+                </p>
+              )}
+            </div>
+          </div>
+        )}
+      </div>
+    </MoneyProvider>
+  );
+}

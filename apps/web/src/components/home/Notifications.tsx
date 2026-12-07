@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { CatTile } from "@/components/brand/TuxedoCat";
-import { Bell, Calendar, ChevronRight, Flag, Invoice, Spark } from "@/components/ui/icons";
+import { Alert, Bell, Calendar, ChevronRight, Flag, Invoice, Spark } from "@/components/ui/icons";
 import { Shape, type ShapeName } from "@/components/ui/Shape";
 import { useMoney, type MoneyFmt } from "@/components/ui/money";
 import { billDate, clock } from "@/lib/format";
@@ -79,6 +79,9 @@ function itemsFor(d: HomeSummary, fmt: MoneyFmt): Item[] {
   }
   if (d.goalAlert) {
     out.push({ key: "goal", href: `/goals#${d.goalAlert.goalId}`, shape: "flower", fill: "var(--amber)", ink: "#0b0b0c", Icon: Flag, title: "Heads up", line: d.goalAlert.text });
+  }
+  if (d.walletFlags) {
+    out.push({ key: "wallet", href: "/wallet", shape: "burst", fill: "var(--error)", ink: "#fff", Icon: Alert, title: "Check your wallet", line: d.walletFlags.line });
   }
   if (d.digest) {
     out.push({ key: "week", href: "/digest", shape: "clover", fill: "var(--sunken)", ink: "var(--text)", Icon: Spark, title: "Your week", line: d.digest.line });

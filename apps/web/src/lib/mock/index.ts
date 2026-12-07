@@ -216,6 +216,8 @@ export type HomeSummary = {
   pockets: Pocket[];
   goalAlert: { goalId: string; text: string } | null;
   digest: { weekOf: string; rateEffectLocal: number; line: string } | null;
+  /** tokens in the wallet that CoinGecko can't vouch for (scam-token flag) */
+  walletFlags: { count: number; line: string } | null;
   /** Latest wallet moves, newest first. Local value is what it was worth at the time (CoinGecko rate then). */
   recentActivity: ActivityItem[];
   /** Received per month, oldest first; the last entry is the current month so far. */
@@ -346,6 +348,7 @@ const HOME_READY: HomeSummary = {
   ],
   goalAlert: { goalId: "goal_laptop", text: "A rate change means your laptop goal is now ₦12,000 short." },
   digest: { weekOf: "2026-11-30", rateEffectLocal: 38000, line: "Holding dollars kept you ₦38,000 of value this month." },
+  walletFlags: { count: 3, line: "3 tokens in your wallet that Pawket can’t vouch for. Don’t open or swap them." },
   recentActivity: [
     { id: "act_19", direction: "in", counterparty: "Halden Studio", detail: "Invoice INV-0012", at: "2026-12-06T09:14:00Z", amountUsdc: 500, localAtTime: 806200, rateSource: "CoinGecko", txUrl: "https://explorer.solana.com/tx/4hQx9pVd2mLwB7sN3kRf8tYc6zGa1eJu5oPn?cluster=devnet" },
     { id: "act_18", direction: "in", counterparty: "Northbeam Ltd", detail: "Invoice INV-0010", at: "2026-12-02T15:40:00Z", amountUsdc: 650, localAtTime: 1046435, rateSource: "CoinGecko", txUrl: "https://explorer.solana.com/tx/2kZt7wQe4rYb9nVc1mXs6pLd3hGf8jUa5oTi?cluster=devnet" },
@@ -385,6 +388,7 @@ const HOME_NEW: HomeSummary = {
   pockets: HOME_READY.pockets.map((p) => ({ ...p, balanceUsdc: 0, localValue: 0 })),
   goalAlert: null,
   digest: null,
+  walletFlags: null,
   recentActivity: [],
   moneyIn: {
     ...HOME_READY.moneyIn,
@@ -1533,6 +1537,73 @@ export async function getSendPage(opts: { state?: HomeState } = {}): Promise<Sen
             { id: "snd_1", name: "Chidi’s Phantom", address: "Ch7dPq3Vx9Lm2Nr5Ks8Jw4Tf6Bz1Ya3Hn9", chain: "Solana", amountUsdc: 120, at: "2026-11-21T09:40:00Z" },
           ],
   };
+}
+
+/* --------------------------------------------------------------------- Wallet */
+// Token safety + scam-token flag for the user's own wallet (FRONTEND_REFRESH_BRIEF #14 "Wallet notice":
+// "We don't recognise this token. Don't interact with it."). Every token in the wallet is checked
+// against CoinGecko: the verified mint, a listing, trading volume. Pawket never offers to sell or swap a
+// flagged token (that's how drainers work); the only action is to hide it from view.
+
+export type TokenStatus = "verified" | "known" | "unknown" | "scam";
+export type WalletToken = {
+  id: string;
+  symbol: string;
+  name: string;
+  amount: number;
+  status: TokenStatus;
+  line: string;
+  reasons?: string[];
+  valueLocal?: number;
+  arrived?: string;
+};
+export type WalletPage = { address: string; currency: CurrencyCode; rate: number; checkedAt: string; tokens: WalletToken[] };
+
+export async function getWallet(opts: { state?: HomeState } = {}): Promise<WalletPage> {
+  await wait(650);
+  if (opts.state === "error") throw new Error("We couldn’t check your wallet just now.");
+  const safe: WalletToken[] = [
+    { id: "tok_usdc", symbol: "USDC", name: "USD Coin", amount: 2502.8, status: "verified", line: "Circle’s USDC, the verified mint. Your pockets hold this.", valueLocal: r2(2502.8 * 1612.4) },
+    { id: "tok_sol", symbol: "SOL", name: "Solana", amount: 0.42, status: "verified", line: "Solana’s own coin. A little is kept for network fees.", valueLocal: r2(0.42 * 231.4 * 1612.4) },
+  ];
+  if (opts.state === "new") return { address: "AdA7kq9Pw3Vz5Rt8Lm2Nx4Yb6Hs1Jc3Fd9Ge2Qp5Mt", currency: "NGN", rate: 1612.4, checkedAt: "2026-12-07T08:00:00Z", tokens: safe };
+  return {
+    address: "AdA7kq9Pw3Vz5Rt8Lm2Nx4Yb6Hs1Jc3Fd9Ge2Qp5Mt",
+    currency: "NGN",
+    rate: 1612.4,
+    checkedAt: "2026-12-07T08:00:00Z",
+    tokens: [
+      ...safe,
+      { id: "tok_jup", symbol: "JUP", name: "Jupiter", amount: 41.2, status: "known", line: "A known Solana token, listed on CoinGecko. Pawket doesn’t use it, so it isn’t in your pockets.", valueLocal: r2(41.2 * 0.92 * 1612.4), arrived: "2026-11-02" },
+      {
+        id: "tok_fake_usdc",
+        symbol: "USDC",
+        name: "USD Coin",
+        amount: 5000,
+        status: "scam",
+        line: "Looks like USDC, but it isn’t Circle’s.",
+        reasons: ["Same name and symbol as USDC, but a different mint", "Not listed on CoinGecko, so it’s worth nothing", "Sent to thousands of wallets at once"],
+        arrived: "2026-12-05",
+      },
+      {
+        id: "tok_claim",
+        symbol: "CLAIM",
+        name: "Claim 500 SOL at sol-rewards.click",
+        amount: 1,
+        status: "scam",
+        line: "Its name is a link: a common trick to empty wallets.",
+        reasons: ["The name sends you to a website that asks you to sign", "Signing there can give away your money", "Not listed on CoinGecko"],
+        arrived: "2026-12-06",
+      },
+      { id: "tok_meow", symbol: "MEOW", name: "Meow Inu", amount: 1200000, status: "unknown", line: "Pawket doesn’t recognise this token. It isn’t listed and nobody trades it.", reasons: ["No CoinGecko listing", "No trading in the last 30 days"], arrived: "2026-11-28" },
+    ],
+  };
+}
+
+/** Hides a token from Pawket's view. Nothing is sent, signed or swapped. */
+export async function mockHideToken(id: string): Promise<{ ok: true; id: string }> {
+  await wait(400);
+  return { ok: true, id };
 }
 
 /* ----------------------------------------------------------------------- Book */

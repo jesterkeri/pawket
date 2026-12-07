@@ -15,7 +15,7 @@ import { Shape, type ShapeName } from "@/components/ui/Shape";
 import { Sheet } from "@/components/ui/Sheet";
 import { StickyColumn } from "@/components/ui/StickyColumn";
 import { CheckCircle, ErrorNote } from "@/components/ui/bits";
-import { Auto, Check, ChevronRight, Cloud, Copy, Globe, Layers, Moon, Palette, SignOut, Sun, Swap } from "@/components/ui/icons";
+import { Auto, Check, ChevronRight, Cloud, Copy, Globe, Layers, Moon, Palette, Shield, SignOut, Sun, Swap } from "@/components/ui/icons";
 import { setShowUsd, useShowUsd } from "@/components/ui/money";
 import { pinnedWeather } from "@/lib/preview";
 import {
@@ -114,11 +114,11 @@ export function MePanel() {
           </Group>
 
           <Group title="Money" i={3}>
-            <RowButton i={0} n={3} shape="cookie" fill="var(--ink)" ink="var(--on-ink)" Icon={Globe} title="Country" line={`${country.name}. Amounts in ${country.plural}.`} onClick={() => setSheet("country")} />
+            <RowButton i={0} n={4} shape="cookie" fill="var(--ink)" ink="var(--on-ink)" Icon={Globe} title="Country" line={`${country.name}. Amounts in ${country.plural}.`} onClick={() => setSheet("country")} />
             <RowButton
               id="funding-order"
               i={1}
-              n={3}
+              n={4}
               shape="flower"
               fill="var(--lavender)"
               ink="var(--on-lavender)"
@@ -127,7 +127,18 @@ export function MePanel() {
               line={`${data.profile.fundingOrder.map((k) => POCKET_INFO[k].name).join(", ")}, then Spend. Lives under Money.`}
               onClick={() => router.push("/split")}
             />
-            <ShowAmounts i={2} n={3} plural={country.currencyName} symbol={country.symbol} usd={country.currency === "USD"} />
+            <ShowAmounts i={2} n={4} plural={country.currencyName} symbol={country.symbol} usd={country.currency === "USD"} />
+            <RowButton
+              i={3}
+              n={4}
+              shape="burst"
+              fill="var(--error)"
+              ink="#fff"
+              Icon={Shield}
+              title="What’s in your wallet"
+              line="Every token checked with CoinGecko. 3 to watch out for."
+              onClick={() => router.push("/wallet")}
+            />
           </Group>
 
           <Group title="App" i={4}>
