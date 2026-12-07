@@ -110,14 +110,15 @@ export function HomeView() {
     <MoneyProvider currency={data?.profile.currency ?? "NGN"} rate={data?.rate.usdcToLocal ?? 1}>
     <main className="mx-auto w-full max-w-[1180px] px-4 pt-10 lg:px-10 lg:pt-12">
       <Greeting name={data?.user.firstName ?? "Ada"}>
-        {/* Send money lives here, top right next to the bell (Joshua, 7 Dec), not in the sidebar */}
+        {/* Send money lives here on desktop, top right next to the bell (Joshua, 7 Dec), not in the sidebar;
+            phones use the + button */}
         <Link
           href="/send"
           aria-label="Send money"
-          className="state fill-ink -mt-1.5 inline-flex h-11 shrink-0 items-center justify-center gap-2 rounded-full px-3.5 text-[14.5px] font-medium transition-[border-radius] duration-300 active:rounded-[14px] lg:px-5"
+          className="state fill-ink -mt-1.5 hidden h-11 shrink-0 items-center justify-center gap-2 rounded-full px-5 text-[14.5px] font-medium transition-[border-radius] duration-300 active:rounded-[14px] lg:inline-flex"
         >
           <Send size={18} />
-          <span className="hidden sm:inline">Send money</span>
+          <span>Send money</span>
         </Link>
       </Greeting>
 
