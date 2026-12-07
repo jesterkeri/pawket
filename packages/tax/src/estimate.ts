@@ -291,7 +291,8 @@ function estimateChecked(input: EstimateInput, rulesOverride?: Rules): EstimateR
   if (!Number.isFinite(staleHours) || staleHours <= 0) {
     return refuse([`staleAfterHours must be a positive number of hours, got ${String(input.staleAfterHours)}.`]);
   }
-  const staleMs = staleHours * 3_600_000;
+  // whole milliseconds, like the timestamps: 2.3 * 3_600_000 is 8279999.999999999 in floating point
+  const staleMs = Math.round(staleHours * 3_600_000);
 
   // Accounts: there must be at least one, and each must be fresh and gap free.
   if (input.accounts.length === 0) {
@@ -572,7 +573,8 @@ function estimateChecked(input: EstimateInput, rulesOverride?: Rules): EstimateR
     gross += otherKobo;
     informational.push({
       kind: "declared_income",
-      id: rules.virtualAssetIncome.id,
+      // declared income is taxed as ordinary income, not under the virtual-asset rule
+      id: rules.pit.id,
       message: `${rules.currency} ${formatKobo(otherKobo)} of your income was declared by you and was not verified on chain. It is included in the total.`,
     });
   }
