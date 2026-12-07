@@ -1,0 +1,129 @@
+-- Pawket test dollars (devnet only). One row per grant. The server records a
+-- grant BEFORE it sends it, with the transaction signature, so "at most once"
+-- is decided here by unique indexes, never in server memory.
+--
+-- Nothing here is reachable from the browser: the table has row-level security
+-- with no policy, and the functions are granted to service_role only (the
+-- server's own key). Amounts are integers in base units (6 decimals).
+
+create table public.test_dollar_grants (
+  id uuid primary key default gen_random_uuid(),
+  kind text not null check (kind in ('signup', 'pay')),
+  user_id uuid references auth.users (id) on delete set null,
+  -- kept even if the account is deleted, so deleting and re-creating cannot earn a second grant
+  user_key uuid,
+  invoice_id uuid,
+  wallet text not null check (char_length(wallet) between 32 and 44),
+  amount bigint not null check (amount > 0),
+  signature text not null check (char_length(signature) between 64 and 100),
+  status text not null default 'claimed' check (status in ('claimed', 'confirmed')),
+  created_at timestamptz not null default now(),
+  check (kind <> 'signup' or (user_key is not null and invoice_id is null and amount = 50000000)),
+  check (kind <> 'pay' or (invoice_id is not null and user_key is null and amount <= 1000000000))
+);
+create unique index test_dollar_grants_one_signup on public.test_dollar_grants (user_key) where kind = 'signup';
+create unique index test_dollar_grants_one_per_invoice on public.test_dollar_grants (invoice_id) where kind = 'pay';
+create unique index test_dollar_grants_signature on public.test_dollar_grants (signature);
+create index test_dollar_grants_wallet_day on public.test_dollar_grants (wallet, created_at) where kind = 'pay';
+create index test_dollar_grants_day on public.test_dollar_grants (created_at) where kind = 'pay';
+
+alter table public.test_dollar_grants enable row level security;
+revoke all on public.test_dollar_grants from anon, authenticated, public;
+
+-- The wallet recorded for an account, or null.
+create function public.test_dollar_wallet(p_user_id uuid) returns text
+language sql stable security definer set search_path = '' as $$
+  select address from public.wallets where user_id = p_user_id
+$$;
+
+-- Reserve the one sign-up grant. outcome: ok | no_wallet | wallet_changed | already_granted | bad_amount
+create function public.claim_signup_grant(p_user_id uuid, p_wallet text, p_amount bigint, p_signature text)
+returns table (outcome text, grant_id uuid)
+language plpgsql security definer set search_path = '' as $$
+declare v_id uuid;
+begin
+  if p_amount <> 50000000 then return query select 'bad_amount'::text, null::uuid; return; end if;
+  if not exists (select 1 from public.wallets where user_id = p_user_id) then
+    return query select 'no_wallet'::text, null::uuid; return;
+  end if;
+  if not exists (select 1 from public.wallets where user_id = p_user_id and address = p_wallet) then
+    return query select 'wallet_changed'::text, null::uuid; return;
+  end if;
+  insert into public.test_dollar_grants (kind, user_id, user_key, wallet, amount, signature)
+  values ('signup', p_user_id, p_user_id, p_wallet, p_amount, p_signature)
+  on conflict (user_key) where kind = 'signup' do nothing
+  returning id into v_id;
+  if v_id is null then return query select 'already_granted'::text, null::uuid; return; end if;
+  return query select 'ok'::text, v_id;
+end $$;
+
+-- What an invoice would be granted, in base units, worked out from the stored total with
+-- exact arithmetic. outcome: ok | invoice_not_open | invoice_not_dollars | invoice_amount_invalid | over_cap
+create function public.pay_grant_amount(p_invoice_id uuid, p_cap bigint)
+returns table (outcome text, amount bigint)
+language plpgsql stable security definer set search_path = '' as $$
+declare v public.invoices%rowtype; v_base numeric;
+begin
+  select * into v from public.invoices where id = p_invoice_id;
+  if not found or v.status <> 'waiting' then return query select 'invoice_not_open'::text, null::bigint; return; end if;
+  if v.currency <> 'USD' then return query select 'invoice_not_dollars'::text, null::bigint; return; end if;
+  v_base := v.total * 1000000;
+  if v_base <= 0 or v_base <> trunc(v_base) then return query select 'invoice_amount_invalid'::text, null::bigint; return; end if;
+  if v_base > p_cap then return query select 'over_cap'::text, null::bigint; return; end if;
+  return query select 'ok'::text, v_base::bigint;
+end $$;
+
+-- Reserve a pay-page grant. The amount is recomputed here and must equal p_amount.
+-- outcome: ok | invoice_not_open | invoice_not_dollars | invoice_amount_invalid | over_cap |
+--          invoice_changed | already_granted | wallet_limit | global_cap
+create function public.claim_pay_grant(
+  p_invoice_id uuid, p_wallet text, p_amount bigint, p_signature text, p_cap bigint, p_global_cap bigint)
+returns table (outcome text, grant_id uuid)
+language plpgsql security definer set search_path = '' as $$
+declare v_out text; v_amt bigint; v_id uuid; v_used numeric;
+begin
+  -- one at a time per wallet and overall, so the day limits cannot be raced
+  perform pg_advisory_xact_lock(hashtext('test-dollars-global'));
+  perform pg_advisory_xact_lock(hashtext('test-dollars-wallet:' || p_wallet));
+  select a.outcome, a.amount into v_out, v_amt from public.pay_grant_amount(p_invoice_id, p_cap) a;
+  if v_out <> 'ok' then return query select v_out, null::uuid; return; end if;
+  if v_amt <> p_amount then return query select 'invoice_changed'::text, null::uuid; return; end if;
+  if exists (select 1 from public.test_dollar_grants where kind = 'pay' and invoice_id = p_invoice_id) then
+    return query select 'already_granted'::text, null::uuid; return;
+  end if;
+  if exists (select 1 from public.test_dollar_grants
+             where kind = 'pay' and wallet = p_wallet and created_at > now() - interval '24 hours') then
+    return query select 'wallet_limit'::text, null::uuid; return;
+  end if;
+  select coalesce(sum(amount), 0) into v_used from public.test_dollar_grants
+    where kind = 'pay' and created_at > now() - interval '24 hours';
+  if v_used + p_amount > p_global_cap then return query select 'global_cap'::text, null::uuid; return; end if;
+  insert into public.test_dollar_grants (kind, invoice_id, wallet, amount, signature)
+  values ('pay', p_invoice_id, p_wallet, p_amount, p_signature)
+  returning id into v_id;
+  return query select 'ok'::text, v_id;
+end $$;
+
+-- Mark a grant as confirmed on chain.
+create function public.confirm_grant(p_id uuid) returns void
+language sql security definer set search_path = '' as $$
+  update public.test_dollar_grants set status = 'confirmed' where id = p_id
+$$;
+
+-- Give a reservation back, only when the transaction was certainly never submitted.
+create function public.release_grant(p_id uuid) returns void
+language sql security definer set search_path = '' as $$
+  delete from public.test_dollar_grants where id = p_id and status = 'claimed'
+$$;
+
+do $$
+declare f text;
+begin
+  foreach f in array array[
+    'test_dollar_wallet(uuid)', 'claim_signup_grant(uuid,text,bigint,text)', 'pay_grant_amount(uuid,bigint)',
+    'claim_pay_grant(uuid,text,bigint,text,bigint,bigint)', 'confirm_grant(uuid)', 'release_grant(uuid)']
+  loop
+    execute format('revoke all on function public.%s from public, anon, authenticated', f);
+    execute format('grant execute on function public.%s to service_role', f);
+  end loop;
+end $$;

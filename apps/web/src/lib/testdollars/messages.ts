@@ -1,0 +1,19 @@
+// What a person sees. Plain English, no crypto words, no em dashes.
+export const MESSAGES = {
+  signedOut: "You're signed out. Sign in again to get your test dollars.",
+  unavailable: "Test dollars aren't available right now. Try again later.",
+  busy: "We couldn't send your test dollars just now. Try again in a moment.",
+  badRequest: "That request didn't look right. Reload the page and try again.",
+  badWallet: "That wallet address doesn't look right.",
+  noWallet: "Finish setting up your wallet first, then you can get your test dollars.",
+  walletChanged: "Your wallet changed while we were sending. Try again.",
+  alreadySignup: "You've already received your test dollars.",
+  invoiceNotOpen: "This invoice isn't open, so we can't send test dollars for it.",
+  invoiceNotDollars: "Test dollars only cover invoices priced in US dollars.",
+  invoiceAmount: "We can't work out a test dollar amount for this invoice.",
+  overCap: "This invoice is more than we can send in test dollars.",
+  invoiceChanged: "This invoice just changed. Reload the page and try again.",
+  alreadyInvoice: "Test dollars were already sent for this invoice.",
+  walletLimit: "This wallet already got test dollars today. Try again tomorrow.",
+  globalCap: "We've sent out all the test dollars for today. Try again tomorrow.",
+} as const;

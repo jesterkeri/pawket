@@ -1,0 +1,149 @@
+// Test dollar grants. Server only. Order of every grant:
+//   1. refuse unless the RPC is devnet (genesis hash);
+//   2. build and sign the transaction, so its signature is known;
+//   3. reserve the grant in the database with that signature (unique indexes
+//      decide "once"; this is the step that can say no);
+//   4. send it; give the reservation back only if it was certainly never sent;
+//   5. mark it confirmed.
+// A send that fails in a way that might still land keeps its reservation, so a
+// retry can never pay twice. The authority's key is only ever used to sign; it
+// is never logged, returned or put in an error.
+import { Keypair, PublicKey } from "@solana/web3.js";
+import { NotSentError, buildMintTransaction, type Chain } from "./chain";
+import { DEVNET_GENESIS_HASH, GLOBAL_DAILY_CAP, MAX_PAY_GRANT, SIGNUP_GRANT } from "./config";
+import { MESSAGES } from "./messages";
+import type { Claim, Store } from "./store";
+
+export type Deps = { chain: Chain; store: Store; authority: Keypair };
+export type GrantResult =
+  | { ok: true; amount: string; signature: string }
+  | { ok: false; status: number; message: string };
+
+const refuse = (status: number, message: string): GrantResult => ({ ok: false, status, message });
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** The authority keypair from its secret: a JSON array of 64 bytes (the Solana CLI keypair format). Null if it isn't one. */
+export function parseAuthority(secret: string): Keypair | null {
+  try {
+    const arr: unknown = JSON.parse(secret);
+    if (!Array.isArray(arr) || arr.length !== 64 || !arr.every((n) => Number.isInteger(n) && n >= 0 && n <= 255)) return null;
+    return Keypair.fromSecretKey(Uint8Array.from(arr as number[]));
+  } catch {
+    return null;
+  }
+}
+
+/** Only the kind of error is logged: messages from an RPC can carry its URL, which can carry a key. */
+function logFailure(what: string, e: unknown) {
+  console.error(`test dollars: ${what} (${e instanceof Error ? e.name : "unknown error"})`);
+}
+
+/** The wallet as Solana's canonical text, or null. Canonical, so one wallet cannot pass as two. */
+function canonicalWallet(address: unknown): PublicKey | null {
+  if (typeof address !== "string" || !/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(address)) return null;
+  try {
+    const key = new PublicKey(address);
+    return key.toBase58() === address ? key : null;
+  } catch {
+    return null;
+  }
+}
+
+async function onDevnet(chain: Chain): Promise<boolean> {
+  try {
+    return (await chain.genesisHash()) === DEVNET_GENESIS_HASH;
+  } catch (e) {
+    logFailure("could not check the network", e);
+    return false;
+  }
+}
+
+async function mint(deps: Deps, owner: PublicKey, amount: bigint, reserve: (signature: string) => Promise<Claim>, refusals: Record<string, string>): Promise<GrantResult> {
+  let built: ReturnType<typeof buildMintTransaction>;
+  let blockhash: string;
+  let claim: Claim;
+  try {
+    blockhash = await deps.chain.latestBlockhash();
+    built = buildMintTransaction(deps.authority, owner, amount, blockhash);
+    claim = await reserve(built.signature);
+  } catch (e) {
+    logFailure("could not reserve the grant", e);
+    return refuse(503, MESSAGES.busy);
+  }
+  if (claim.outcome !== "ok" || !claim.grantId) {
+    return refuse(409, refusals[claim.outcome] ?? MESSAGES.busy);
+  }
+  try {
+    await deps.chain.sendAndConfirm(built.tx, blockhash);
+  } catch (e) {
+    if (e instanceof NotSentError) {
+      try {
+        await deps.store.release(claim.grantId);
+      } catch (e2) {
+        logFailure("could not release an unsent grant", e2);
+      }
+      return refuse(503, MESSAGES.busy);
+    }
+    // It may still land, so the reservation stays and nothing is sent twice.
+    logFailure("could not confirm a grant", e);
+    return refuse(502, "We sent your test dollars but couldn't confirm them yet. Check your balance in a minute. Please don't ask again.");
+  }
+  try {
+    await deps.store.confirm(claim.grantId);
+  } catch (e) {
+    logFailure("could not mark a grant confirmed", e);
+  }
+  return { ok: true, amount: amount.toString(), signature: built.signature };
+}
+
+/** The one-time 50 test dollars for a signed-in account, sent to the wallet recorded for it. */
+export async function grantSignup(deps: Deps, userId: string): Promise<GrantResult> {
+  if (!(await onDevnet(deps.chain))) return refuse(503, MESSAGES.unavailable);
+  let address: string | null;
+  try {
+    address = await deps.store.walletOf(userId);
+  } catch (e) {
+    logFailure("could not read the wallet", e);
+    return refuse(503, MESSAGES.busy);
+  }
+  if (!address) return refuse(409, MESSAGES.noWallet);
+  const owner = canonicalWallet(address);
+  if (!owner) return refuse(409, MESSAGES.badWallet);
+  return mint(deps, owner, SIGNUP_GRANT, (sig) => deps.store.claimSignup(userId, address, SIGNUP_GRANT, sig), {
+    already_granted: MESSAGES.alreadySignup,
+    no_wallet: MESSAGES.noWallet,
+    wallet_changed: MESSAGES.walletChanged,
+  });
+}
+
+/** Test dollars for a client opening an open invoice: exactly its amount, once per invoice. No account needed. */
+export async function grantForInvoice(deps: Deps, invoiceId: unknown, wallet: unknown): Promise<GrantResult> {
+  if (typeof invoiceId !== "string" || !UUID.test(invoiceId)) return refuse(400, MESSAGES.badRequest);
+  const owner = canonicalWallet(wallet);
+  if (!owner) return refuse(400, MESSAGES.badWallet);
+  if (!(await onDevnet(deps.chain))) return refuse(503, MESSAGES.unavailable);
+  const id = invoiceId.toLowerCase();
+  const address = owner.toBase58();
+  const refusals: Record<string, string> = {
+    invoice_not_open: MESSAGES.invoiceNotOpen,
+    invoice_not_dollars: MESSAGES.invoiceNotDollars,
+    invoice_amount_invalid: MESSAGES.invoiceAmount,
+    over_cap: MESSAGES.overCap,
+    invoice_changed: MESSAGES.invoiceChanged,
+    already_granted: MESSAGES.alreadyInvoice,
+    wallet_limit: MESSAGES.walletLimit,
+    global_cap: MESSAGES.globalCap,
+  };
+  let quote: { outcome: string; amount: bigint | null };
+  try {
+    quote = await deps.store.payAmount(id, MAX_PAY_GRANT);
+  } catch (e) {
+    logFailure("could not read the invoice", e);
+    return refuse(503, MESSAGES.busy);
+  }
+  const amount = quote.amount;
+  if (quote.outcome !== "ok" || amount === null || amount <= BigInt(0) || amount > MAX_PAY_GRANT) {
+    return refuse(409, refusals[quote.outcome] ?? MESSAGES.busy);
+  }
+  return mint(deps, owner, amount, (sig) => deps.store.claimPay(id, address, amount, sig, MAX_PAY_GRANT, GLOBAL_DAILY_CAP), refusals);
+}
