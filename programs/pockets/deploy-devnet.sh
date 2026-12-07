@@ -3,6 +3,7 @@
 # Upgrades go by address and need only the upgrade authority (the default Solana CLI keypair). A first deploy
 # also needs the program keypair, passed as $1, and it must match the declared id.
 set -euo pipefail
+KEYARG=${1:+$(realpath -m -- "$1")}            # resolve before the cd, so a relative path still works
 cd "$(dirname "$0")/../.."
 R=${SOLANA_442:-$HOME/.local/share/solana/install/releases/4.4.2/solana-release/bin}
 
@@ -16,7 +17,7 @@ done
 if "$R/solana" program show "$ID" --url devnet >/dev/null 2>&1; then
   TARGET=$ID                                   # upgrade: an address is enough
 else
-  KEY=${1:?"$ID is not on devnet yet: pass the program keypair file for the first deploy"}
+  KEY=${KEYARG:?"$ID is not on devnet yet: pass the program keypair file for the first deploy"}
   [ "$("$R/solana" address -k "$KEY")" = "$ID" ] || { echo "$KEY is not the keypair for $ID" >&2; exit 1; }
   TARGET=$KEY
 fi
