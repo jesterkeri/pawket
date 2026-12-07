@@ -17,7 +17,7 @@ export const NEXT: Record<PocketKind, { href: string; label: string }> = {
   tax: { href: "/tax", label: "See tax estimate" },
   goals: { href: "/goals", label: "See goals" },
   buffer: { href: "/activity?pocket=buffer", label: "See activity" },
-  spend: { href: "/activity?pocket=spend", label: "See spending" },
+  spend: { href: "/book", label: "See spending" }, // the book (Joshua, 7 Dec: "spend should lead to book")
 };
 
 /* the soft lit-to-deep sheen Caracal's pots have */
