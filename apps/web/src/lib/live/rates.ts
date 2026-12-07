@@ -36,9 +36,11 @@ export const RATE_AGREEMENT = 0.05;
 export function pegCheck(coin: "USDC" | "USDT", usd: number): Peg {
   const off = (usd - 1) * 100;
   const abs = Math.abs(off);
-  // EPS absorbs only floating-point noise (0.995 gives 0.50000000000000044), far below any real price step
-  const EPS = 1e-9;
-  const status: PegStatus = abs <= PEG_OK_PERCENT + EPS ? "on-peg" : abs <= PEG_OFF_PERCENT + EPS ? "drifting" : "off-peg";
+  // Compared in whole trillionths of a dollar, so floating-point noise (0.995 gives 0.50000000000000044%)
+  // cannot move a price across a threshold, and anything a trillionth beyond it is beyond it.
+  const units = Math.round(Math.abs(usd - 1) * 1e12);
+  const limit = (percent: number) => Math.round(percent * 1e10);
+  const status: PegStatus = units <= limit(PEG_OK_PERCENT) ? "on-peg" : units <= limit(PEG_OFF_PERCENT) ? "drifting" : "off-peg";
   const pct = `${abs.toFixed(2)}%`;
   const dir = off < 0 ? "under" : "over";
   const line =

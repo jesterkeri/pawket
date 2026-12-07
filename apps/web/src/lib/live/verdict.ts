@@ -51,11 +51,11 @@ const renounced = (a: string | null | undefined) => a === null || a === "no";
  *  capitals, stroked letters, signs and digits). Anything else non-Latin is dropped by the skeleton,
  *  and a name with any such character can never look safe (see `unusual`). */
 const LOOKALIKE: Record<string, string> = {
-  "А": "A", "а": "A", "Α": "A", "α": "A", "ᴀ": "A",
+  "А": "A", "а": "A", "Α": "A", "α": "A", "ᴀ": "A", "4": "A",
   "В": "B", "в": "B", "Β": "B", "ʙ": "B",
   "С": "C", "с": "C", "Ϲ": "C", "ϲ": "C", "Ꮯ": "C", "Ⅽ": "C", "ⅽ": "C", "ᴄ": "C",
   "Ԁ": "D", "ԁ": "D", "Ꭰ": "D", "Ⅾ": "D", "ⅾ": "D", "ᴅ": "D", "Đ": "D", "đ": "D", "Ð": "D",
-  "Е": "E", "е": "E", "Ε": "E", "ᴇ": "E",
+  "Е": "E", "е": "E", "Ε": "E", "ᴇ": "E", "3": "E",
   "Н": "H", "Η": "H", "ʜ": "H",
   "І": "I", "і": "I", "Ι": "I", "ɪ": "I", "1": "I",
   "К": "K", "к": "K", "Κ": "K", "ᴋ": "K",
@@ -64,7 +64,7 @@ const LOOKALIKE: Record<string, string> = {
   "О": "O", "о": "O", "Ο": "O", "ο": "O", "ᴏ": "O", "0": "O",
   "Р": "P", "р": "P", "Ρ": "P", "ρ": "P", "ᴘ": "P",
   "Ѕ": "S", "ѕ": "S", "Ꮪ": "S", "Ꮥ": "S", "ꜱ": "S", "$": "S", "5": "S",
-  "Т": "T", "т": "T", "Τ": "T", "τ": "T", "ᴛ": "T", "Ŧ": "T", "ŧ": "T", "₮": "T",
+  "Т": "T", "т": "T", "Τ": "T", "τ": "T", "ᴛ": "T", "Ŧ": "T", "ŧ": "T", "₮": "T", "7": "T",
   "Ս": "U", "υ": "U", "∪": "U", "ᴜ": "U",
   "Х": "X", "х": "X", "Χ": "X",
   "У": "Y", "у": "Y", "Υ": "Y",
@@ -80,10 +80,17 @@ const claims = (text: string, brands: string[]) => {
   const w = words(text);
   return brands.some((b) => w.some((x, i) => x.includes(b) || w.slice(i).join("").startsWith(b)));
 };
-/** A word that starts with a claim or airdrop call ("Claim", "CLAIM_NOW", "Airdrops"). */
-const bait = (text: string) => words(text).some((w) => w.startsWith("CLAIM") || w.startsWith("AIRDROP"));
-/** Anything shaped like a web address ("bit.ly/x", "sol.fun", "t.me/x"). */
-const LINK = /https?:|www\.|\bt\.me\b|\b[a-z0-9-]{2,}\.[a-z]{2,}\b/;
+/** A claim or airdrop call starting at a word, even spelled across words ("Claim", "CLAIM_NOW", "Airdrops", "C L A I M"). */
+const bait = (text: string) => {
+  const w = words(text);
+  return w.some((_, i) => ["CLAIM", "AIRDROP"].some((b) => w.slice(i).join("").startsWith(b)));
+};
+/** Top-level domains a bare web address in a token name uses. A dotted name ending in anything
+ *  else ("Mr.Pepe") is a name, not an address. */
+const TLDS = "com|net|org|io|xyz|fun|app|gg|me|co|ly|to|cc|in|us|site|top|live|info|club|pro|vip|online|store|world|lol|click|link|finance|money|network|cash|bet|win|gift|ai|so|sh|dev|tech";
+/** Anything shaped like a web address: a scheme, www, a path after a domain ("t.co/x", "bit.ly/x"),
+ *  t.me, or a bare domain with a web top-level domain ("sol.fun"). */
+const LINK = new RegExp(`https?:|www\\.|\\bt\\.me\\b|\\b[a-z0-9-]+\\.[a-z]{2,}\\/|\\b[a-z0-9-]+\\.(?:${TLDS})\\b`);
 /** Characters outside plain printable ASCII, once compatibility forms are folded. */
 const unusual = (text: string) => /[^\x20-\x7E]/.test(text.normalize("NFKC"));
 
