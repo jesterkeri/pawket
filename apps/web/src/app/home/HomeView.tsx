@@ -114,7 +114,7 @@ export function HomeView() {
         <Link
           href="/send"
           aria-label="Send money"
-          className="state fill-ink mt-1 inline-flex h-11 shrink-0 items-center justify-center gap-2 rounded-full px-3.5 text-[14.5px] font-medium transition-[border-radius] duration-300 active:rounded-[14px] lg:px-5"
+          className="state fill-ink -mt-1.5 inline-flex h-11 shrink-0 items-center justify-center gap-2 rounded-full px-3.5 text-[14.5px] font-medium transition-[border-radius] duration-300 active:rounded-[14px] lg:px-5"
         >
           <Send size={18} />
           <span className="hidden sm:inline">Send money</span>
