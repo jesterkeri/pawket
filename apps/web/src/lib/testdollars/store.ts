@@ -12,7 +12,8 @@ export type Store = {
   payAmount(invoiceId: string, cap: bigint): Promise<{ outcome: string; amount: bigint | null }>;
   claimPay(invoiceId: string, wallet: string, amount: bigint, signature: string, cap: bigint, globalCap: bigint): Promise<Claim>;
   confirm(grantId: string): Promise<void>;
-  release(grantId: string): Promise<void>;
+  /** Gives back the reservation made with this transaction signature, if it is still unconfirmed. */
+  release(signature: string): Promise<void>;
 };
 
 /** One database function call. Throws on any database error. */
@@ -48,7 +49,7 @@ export function storeOver(rpc: Rpc): Store {
         p_cap: cap.toString(), p_global_cap: globalCap.toString(),
       }),
     async confirm(grantId) { await rpc("confirm_grant", { p_id: grantId }); },
-    async release(grantId) { await rpc("release_grant", { p_id: grantId }); },
+    async release(signature) { await rpc("release_grant", { p_signature: signature }); },
   };
 }
 

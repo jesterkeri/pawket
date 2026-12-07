@@ -12,6 +12,9 @@ create table public.test_dollar_grants (
   user_id uuid references auth.users (id) on delete set null,
   -- kept even if the account is deleted, so deleting and re-creating cannot earn a second grant
   user_key uuid,
+  -- md5 of the account's lower-cased email at grant time: a new account for the same person
+  -- (same email) cannot earn a second sign-up grant either
+  email_key text,
   invoice_id uuid,
   wallet text not null check (char_length(wallet) between 32 and 44),
   amount bigint not null check (amount > 0),
@@ -22,6 +25,8 @@ create table public.test_dollar_grants (
   check (kind <> 'pay' or (invoice_id is not null and user_key is null and amount <= 1000000000))
 );
 create unique index test_dollar_grants_one_signup on public.test_dollar_grants (user_key) where kind = 'signup';
+create unique index test_dollar_grants_one_signup_wallet on public.test_dollar_grants (wallet) where kind = 'signup';
+create unique index test_dollar_grants_one_signup_email on public.test_dollar_grants (email_key) where kind = 'signup' and email_key is not null;
 create unique index test_dollar_grants_one_per_invoice on public.test_dollar_grants (invoice_id) where kind = 'pay';
 create unique index test_dollar_grants_signature on public.test_dollar_grants (signature);
 create index test_dollar_grants_wallet_day on public.test_dollar_grants (wallet, created_at) where kind = 'pay';
@@ -40,7 +45,7 @@ $$;
 create function public.claim_signup_grant(p_user_id uuid, p_wallet text, p_amount bigint, p_signature text)
 returns table (outcome text, grant_id uuid)
 language plpgsql security definer set search_path = '' as $$
-declare v_id uuid;
+declare v_id uuid; v_email text;
 begin
   if p_amount <> 50000000 then return query select 'bad_amount'::text, null::uuid; return; end if;
   if not exists (select 1 from public.wallets where user_id = p_user_id) then
@@ -49,9 +54,11 @@ begin
   if not exists (select 1 from public.wallets where user_id = p_user_id and address = p_wallet) then
     return query select 'wallet_changed'::text, null::uuid; return;
   end if;
-  insert into public.test_dollar_grants (kind, user_id, user_key, wallet, amount, signature)
-  values ('signup', p_user_id, p_user_id, p_wallet, p_amount, p_signature)
-  on conflict (user_key) where kind = 'signup' do nothing
+  select md5(lower(trim(u.email))) into v_email from auth.users u where u.id = p_user_id and u.email is not null and trim(u.email) <> '';
+  -- once per account, per wallet and per email: any of the three unique indexes says no
+  insert into public.test_dollar_grants (kind, user_id, user_key, email_key, wallet, amount, signature)
+  values ('signup', p_user_id, p_user_id, v_email, p_wallet, p_amount, p_signature)
+  on conflict do nothing
   returning id into v_id;
   if v_id is null then return query select 'already_granted'::text, null::uuid; return; end if;
   return query select 'ok'::text, v_id;
@@ -110,10 +117,11 @@ language sql security definer set search_path = '' as $$
   update public.test_dollar_grants set status = 'confirmed' where id = p_id
 $$;
 
--- Give a reservation back, only when the transaction was certainly never submitted.
-create function public.release_grant(p_id uuid) returns void
+-- Give a reservation back, only when its transaction certainly minted nothing. Keyed by the
+-- transaction signature, so it works even when the answer to the reservation itself was lost.
+create function public.release_grant(p_signature text) returns void
 language sql security definer set search_path = '' as $$
-  delete from public.test_dollar_grants where id = p_id and status = 'claimed'
+  delete from public.test_dollar_grants where signature = p_signature and status = 'claimed'
 $$;
 
 do $$
@@ -121,7 +129,7 @@ declare f text;
 begin
   foreach f in array array[
     'test_dollar_wallet(uuid)', 'claim_signup_grant(uuid,text,bigint,text)', 'pay_grant_amount(uuid,bigint)',
-    'claim_pay_grant(uuid,text,bigint,text,bigint,bigint)', 'confirm_grant(uuid)', 'release_grant(uuid)']
+    'claim_pay_grant(uuid,text,bigint,text,bigint,bigint)', 'confirm_grant(uuid)', 'release_grant(text)']
   loop
     execute format('revoke all on function public.%s from public, anon, authenticated', f);
     execute format('grant execute on function public.%s to service_role', f);

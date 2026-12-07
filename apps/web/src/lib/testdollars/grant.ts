@@ -3,7 +3,7 @@
 //   2. build and sign the transaction, so its signature is known;
 //   3. reserve the grant in the database with that signature (unique indexes
 //      decide "once"; this is the step that can say no);
-//   4. send it; give the reservation back only if it was certainly never sent;
+//   4. send it; give the reservation back only if it certainly minted nothing;
 //   5. mark it confirmed.
 // A send that fails in a way that might still land keeps its reservation, so a
 // retry can never pay twice. The authority's key is only ever used to sign; it
@@ -62,12 +62,26 @@ async function mint(deps: Deps, owner: PublicKey, amount: bigint, reserve: (sign
   let built: ReturnType<typeof buildMintTransaction>;
   let blockhash: string;
   let claim: Claim;
+  const giveBack = async (signature: string) => {
+    try {
+      await deps.store.release(signature);
+    } catch (e) {
+      logFailure("could not release an unsent grant", e);
+    }
+  };
   try {
     blockhash = await deps.chain.latestBlockhash();
     built = buildMintTransaction(deps.authority, owner, amount, blockhash);
+  } catch (e) {
+    logFailure("could not build the grant", e);
+    return refuse(503, MESSAGES.busy);
+  }
+  try {
     claim = await reserve(built.signature);
   } catch (e) {
+    // The reservation may have been written before the answer was lost; nothing was sent, so give it back.
     logFailure("could not reserve the grant", e);
+    await giveBack(built.signature);
     return refuse(503, MESSAGES.busy);
   }
   if (claim.outcome !== "ok" || !claim.grantId) {
@@ -77,11 +91,7 @@ async function mint(deps: Deps, owner: PublicKey, amount: bigint, reserve: (sign
     await deps.chain.sendAndConfirm(built.tx, blockhash);
   } catch (e) {
     if (e instanceof NotSentError) {
-      try {
-        await deps.store.release(claim.grantId);
-      } catch (e2) {
-        logFailure("could not release an unsent grant", e2);
-      }
+      await giveBack(built.signature);
       return refuse(503, MESSAGES.busy);
     }
     // It may still land, so the reservation stays and nothing is sent twice.

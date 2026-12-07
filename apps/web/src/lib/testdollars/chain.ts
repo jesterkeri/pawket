@@ -1,6 +1,6 @@
 // The slice of the Solana network the grants need, so tests can run it against
 // an offline SPL Token program. Server only.
-import { Connection, Keypair, PublicKey, Transaction } from "@solana/web3.js";
+import { Connection, Keypair, PublicKey, Transaction, TransactionExpiredBlockheightExceededError } from "@solana/web3.js";
 import {
   ASSOCIATED_TOKEN_PROGRAM_ID,
   TOKEN_PROGRAM_ID,
@@ -11,13 +11,14 @@ import {
 import bs58 from "bs58";
 import { DECIMALS, TEST_DOLLAR_MINT } from "./config";
 
-/** Thrown when a transaction was certainly not submitted, so its reservation can be given back. */
+/** Thrown when a transaction certainly minted nothing (never submitted, rejected, failed on chain or
+ *  expired unconfirmed), so its reservation can be given back. */
 export class NotSentError extends Error {}
 
 export type Chain = {
   genesisHash(): Promise<string>;
   latestBlockhash(): Promise<string>;
-  /** Submits and waits until confirmed. Throws NotSentError only if it was certainly never submitted. */
+  /** Submits and waits until confirmed. Throws NotSentError only if it certainly minted nothing. */
   sendAndConfirm(tx: Transaction, blockhash: string): Promise<void>;
 };
 
@@ -55,8 +56,16 @@ export function rpcChain(rpcUrl: string): Chain {
         if (e instanceof Error && e.name === "SendTransactionError") throw new NotSentError("rejected before sending");
         throw e;
       }
-      const res = await connection.confirmTransaction({ signature, blockhash, lastValidBlockHeight }, "confirmed");
-      if (res.value.err) throw new Error("transaction failed on chain");
+      let res;
+      try {
+        res = await connection.confirmTransaction({ signature, blockhash, lastValidBlockHeight }, "confirmed");
+      } catch (e) {
+        // Its blockhash expired without it confirming, so it can never land.
+        if (e instanceof TransactionExpiredBlockheightExceededError) throw new NotSentError("expired unconfirmed");
+        throw e;
+      }
+      // It ran and failed: a failed transaction changes no balance.
+      if (res.value.err) throw new NotSentError("failed on chain");
     },
   };
 }
