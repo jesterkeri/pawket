@@ -1,0 +1,91 @@
+import type { TokenStatus } from "@/lib/mock";
+
+// The verdict rules for one token, as a pure function. No network, no clock.
+// Never trusts a token's own name or symbol: only the mint decides what is verified.
+
+export const CIRCLE_USDC_MINT = {
+  devnet: "4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU",
+  mainnet: "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+} as const;
+export type Network = keyof typeof CIRCLE_USDC_MINT;
+
+/** Least top-pool liquidity, in US dollars, for a token to count as traded. */
+export const MIN_LIQUIDITY_USD = 10_000;
+
+export type CoinGeckoView =
+  | { state: "no-data"; why: "not-covered" | "not-found" | "error" }
+  | {
+      state: "data";
+      coinId: string | null;
+      isHoneypot: boolean | string | null;
+      gtVerified: boolean | null;
+      /** Biggest pool, null when CoinGecko lists none */
+      liquidityUsd: number | null;
+    };
+
+export type VerdictInput = {
+  mint: string;
+  network: Network;
+  /** What the token calls itself. Only ever used to catch impostors. */
+  claimedName: string | null;
+  claimedSymbol: string | null;
+  /** string = active authority, null = renounced, undefined = not known */
+  mintAuthority: string | null | undefined;
+  freezeAuthority: string | null | undefined;
+  coingecko: CoinGeckoView;
+};
+
+export type Verdict = { status: TokenStatus; line: string; reasons: string[] };
+
+const active = (a: string | null | undefined) => typeof a === "string" && a !== "no";
+const renounced = (a: string | null | undefined) => a === null || a === "no";
+const LINKISH = /https?:|www\.|\.(com|net|org|io|xyz|click|link|top|site|app)\b|\bclaim\b|\bairdrop\b/i;
+
+export function tokenVerdict(t: VerdictInput): Verdict {
+  if (t.mint === CIRCLE_USDC_MINT[t.network]) {
+    return { status: "verified", line: "Circle’s USDC, the verified mint. Your pockets hold this.", reasons: [] };
+  }
+
+  const text = `${t.claimedName ?? ""} ${t.claimedSymbol ?? ""}`;
+  const scam: string[] = [];
+  if (/\busdc\b|\busd coin\b/i.test(text)) {
+    scam.push("Same name or symbol as USDC, but a different mint. Only Circle’s mint is real USDC");
+  }
+  if (LINKISH.test(text)) scam.push("Its name is a link or tells you to claim something, a common trick to empty wallets");
+  if (t.coingecko.state === "data" && t.coingecko.isHoneypot === true) {
+    scam.push("CoinGecko flags it as a honeypot: you can buy it but not sell it");
+  }
+  if (scam.length > 0) {
+    return { status: "scam", line: "Pawket thinks this is a scam token. Don’t open, sign or swap it.", reasons: scam };
+  }
+
+  const cg = t.coingecko;
+  const why: string[] = [];
+  if (cg.state === "no-data") {
+    why.push(
+      cg.why === "not-covered"
+        ? "CoinGecko only covers mainnet tokens, so it has nothing on this one"
+        : cg.why === "error"
+          ? "We couldn’t reach CoinGecko, so this token is unchecked"
+          : "No CoinGecko listing",
+    );
+  } else if (cg.liquidityUsd === null || cg.liquidityUsd < MIN_LIQUIDITY_USD) {
+    why.push("Little or no trading: no pool on CoinGecko holds enough to sell into");
+  }
+  if (active(t.freezeAuthority)) why.push("Its issuer can freeze your tokens at any time");
+  if (active(t.mintAuthority)) why.push("Its issuer can create more of it whenever they like");
+  if (t.freezeAuthority === undefined || t.mintAuthority === undefined) why.push("We couldn’t read who controls it");
+  if (cg.state === "data" && cg.isHoneypot === "unknown") why.push("CoinGecko couldn’t tell whether it can be sold");
+
+  if (why.length === 0 && cg.state === "data" && renounced(t.mintAuthority) && renounced(t.freezeAuthority)) {
+    const listed = cg.coinId !== null || cg.gtVerified === true;
+    return {
+      status: "known",
+      line: listed
+        ? "A known Solana token, listed on CoinGecko. Pawket doesn’t use it, so it isn’t in your pockets."
+        : "Traded on Solana, and no one can freeze it or print more. Pawket doesn’t use it.",
+      reasons: [],
+    };
+  }
+  return { status: "unknown", line: "Pawket doesn’t recognise this token, so it can’t vouch for it.", reasons: why };
+}

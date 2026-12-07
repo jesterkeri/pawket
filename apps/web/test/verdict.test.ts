@@ -1,0 +1,64 @@
+import { describe, expect, it } from "vitest";
+import { CIRCLE_USDC_MINT, tokenVerdict, type CoinGeckoView, type VerdictInput } from "../src/lib/live/verdict";
+
+const liquid: CoinGeckoView = { state: "data", coinId: "some", isHoneypot: false, gtVerified: true, liquidityUsd: 250_000 };
+const base: VerdictInput = {
+  mint: "So1anaTestMint111111111111111111111111111111",
+  network: "mainnet",
+  claimedName: "Some Token",
+  claimedSymbol: "SOME",
+  mintAuthority: null,
+  freezeAuthority: null,
+  coingecko: liquid,
+};
+
+describe("tokenVerdict", () => {
+  it("verifies Circle's mint on each network", () => {
+    expect(tokenVerdict({ ...base, mint: CIRCLE_USDC_MINT.mainnet }).status).toBe("verified");
+    expect(tokenVerdict({ ...base, network: "devnet", mint: CIRCLE_USDC_MINT.devnet }).status).toBe("verified");
+    // the devnet mint is not USDC on mainnet
+    expect(tokenVerdict({ ...base, mint: CIRCLE_USDC_MINT.devnet }).status).not.toBe("verified");
+  });
+
+  it("flags fake USDC: right symbol, wrong mint", () => {
+    const v = tokenVerdict({ ...base, claimedName: "USD Coin", claimedSymbol: "USDC" });
+    expect(v.status).toBe("scam");
+    expect(v.reasons[0]).toMatch(/different mint/);
+  });
+
+  it("flags a name that is a link", () => {
+    expect(tokenVerdict({ ...base, claimedName: "Claim 500 SOL at sol-rewards.click" }).status).toBe("scam");
+  });
+
+  it("calls a renounced, liquid token known", () => {
+    expect(tokenVerdict(base).status).toBe("known");
+    expect(tokenVerdict({ ...base, mintAuthority: "no", freezeAuthority: "no" }).status).toBe("known");
+  });
+
+  it("does not call a token with an active freeze authority known", () => {
+    const v = tokenVerdict({ ...base, freezeAuthority: "FrZ1111111111111111111111111111111111111111" });
+    expect(v.status).toBe("unknown");
+    expect(v.reasons.join(" ")).toMatch(/freeze/);
+  });
+
+  it("flags a honeypot", () => {
+    const v = tokenVerdict({ ...base, coingecko: { ...liquid, isHoneypot: true } as CoinGeckoView });
+    expect(v.status).toBe("scam");
+    expect(v.reasons[0]).toMatch(/honeypot/);
+  });
+
+  it("is unknown with no data, and says why", () => {
+    const v = tokenVerdict({ ...base, coingecko: { state: "no-data", why: "not-covered" } });
+    expect(v.status).toBe("unknown");
+    expect(v.reasons[0]).toMatch(/mainnet/);
+  });
+
+  it("is unknown when a renounced token has no liquidity", () => {
+    const v = tokenVerdict({ ...base, coingecko: { state: "data", coinId: null, isHoneypot: false, gtVerified: false, liquidityUsd: 40 } });
+    expect(v.status).toBe("unknown");
+  });
+
+  it("is unknown when authorities could not be read", () => {
+    expect(tokenVerdict({ ...base, mintAuthority: undefined }).status).toBe("unknown");
+  });
+});
