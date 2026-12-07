@@ -3,7 +3,7 @@ import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { Keypair, PublicKey, Transaction, TransactionInstruction, type Signer } from "@solana/web3.js";
 import { FailedTransactionMetadata, LiteSVM, type TransactionMetadata } from "litesvm";
-import { DEVNET_MINT, PROGRAM_ID, TOKEN_PROGRAM_ID, eventsFromInnerInstructions, type PocketsEvent } from "../src/index.js";
+import { DEVNET_MINT, PROGRAM_ID, TOKEN_PROGRAM_ID, eventsFromInnerInstructions, type PocketsEvent } from "../src/index";
 
 const here = dirname(fileURLToPath(import.meta.url));
 /** Built by `cargo-build-sbf --manifest-path programs/pockets/Cargo.toml --sbf-out-dir target/deploy` from the repo root. */

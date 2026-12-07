@@ -30,12 +30,15 @@ export class Writer {
     return this.u64(BigInt.asUintN(64, n));
   }
   bool(b: boolean) {
+    // not truthiness: a missing flag (undefined) must not quietly encode as false
+    if (typeof b !== "boolean") throw new Error(`not a boolean: ${String(b)}`);
     return this.u8(b ? 1 : 0);
   }
   /** Fixed-size arrays have no length prefix. */
   u16Array(a: readonly number[], len: number) {
     if (a.length !== len) throw new Error(`expected ${len} entries, got ${a.length}`);
-    a.forEach((x) => this.u16(x));
+    // an index loop, so a hole in a sparse array is refused by u16() instead of skipped
+    for (let i = 0; i < len; i++) this.u16(a[i]!);
     return this;
   }
   u8Array(a: ArrayLike<number>, len: number) {
@@ -92,7 +95,8 @@ export class Reader {
   }
   bytes(n: number) {
     this.need(n);
-    const v = this.data.slice(this.pos, this.pos + n);
+    // a copy: Buffer.slice (what RPC account data is) would share memory with the input
+    const v = Uint8Array.from(this.data.subarray(this.pos, this.pos + n));
     this.pos += n;
     return v;
   }

@@ -5,7 +5,7 @@ import {
   DEVNET_MINT, EVENT_IX_TAG, MAINNET_USDC_MINT, PROGRAM_ID, U64_MAX, decodeEventData, decodeGoal, decodeInvoice, decodeProfile,
   discriminator, eventAuthorityPda, eventFromInstruction, fillGoals, goalPda, instructionDiscriminator, invoicePda, mintFor, openInvoice,
   payInvoice, previewSplit, profilePda, sha256, validSplit, vaultPda,
-} from "../src/index.js";
+} from "../src/index";
 
 const hexOf = (b: Uint8Array) => Buffer.from(b).toString("hex");
 

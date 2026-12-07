@@ -7,8 +7,8 @@ import {
   cancelInvoice, closeGoal, createGoal, decodeGoal, decodeInvoice, decodeProfile, deposit, fundGoal, goalPda, initProfile,
   invoicePda, moveBetween, openInvoice, payInvoice, profilePda, reconcile, releaseGoal, setInvoiceAmount, setSplit, setTargets,
   updateGoal, vaultPda, withdraw, type PocketsEvent,
-} from "../src/index.js";
-import { Chain, USDC } from "./harness.js";
+} from "../src/index";
+import { Chain, USDC } from "./harness";
 
 const U = USDC;
 const SHARES = [4000, 1500, 1000, 500] as const;

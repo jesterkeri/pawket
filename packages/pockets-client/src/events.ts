@@ -1,9 +1,9 @@
 import { PublicKey } from "@solana/web3.js";
 import bs58 from "bs58";
-import { Reader } from "./borsh.js";
-import { PROGRAM_ID } from "./constants.js";
-import { eventAuthorityPda } from "./pda.js";
-import { discriminator } from "./sha256.js";
+import { Reader } from "./borsh";
+import { PROGRAM_ID } from "./constants";
+import { eventAuthorityPda } from "./pda";
+import { discriminator } from "./sha256";
 
 type Four = [number, number, number, number];
 
@@ -112,12 +112,15 @@ export interface CompiledInner {
  */
 export function eventsFromInnerInstructions(inner: readonly CompiledInner[], accountKeys: readonly PublicKey[], programId = PROGRAM_ID): PocketsEvent[] {
   const out: PocketsEvent[] = [];
+  const authority = eventAuthorityPda(programId)[0];
   for (const group of inner) {
     for (const ix of group.instructions) {
       const pid = accountKeys[ix.programIdIndex];
-      if (!pid) continue;
+      // Skip everything but this program's event CPI (one account: the event authority) before decoding
+      // anything: other instructions' data can be large and is not ours to read.
+      if (!pid || !pid.equals(programId) || ix.accounts.length !== 1) continue;
       const accounts = ix.accounts.map((i) => accountKeys[i]);
-      if (accounts.some((a) => !a)) continue;
+      if (!accounts[0] || !accounts[0].equals(authority)) continue;
       const data = typeof ix.data === "string" ? bs58.decode(ix.data) : ix.data;
       const ev = eventFromInstruction({ programId: pid, accounts: accounts as PublicKey[], data }, programId);
       if (ev) out.push(ev);

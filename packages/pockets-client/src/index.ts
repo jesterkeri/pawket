@@ -1,7 +1,7 @@
-export * from "./constants.js";
-export * from "./pda.js";
-export * from "./instructions.js";
-export * from "./accounts.js";
-export * from "./events.js";
-export * from "./split.js";
-export { sha256, discriminator } from "./sha256.js";
+export * from "./constants";
+export * from "./pda";
+export * from "./instructions";
+export * from "./accounts";
+export * from "./events";
+export * from "./split";
+export { sha256, discriminator } from "./sha256";

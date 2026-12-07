@@ -1,8 +1,8 @@
 import { PublicKey, SystemProgram, TransactionInstruction } from "@solana/web3.js";
-import { Writer } from "./borsh.js";
-import { FUNDED, PROGRAM_ID, mintFor, type Cluster } from "./constants.js";
-import { eventAuthorityPda, goalPda, invoicePda, profilePda, vaultPda } from "./pda.js";
-import { discriminator } from "./sha256.js";
+import { Writer } from "./borsh";
+import { FUNDED, PROGRAM_ID, mintFor, type Cluster } from "./constants";
+import { eventAuthorityPda, goalPda, invoicePda, profilePda, vaultPda } from "./pda";
+import { discriminator } from "./sha256";
 
 export const TOKEN_PROGRAM_ID = new PublicKey("TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA");
 export const ASSOCIATED_TOKEN_PROGRAM_ID = new PublicKey("ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL");
@@ -64,6 +64,9 @@ function payInKeys(payer: PublicKey, payerToken: PublicKey, profileOwner: Public
 
 /** Goals as writable remaining accounts, in goal id order. Required by split payments. */
 function goalMetas(profile: PublicKey, goalIds: readonly number[], programId: PublicKey): Meta[] {
+  for (let i = 0; i < goalIds.length; i++) {
+    if (!(i in goalIds)) throw new Error("goalIds must not have holes");
+  }
   for (let i = 1; i < goalIds.length; i++) {
     if (goalIds[i]! <= goalIds[i - 1]!) throw new Error("goalIds must be strictly increasing");
   }
