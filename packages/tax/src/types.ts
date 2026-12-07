@@ -16,7 +16,7 @@ export type LedgerEntry = {
   direction: "in" | "out";
   kind: "income" | "own_transfer" | "cashout" | "split_internal" | "refund" | "other";
   asset: string;
-  amount: string; // decimal, up to 7 dp
+  amount: string; // decimal, up to 6 dp (Solana USDC)
   fx: { statutory: FxQuote | null; economic: FxQuote | null };
 };
 

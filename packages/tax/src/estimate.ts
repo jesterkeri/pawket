@@ -573,7 +573,7 @@ function estimateChecked(input: EstimateInput, rulesOverride?: Rules): EstimateR
     informational.push({
       kind: "declared_income",
       id: rules.virtualAssetIncome.id,
-      message: `N${formatKobo(otherKobo)} of your income was declared by you and was not verified on chain. It is included in the total.`,
+      message: `${rules.currency} ${formatKobo(otherKobo)} of your income was declared by you and was not verified on chain. It is included in the total.`,
     });
   }
 
@@ -619,7 +619,7 @@ function estimateChecked(input: EstimateInput, rulesOverride?: Rules): EstimateR
     message: `Converting tokens to naira, or naira to tokens, may attract stamp duty (borne by the transferee) at ${formatRatio(
       parseDec(rules.stampDuty.rate).n * 100n,
       10n ** BigInt(parseDec(rules.stampDuty.rate).scale),
-      2,
+      pctDp(rules.stampDuty.rate),
     )}%. It is not included in the tax total.`,
   });
   usedSources.push(toSource(rules.stampDuty));
@@ -652,6 +652,11 @@ function estimateChecked(input: EstimateInput, rulesOverride?: Rules): EstimateR
  * the duty, and on a cash-out that is the buyer, not the user. Decided by
  * Joshua on 2026-11-25 after review.
  */
+/** Decimal places that show a rate as a percent exactly: at least 2, more if the rate needs them. */
+function pctDp(rate: string): number {
+  return Math.max(2, parseDec(rate).scale - 2);
+}
+
 export function stampDutyNotice(rules: Rules): {
   status: "requires_review";
   ratePct: string;
@@ -661,7 +666,7 @@ export function stampDutyNotice(rules: Rules): {
   source: SourceRef;
 } {
   const r = parseDec(rules.stampDuty.rate);
-  const ratePct = formatRatio(r.n * 100n, 10n ** BigInt(r.scale), 2);
+  const ratePct = formatRatio(r.n * 100n, 10n ** BigInt(r.scale), pctDp(rules.stampDuty.rate));
   return {
     status: "requires_review",
     ratePct,
