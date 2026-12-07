@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { CIRCLE_USDC_MINT, tokenVerdict, type CoinGeckoView, type VerdictInput } from "../src/lib/live/verdict";
+import { CIRCLE_USDC_MINT, TETHER_USDT_MINT, tokenVerdict, type CoinGeckoView, type VerdictInput } from "../src/lib/live/verdict";
 
 const liquid: CoinGeckoView = { state: "data", coinId: "some", isHoneypot: false, gtVerified: true, liquidityUsd: 250_000 };
 const base: VerdictInput = {
@@ -60,5 +60,18 @@ describe("tokenVerdict", () => {
 
   it("is unknown when authorities could not be read", () => {
     expect(tokenVerdict({ ...base, mintAuthority: undefined }).status).toBe("unknown");
+  });
+});
+
+describe("tokenVerdict: USDT and the approved wording", () => {
+  it("verifies Tether's USDT by its mint, even with its freeze authority", () => {
+    const v = tokenVerdict({ ...base, mint: TETHER_USDT_MINT.mainnet!, claimedSymbol: "USDT", freezeAuthority: "Q6XprfkF8RQQKoQVG33xT88H7wi8Uk1B1CC7YAs69Gi" });
+    expect(v.status).toBe("verified");
+  });
+
+  it("flags fake USDT, and uses the approved headline for each kind of scam", () => {
+    expect(tokenVerdict({ ...base, claimedSymbol: "USDT" }).line).toBe("Looks like USDT, but it isn’t Tether’s.");
+    expect(tokenVerdict({ ...base, claimedSymbol: "USDC" }).line).toBe("Looks like USDC, but it isn’t Circle’s.");
+    expect(tokenVerdict({ ...base, claimedName: "Claim 500 SOL at sol-rewards.click" }).line).toBe("Its name is a link: a common trick to empty wallets.");
   });
 });

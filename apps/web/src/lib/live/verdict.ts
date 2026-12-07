@@ -9,6 +9,12 @@ export const CIRCLE_USDC_MINT = {
 } as const;
 export type Network = keyof typeof CIRCLE_USDC_MINT;
 
+/** Tether's USDT mint. Pawket accepts USDT for payments; it keeps a freeze authority,
+ *  so it is verified by its mint, like USDC. No official devnet USDT exists. */
+export const TETHER_USDT_MINT: Partial<Record<Network, string>> = {
+  mainnet: "Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB",
+};
+
 /** Least top-pool liquidity, in US dollars, for a token to count as traded. */
 export const MIN_LIQUIDITY_USD = 10_000;
 
@@ -45,19 +51,31 @@ export function tokenVerdict(t: VerdictInput): Verdict {
   if (t.mint === CIRCLE_USDC_MINT[t.network]) {
     return { status: "verified", line: "Circle’s USDC, the verified mint. Your pockets hold this.", reasons: [] };
   }
+  if (t.mint === TETHER_USDT_MINT[t.network]) {
+    return { status: "verified", line: "Tether’s USDT, the verified mint.", reasons: [] };
+  }
 
   const text = `${t.claimedName ?? ""} ${t.claimedSymbol ?? ""}`;
+  // The line is the first reason's headline, in the wording approved for the Your wallet page.
   const scam: string[] = [];
+  let line = "";
+  const flag = (headline: string, reason: string) => {
+    if (!line) line = headline;
+    scam.push(reason);
+  };
   if (/\busdc\b|\busd coin\b/i.test(text)) {
-    scam.push("Same name or symbol as USDC, but a different mint. Only Circle’s mint is real USDC");
+    flag("Looks like USDC, but it isn’t Circle’s.", "Same name or symbol as USDC, but a different mint");
   }
-  if (LINKISH.test(text)) scam.push("Its name is a link or tells you to claim something, a common trick to empty wallets");
+  if (/\busdt\b|\btether\b/i.test(text)) {
+    flag("Looks like USDT, but it isn’t Tether’s.", "Same name or symbol as USDT, but a different mint");
+  }
+  if (LINKISH.test(text)) {
+    flag("Its name is a link: a common trick to empty wallets.", "The name sends you to a website or tells you to claim something");
+  }
   if (t.coingecko.state === "data" && t.coingecko.isHoneypot === true) {
-    scam.push("CoinGecko flags it as a honeypot: you can buy it but not sell it");
+    flag("CoinGecko flags it as a honeypot: you can buy it but not sell it.", "CoinGecko flags it as a honeypot");
   }
-  if (scam.length > 0) {
-    return { status: "scam", line: "Pawket thinks this is a scam token. Don’t open, sign or swap it.", reasons: scam };
-  }
+  if (scam.length > 0) return { status: "scam", line, reasons: scam };
 
   const cg = t.coingecko;
   const why: string[] = [];
