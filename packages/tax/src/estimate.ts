@@ -380,8 +380,8 @@ function estimateChecked(input: EstimateInput, rulesOverride?: Rules): EstimateR
   const paymentKeys = new Map<string, string>();
   for (const e of input.entries) {
     if (e.kind !== "income") continue;
-    // Compare the amount as a number (10000 = 10000.0) and the hash ignoring
-    // hex case, so formatting cannot hide a duplicate.
+    // Compare the amount as a number (10000 = 10000.0) and the hash without its surrounding
+    // spaces, so formatting cannot hide a duplicate. Case counts: Solana signatures are case-sensitive.
     const k = JSON.stringify([e.accountId, String(e.txHash).trim(), e.asset, canonicalAmount(e.amount)]);
     const first = paymentKeys.get(k);
     if (first !== undefined) {
