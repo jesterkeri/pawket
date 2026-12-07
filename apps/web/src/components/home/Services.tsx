@@ -7,7 +7,7 @@ import { DebtFeature } from "@/components/features/DebtFeature";
 import { ReferFeature } from "@/components/features/ReferFeature";
 import { openReceive } from "@/components/receive/ReceiveSheet";
 import { Sheet } from "@/components/ui/Sheet";
-import { Calculator, Calendar, CreditCard, Debt, Gift, Lock, Piggy, QrCode, Send, Shield, TrendUp } from "@/components/ui/icons";
+import { Calculator, Calendar, CreditCard, Debt, Gift, Lock, Piggy, QrCode, Send, Shield, TrendUp, Wallet } from "@/components/ui/icons";
 import { isOn, type FeatureKey } from "@/lib/features";
 
 /* Services on Home, after OPay's grid (Joshua, 6 Dec): one row (more icons on wider screens), "send, receive, escrow and debts there
@@ -40,12 +40,13 @@ const ALL: Record<string, Tile> = {
   referrals: { key: "referrals", label: "Referrals", Icon: Gift, well: quiet, sheet: "referrals", feature: "referrals" },
   afford: { key: "afford", label: "Afford it?", Icon: Calculator, well: quiet, href: "/afford" },
   card: { key: "card", label: "Card", Icon: CreditCard, well: quiet, sheet: "card", feature: "card" },
+  wallet: { key: "wallet", label: "Your wallet", Icon: Wallet, well: quiet, href: "/wallet" }, // token check (Joshua, 7 Dec)
 };
 const ROW = ["send", "receive", "escrow", "debts", "savings", "yield", "bills"];
 /* responsive to the card's own width: phones show 4 + More, wider cards up to 7 + More */
 const SHOW = ["", "", "", "", "hidden @[26rem]:block", "hidden @[32rem]:block", "hidden @[38rem]:block"];
 // "Can I afford this?" lives in the + menu and the sidebar, not here (Joshua, 7 Dec)
-const MORE = ["send", "receive", "escrow", "debts", "bills", "savings", "yield", "referrals", "card"];
+const MORE = ["send", "receive", "escrow", "debts", "bills", "savings", "yield", "referrals", "card", "wallet"];
 
 const MoreIcon = ({ size = 22 }: { size?: number }) => (
   <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden fill="currentColor">
