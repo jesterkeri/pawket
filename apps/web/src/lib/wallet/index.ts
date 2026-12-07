@@ -1,0 +1,94 @@
+// Passkey wallet for Pawket, on Solana devnet, via LazorKit (embedded mode).
+// Client-side only: every function loads the SDK on first call, so nothing here runs during SSR.
+// The user's address is the smart wallet's VAULT (the account that holds the funds and signs
+// as `owner` when LazorKit executes an instruction for it). No seed phrase or user key exists.
+import type { TransactionInstruction } from "@solana/web3.js";
+import { fail } from "./errors";
+import type { SendResult, WalletResult } from "./types";
+
+export type { SendResult, WalletResult } from "./types";
+
+type Core = typeof import("@lazorkit/wallet/core");
+type Client = import("@lazorkit/wallet/core").LazorkitClient;
+
+// "create" lets the SDK make a new passkey if the user has none here; "connect" never does.
+let intent: "create" | "connect" = "connect";
+let loaded: Promise<{ core: Core; client: Client }> | null = null;
+
+function setup() {
+  if (typeof window === "undefined") throw new Error("The wallet only runs in the browser.");
+  loaded ??= import("@lazorkit/wallet/core").then((core) => {
+    const relayer = process.env.NEXT_PUBLIC_RELAYER_URL;
+    const base = core.builtinEmbeddedUi();
+    const client = core.createLazorkitClient({
+      mode: "embedded",
+      // Permanent: every passkey and wallet is bound to it. Never derive it from location.
+      rpId: process.env.NEXT_PUBLIC_WALLET_RP_ID || "localhost",
+      appName: "Pawket",
+      cluster: "devnet",
+      rpcUrl: process.env.NEXT_PUBLIC_SOLANA_RPC_URL || "https://api.devnet.solana.com",
+      // Left out, the SDK uses LazorKit's devnet relayer. Set it to use our own fee payer.
+      ...(relayer ? { paymasterConfig: { paymasterUrl: relayer } } : {}),
+      // Pawket shows its own review screen, so skip the SDK's.
+      confirm: false,
+      ui: {
+        progress: (step) => base.progress(step),
+        chooseWallet: (choices) => base.chooseWallet(choices),
+        reviewTransaction: (review) => base.reviewTransaction(review),
+        close: () => base.close(),
+        // No passkey found: create one only when the caller asked for a new wallet, and never
+        // loop: after a failed wallet creation, stop and let the caller show the error.
+        noPasskey: async (ctx) =>
+          intent === "create" && !ctx.notice
+            ? { action: "create", name: ctx.suggestedName }
+            : { action: "not-now" },
+      },
+    });
+    return { core, client };
+  });
+  return loaded;
+}
+
+async function run(wanted: "create" | "connect"): Promise<WalletResult> {
+  let ctx;
+  try {
+    ctx = await setup();
+  } catch (e) {
+    return { ok: false, reason: e instanceof Error ? e.message : "The wallet could not start." };
+  }
+  intent = wanted;
+  try {
+    const wallet = await ctx.client.connect();
+    const address = wallet.vaultPda ?? ctx.client.getState().address;
+    if (!address) return { ok: false, reason: "Your wallet was made but its address could not be read. Try again." };
+    return { ok: true, address };
+  } catch (e) {
+    return fail(ctx.core, e);
+  }
+}
+
+/** First sign-in on this device: asks for a passkey and creates the wallet if none exists. */
+export const createWallet = (): Promise<WalletResult> => run("create");
+
+/** Returning user: signs in with an existing passkey. Never creates a new one. */
+export const connectWallet = (): Promise<WalletResult> => run("connect");
+
+/**
+ * Executes `instructions` from the user's smart wallet. One passkey prompt; fees are paid by the
+ * relayer. Instructions that need the user as `owner: Signer` must name the vault address
+ * (the address returned above) as that signer.
+ */
+export async function signAndSend(instructions: TransactionInstruction[]): Promise<SendResult> {
+  let ctx;
+  try {
+    ctx = await setup();
+  } catch (e) {
+    return { ok: false, reason: e instanceof Error ? e.message : "The wallet could not start." };
+  }
+  try {
+    const signature = await ctx.client.signAndSend({ instructions });
+    return { ok: true, signature };
+  } catch (e) {
+    return fail(ctx.core, e);
+  }
+}
