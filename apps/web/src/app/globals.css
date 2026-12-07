@@ -2905,6 +2905,95 @@ body {
   100% { transform: none; }
 }
 
+/* freeing (Debts): Pawket holds a short chain by its end links and pulls; the middle (amber) link
+   strains, snaps with a little spark, and the two ends come apart; a pleased squint, then the chain is
+   whole again for the next go. At night it dozes holding the chain. */
+.cat-paws .cat-chain-snap {
+  opacity: 0;
+}
+.cat-paws .cat-chain-mid {
+  transform-box: fill-box;
+  transform-origin: 50% 50%;
+}
+.cat-paws[data-prop="chain"] .cat-paw-l {
+  transform: translate(13px, 3px);
+}
+.cat-paws[data-prop="chain"] .cat-paw-r {
+  transform: translate(-13px, 3px);
+}
+.cat-paws[data-mood="freeing"] .cat-chain-l,
+.cat-paws[data-mood="freeing"] .cat-paw-l {
+  animation: cat-chain-l 5s var(--ease-standard) infinite;
+}
+.cat-paws[data-mood="freeing"] .cat-chain-r,
+.cat-paws[data-mood="freeing"] .cat-paw-r {
+  animation: cat-chain-r 5s var(--ease-standard) infinite;
+}
+.cat-paws[data-mood="freeing"] .cat-chain-mid {
+  animation: cat-chain-mid 5s var(--ease-standard) infinite;
+}
+.cat-paws[data-mood="freeing"] .cat-chain-snap {
+  animation: cat-chain-snap 5s infinite;
+}
+.cat[data-mood="freeing"] .cat-eyes {
+  animation: cat-send-eyes 5s infinite;
+}
+.cat[data-mood="freeing"] .cat-happy {
+  animation: cat-send-happy 5s infinite;
+}
+.cat[data-mood="freeing"] .cat-head {
+  animation: cat-free-head 5s var(--ease-standard) infinite;
+}
+/* the paws and end links pull out a little, strain, then fly apart when the link snaps */
+@keyframes cat-chain-l {
+  0%,
+  10% { translate: 0 0; }
+  22% { translate: -2px 0; }
+  26% { translate: -1px 0; }
+  30% { translate: -2.5px 0; }
+  38% { translate: -9px 1px; }
+  84% { translate: -9px 1px; }
+  94%,
+  100% { translate: 0 0; }
+}
+@keyframes cat-chain-r {
+  0%,
+  10% { translate: 0 0; }
+  22% { translate: 2px 0; }
+  26% { translate: 1px 0; }
+  30% { translate: 2.5px 0; }
+  38% { translate: 9px 1px; }
+  84% { translate: 9px 1px; }
+  94%,
+  100% { translate: 0 0; }
+}
+@keyframes cat-chain-mid {
+  0%,
+  10% { transform: none; opacity: 1; }
+  30% { transform: scaleX(1.25) scaleY(0.8); opacity: 1; }
+  34% { transform: scaleX(1.4) scaleY(0.6); opacity: 0; }
+  86% { transform: scale(0.6); opacity: 0; }
+  94%,
+  100% { transform: none; opacity: 1; }
+}
+@keyframes cat-chain-snap {
+  0%,
+  31% { opacity: 0; }
+  33%,
+  40% { opacity: 1; }
+  46%,
+  100% { opacity: 0; }
+}
+@keyframes cat-free-head {
+  0%,
+  10% { transform: none; }
+  28% { transform: translateY(1.5px); }
+  36% { transform: none; }
+  44% { transform: translateY(-4px); }
+  52%,
+  100% { transform: none; }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .cat *,
   .cat-paws * {

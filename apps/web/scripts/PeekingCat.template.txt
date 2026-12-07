@@ -27,7 +27,7 @@ function Pencil({ id }: { id: string }) {
   );
 }
 
-/** prop: the page's object the cat keeps holding while it dozes or yawns ("bill", "coin", "lens", "mirror", "pencil", "stamp", "padlock", "sprout", "calculator", "pie", "plane", "book", "hourglass", "jars", "testcoin").
+/** prop: the page's object the cat keeps holding while it dozes or yawns ("bill", "coin", "lens", "mirror", "pencil", "stamp", "padlock", "sprout", "calculator", "pie", "plane", "book", "hourglass", "jars", "testcoin", "chain").
  *  pet: draw this animal instead of the user's choice (the picker shows them all). */
 type Props = { className?: string; style?: CSSProperties; mood?: CatMood; prop?: string; pet?: PetId };
 
@@ -249,6 +249,30 @@ export function CatPaws({ className = "", style, mood = "peek", prop, pet }: Pro
       aria-hidden
     >
       <Pencil id={id} />
+      {/* Debts: a short chain held between the paws; Pawket pulls and the middle link breaks */}
+      {prop === "chain" && (
+        <g className="cat-chain" fill="none" strokeLinecap="round">
+          <g className="cat-chain-l">
+            <rect x={52} y={7} width={14} height={9} rx={4.5} stroke="var(--pc-line)" strokeWidth={4} />
+            <rect x={52} y={7} width={14} height={9} rx={4.5} stroke="#c4c7d0" strokeWidth={2} />
+            <path d="M64 11.5 H70" stroke="var(--pc-line)" strokeWidth={4} />
+            <path d="M64 11.5 H70" stroke="#c4c7d0" strokeWidth={2} />
+          </g>
+          <g className="cat-chain-r">
+            <path d="M80 11.5 H86" stroke="var(--pc-line)" strokeWidth={4} />
+            <path d="M80 11.5 H86" stroke="#c4c7d0" strokeWidth={2} />
+            <rect x={84} y={7} width={14} height={9} rx={4.5} stroke="var(--pc-line)" strokeWidth={4} />
+            <rect x={84} y={7} width={14} height={9} rx={4.5} stroke="#c4c7d0" strokeWidth={2} />
+          </g>
+          <g className="cat-chain-mid">
+            <rect x={68} y={7.5} width={14} height={8} rx={4} stroke="var(--pc-line)" strokeWidth={4} />
+            <rect x={68} y={7.5} width={14} height={8} rx={4} stroke="var(--amber)" strokeWidth={2} />
+          </g>
+          <g className="cat-chain-snap" stroke="var(--amber)" strokeWidth={1.6}>
+            <path d="M75 4 V0.5 M71 5 L68.6 2.6 M79 5 L81.4 2.6" />
+          </g>
+        </g>
+      )}
       {/* Wallet: a coin Pawket lifts to its mouth and bites to test it; a tick says it's real */}
       {prop === "testcoin" && (
         <g className="cat-test">

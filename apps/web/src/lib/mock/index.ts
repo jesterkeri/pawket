@@ -1539,6 +1539,76 @@ export async function getSendPage(opts: { state?: HomeState } = {}): Promise<Sen
   };
 }
 
+/* ---------------------------------------------------------------------- Debts */
+// Debt management (FRONTEND_SCOPE, LOCKED for the hackathon): what you owe, a plan to clear it a bit at a
+// time, the debt-free date, and what paying a little more would change. Sample numbers only.
+
+export type Debt = {
+  id: string;
+  name: string;
+  to: string;
+  kind: "loan" | "person" | "instalments";
+  totalLocal: number;
+  leftLocal: number;
+  monthlyLocal: number;
+  monthlyRate: number; // interest per month on what's left, 0 for none
+  nextDue: string | null;
+};
+export type DebtsPage = { currency: CurrencyCode; rate: number; debts: Debt[]; today: string };
+export type DebtPlan = { months: number; date: string; interestLocal: number; order: string[] };
+
+export async function getDebts(opts: { state?: HomeState } = {}): Promise<DebtsPage> {
+  await wait(600);
+  if (opts.state === "error") throw new Error("We couldn’t load your debts just now.");
+  return {
+    currency: "NGN",
+    rate: 1612.4,
+    today: "2026-12-07",
+    debts:
+      opts.state === "new"
+        ? []
+        : [
+            { id: "debt_laptop", name: "Laptop loan", to: "A lender", kind: "loan", totalLocal: 700000, leftLocal: 420000, monthlyLocal: 70000, monthlyRate: 0.035, nextDue: "2026-12-15" },
+            { id: "debt_phone", name: "Phone on instalments", to: "The phone shop", kind: "instalments", totalLocal: 240000, leftLocal: 160000, monthlyLocal: 40000, monthlyRate: 0, nextDue: "2026-12-20" },
+            { id: "debt_tunde", name: "Owe Tunde", to: "Tunde Bakare", kind: "person", totalLocal: 80000, leftLocal: 50000, monthlyLocal: 25000, monthlyRate: 0, nextDue: null },
+          ],
+  };
+}
+
+/** Month by month: each debt gets its own payment, plus any extra goes to one debt first
+ *  ("cost" = highest interest first, "small" = smallest first); a cleared debt's payment rolls on. */
+export function debtPlan(debts: Debt[], extraLocal: number, first: "cost" | "small", today = "2026-12-07"): DebtPlan {
+  const left = Object.fromEntries(debts.map((d) => [d.id, d.leftLocal]));
+  const order = [...debts].sort((a, b) => (first === "cost" ? b.monthlyRate - a.monthlyRate || a.leftLocal - b.leftLocal : a.leftLocal - b.leftLocal)).map((d) => d.id);
+  let interest = 0;
+  let months = 0;
+  while (Object.values(left).some((v) => v > 0.5) && months < 240) {
+    months++;
+    let pot = extraLocal;
+    for (const d of debts) {
+      if (left[d.id] <= 0) {
+        pot += d.monthlyLocal;
+        continue;
+      }
+      const i = left[d.id] * d.monthlyRate;
+      interest += i;
+      left[d.id] += i;
+      const pay = Math.min(d.monthlyLocal, left[d.id]);
+      left[d.id] -= pay;
+      pot += d.monthlyLocal - pay;
+    }
+    for (const id of order) {
+      if (pot <= 0) break;
+      const pay = Math.min(pot, left[id]);
+      left[id] -= pay;
+      pot -= pay;
+    }
+  }
+  const d = new Date(`${today}T12:00:00Z`);
+  d.setUTCMonth(d.getUTCMonth() + months);
+  return { months, date: d.toISOString().slice(0, 10), interestLocal: Math.round(interest), order };
+}
+
 /* --------------------------------------------------------------------- Wallet */
 // Token safety + scam-token flag for the user's own wallet (FRONTEND_REFRESH_BRIEF #14 "Wallet notice":
 // "We don't recognise this token. Don't interact with it."). Every token in the wallet is checked

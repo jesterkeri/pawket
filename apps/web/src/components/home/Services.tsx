@@ -33,7 +33,7 @@ const ALL: Record<string, Tile> = {
   send: { key: "send", label: "Send", Icon: Send, well: quiet, href: "/send" },
   receive: { key: "receive", label: "Receive", Icon: QrCode, well: quiet, run: openReceive },
   escrow: { key: "escrow", label: "Escrow", Icon: Shield, well: quiet, href: "/escrow", feature: "escrow" },
-  debts: { key: "debts", label: "Debts", Icon: Debt, well: quiet, sheet: "debts", feature: "debts" },
+  debts: { key: "debts", label: "Debts", Icon: Debt, well: quiet, href: "/debts", feature: "debts" },
   bills: { key: "bills", label: "Bills", Icon: Calendar, well: quiet, href: "/bills" },
   savings: { key: "savings", label: "Savings", Icon: Piggy, well: quiet, href: "/goals" },
   yield: { key: "yield", label: "Yield", Icon: TrendUp, well: quiet, href: "/yield", feature: "yield" },
