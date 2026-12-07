@@ -105,8 +105,8 @@ pub mod pockets {
         Ok(())
     }
 
-    /// Anyone pays an open invoice, once, for exactly its amount. The owner's goals that
-    /// should fill go in remaining_accounts, writable, in goal id order.
+    /// Anyone pays an open invoice, once, for exactly its amount. Every one of the owner's goals
+    /// goes in remaining_accounts, writable, in goal id order.
     pub fn pay_invoice<'info>(ctx: Context<'info, PayInvoice<'info>>, amount: u64) -> Result<()> {
         let inv = &mut ctx.accounts.invoice;
         require!(inv.status == INVOICE_OPEN, PocketsError::InvoiceNotOpen);
@@ -132,7 +132,7 @@ pub mod pockets {
     /// The owner moves money out of a pocket to a token account whose authority is the owner's
     /// address. Sending to someone else is this plus an ordinary token transfer, signed
     /// together. For a smart-wallet owner, the money is spendable only if that wallet can sign
-    /// token transfers (LazorKit can; see the README's trust model).
+    /// token transfers; see the README's trust model for what is and is not tested.
     pub fn withdraw(ctx: Context<Withdraw>, pocket: u8, amount: u64) -> Result<()> {
         require!(amount > 0, PocketsError::ZeroAmount);
         let pocket = pocket as usize;
@@ -500,6 +500,7 @@ pub struct PaymentSplit {
     pub goal_fills: Vec<GoalFill>,
 }
 
+/// One goal's part of a payment's Goals share (they add up to PaymentSplit.goals).
 #[derive(AnchorSerialize, AnchorDeserialize, Clone, Debug, PartialEq, Eq)]
 pub struct GoalFill {
     pub goal: u32,
@@ -561,7 +562,6 @@ pub struct GoalMoved {
     pub into_goal: bool,
 }
 
-/// One goal's part of a payment's Goals share (they add up to PaymentSplit.goals).
 #[event]
 pub struct GoalClosed {
     pub profile: Pubkey,

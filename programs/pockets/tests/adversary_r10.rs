@@ -283,21 +283,24 @@ fn random_payments_match_the_spec_model() {
         let mut gsaved = vec![0u64; goals.len()];
         let mut bal = [0u64; 5];
         let mut next_id = 0u8;
+        // Shares and targets in force, tracked from what the test sends, never read back.
+        let (mut mshares, mut mbills, mut mbuffer) = (SHARES, u64::MAX, u64::MAX);
         for _ in 0..25 {
             if r.below(4) == 0 {
                 let (b, f) = (if r.below(2) == 0 { u64::MAX } else { r.below(100) * USDC }, if r.below(2) == 0 { u64::MAX } else { r.below(100) * USDC });
+                (mbills, mbuffer) = (b, f);
                 t.owner_ix(ix::SetTargets { bills: b, buffer: f }.data(), acc::OwnerOnly { owner: t.owner.pubkey(), profile: t.profile, event_authority: event_authority(), program: pockets::ID }.to_account_metas(None)).unwrap();
             }
             if r.below(4) == 0 {
                 let s = shares(&mut r);
+                mshares = s;
                 t.owner_ix(ix::SetSplit { shares_bps: s, order: ORDER }.data(), acc::OwnerOnly { owner: t.owner.pubkey(), profile: t.profile, event_authority: event_authority(), program: pockets::ID }.to_account_metas(None)).unwrap();
             }
-            let p = t.profile();
             let amount = 1 + r.below(300_000_000);
             let inv_shares = if r.below(2) == 0 { Some(shares(&mut r)) } else { None };
             let use_inv = r.below(2) == 0;
-            let s = if use_inv { inv_shares.unwrap_or(p.shares_bps) } else { p.shares_bps };
-            let rooms = [p.targets[0].saturating_sub(bal[0]), u64::MAX, gtarget.iter().zip(&gsaved).map(|(g, s)| g - s).sum::<u64>(), p.targets[3].saturating_sub(bal[3])];
+            let s = if use_inv { inv_shares.unwrap_or(mshares) } else { mshares };
+            let rooms = [mbills.saturating_sub(bal[0]), u64::MAX, gtarget.iter().zip(&gsaved).map(|(g, s)| g - s).sum::<u64>(), mbuffer.saturating_sub(bal[3])];
             let mut parts = [0u64; 4];
             for i in 0..4 { parts[i] = ((amount as u128 * s[i] as u128 / 10_000) as u64).min(rooms[i]); }
             let spend = amount - parts.iter().sum::<u64>();
