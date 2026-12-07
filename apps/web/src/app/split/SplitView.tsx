@@ -19,7 +19,8 @@ import { MoneyProvider, useMoney } from "@/components/ui/money";
 import { getSplit, mockSaveFundingOrder, mockSaveSplit, POCKET_INFO, type FundedPocket, type HomeState, type PocketKind, type SplitPage } from "@/lib/mock";
 
 /* Split (Joshua, 6 Dec: the split lives under Money, and Tax keeps its own share). Every payment is
-   shared out: each pocket takes its share in the order the user set, and Spend gets what's left.
+   shared out: each pocket takes its own share, and Spend gets what's left. The order is only how the
+   pockets are listed (Joshua, 7 Dec: the pockets program splits by share, never by order).
    One place to change all of it; the Tax page links here and keeps a shortcut for its own share. */
 
 type Shares = Record<PocketKind, number>;
@@ -54,7 +55,7 @@ function Hero({ d, onChange }: { d: SplitPage; onChange: () => void }) {
     <section className="hero rounded-[28px] p-6 lg:p-7" aria-label="Your split">
       <p className="text-[15px] font-medium text-on-tux-muted">Out of every payment</p>
       <p className="num mt-3 text-[clamp(2.4rem,11vw,3.25rem)] font-light leading-none tracking-[-0.05em]">{spend}%</p>
-      <p className="mt-2 text-[13px] text-on-tux-muted">is yours to spend. The other {100 - spend}% fills your pockets first, in your order.</p>
+      <p className="mt-2 text-[13px] text-on-tux-muted">is yours to spend. The other {100 - spend}% goes to your pockets, each its own share.</p>
       <div className="mt-5">
         <SplitBar shares={d.shares} order={d.order} />
       </div>
@@ -135,7 +136,7 @@ function TryPayment({ d }: { d: SplitPage }) {
   );
 }
 
-/* the order the pockets fill in (moved here from Me) */
+/* the order the pockets are listed in (moved here from Me) */
 function Order({ d, fail, onSaved }: { d: SplitPage; fail: boolean; onSaved: (o: FundedPocket[]) => void }) {
   const [draft, setDraft] = useState(d.order);
   const [busy, setBusy] = useState(false);
@@ -153,9 +154,9 @@ function Order({ d, fail, onSaved }: { d: SplitPage; fail: boolean; onSaved: (o:
     } else setErr(r.reason);
   };
   return (
-    <section id="order" className="enter scroll-mt-24" style={{ "--i": 3 } as React.CSSProperties} aria-label="The order they fill">
-      <h2 className="px-1 text-[22px] font-normal tracking-[-0.02em]">The order they fill</h2>
-      <p className="mb-2.5 mt-1 px-1 text-[13.5px] leading-snug text-muted">When money comes in, the pockets take their shares in this order, top first. Spend always comes last.</p>
+    <section id="order" className="enter scroll-mt-24" style={{ "--i": 3 } as React.CSSProperties} aria-label="The order you see them in">
+      <h2 className="px-1 text-[22px] font-normal tracking-[-0.02em]">The order you see them in</h2>
+      <p className="mb-2.5 mt-1 px-1 text-[13.5px] leading-snug text-muted">Each pocket takes its own share of every payment, so this order doesn’t change the split. It’s how your pockets are listed. Spend always comes last.</p>
       <OrderContent
         order={draft}
         onChange={(o) => {
@@ -170,7 +171,7 @@ function Order({ d, fail, onSaved }: { d: SplitPage; fail: boolean; onSaved: (o:
       )}
       {saved && !changed && (
         <p className="mt-3 flex items-center gap-2 px-1 text-[13.5px] font-medium" role="status">
-          <CheckCircle on /> Saved. Your next payment fills in this order.
+          <CheckCircle on /> Saved. Your pockets now show in this order.
         </p>
       )}
       {changed && (
