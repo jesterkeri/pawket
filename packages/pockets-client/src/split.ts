@@ -1,4 +1,4 @@
-import { BPS, FUNDED } from "./constants.js";
+import { BPS, FUNDED } from "./constants";
 
 export interface SplitPreview {
   /** Bills, Tax, Goals, Buffer. */

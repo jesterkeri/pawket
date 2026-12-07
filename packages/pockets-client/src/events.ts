@@ -1,9 +1,9 @@
 import { PublicKey } from "@solana/web3.js";
 import bs58 from "bs58";
-import { Reader } from "./borsh.js";
-import { PROGRAM_ID } from "./constants.js";
-import { eventAuthorityPda } from "./pda.js";
-import { discriminator } from "./sha256.js";
+import { Reader } from "./borsh";
+import { PROGRAM_ID } from "./constants";
+import { eventAuthorityPda } from "./pda";
+import { discriminator } from "./sha256";
 
 type Four = [number, number, number, number];
 
@@ -115,7 +115,8 @@ export function eventsFromInnerInstructions(inner: readonly CompiledInner[], acc
   for (const group of inner) {
     for (const ix of group.instructions) {
       const pid = accountKeys[ix.programIdIndex];
-      if (!pid) continue;
+      // Skip other programs before decoding anything: their data can be large and is not ours to read.
+      if (!pid || !pid.equals(programId)) continue;
       const accounts = ix.accounts.map((i) => accountKeys[i]);
       if (accounts.some((a) => !a)) continue;
       const data = typeof ix.data === "string" ? bs58.decode(ix.data) : ix.data;

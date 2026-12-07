@@ -1,6 +1,6 @@
 import { PublicKey } from "@solana/web3.js";
-import { Reader } from "./borsh.js";
-import { discriminator } from "./sha256.js";
+import { Reader } from "./borsh";
+import { discriminator } from "./sha256";
 
 export interface Profile {
   owner: PublicKey;
