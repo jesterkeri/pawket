@@ -487,7 +487,7 @@ fn a_profile_only_holds_usdc() {
         &ix::InitProfile { shares_bps: SHARES, order: ORDER }.data(),
         acc::InitProfile { payer: t.sponsor.pubkey(), owner: other_owner.pubkey(), profile, mint: fake_mint, vault, token_program: spl_token::ID, system_program: system_program::ID }.to_account_metas(None),
     );
-    assert_err(t.send(i, &[&other_owner]), PocketsError::BadPocket);
+    assert_err(t.send(i, &[&other_owner]), PocketsError::WrongMint);
 }
 
 /// The PDA a payment signs its event with (`emit_cpi!`).

@@ -26,4 +26,6 @@ pub enum PocketsError {
     TooManyGoals,
     #[msg("Amounts overflowed")]
     Overflow,
+    #[msg("This token is not the one Pawket profiles hold")]
+    WrongMint,
 }

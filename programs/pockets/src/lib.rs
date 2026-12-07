@@ -349,7 +349,7 @@ pub struct InitProfile<'info> {
     pub owner: Signer<'info>,
     #[account(init, payer = payer, space = 8 + Profile::INIT_SPACE, seeds = [PROFILE_SEED, owner.key().as_ref()], bump)]
     pub profile: Account<'info, Profile>,
-    #[account(address = USDC_MINT @ PocketsError::BadPocket)]
+    #[account(address = USDC_MINT @ PocketsError::WrongMint)]
     pub mint: Account<'info, Mint>,
     #[account(init, payer = payer, seeds = [VAULT_SEED, profile.key().as_ref()], bump, token::mint = mint, token::authority = profile)]
     pub vault: Account<'info, TokenAccount>,
@@ -400,6 +400,9 @@ pub struct PayIn<'info> {
     pub profile: Account<'info, Profile>,
     #[account(mut)]
     pub vault: Account<'info, TokenAccount>,
+    /// Pinned on every path that moves tokens, not only at init, so a profile left holding any
+    /// other mint (made before a pin change) can neither take payments nor pay out.
+    #[account(address = USDC_MINT @ PocketsError::WrongMint)]
     pub mint: Account<'info, Mint>,
     pub token_program: Program<'info, Token>,
 }
@@ -426,6 +429,7 @@ pub struct Withdraw<'info> {
     pub profile: Account<'info, Profile>,
     #[account(mut)]
     pub vault: Account<'info, TokenAccount>,
+    #[account(address = USDC_MINT @ PocketsError::WrongMint)]
     pub mint: Account<'info, Mint>,
     /// The owner's own token account, so the money always reaches someone who can spend it.
     #[account(mut, token::mint = mint, token::authority = owner)]
@@ -474,6 +478,7 @@ pub struct Reconcile<'info> {
     pub owner: Signer<'info>,
     #[account(mut, has_one = owner, has_one = vault, seeds = [PROFILE_SEED, owner.key().as_ref()], bump = profile.bump)]
     pub profile: Account<'info, Profile>,
+    #[account(constraint = vault.mint == USDC_MINT @ PocketsError::WrongMint)]
     pub vault: Account<'info, TokenAccount>,
 }
 

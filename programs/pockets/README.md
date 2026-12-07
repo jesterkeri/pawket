@@ -1,6 +1,7 @@
 # pockets
 
-The on-chain program that splits each USDC payment into the owner's pockets. Devnet only, test funds only.
+The on-chain program that splits each payment (Circle USDC on mainnet, Pawket's test dollars on devnet) into
+the owner's pockets. Devnet only, test funds only.
 
 Program id: `65fNUkFcqv13aAmqNJuCGUtCBiVWAsAYqsbKfnCmAgcM` (devnet).
 
@@ -17,7 +18,8 @@ goal's money stays until its date. Two things sit outside that promise:
 - **What a withdrawal reaches.** A withdrawal only goes to a token account whose authority is the owner's
   address. For a smart-wallet owner (a PDA of another program), the money is then spendable only if that
   wallet program can sign token transfers. Pawket supports LazorKit, which can; its devnet test covers a
-  withdrawal followed by a transfer out. Mint powers (Circle's freeze authority) also apply.
+  withdrawal followed by a transfer out. On mainnet, Circle's powers over USDC (it can freeze token accounts) also
+  apply; the devnet test-dollar mint has no freeze authority.
 
 The order of the pockets is for display only: each pocket takes its share of a payment independently.
 
@@ -27,6 +29,9 @@ On mainnet a profile holds Circle's USDC only. On devnet it holds Pawket's test 
 (`7VdixW1QYFxWnu54SoJBSZpgPcj5h7NFcSjxHRofRv9Z`, 6 decimals, no freeze authority), which the app gives to
 testers and to the clients who pay them, so nobody needs an outside faucet. They are worth nothing. Pawket
 holds the mint authority, server-side only.
+
+Every instruction that moves tokens checks the mint, not only `init_profile`. A profile made before the
+devnet pin changed (holding another mint) can no longer take payments, withdraw or reconcile.
 
 ## Build and test
 
