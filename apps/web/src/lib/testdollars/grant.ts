@@ -58,13 +58,20 @@ async function onDevnet(chain: Chain): Promise<boolean> {
   }
 }
 
-async function mint(deps: Deps, owner: PublicKey, amount: bigint, reserve: (signature: string) => Promise<Claim>, refusals: Record<string, string>): Promise<GrantResult> {
+async function mint(
+  deps: Deps,
+  owner: PublicKey,
+  amount: bigint,
+  grant: { kind: "signup" | "pay"; key: string },
+  reserve: (signature: string) => Promise<Claim>,
+  refusals: Record<string, string>,
+): Promise<GrantResult> {
   let built: ReturnType<typeof buildMintTransaction>;
   let blockhash: string;
   let claim: Claim;
   const giveBack = async (signature: string) => {
     try {
-      await deps.store.release(signature);
+      await deps.store.release(signature, grant.kind, grant.key);
     } catch (e) {
       logFailure("could not release an unsent grant", e);
     }
@@ -119,7 +126,7 @@ export async function grantSignup(deps: Deps, userId: string): Promise<GrantResu
   if (!address) return refuse(409, MESSAGES.noWallet);
   const owner = canonicalWallet(address);
   if (!owner) return refuse(409, MESSAGES.badWallet);
-  return mint(deps, owner, SIGNUP_GRANT, (sig) => deps.store.claimSignup(userId, address, SIGNUP_GRANT, sig), {
+  return mint(deps, owner, SIGNUP_GRANT, { kind: "signup", key: userId }, (sig) => deps.store.claimSignup(userId, address, SIGNUP_GRANT, sig), {
     already_granted: MESSAGES.alreadySignup,
     no_wallet: MESSAGES.noWallet,
     wallet_changed: MESSAGES.walletChanged,
@@ -155,5 +162,5 @@ export async function grantForInvoice(deps: Deps, invoiceId: unknown, wallet: un
   if (quote.outcome !== "ok" || amount === null || amount <= BigInt(0) || amount > MAX_PAY_GRANT) {
     return refuse(409, refusals[quote.outcome] ?? MESSAGES.busy);
   }
-  return mint(deps, owner, amount, (sig) => deps.store.claimPay(id, address, amount, sig, MAX_PAY_GRANT, GLOBAL_DAILY_CAP), refusals);
+  return mint(deps, owner, amount, { kind: "pay", key: id }, (sig) => deps.store.claimPay(id, address, amount, sig, MAX_PAY_GRANT, GLOBAL_DAILY_CAP), refusals);
 }

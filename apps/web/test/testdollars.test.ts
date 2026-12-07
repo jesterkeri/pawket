@@ -141,7 +141,7 @@ describe("database rules", () => {
       await expect(db.query("select * from public.claim_signup_grant(gen_random_uuid(), 'x', 50000000, 'y')")).rejects.toThrow(/permission denied/);
       await expect(db.query("select * from public.claim_pay_grant(gen_random_uuid(), 'x', 1, 'y', 1, 1)")).rejects.toThrow(/permission denied/);
       await expect(db.query("select * from public.confirm_grant(gen_random_uuid())")).rejects.toThrow(/permission denied/);
-      await expect(db.query("select * from public.release_grant('x')")).rejects.toThrow(/permission denied/);
+      await expect(db.query("select * from public.release_grant('x', 'pay', gen_random_uuid())")).rejects.toThrow(/permission denied/);
       await db.exec("reset role");
     }
     await expect(pgRpc(db, "anon")("test_dollar_wallet", { p_user_id: "00000000-0000-0000-0000-000000000000" })).rejects.toThrow(/permission denied/);

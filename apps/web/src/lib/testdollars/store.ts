@@ -2,6 +2,7 @@
 // supabase/migrations/20261207110000_test_dollar_grants.sql. Server only: the
 // functions are granted to the service role, which is the only caller.
 import { createClient } from "@supabase/supabase-js";
+import { fetchWithTimeout } from "@/lib/supabase/deadline";
 import { supabaseEnvOrNull } from "@/lib/supabase/env";
 
 export type Claim = { outcome: string; grantId: string | null };
@@ -12,8 +13,8 @@ export type Store = {
   payAmount(invoiceId: string, cap: bigint): Promise<{ outcome: string; amount: bigint | null }>;
   claimPay(invoiceId: string, wallet: string, amount: bigint, signature: string, cap: bigint, globalCap: bigint): Promise<Claim>;
   confirm(grantId: string): Promise<void>;
-  /** Gives back the reservation made with this transaction signature, if it is still unconfirmed. */
-  release(signature: string): Promise<void>;
+  /** Gives back this request's own reservation (its signature, kind and account or invoice), if still unconfirmed. */
+  release(signature: string, kind: "signup" | "pay", key: string): Promise<void>;
 };
 
 /** One database function call. Throws on any database error. */
@@ -49,7 +50,7 @@ export function storeOver(rpc: Rpc): Store {
         p_cap: cap.toString(), p_global_cap: globalCap.toString(),
       }),
     async confirm(grantId) { await rpc("confirm_grant", { p_id: grantId }); },
-    async release(signature) { await rpc("release_grant", { p_signature: signature }); },
+    async release(signature, kind, key) { await rpc("release_grant", { p_signature: signature, p_kind: kind, p_key: key }); },
   };
 }
 
@@ -58,7 +59,8 @@ export function serviceStore(): Store | null {
   const env = supabaseEnvOrNull();
   const key = process.env.SUPABASE_SERVICE_ROLE_KEY?.trim();
   if (!env || !key) return null;
-  const db = createClient(env.url, key, { auth: { persistSession: false, autoRefreshToken: false } });
+  // The same deadline as every other Supabase call, so a database that never answers cannot hang a route.
+  const db = createClient(env.url, key, { auth: { persistSession: false, autoRefreshToken: false }, global: { fetch: fetchWithTimeout } });
   return storeOver(async (fn, args) => {
     const { data, error } = await db.rpc(fn, args);
     if (error) throw new Error(`database call ${fn} failed: ${error.code ?? "error"}`);

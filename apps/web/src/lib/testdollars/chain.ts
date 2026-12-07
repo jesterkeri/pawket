@@ -9,7 +9,11 @@ import {
   getAssociatedTokenAddressSync,
 } from "@solana/spl-token";
 import bs58 from "bs58";
+import { fetchWithDeadline } from "@/lib/supabase/deadline";
 import { DECIMALS, TEST_DOLLAR_MINT } from "./config";
+
+/** Longest wait for one RPC request. */
+const RPC_TIMEOUT_MS = 15_000;
 
 /** Thrown when a transaction certainly minted nothing (never submitted, rejected, failed on chain or
  *  expired unconfirmed), so its reservation can be given back. */
@@ -36,7 +40,8 @@ export function buildMintTransaction(authority: Keypair, owner: PublicKey, amoun
 }
 
 export function rpcChain(rpcUrl: string): Chain {
-  const connection = new Connection(rpcUrl, "confirmed");
+  // Every RPC request has a deadline; confirming is bounded by the blockhash's expiry.
+  const connection = new Connection(rpcUrl, { commitment: "confirmed", fetch: fetchWithDeadline(RPC_TIMEOUT_MS) });
   return {
     genesisHash: () => connection.getGenesisHash(),
     latestBlockhash: async () => (await connection.getLatestBlockhash("confirmed")).blockhash,

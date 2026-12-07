@@ -118,10 +118,14 @@ language sql security definer set search_path = '' as $$
 $$;
 
 -- Give a reservation back, only when its transaction certainly minted nothing. Keyed by the
--- transaction signature, so it works even when the answer to the reservation itself was lost.
-create function public.release_grant(p_signature text) returns void
+-- transaction signature, so it works even when the answer to the reservation itself was lost,
+-- and by the grant's own kind and account or invoice, so a request can only ever give back its
+-- own reservation (two grants can build the same transaction, so a signature alone is not enough).
+create function public.release_grant(p_signature text, p_kind text, p_key uuid) returns void
 language sql security definer set search_path = '' as $$
-  delete from public.test_dollar_grants where signature = p_signature and status = 'claimed'
+  delete from public.test_dollar_grants
+  where signature = p_signature and status = 'claimed' and kind = p_kind
+    and ((kind = 'signup' and user_key = p_key) or (kind = 'pay' and invoice_id = p_key))
 $$;
 
 do $$
@@ -129,7 +133,7 @@ declare f text;
 begin
   foreach f in array array[
     'test_dollar_wallet(uuid)', 'claim_signup_grant(uuid,text,bigint,text)', 'pay_grant_amount(uuid,bigint)',
-    'claim_pay_grant(uuid,text,bigint,text,bigint,bigint)', 'confirm_grant(uuid)', 'release_grant(text)']
+    'claim_pay_grant(uuid,text,bigint,text,bigint,bigint)', 'confirm_grant(uuid)', 'release_grant(text,text,uuid)']
   loop
     execute format('revoke all on function public.%s from public, anon, authenticated', f);
     execute format('grant execute on function public.%s to service_role', f);
