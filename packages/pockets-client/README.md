@@ -2,7 +2,7 @@
 
 TypeScript client for the on-chain pockets program in `programs/pockets` (the program is the source of
 truth). Built on `@solana/web3.js` 1.x, the same library and major version as the LazorKit wallet in
-the app. No other runtime dependency; Borsh and SHA-256 are hand-written for these fixed layouts.
+the app. SHA-256 and base58 come from `@noble/hashes` and `bs58`, the versions web3.js already uses; Borsh is hand-written for these fixed layouts.
 
 ## Exports
 

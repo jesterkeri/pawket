@@ -53,15 +53,24 @@ importers:
 
   packages/pockets-client:
     dependencies:
+      '@noble/hashes':
+        specifier: 1.8.2
+        version: 1.8.2
       '@solana/web3.js':
         specifier: ^1.99.0
         version: 1.99.0(bufferutil@4.2.0)(typescript@5.6.3)(utf-8-validate@6.1.0)
+      bs58:
+        specifier: 4.0.1
+        version: 4.0.1
     devDependencies:
+      '@types/bs58':
+        specifier: 4.0.4
+        version: 4.0.4
       '@types/node':
         specifier: ^22.10.0
         version: 22.20.7
       litesvm:
-        specifier: latest
+        specifier: ^1.6.3
         version: 1.6.3(bufferutil@4.2.0)(typescript@5.6.3)(utf-8-validate@6.1.0)
       typescript:
         specifier: ~5.6.3
@@ -1369,6 +1378,9 @@ packages:
 
   '@tailwindcss/turbopack@4.3.3':
     resolution: {integrity: sha512-FgL4wRgItNdXcDjcgYUSd59gNsWqNVK4GotjZimZMmt7OOIkRNqH2QEUcRXLdBDXvwTsi5rkYxDxzfrFUkmObQ==}
+
+  '@types/bs58@4.0.4':
+    resolution: {integrity: sha512-0IEpMFXXQi2zXaXl9GJ3sRwQo0uEkD+yFOv+FnAU5lkPtcu6h61xb7jc2CFPEZ5BUOaiP13ThuGc9HD4R8lR5g==}
 
   '@types/connect@3.4.38':
     resolution: {integrity: sha512-K6uROf1LD88uDQqJCktA4yzL1YYAK6NgfsI0v/mTgyPKWsX1CnJ0XPSDhViejru1GcRkLWb8RlzFYJRqGUbaug==}
@@ -4394,6 +4406,11 @@ snapshots:
       '@tailwindcss/node': 4.3.3
       '@tailwindcss/oxide': 4.3.3
       tailwindcss: 4.3.3
+
+  '@types/bs58@4.0.4':
+    dependencies:
+      '@types/node': 22.20.7
+      base-x: 3.0.11
 
   '@types/connect@3.4.38':
     dependencies:

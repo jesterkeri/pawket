@@ -1,4 +1,5 @@
 import { PublicKey } from "@solana/web3.js";
+import bs58 from "bs58";
 import { Reader } from "./borsh.js";
 import { PROGRAM_ID } from "./constants.js";
 import { eventAuthorityPda } from "./pda.js";
@@ -97,29 +98,6 @@ export function eventFromInstruction(ix: InnerIx, programId = PROGRAM_ID): Pocke
   }
 }
 
-const B58 = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
-function base58Decode(s: string): Uint8Array {
-  const bytes: number[] = [];
-  for (const ch of s) {
-    let carry = B58.indexOf(ch);
-    if (carry < 0) throw new Error("bad base58");
-    for (let j = 0; j < bytes.length; j++) {
-      carry += bytes[j]! * 58;
-      bytes[j] = carry & 0xff;
-      carry >>= 8;
-    }
-    while (carry > 0) {
-      bytes.push(carry & 0xff);
-      carry >>= 8;
-    }
-  }
-  for (const ch of s) {
-    if (ch !== "1") break;
-    bytes.push(0);
-  }
-  return Uint8Array.from(bytes.reverse());
-}
-
 /** Compiled inner instructions as `getTransaction` returns them (`meta.innerInstructions`). */
 export interface CompiledInner {
   index: number;
@@ -140,7 +118,7 @@ export function eventsFromInnerInstructions(inner: readonly CompiledInner[], acc
       if (!pid) continue;
       const accounts = ix.accounts.map((i) => accountKeys[i]);
       if (accounts.some((a) => !a)) continue;
-      const data = typeof ix.data === "string" ? base58Decode(ix.data) : ix.data;
+      const data = typeof ix.data === "string" ? bs58.decode(ix.data) : ix.data;
       const ev = eventFromInstruction({ programId: pid, accounts: accounts as PublicKey[], data }, programId);
       if (ev) out.push(ev);
     }
