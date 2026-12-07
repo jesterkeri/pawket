@@ -21,6 +21,8 @@ pub struct Profile {
     /// Bills, Tax, Goals (every goal's savings added up), Buffer, Spend.
     pub balances: [u64; 5],
     pub next_goal_id: u32,
+    /// Goals that exist now. Every payment must name all of them, so none can be skipped.
+    pub goal_count: u32,
     pub bump: u8,
     pub vault_bump: u8,
 }

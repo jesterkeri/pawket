@@ -410,3 +410,39 @@ fn a_bad_split_is_refused() {
     assert_err(t.owner_ix(ix::SetSplit { shares_bps: [5000, 5000, 1, 0], order: ORDER }.data(), m.clone()), PocketsError::BadSplit);
     assert_err(t.owner_ix(ix::SetSplit { shares_bps: SHARES, order: [0, 0, 1, 2] }.data(), m), PocketsError::BadSplit);
 }
+
+#[test]
+fn a_payment_must_name_every_goal() {
+    let mut t = T::new();
+    let g1 = t.create_goal(20 * USDC, 0);
+    let _g2 = t.create_goal(20 * USDC, 0);
+    let client = Keypair::new();
+    let from = t.wallet(&client.pubkey(), 100 * USDC);
+    t.open_invoice(ID1, 10 * USDC);
+    assert_err(t.pay_invoice(&client, from, ID1, 10 * USDC, &[]), PocketsError::MissingGoals);
+    assert_err(t.pay_invoice(&client, from, ID1, 10 * USDC, &[g1]), PocketsError::MissingGoals);
+}
+
+#[test]
+fn goals_are_capped_so_a_payment_fits_one_transaction() {
+    let mut t = T::new();
+    for _ in 0..pockets::MAX_GOALS {
+        t.create_goal(USDC, 0);
+    }
+    let id = t.profile().next_goal_id;
+    let goal = pda(&[pockets::GOAL_SEED, t.profile.as_ref(), &id.to_le_bytes()]);
+    let metas = acc::CreateGoal { payer: t.sponsor.pubkey(), owner: t.owner.pubkey(), profile: t.profile, goal, system_program: system_program::ID }.to_account_metas(None);
+    assert_err(t.owner_ix(ix::CreateGoal { target: USDC, unlock_at: 0 }.data(), metas), PocketsError::TooManyGoals);
+}
+
+#[test]
+fn a_full_set_of_goals_fits_in_one_payment() {
+    let mut t = T::new();
+    let goals: Vec<Pubkey> = (0..pockets::MAX_GOALS).map(|_| t.create_goal(USDC, 0)).collect();
+    let client = Keypair::new();
+    let from = t.wallet(&client.pubkey(), 1_000 * USDC);
+    t.open_invoice(ID1, 1_000 * USDC);
+    t.pay_invoice(&client, from, ID1, 1_000 * USDC, &goals).unwrap();
+    assert_eq!(t.profile().balances[2], pockets::MAX_GOALS as u64 * USDC);
+    t.assert_books_balance();
+}

@@ -21,6 +21,8 @@ pub const PROFILE_SEED: &[u8] = b"profile";
 pub const VAULT_SEED: &[u8] = b"vault";
 pub const GOAL_SEED: &[u8] = b"goal";
 pub const INVOICE_SEED: &[u8] = b"invoice";
+/// Every payment names every goal, so this keeps a payment within one transaction.
+pub const MAX_GOALS: u32 = 16;
 
 #[program]
 pub mod pockets {
@@ -37,6 +39,7 @@ pub mod pockets {
         p.targets = [u64::MAX; FUNDED];
         p.balances = [0; 5];
         p.next_goal_id = 0;
+        p.goal_count = 0;
         p.bump = ctx.bumps.profile;
         p.vault_bump = ctx.bumps.vault;
         Ok(())
@@ -102,9 +105,11 @@ pub mod pockets {
     }
 
     /// Anyone pays in without an invoice (the permanent pay link, or the owner sorting
-    /// money that arrived in their wallet). `use_split: false` puts it all in Spend.
+    /// money that arrived in their wallet). Only the owner can skip the split
+    /// (`use_split: false` puts it all in Spend); anyone else's payment is always split.
     pub fn deposit<'info>(ctx: Context<'info, Deposit<'info>>, amount: u64, use_split: bool) -> Result<()> {
         let a = &mut ctx.accounts.pay;
+        let use_split = use_split || a.payer.key() != a.profile.owner;
         receive(a, ctx.remaining_accounts, amount, use_split, None)
     }
 
@@ -150,6 +155,7 @@ pub mod pockets {
     /// A new goal. `unlock_at` 0 is flexible; a future time locks it until then.
     pub fn create_goal(ctx: Context<CreateGoal>, target: u64, unlock_at: i64) -> Result<()> {
         let p = &mut ctx.accounts.profile;
+        require!(p.goal_count < MAX_GOALS, PocketsError::TooManyGoals);
         let g = &mut ctx.accounts.goal;
         g.profile = p.key();
         g.id = p.next_goal_id;
@@ -158,6 +164,7 @@ pub mod pockets {
         g.unlock_at = unlock_at;
         g.bump = ctx.bumps.goal;
         p.next_goal_id = p.next_goal_id.checked_add(1).ok_or(PocketsError::Overflow)?;
+        p.goal_count += 1;
         Ok(())
     }
 
@@ -207,6 +214,7 @@ pub mod pockets {
         require!(g.saved == 0 || !g.locked(now), PocketsError::GoalLocked);
         p.balances[GOALS] = p.balances[GOALS].checked_sub(g.saved).ok_or(PocketsError::Overflow)?;
         p.balances[SPEND] = p.balances[SPEND].checked_add(g.saved).ok_or(PocketsError::Overflow)?;
+        p.goal_count -= 1;
         Ok(())
     }
 
@@ -247,6 +255,8 @@ fn receive<'info>(a: &mut PayIn<'info>, goal_infos: &'info [AccountInfo<'info>],
     let mut parts = [0u64; FUNDED];
     let spend;
     if use_split {
+        // With every goal named (ids increasing, so each once), the Goals share cannot be skipped.
+        require!(goals.len() == p.goal_count as usize, PocketsError::MissingGoals);
         let goal_rooms: Vec<u64> = goals.iter().map(|g| g.room()).collect();
         let goals_room = goal_rooms.iter().fold(0u64, |acc, r| acc.saturating_add(*r));
         let room = [

@@ -20,6 +20,10 @@ pub enum PocketsError {
     GoalLocked,
     #[msg("A locked goal's date can only move later")]
     LockShortened,
+    #[msg("A payment must name every one of the owner's goals")]
+    MissingGoals,
+    #[msg("No more goals can be added")]
+    TooManyGoals,
     #[msg("Amounts overflowed")]
     Overflow,
 }
