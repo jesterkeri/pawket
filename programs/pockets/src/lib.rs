@@ -119,7 +119,9 @@ pub mod pockets {
         receive(a, ctx.remaining_accounts, amount, use_split, None)
     }
 
-    /// The owner moves money out of a pocket to any token account of the same mint.
+    /// The owner moves money out of a pocket to their own token account. Sending to someone
+    /// else is this plus an ordinary token transfer, signed together: nothing can be sent
+    /// to an account no one can spend from.
     pub fn withdraw(ctx: Context<Withdraw>, pocket: u8, amount: u64) -> Result<()> {
         require!(amount > 0, PocketsError::ZeroAmount);
         let pocket = pocket as usize;
@@ -284,6 +286,7 @@ fn receive<'info>(a: &mut PayIn<'info>, goal_infos: &'info [AccountInfo<'info>],
             if add > 0 {
                 g.saved = g.saved.checked_add(add).ok_or(PocketsError::Overflow)?;
                 g.exit(&crate::ID)?;
+                emit!(GoalFilled { profile: profile_key, goal: g.id, amount: add });
             }
         }
     } else {
@@ -404,8 +407,8 @@ pub struct Withdraw<'info> {
     #[account(mut)]
     pub vault: Account<'info, TokenAccount>,
     pub mint: Account<'info, Mint>,
-    /// Not the vault, and no other account the profile owns: nothing could ever move it out.
-    #[account(mut, token::mint = mint, constraint = to.key() != vault.key() && to.owner != profile.key() @ PocketsError::BadPocket)]
+    /// The owner's own token account, so the money always reaches someone who can spend it.
+    #[account(mut, token::mint = mint, token::authority = owner)]
     pub to: Account<'info, TokenAccount>,
     pub token_program: Program<'info, Token>,
 }
@@ -517,6 +520,14 @@ pub struct GoalMoved {
     pub pocket: u8,
     pub amount: u64,
     pub into_goal: bool,
+}
+
+/// One goal's part of a payment's Goals share (they add up to PaymentSplit.goals).
+#[event]
+pub struct GoalFilled {
+    pub profile: Pubkey,
+    pub goal: u32,
+    pub amount: u64,
 }
 
 #[event]

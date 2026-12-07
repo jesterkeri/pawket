@@ -457,8 +457,14 @@ fn money_cannot_be_withdrawn_into_an_account_the_profile_owns() {
     let profile = t.profile;
     let trap = t.wallet(&profile, 0);
     let metas = acc::Withdraw { owner: t.owner.pubkey(), profile, vault: t.vault, mint: t.mint, to: trap, token_program: spl_token::ID }.to_account_metas(None);
-    assert_err(t.owner_ix(ix::Withdraw { pocket: 4, amount: USDC }.data(), metas), PocketsError::BadPocket);
+    // Refused: withdrawals go only to the owner's own token account.
+    assert!(t.owner_ix(ix::Withdraw { pocket: 4, amount: USDC }.data(), metas).is_err());
     assert_eq!(t.token_balance(&trap), 0);
+    // Someone else's account is refused the same way.
+    let stranger = Keypair::new().pubkey();
+    let theirs = t.wallet(&stranger, 0);
+    let metas = acc::Withdraw { owner: t.owner.pubkey(), profile, vault: t.vault, mint: t.mint, to: theirs, token_program: spl_token::ID }.to_account_metas(None);
+    assert!(t.owner_ix(ix::Withdraw { pocket: 4, amount: USDC }.data(), metas).is_err());
 }
 
 #[test]
