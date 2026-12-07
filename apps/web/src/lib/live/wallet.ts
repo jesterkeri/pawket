@@ -43,7 +43,24 @@ type MintFacts = {
   freezeAuthority: string | null | undefined;
   name: string | null;
   symbol: string | null;
+  /** Every name and symbol the chain gives (Token-2022 and Metaplex), so a claim cannot hide in the second one. */
+  names: string[];
+  symbols: string[];
 };
+
+/** Longest wait for one RPC request: a node that never answers ends in a typed error. */
+const RPC_DEADLINE_MS = 15_000;
+async function timed<T>(p: Promise<T>): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new Error("the network did not answer in time")), RPC_DEADLINE_MS);
+  });
+  try {
+    return await Promise.race([p, late]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
 
 /** Token names are plain text: drop control characters. The verdict reads the whole name;
  *  only what is shown is capped (`cap`), so a claim cannot hide past the cap. */
@@ -79,7 +96,7 @@ function parseMetaplex(base64: string): { name: string | null; symbol: string | 
 async function readHoldings(rpc: SolanaRpc, owner: Address): Promise<Holding[]> {
   const byMint = new Map<string, number>();
   for (const programId of [TOKEN_PROGRAM, TOKEN_2022_PROGRAM]) {
-    const res = await rpc.getTokenAccountsByOwner(owner, { programId: toAddress(programId) }, { encoding: "jsonParsed" }).send();
+    const res = await timed(rpc.getTokenAccountsByOwner(owner, { programId: toAddress(programId) }, { encoding: "jsonParsed" }).send());
     for (const acc of res.value) {
       const info = acc.account.data.parsed.info;
       const amount = Number(info.tokenAmount.uiAmountString);
@@ -96,14 +113,14 @@ async function readMintFacts(rpc: SolanaRpc, mints: string[]): Promise<Map<strin
   const metaProgram = toAddress(METAPLEX_METADATA_PROGRAM);
   for (let i = 0; i < mints.length; i += 100) {
     const chunk = mints.slice(i, i + 100).map((m) => toAddress(m));
-    const mintAccounts = (await rpc.getMultipleAccounts(chunk, { encoding: "jsonParsed" }).send()).value;
+    const mintAccounts = (await timed(rpc.getMultipleAccounts(chunk, { encoding: "jsonParsed" }).send())).value;
     const pdas = await Promise.all(
       chunk.map(async (m) => (await getProgramDerivedAddress({ programAddress: metaProgram, seeds: ["metadata", enc.encode(metaProgram), enc.encode(m)] }))[0]),
     );
-    const metaAccounts = (await rpc.getMultipleAccounts(pdas, { encoding: "base64" }).send()).value;
+    const metaAccounts = (await timed(rpc.getMultipleAccounts(pdas, { encoding: "base64" }).send())).value;
     chunk.forEach((m, j) => {
       const info = obj(obj(obj(mintAccounts[j]?.data)?.parsed)?.info);
-      const f: MintFacts = { mintAuthority: undefined, freezeAuthority: undefined, name: null, symbol: null };
+      const f: MintFacts = { mintAuthority: undefined, freezeAuthority: undefined, name: null, symbol: null, names: [], symbols: [] };
       if (info) {
         const pick = (v: unknown) => (v === null ? null : typeof v === "string" ? v : undefined);
         f.mintAuthority = pick(info.mintAuthority);
@@ -115,14 +132,18 @@ async function readMintFacts(rpc: SolanaRpc, mints: string[]): Promise<Map<strin
           if (st) {
             f.name = clean(typeof st.name === "string" ? st.name : null);
             f.symbol = clean(typeof st.symbol === "string" ? st.symbol : null);
+            if (f.name) f.names.push(f.name);
+            if (f.symbol) f.symbols.push(f.symbol);
           }
         }
       }
       const meta = metaAccounts[j];
-      if (meta && (f.name === null || f.symbol === null)) {
+      if (meta) {
         const p = parseMetaplex(meta.data[0]);
         f.name ??= p.name;
         f.symbol ??= p.symbol;
+        if (p.name) f.names.push(p.name);
+        if (p.symbol) f.symbols.push(p.symbol);
       }
       facts.set(m, f);
     });
@@ -170,7 +191,7 @@ export async function checkWallet(addr: string, opts: CheckWalletOptions): Promi
     holdings = await readHoldings(rpc, owner);
     [facts, lamports] = await Promise.all([
       readMintFacts(rpc, holdings.map((h) => h.mint)),
-      rpc.getBalance(owner).send().then((r) => r.value),
+      timed(rpc.getBalance(owner).send()).then((r) => r.value),
     ]);
   } catch (e) {
     return { ok: false, error: { kind: "rpc", message: `Solana didn’t answer: ${e instanceof Error ? e.message : "unknown error"}` } };
@@ -201,10 +222,14 @@ export async function checkWallet(addr: string, opts: CheckWalletOptions): Promi
         view = { state: "no-data", why: "error" };
       }
     }
-    const claimedName = f?.name ?? clean(cgFacts?.name);
-    const claimedSymbol = f?.symbol ?? clean(cgFacts?.symbol);
-    const name = isUsdc ? (network === "mainnet" ? "USD Coin" : "Pawket test dollars") : cap(claimedName, 60);
-    const symbol = isUsdc ? "USDC" : cap(claimedSymbol, 12);
+    const cgName = clean(cgFacts?.name);
+    const cgSymbol = clean(cgFacts?.symbol);
+    const name = isUsdc ? (network === "mainnet" ? "USD Coin" : "Pawket test dollars") : cap(f?.name ?? cgName, 60);
+    const symbol = isUsdc ? "USDC" : cap(f?.symbol ?? cgSymbol, 12);
+    // The verdict reads every name and symbol from every source, one per line, so none can hide behind another.
+    const all = (xs: (string | null | undefined)[]) => xs.filter((x): x is string => !!x).join("\n") || null;
+    const claimedName = all([...(f?.names ?? []), cgName]);
+    const claimedSymbol = all([...(f?.symbols ?? []), cgSymbol]);
     // Who controls a token comes from the chain alone: without the chain's answer it stays unknown,
     // so CoinGecko's copy can never make a token look safe.
     const v = tokenVerdict({

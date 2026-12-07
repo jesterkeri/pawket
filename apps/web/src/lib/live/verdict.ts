@@ -47,27 +47,45 @@ export type Verdict = { status: TokenStatus; line: string; reasons: string[] };
 
 const active = (a: string | null | undefined) => typeof a === "string" && a !== "no";
 const renounced = (a: string | null | undefined) => a === null || a === "no";
-/** Letters that look like Latin ones in token names (Cyrillic, Greek, currency signs). */
+/** Characters that look like Latin letters in token names (Cyrillic, Greek, Cherokee, small
+ *  capitals, stroked letters, signs and digits). Anything else non-Latin is dropped by the skeleton,
+ *  and a name with any such character can never look safe (see `unusual`). */
 const LOOKALIKE: Record<string, string> = {
-  "С": "C", "с": "C", "Ϲ": "C", "ϲ": "C", "Ꮯ": "C", "Ⅽ": "C", "ⅽ": "C",
-  "Ѕ": "S", "ѕ": "S", "$": "S",
-  "Т": "T", "т": "T", "Τ": "T", "τ": "T", "₮": "T",
-  "Ս": "U", "υ": "U", "∪": "U",
-  "Ꭰ": "D", "Ⅾ": "D", "ⅾ": "D", "ԁ": "D",
+  "А": "A", "а": "A", "Α": "A", "α": "A", "ᴀ": "A",
+  "В": "B", "в": "B", "Β": "B", "ʙ": "B",
+  "С": "C", "с": "C", "Ϲ": "C", "ϲ": "C", "Ꮯ": "C", "Ⅽ": "C", "ⅽ": "C", "ᴄ": "C",
+  "Ԁ": "D", "ԁ": "D", "Ꭰ": "D", "Ⅾ": "D", "ⅾ": "D", "ᴅ": "D", "Đ": "D", "đ": "D", "Ð": "D",
+  "Е": "E", "е": "E", "Ε": "E", "ᴇ": "E",
+  "Н": "H", "Η": "H", "ʜ": "H",
+  "І": "I", "і": "I", "Ι": "I", "ɪ": "I", "1": "I",
+  "К": "K", "к": "K", "Κ": "K", "ᴋ": "K",
+  "М": "M", "м": "M", "Μ": "M", "ᴍ": "M",
+  "Ν": "N", "ɴ": "N",
+  "О": "O", "о": "O", "Ο": "O", "ο": "O", "ᴏ": "O", "0": "O",
+  "Р": "P", "р": "P", "Ρ": "P", "ρ": "P", "ᴘ": "P",
+  "Ѕ": "S", "ѕ": "S", "Ꮪ": "S", "Ꮥ": "S", "ꜱ": "S", "$": "S", "5": "S",
+  "Т": "T", "т": "T", "Τ": "T", "τ": "T", "ᴛ": "T", "Ŧ": "T", "ŧ": "T", "₮": "T",
+  "Ս": "U", "υ": "U", "∪": "U", "ᴜ": "U",
+  "Х": "X", "х": "X", "Χ": "X",
+  "У": "Y", "у": "Y", "Υ": "Y",
 };
 /** Compatibility forms folded (fullwidth, ligatures), accents and invisible characters removed. */
 const plain = (s: string) => s.normalize("NFKD").replace(/[\p{M}\p{Cf}]/gu, "");
-/** A word reduced to its Latin capitals, so separators and look-alike letters cannot hide a claim. */
-const skeleton = (s: string) =>
-  [...plain(s)].map((c) => LOOKALIKE[c] ?? c).join("").toUpperCase().replace(/[^A-Z]/g, "");
-/** True when a name or symbol claims `brand`: inside any one word ("USDC_v2"), or spelled out from the start ("U S D C", "USD Coin"). */
-const claims = (text: string | null, brands: string[]) => {
-  if (!text) return false;
-  const words = plain(text).split(/\s+/).map(skeleton);
-  const whole = words.join("");
-  return brands.some((b) => words.some((w) => w.includes(b)) || whole.startsWith(b));
+/** Look-alikes replaced by the Latin letter they imitate; punctuation kept. */
+const fold = (s: string) => [...plain(s)].map((c) => LOOKALIKE[c] ?? c).join("");
+/** Each word reduced to its Latin capitals, so separators and look-alikes cannot hide a claim. */
+const words = (s: string) => plain(s).split(/\s+/).map((w) => fold(w).toUpperCase().replace(/[^A-Z]/g, "")).filter(Boolean);
+/** True when a name claims `brand`: inside one word ("USDC_v2"), or spelled across words that start at a word ("Official U S D C", "USD Coin"). */
+const claims = (text: string, brands: string[]) => {
+  const w = words(text);
+  return brands.some((b) => w.some((x, i) => x.includes(b) || w.slice(i).join("").startsWith(b)));
 };
-const LINKISH = /https?:|www\.|\bt\.me\b|\.(com|net|org|io|xyz|click|link|top|site|app|me)\b|\bclaim\b|\bairdrop\b/i;
+/** A word that starts with a claim or airdrop call ("Claim", "CLAIM_NOW", "Airdrops"). */
+const bait = (text: string) => words(text).some((w) => w.startsWith("CLAIM") || w.startsWith("AIRDROP"));
+/** Anything shaped like a web address ("bit.ly/x", "sol.fun", "t.me/x"). */
+const LINK = /https?:|www\.|\bt\.me\b|\b[a-z0-9-]{2,}\.[a-z]{2,}\b/;
+/** Characters outside plain printable ASCII, once compatibility forms are folded. */
+const unusual = (text: string) => /[^\x20-\x7E]/.test(text.normalize("NFKC"));
 
 export function tokenVerdict(t: VerdictInput): Verdict {
   if (t.mint === USDC_MINT[t.network]) {
@@ -88,13 +106,16 @@ export function tokenVerdict(t: VerdictInput): Verdict {
     if (!line) line = headline;
     scam.push(reason);
   };
-  if (claims(t.claimedName, ["USDC"]) || claims(t.claimedSymbol, ["USDC"])) {
+  // Name and symbol are checked apart, so a symbol cannot complete a word of the name.
+  const name = t.claimedName ?? "";
+  const symbol = t.claimedSymbol ?? "";
+  if (claims(name, ["USDC"]) || claims(symbol, ["USDC"])) {
     flag("Looks like USDC, but it isn’t Circle’s.", "Same name or symbol as USDC, but a different mint");
   }
-  if (claims(t.claimedName, ["USDT", "TETHER"]) || claims(t.claimedSymbol, ["USDT", "TETHER"])) {
+  if (claims(name, ["USDT", "TETHER"]) || claims(symbol, ["USDT", "TETHER"])) {
     flag("Looks like USDT, but it isn’t Tether’s.", "Same name or symbol as USDT, but a different mint");
   }
-  if (LINKISH.test(plain(text))) {
+  if (LINK.test(fold(text).toLowerCase()) || bait(name) || bait(symbol)) {
     flag("Its name is a link: a common trick to empty wallets.", "The name sends you to a website or tells you to claim something");
   }
   if (t.coingecko.state === "data" && t.coingecko.isHoneypot === true) {
@@ -118,6 +139,7 @@ export function tokenVerdict(t: VerdictInput): Verdict {
   if (active(t.freezeAuthority)) why.push("Its issuer can freeze your tokens at any time");
   if (active(t.mintAuthority)) why.push("Its issuer can create more of it whenever they like");
   if (t.freezeAuthority === undefined || t.mintAuthority === undefined) why.push("We couldn’t read who controls it");
+  if (unusual(text)) why.push("Its name uses unusual characters, a common way to disguise a token");
   if (cg.state === "data" && cg.isHoneypot !== false) why.push("CoinGecko couldn’t tell whether it can be sold");
 
   if (why.length === 0 && cg.state === "data" && renounced(t.mintAuthority) && renounced(t.freezeAuthority)) {

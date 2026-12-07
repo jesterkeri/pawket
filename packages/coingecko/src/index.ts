@@ -151,9 +151,16 @@ export function parseSimplePrice(json: unknown, ids: string[], currencies: strin
   for (const id of ids) {
     const row = obj(root[id], `simple/price.${id}`);
     prices[id] = {};
-    for (const c of currencies) prices[id][c] = num(row[c], `simple/price.${id}.${c}`);
+    for (const c of currencies) prices[id][c] = positive(row[c], `simple/price.${id}.${c}`);
   }
   return { prices };
+}
+
+/** A price: a finite number above zero. Zero or less is not a price, so it is a parse error. */
+function positive(v: unknown, where: string): number {
+  const n = num(v, where);
+  if (!(n > 0)) throw new ParseError(`${where}: not a positive price`);
+  return n;
 }
 
 /** Picks the point closest to atMs. Rejects a gap above maxGapMs. */
@@ -168,7 +175,7 @@ export function parseMarketChartRange(
   points.forEach((p, i) => {
     const pair = arr(p, `prices[${i}]`);
     const t = num(pair[0], `prices[${i}][0]`);
-    const price = num(pair[1], `prices[${i}][1]`);
+    const price = positive(pair[1], `prices[${i}][1]`);
     if (best === null || Math.abs(t - atMs) < Math.abs(best.pointAtMs - atMs)) best = { price, pointAtMs: t };
   });
   const b = best as { price: number; pointAtMs: number } | null;
@@ -238,7 +245,8 @@ export function parsePools(json: unknown): Pool[] {
 export const REQUEST_TIMEOUT_MS = 8_000;
 
 const SOLANA_ADDRESS = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/;
-const SAFE_ID = /^[A-Za-z0-9._-]+$/;
+/** Ids and currencies: letters, digits, _ and -, with single dots between parts, so ".." can never climb the path. */
+const SAFE_ID = /^[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)*$/;
 
 export function createCoinGecko(options: ClientOptions = {}) {
   const env = options.env ?? process.env;

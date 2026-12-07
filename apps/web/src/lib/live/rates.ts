@@ -35,9 +35,10 @@ export const RATE_AGREEMENT = 0.05;
 
 export function pegCheck(coin: "USDC" | "USDT", usd: number): Peg {
   const off = (usd - 1) * 100;
-  // compared in hundredths of a basis point, so 0.995 is exactly 0.5% and not 0.50000000000000044
-  const abs = Math.round(Math.abs(off) * 1e4) / 1e4;
-  const status: PegStatus = abs <= PEG_OK_PERCENT ? "on-peg" : abs <= PEG_OFF_PERCENT ? "drifting" : "off-peg";
+  const abs = Math.abs(off);
+  // EPS absorbs only floating-point noise (0.995 gives 0.50000000000000044), far below any real price step
+  const EPS = 1e-9;
+  const status: PegStatus = abs <= PEG_OK_PERCENT + EPS ? "on-peg" : abs <= PEG_OFF_PERCENT + EPS ? "drifting" : "off-peg";
   const pct = `${abs.toFixed(2)}%`;
   const dir = off < 0 ? "under" : "over";
   const line =
