@@ -14,20 +14,27 @@ import { DECIMALS, TEST_DOLLAR_MINT } from "./config";
 
 /** Longest wait for one RPC request. */
 const RPC_TIMEOUT_MS = 15_000;
-/** Longest wait for a sent transaction to confirm or expire (a blockhash lives about a minute);
- *  past it the outcome is unknown and the reservation is kept. One RPC request may overrun it. */
-const CONFIRM_DEADLINE_MS = 90_000;
+/** Longest wait for a sent transaction to confirm or show it expired. Past it the outcome is unknown:
+ *  the reservation is kept, and the sweep in grant.ts settles it from the chain's history after 5 minutes.
+ *  One RPC request may overrun it. */
+const CONFIRM_DEADLINE_MS = 20_000;
 const POLL_MS = 1_000;
 
 /** Thrown when a transaction certainly minted nothing (never submitted, rejected, failed on chain or
  *  expired unconfirmed), so its reservation can be given back. */
 export class NotSentError extends Error {}
 
+export type Outcome = "landed" | "failed" | "none" | "unknown";
+
 export type Chain = {
   genesisHash(): Promise<string>;
-  latestBlockhash(): Promise<string>;
-  /** Submits and waits until confirmed. Throws NotSentError only if it certainly minted nothing. */
-  sendAndConfirm(tx: Transaction, blockhash: string): Promise<void>;
+  /** A blockhash with the last block height it is valid at, from one answer, so the two always belong together. */
+  latestBlockhash(): Promise<{ blockhash: string; lastValidBlockHeight: number }>;
+  /** Submits and waits until confirmed. Throws NotSentError only if it certainly minted nothing.
+   *  `lastValidBlockHeight` is the one that came with the blockhash the transaction was signed with. */
+  sendAndConfirm(tx: Transaction, lastValidBlockHeight: number): Promise<void>;
+  /** What the network's history says of each signature: landed, failed (ran, changed nothing), none (no trace) or unknown. */
+  outcomes(signatures: string[]): Promise<Outcome[]>;
 };
 
 /** The mint transaction, signed by the authority (who also pays the fee and the account rent). */
@@ -48,16 +55,20 @@ export function rpcChain(rpcUrl: string): Chain {
   const connection = new Connection(rpcUrl, { commitment: "confirmed", fetch: fetchWithDeadline(RPC_TIMEOUT_MS) });
   return {
     genesisHash: () => connection.getGenesisHash(),
-    latestBlockhash: async () => (await connection.getLatestBlockhash("confirmed")).blockhash,
-    async sendAndConfirm(tx, blockhash) {
+    latestBlockhash: () => connection.getLatestBlockhash("confirmed"),
+    async outcomes(signatures) {
+      if (signatures.length === 0) return [];
+      const v = (await connection.getSignatureStatuses(signatures, { searchTransactionHistory: true })).value;
+      return signatures.map((_, i) => {
+        const s = v[i];
+        if (!s) return "none";
+        if (s.confirmationStatus !== "confirmed" && s.confirmationStatus !== "finalized") return "unknown";
+        return s.err ? "failed" : "landed";
+      });
+    },
+    async sendAndConfirm(tx, lastValidBlockHeight) {
       // Our own signature, not whatever the node answers: only it names the transaction we signed.
       const signature = bs58.encode(tx.signature as Uint8Array);
-      let lastValidBlockHeight: number;
-      try {
-        ({ lastValidBlockHeight } = await connection.getLatestBlockhash("confirmed"));
-      } catch {
-        throw new NotSentError("could not reach the network before sending");
-      }
       try {
         // Preflight on: a transaction the network rejects never lands.
         await connection.sendRawTransaction(tx.serialize(), { skipPreflight: false });
@@ -66,7 +77,6 @@ export function rpcChain(rpcUrl: string): Chain {
         if (e instanceof Error && e.name === "SendTransactionError") throw new NotSentError("rejected before sending");
         throw e;
       }
-      void blockhash; // lastValidBlockHeight comes from a blockhash no older than the one signed, so expiry is never early
       // Polled over plain requests (no websocket): only the signature's own status says it landed,
       // and expiry counts only once the network shows no trace of it.
       const status = async (history: boolean) => {

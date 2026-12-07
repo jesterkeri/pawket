@@ -1,5 +1,5 @@
 // Test dollar grants. Server only. Order of every grant:
-//   1. refuse unless the RPC is devnet (genesis hash);
+//   1. refuse unless the RPC is devnet (genesis hash), then settle old reservations (sweep);
 //   2. build and sign the transaction, so its signature is known;
 //   3. reserve the grant in the database with that signature (unique indexes
 //      decide "once"; this is the step that can say no);
@@ -58,6 +58,26 @@ async function onDevnet(chain: Chain): Promise<boolean> {
   }
 }
 
+/**
+ * Settles reservations left unconfirmed for over 5 minutes (a confirm or release that never reached the
+ * database), by what the network's history says of their signatures: landed is confirmed; failed or no
+ * trace is given back, since a blockhash expires within about two minutes, so a transaction with no trace
+ * after five can never land. Anything unclear stays reserved. Best effort: it never fails a request.
+ */
+async function sweep(deps: Deps): Promise<void> {
+  try {
+    const stale = await deps.store.staleGrants();
+    if (stale.length === 0) return;
+    const seen = await deps.chain.outcomes(stale.map((g) => g.signature));
+    for (const [i, g] of stale.entries()) {
+      if (seen[i] === "landed") await deps.store.confirm(g.grantId);
+      else if (seen[i] === "failed" || seen[i] === "none") await deps.store.release(g.requestId);
+    }
+  } catch (e) {
+    logFailure("could not settle old reservations", e);
+  }
+}
+
 async function mint(
   deps: Deps,
   owner: PublicKey,
@@ -66,20 +86,25 @@ async function mint(
   refusals: Record<string, string>,
 ): Promise<GrantResult> {
   let built: ReturnType<typeof buildMintTransaction>;
-  let blockhash: string;
+  let lastValidBlockHeight: number;
   let claim: Claim;
   // This request's own id: the only handle that can give its reservation back.
   const request = crypto.randomUUID();
   const giveBack = async () => {
-    try {
-      await deps.store.release(request);
-    } catch (e) {
-      logFailure("could not release an unsent grant", e);
+    // Twice, for a database blip; if both fail, the sweep settles it from the chain later.
+    for (let i = 0; i < 2; i++) {
+      try {
+        return await deps.store.release(request);
+      } catch (e) {
+        logFailure("could not release an unsent grant", e);
+      }
     }
   };
+  await sweep(deps);
   try {
-    blockhash = await deps.chain.latestBlockhash();
-    built = buildMintTransaction(deps.authority, owner, amount, blockhash);
+    const latest = await deps.chain.latestBlockhash();
+    lastValidBlockHeight = latest.lastValidBlockHeight;
+    built = buildMintTransaction(deps.authority, owner, amount, latest.blockhash);
   } catch (e) {
     logFailure("could not build the grant", e);
     return refuse(503, MESSAGES.busy);
@@ -96,7 +121,7 @@ async function mint(
     return refuse(409, refusals[claim.outcome] ?? MESSAGES.busy);
   }
   try {
-    await deps.chain.sendAndConfirm(built.tx, blockhash);
+    await deps.chain.sendAndConfirm(built.tx, lastValidBlockHeight);
   } catch (e) {
     if (e instanceof NotSentError) {
       await giveBack();

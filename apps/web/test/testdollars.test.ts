@@ -8,6 +8,7 @@ import { NotSentError } from "../src/lib/testdollars/chain";
 import { GLOBAL_DAILY_CAP, MAX_PAY_GRANT, SIGNUP_GRANT, readSettings } from "../src/lib/testdollars/config";
 import { grantForInvoice, grantSignup, parseAuthority } from "../src/lib/testdollars/grant";
 import { MESSAGES } from "../src/lib/testdollars/messages";
+import { storeOver } from "../src/lib/testdollars/store";
 import { Rig, addInvoice, addUser, clearDb, freshDb, newWallet, pgRpc } from "./testdollars-env";
 
 let db: PGlite;
@@ -394,5 +395,36 @@ describe("messages", () => {
       expect(m).not.toMatch(/—|–/);
       expect(m).not.toMatch(/\b(mint|devnet|spl|token account|lamports?|signature|rpc|solana|blockhash)\b/i);
     }
+  });
+});
+
+describe("the sweep settles old reservations from the chain", () => {
+  it("a mint that landed but was never marked confirmed is confirmed, never given back", async () => {
+    const wallet = newWallet();
+    const user = await addUser(db, wallet);
+    const real = pgRpc(db);
+    const noConfirm = storeOver(async (fn, args) => {
+      if (fn === "confirm_grant") throw new Error("connection reset");
+      return real(fn, args);
+    });
+    expect((await grantSignup({ ...rig.deps(), store: noConfirm }, user)).ok).toBe(true);
+    await db.query("update public.test_dollar_grants set created_at = now() - interval '6 minutes'");
+    const again = await grantSignup(rig.deps(), user);
+    expect(again.ok).toBe(false);
+    expect(rig.balance(wallet)).toBe(BigInt(50_000_000));
+    const { rows } = await db.query<{ status: string }>("select status from public.test_dollar_grants");
+    expect(rows.map((r) => r.status)).toEqual(["confirmed"]);
+  });
+
+  it("leaves a reservation alone while the network cannot say what happened to it", async () => {
+    const wallet = newWallet();
+    const user = await addUser(db, wallet);
+    rig.failNextSend = new Error("timeout"); // ambiguous: kept
+    await grantSignup(rig.deps(), user);
+    await db.query("update public.test_dollar_grants set created_at = now() - interval '6 minutes'");
+    const unclear = { ...rig.deps(), chain: { ...rig.chain, outcomes: async (s: string[]) => s.map(() => "unknown" as const) } };
+    expect((await grantSignup(unclear, user)).ok).toBe(false);
+    const { rows } = await db.query("select 1 from public.test_dollar_grants where status = 'claimed'");
+    expect(rows).toHaveLength(1);
   });
 });

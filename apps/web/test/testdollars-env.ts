@@ -4,7 +4,7 @@
 import { readFileSync, readdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { PGlite } from "@electric-sql/pglite";
-import { address, getTransactionDecoder, lamports, type Address } from "@solana/kit";
+import { address, getTransactionDecoder, lamports, type Address, type Signature } from "@solana/kit";
 import { AccountLayout, ASSOCIATED_TOKEN_PROGRAM_ID, MintLayout, TOKEN_PROGRAM_ID, getAssociatedTokenAddressSync } from "@solana/spl-token";
 import { Keypair, PublicKey, type Transaction } from "@solana/web3.js";
 import { FailedTransactionMetadata, LiteSVM } from "litesvm";
@@ -34,7 +34,7 @@ export async function freshDb(): Promise<PGlite> {
 
 /** Empties every table the tests touch, so one database serves a whole file. */
 export async function clearDb(db: PGlite): Promise<void> {
-  await db.exec("truncate public.test_dollar_grants, public.invoices, public.wallets, auth.users cascade");
+  await db.exec("truncate public.test_dollar_grants, public.test_dollar_released, public.invoices, public.wallets, auth.users cascade");
 }
 
 /** The same call PostgREST makes: named arguments, scalar functions return a bare value, table functions rows. */
@@ -99,7 +99,13 @@ export class Rig {
 
   chain: Chain = {
     genesisHash: async () => this.genesis,
-    latestBlockhash: async () => this.svm.latestBlockhash(),
+    latestBlockhash: async () => ({ blockhash: this.svm.latestBlockhash(), lastValidBlockHeight: Number.MAX_SAFE_INTEGER }),
+    // what the SVM's own history says of each signature
+    outcomes: async (signatures: string[]) =>
+      signatures.map((sig) => {
+        const t = this.svm.getTransaction(sig as Signature);
+        return t === null ? "none" : t instanceof FailedTransactionMetadata ? "failed" : "landed";
+      }),
     sendAndConfirm: async (tx: Transaction) => {
       this.sends++;
       if (this.failNextSend) {

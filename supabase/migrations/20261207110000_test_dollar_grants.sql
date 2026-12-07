@@ -55,6 +55,9 @@ begin
   v_domain := substring(v from '@([^@]+)$');
   if v_domain is null then return null; end if;
   v_local := split_part(left(v, length(v) - length(v_domain) - 1), '+', 1);
+  -- a trailing dot names the same domain ("gmail.com." is "gmail.com")
+  v_domain := rtrim(v_domain, '.');
+  if v_domain = '' then return null; end if;
   if v_domain in ('gmail.com', 'googlemail.com') then
     v_local := replace(v_local, '.', '');
     v_domain := 'gmail.com';
@@ -171,12 +174,23 @@ begin
   delete from public.test_dollar_grants where request_id = p_request and status = 'claimed';
 end $$;
 
+-- Reservations still unconfirmed 5 minutes after they were made: their confirm or release never
+-- reached the database. The server settles each from the network's history of its signature. Only up
+-- to a day back, while that history is surely kept; older ones stay reserved.
+create function public.stale_grants()
+returns table (grant_id uuid, request_id uuid, signature text)
+language sql stable security definer set search_path = '' as $$
+  select g.id, g.request_id, g.signature from public.test_dollar_grants g
+  where g.status = 'claimed' and g.created_at < now() - interval '5 minutes' and g.created_at > now() - interval '24 hours'
+  order by g.created_at limit 100
+$$;
+
 do $$
 declare f text;
 begin
   foreach f in array array[
     'test_dollar_wallet(uuid)', 'claim_signup_grant(uuid,text,bigint,text,uuid)', 'pay_grant_amount(uuid,bigint)',
-    'claim_pay_grant(uuid,text,bigint,text,bigint,bigint,uuid)', 'confirm_grant(uuid)', 'release_grant(uuid)']
+    'claim_pay_grant(uuid,text,bigint,text,bigint,bigint,uuid)', 'confirm_grant(uuid)', 'release_grant(uuid)', 'stale_grants()']
   loop
     execute format('revoke all on function public.%s from public, anon, authenticated', f);
     execute format('grant execute on function public.%s to service_role', f);

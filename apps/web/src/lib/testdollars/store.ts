@@ -16,6 +16,8 @@ export type Store = {
   confirm(grantId: string): Promise<void>;
   /** Gives back the reservation made by this request (its random id), if still unconfirmed. */
   release(request: string): Promise<void>;
+  /** Reservations still unconfirmed 5 minutes to 24 hours after they were made, oldest first, at most 100. */
+  staleGrants(): Promise<{ grantId: string; requestId: string; signature: string }[]>;
 };
 
 /** One database function call. Throws on any database error. */
@@ -52,6 +54,11 @@ export function storeOver(rpc: Rpc): Store {
       }),
     async confirm(grantId) { await rpc("confirm_grant", { p_id: grantId }); },
     async release(request) { await rpc("release_grant", { p_request: request }); },
+    async staleGrants() {
+      return rows(await rpc("stale_grants", {})).map((r) => ({
+        grantId: String(r.grant_id), requestId: String(r.request_id), signature: String(r.signature),
+      }));
+    },
   };
 }
 
