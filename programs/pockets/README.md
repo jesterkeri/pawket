@@ -6,9 +6,11 @@ Program id: `65fNUkFcqv13aAmqNJuCGUtCBiVWAsAYqsbKfnCmAgcM` (devnet).
 
 ## Build and test
 
-Tests (LiteSVM) load `target/deploy/pockets.so` and need an SBPF v0 build:
+Tests (LiteSVM) load `target/deploy/pockets.so` and need an SBPF v0 build. They also load a stand-in smart
+wallet (`tests/fixtures/wallet`, a program that signs for its PDA and forwards one instruction), built once:
 
     cargo-build-sbf --manifest-path programs/pockets/Cargo.toml --sbf-out-dir target/deploy
+    cargo-build-sbf --manifest-path programs/pockets/tests/fixtures/wallet/Cargo.toml --sbf-out-dir target/deploy
     cargo test --manifest-path programs/pockets/Cargo.toml
 
 ## Deploy to devnet
