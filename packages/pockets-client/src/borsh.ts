@@ -93,7 +93,8 @@ export class Reader {
   }
   bytes(n: number) {
     this.need(n);
-    const v = this.data.slice(this.pos, this.pos + n);
+    // a copy: Buffer.slice (what RPC account data is) would share memory with the input
+    const v = Uint8Array.from(this.data.subarray(this.pos, this.pos + n));
     this.pos += n;
     return v;
   }

@@ -27,8 +27,11 @@ export function goalPda(profile: PublicKey, goalId: number, programId = PROGRAM_
 
 /** seeds [b"invoice", profile, 16 id bytes] */
 export function invoicePda(profile: PublicKey, id: Uint8Array, programId = PROGRAM_ID): [PublicKey, number] {
-  if (id.length !== 16) throw new Error("invoice id must be 16 bytes");
-  return PublicKey.findProgramAddressSync([enc.encode(INVOICE_SEED), profile.toBytes(), id], programId);
+  const bytes = Array.from({ length: id.length }, (_, i) => id[i]);
+  if (bytes.length !== 16 || !bytes.every((b) => Number.isInteger(b) && b! >= 0 && b! <= 0xff)) {
+    throw new Error("invoice id must be 16 bytes");
+  }
+  return PublicKey.findProgramAddressSync([enc.encode(INVOICE_SEED), profile.toBytes(), Uint8Array.from(bytes as number[])], programId);
 }
 
 /** The `#[event_cpi]` authority: seeds [b"__event_authority"]. */

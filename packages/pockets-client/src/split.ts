@@ -8,7 +8,15 @@ export interface SplitPreview {
 
 /** allocate.rs `valid_shares`: at most 100% in all. */
 export function validShares(shares: readonly number[]): boolean {
-  return shares.length === FUNDED && shares.every((s) => Number.isInteger(s) && s >= 0 && s <= 0xffff) && shares.reduce((a, b) => a + b, 0) <= BPS;
+  if (shares.length !== FUNDED) return false;
+  let sum = 0;
+  // an index loop, so a hole in a sparse array is refused instead of skipped
+  for (let i = 0; i < FUNDED; i++) {
+    const s = shares[i];
+    if (!Number.isInteger(s) || s! < 0 || s! > 0xffff) return false;
+    sum += s!;
+  }
+  return sum <= BPS;
 }
 
 /** allocate.rs `valid_split`: valid shares, and the order names each funded pocket once. */
