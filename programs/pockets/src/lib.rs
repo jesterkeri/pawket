@@ -361,7 +361,7 @@ pub struct InitProfile<'info> {
 #[derive(Accounts)]
 pub struct OwnerOnly<'info> {
     pub owner: Signer<'info>,
-    #[account(mut, has_one = owner, seeds = [PROFILE_SEED, owner.key().as_ref()], bump = profile.bump)]
+    #[account(mut, has_one = owner, seeds = [PROFILE_SEED, owner.key().as_ref()], bump = profile.bump, constraint = profile.mint == USDC_MINT @ PocketsError::WrongMint)]
     pub profile: Account<'info, Profile>,
 }
 
@@ -372,7 +372,7 @@ pub struct OpenInvoice<'info> {
     #[account(mut)]
     pub payer: Signer<'info>,
     pub owner: Signer<'info>,
-    #[account(has_one = owner, seeds = [PROFILE_SEED, owner.key().as_ref()], bump = profile.bump)]
+    #[account(has_one = owner, seeds = [PROFILE_SEED, owner.key().as_ref()], bump = profile.bump, constraint = profile.mint == USDC_MINT @ PocketsError::WrongMint)]
     pub profile: Account<'info, Profile>,
     #[account(init, payer = payer, space = 8 + Invoice::INIT_SPACE, seeds = [INVOICE_SEED, profile.key().as_ref(), id.as_ref()], bump)]
     pub invoice: Account<'info, Invoice>,
@@ -383,7 +383,7 @@ pub struct OpenInvoice<'info> {
 #[derive(Accounts)]
 pub struct OwnerInvoice<'info> {
     pub owner: Signer<'info>,
-    #[account(has_one = owner, seeds = [PROFILE_SEED, owner.key().as_ref()], bump = profile.bump)]
+    #[account(has_one = owner, seeds = [PROFILE_SEED, owner.key().as_ref()], bump = profile.bump, constraint = profile.mint == USDC_MINT @ PocketsError::WrongMint)]
     pub profile: Account<'info, Profile>,
     #[account(mut, has_one = profile, seeds = [INVOICE_SEED, profile.key().as_ref(), invoice.id.as_ref()], bump = invoice.bump)]
     pub invoice: Account<'info, Invoice>,
@@ -396,7 +396,7 @@ pub struct PayIn<'info> {
     pub payer: Signer<'info>,
     #[account(mut, token::mint = mint, token::authority = payer)]
     pub payer_token: Account<'info, TokenAccount>,
-    #[account(mut, seeds = [PROFILE_SEED, profile.owner.as_ref()], bump = profile.bump, has_one = mint, has_one = vault)]
+    #[account(mut, seeds = [PROFILE_SEED, profile.owner.as_ref()], bump = profile.bump, has_one = mint, has_one = vault, constraint = profile.mint == USDC_MINT @ PocketsError::WrongMint)]
     pub profile: Account<'info, Profile>,
     #[account(mut)]
     pub vault: Account<'info, TokenAccount>,
@@ -425,7 +425,7 @@ pub struct Deposit<'info> {
 #[derive(Accounts)]
 pub struct Withdraw<'info> {
     pub owner: Signer<'info>,
-    #[account(mut, has_one = owner, has_one = mint, has_one = vault, seeds = [PROFILE_SEED, owner.key().as_ref()], bump = profile.bump)]
+    #[account(mut, has_one = owner, has_one = mint, has_one = vault, seeds = [PROFILE_SEED, owner.key().as_ref()], bump = profile.bump, constraint = profile.mint == USDC_MINT @ PocketsError::WrongMint)]
     pub profile: Account<'info, Profile>,
     #[account(mut)]
     pub vault: Account<'info, TokenAccount>,
@@ -442,7 +442,7 @@ pub struct CreateGoal<'info> {
     #[account(mut)]
     pub payer: Signer<'info>,
     pub owner: Signer<'info>,
-    #[account(mut, has_one = owner, seeds = [PROFILE_SEED, owner.key().as_ref()], bump = profile.bump)]
+    #[account(mut, has_one = owner, seeds = [PROFILE_SEED, owner.key().as_ref()], bump = profile.bump, constraint = profile.mint == USDC_MINT @ PocketsError::WrongMint)]
     pub profile: Account<'info, Profile>,
     #[account(init, payer = payer, space = 8 + Goal::INIT_SPACE, seeds = [GOAL_SEED, profile.key().as_ref(), &profile.next_goal_id.to_le_bytes()], bump)]
     pub goal: Account<'info, Goal>,
@@ -453,7 +453,7 @@ pub struct CreateGoal<'info> {
 #[derive(Accounts)]
 pub struct OwnerGoal<'info> {
     pub owner: Signer<'info>,
-    #[account(mut, has_one = owner, seeds = [PROFILE_SEED, owner.key().as_ref()], bump = profile.bump)]
+    #[account(mut, has_one = owner, seeds = [PROFILE_SEED, owner.key().as_ref()], bump = profile.bump, constraint = profile.mint == USDC_MINT @ PocketsError::WrongMint)]
     pub profile: Account<'info, Profile>,
     #[account(mut, has_one = profile, seeds = [GOAL_SEED, profile.key().as_ref(), &goal.id.to_le_bytes()], bump = goal.bump)]
     pub goal: Account<'info, Goal>,
@@ -463,7 +463,7 @@ pub struct OwnerGoal<'info> {
 #[derive(Accounts)]
 pub struct CloseGoal<'info> {
     pub owner: Signer<'info>,
-    #[account(mut, has_one = owner, seeds = [PROFILE_SEED, owner.key().as_ref()], bump = profile.bump)]
+    #[account(mut, has_one = owner, seeds = [PROFILE_SEED, owner.key().as_ref()], bump = profile.bump, constraint = profile.mint == USDC_MINT @ PocketsError::WrongMint)]
     pub profile: Account<'info, Profile>,
     #[account(mut, close = rent_payer, has_one = profile, has_one = rent_payer, seeds = [GOAL_SEED, profile.key().as_ref(), &goal.id.to_le_bytes()], bump = goal.bump)]
     pub goal: Account<'info, Goal>,
@@ -476,7 +476,7 @@ pub struct CloseGoal<'info> {
 #[derive(Accounts)]
 pub struct Reconcile<'info> {
     pub owner: Signer<'info>,
-    #[account(mut, has_one = owner, has_one = vault, seeds = [PROFILE_SEED, owner.key().as_ref()], bump = profile.bump)]
+    #[account(mut, has_one = owner, has_one = vault, seeds = [PROFILE_SEED, owner.key().as_ref()], bump = profile.bump, constraint = profile.mint == USDC_MINT @ PocketsError::WrongMint)]
     pub profile: Account<'info, Profile>,
     #[account(constraint = vault.mint == USDC_MINT @ PocketsError::WrongMint)]
     pub vault: Account<'info, TokenAccount>,

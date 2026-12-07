@@ -30,8 +30,10 @@ On mainnet a profile holds Circle's USDC only. On devnet it holds Pawket's test 
 testers and to the clients who pay them, so nobody needs an outside faucet. They are worth nothing. Pawket
 holds the mint authority, server-side only.
 
-Every instruction that moves tokens checks the mint, not only `init_profile`. A profile made before the
-devnet pin changed (holding another mint) can no longer take payments, withdraw or reconcile.
+Every instruction after `init_profile` checks that the profile holds the pinned mint, and the ones that
+touch token accounts also check those accounts' mint. A profile made before the devnet pin changed
+(holding another mint) is frozen: no instruction accepts it, so it can take no payment, withdraw nothing,
+and its pockets, goals, invoices and settings can no longer change. Its tokens stay in its vault.
 
 ## Build and test
 
