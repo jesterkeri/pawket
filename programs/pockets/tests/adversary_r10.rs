@@ -276,7 +276,8 @@ fn random_payments_match_the_spec_model() {
         let mut r = Rng(seed.wrapping_mul(0x9E37_79B9_7F4A_7C15));
         let mut t = T::new(false);
         let ngoals = r.below(5);
-        let goals: Vec<Pubkey> = (0..ngoals).map(|_| { t.create_goal(r.below(50) * USDC / 7, 0).unwrap(); t.goal_key(t.profile().next_goal_id - 1) }).collect();
+        let gtarget: Vec<u64> = (0..ngoals).map(|_| r.below(50) * USDC / 7).collect();
+        let goals: Vec<Pubkey> = gtarget.iter().map(|&g| { t.create_goal(g, 0).unwrap(); t.goal_key(t.profile().next_goal_id - 1) }).collect();
         let client = Keypair::new();
         let from = t.wallet(&client.pubkey(), 1_000_000_000 * USDC);
         let mut gsaved = vec![0u64; goals.len()];
@@ -296,7 +297,7 @@ fn random_payments_match_the_spec_model() {
             let inv_shares = if r.below(2) == 0 { Some(shares(&mut r)) } else { None };
             let use_inv = r.below(2) == 0;
             let s = if use_inv { inv_shares.unwrap_or(p.shares_bps) } else { p.shares_bps };
-            let rooms = [p.targets[0].saturating_sub(bal[0]), u64::MAX, gsaved.iter().zip(&goals).enumerate().map(|(i, _)| { let g: Goal = read(&t.svm, &goals[i]); g.target.saturating_sub(g.saved) }).sum::<u64>(), p.targets[3].saturating_sub(bal[3])];
+            let rooms = [p.targets[0].saturating_sub(bal[0]), u64::MAX, gtarget.iter().zip(&gsaved).map(|(g, s)| g - s).sum::<u64>(), p.targets[3].saturating_sub(bal[3])];
             let mut parts = [0u64; 4];
             for i in 0..4 { parts[i] = ((amount as u128 * s[i] as u128 / 10_000) as u64).min(rooms[i]); }
             let spend = amount - parts.iter().sum::<u64>();
@@ -312,17 +313,42 @@ fn random_payments_match_the_spec_model() {
             }
             for i in 0..4 { bal[i] += parts[i]; }
             bal[4] += spend;
+            // The Goals share fills goals in id order, each up to its target (independent model, never read back).
             let mut left = parts[2];
-            for (i, g) in goals.iter().enumerate() {
-                let gg: Goal = read(&t.svm, g);
-                gsaved[i] = gg.saved;
-                let _ = &mut left;
+            for i in 0..goals.len() {
+                let add = left.min(gtarget[i] - gsaved[i]);
+                gsaved[i] += add;
+                left -= add;
             }
+            assert_eq!(left, 0, "seed {seed}: Goals part exceeds the model's room");
             let got = t.profile().balances;
             assert_eq!(got, bal, "seed {seed}");
             assert_eq!(got.iter().sum::<u64>(), t.token_balance(&t.vault));
             assert_eq!(gsaved.iter().sum::<u64>(), got[2], "goals sum vs pocket");
-            for (i, g) in goals.iter().enumerate() { let gg: Goal = read(&t.svm, g); assert!(gsaved[i] <= gg.target.max(gsaved[i])); }
+            for (i, g) in goals.iter().enumerate() { let gg: Goal = read(&t.svm, g); assert_eq!(gg.saved, gsaved[i], "seed {seed}: goal {i}"); }
         }
     }
+}
+
+/// An invoice's own split fills several goals in id order, each up to its target, and the rest goes to Spend.
+#[test]
+fn invoice_override_fills_multiple_goals_in_id_order() {
+    let mut t = T::new(false);
+    for target in [10 * USDC, 20 * USDC, 30 * USDC] {
+        t.create_goal(target, 0).unwrap();
+    }
+    let goals: Vec<Pubkey> = (0..3).map(|i| t.goal_key(i)).collect();
+    let id = [7; 16];
+    t.open_invoice_with(id, 50 * USDC, Some([0, 0, 9_000, 0])).unwrap();
+    let client = Keypair::new();
+    let from = t.wallet(&client.pubkey(), 50 * USDC);
+    let mut metas = acc::PayInvoice { pay: t.pay_in(&client.pubkey(), from), invoice: t.invoice_key(id), event_authority: event_authority(), program: pockets::ID }.to_account_metas(None);
+    metas.extend(goals.iter().map(|g| AccountMeta::new(*g, false)));
+    t.send(Instruction::new_with_bytes(pockets::ID, &ix::PayInvoice { amount: 50 * USDC }.data(), metas), &[&client]).unwrap();
+    let saved: Vec<u64> = goals.iter().map(|g| read::<Goal>(&t.svm, g).saved).collect();
+    assert_eq!(saved, vec![10 * USDC, 20 * USDC, 15 * USDC]);
+    let p = t.profile();
+    assert_eq!(p.balances[2], 45 * USDC);
+    assert_eq!(p.balances[4], 5 * USDC);
+    assert_eq!(p.balances.iter().sum::<u64>(), t.token_balance(&t.vault));
 }

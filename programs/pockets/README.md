@@ -17,8 +17,9 @@ goal's money stays until its date. Two things sit outside that promise:
   moves to a multisig.
 - **What a withdrawal reaches.** A withdrawal only goes to a token account whose authority is the owner's
   address. For a smart-wallet owner (a PDA of another program), the money is then spendable only if that
-  wallet program can sign token transfers. Pawket supports LazorKit, which can; its devnet test covers a
-  withdrawal followed by a transfer out. On mainnet, Circle's powers over USDC (it can freeze token accounts) also
+  wallet program can sign token transfers. Pawket supports LazorKit only. This unit tests a stand-in
+  wallet program; LazorKit itself is tested on devnet, with a withdrawal followed by a transfer out, when
+  the client is built, and that test has not run yet. On mainnet, Circle's powers over USDC (it can freeze token accounts) also
   apply; the devnet test-dollar mint has no freeze authority.
 
 The order of the pockets is for display only: each pocket takes its share of a payment independently.
@@ -34,6 +35,17 @@ Every instruction after `init_profile` checks that the profile holds the pinned 
 touch token accounts also check those accounts' mint. A profile made before the devnet pin changed
 (holding another mint) is frozen: no instruction accepts it, so it can take no payment, withdraw nothing,
 and its pockets, goals, invoices and settings can no longer change. Its tokens stay in its vault.
+
+## Accounts made before the beta
+
+Profile and vault addresses come from the owner's wallet alone, and nothing closes or migrates a profile, so
+a wallet whose profile is frozen cannot start a new one with the same program. Invoice accounts and the
+`InvoiceOpened` event also gained a field (the invoice's own split), so ones written by earlier builds do not
+decode with this one. Before this build the only accounts under the devnet program were one throwaway
+smoke-test profile, with one goal and one invoice, made by Pawket itself (checked on 2026-12-07). They are
+retired, not migrated, and later tests use a new wallet. No tester or user is affected. Once testers have
+accounts, any change to an account or event layout ships with its own transition (a versioned layout or a
+new program id) and is reviewed like any other change.
 
 ## Build and test
 

@@ -431,7 +431,8 @@ pub struct Withdraw<'info> {
     pub vault: Account<'info, TokenAccount>,
     #[account(address = USDC_MINT @ PocketsError::WrongMint)]
     pub mint: Account<'info, Mint>,
-    /// The owner's own token account, so the money always reaches someone who can spend it.
+    /// A token account whose SPL authority is the owner's address. Whether a smart-wallet owner can then
+    /// spend from it depends on that wallet program; see the README trust model.
     #[account(mut, token::mint = mint, token::authority = owner)]
     pub to: Account<'info, TokenAccount>,
     pub token_program: Program<'info, Token>,
