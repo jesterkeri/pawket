@@ -22,7 +22,8 @@ export type Shares = readonly [number, number, number, number];
 export type Order = readonly [number, number, number, number];
 
 type Meta = { pubkey: PublicKey; isSigner: boolean; isWritable: boolean };
-const m = (pubkey: PublicKey, isSigner: boolean, isWritable: boolean): Meta => ({ pubkey, isSigner, isWritable });
+// new PublicKey throws on anything that is not a key, so a wrong value never reaches an account list
+const m = (pubkey: PublicKey, isSigner: boolean, isWritable: boolean): Meta => ({ pubkey: new PublicKey(pubkey), isSigner, isWritable });
 
 /** The two accounts `#[event_cpi]` appends to a struct. */
 function eventMetas(programId: PublicKey): Meta[] {
@@ -70,7 +71,8 @@ function goalMetas(profile: PublicKey, goalIds: readonly number[], programId: Pu
   for (let i = 1; i < goalIds.length; i++) {
     if (goalIds[i]! <= goalIds[i - 1]!) throw new Error("goalIds must be strictly increasing");
   }
-  return goalIds.map((id) => m(goalPda(profile, id, programId)[0], false, true));
+  // Array.from, not goalIds.map: a typed array's map would keep its own element type
+  return Array.from(goalIds, (id) => m(goalPda(profile, id, programId)[0], false, true));
 }
 
 export function initProfile(a: Common & { payer: PublicKey; owner: PublicKey; cluster: Cluster; shares: Shares; order: Order }): TransactionInstruction {
