@@ -83,7 +83,7 @@ describe("adv r3d: tax arithmetic against an independent model", () => {
       const lines: [string, string][] = [];
       const entries: LedgerEntry[] = [];
       for (let i = 0; i < k; i++) {
-        const amount = decStr(5_000_000, 7);
+        const amount = decStr(5_000_000, 6);
         const rate = (1 + rnd(2000)).toString() + (rnd(2) ? "." + String(rnd(1_000_000)).padStart(6, "0") : "");
         lines.push([amount, rate]);
         entries.push(inc(`e${i}`, amount, rate));

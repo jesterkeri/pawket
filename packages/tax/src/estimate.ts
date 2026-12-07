@@ -22,7 +22,8 @@ import type {
 
 export const DISCLAIMER = "This is an estimate, not tax advice.";
 const DEFAULT_STALE_HOURS = 24;
-const MAX_AMOUNT_DP = 7;
+/** USDC on Solana has 6 decimals, so a ledger amount with more cannot be a real transfer. */
+const MAX_AMOUNT_DP = 6;
 /** Most decimal places an exchange rate (statutory or economic) may carry. */
 const MAX_RATE_DP = 6;
 /** Most decimal places a naira amount typed by a person may carry (kobo). */
@@ -100,13 +101,13 @@ function localDate(instantMs: number, offset: string): string {
 type Quote = LedgerEntry["fx"]["statutory"] & object;
 
 /** Fields every quote needs, statutory or economic. Returns a reason or null. */
-function checkQuoteShape(e: LedgerEntry, q: Quote, label: string, asOfMs: number, assetBase: string | undefined, offset: string): string | null {
+function checkQuoteShape(e: LedgerEntry, q: Quote, label: string, asOfMs: number, assetBase: string | undefined, offset: string, currency: string): string | null {
   const who = `Entry ${e.id}: the ${label}`;
   if (q === null || typeof q !== "object") return `${who} is malformed.`;
   if (!nonEmpty(q.provider)) return `${who} has no provider.`;
-  if (q.quote !== "NGN") return `${who} must be quoted in NGN, got "${String(q.quote)}".`;
+  if (q.quote !== currency) return `${who} must be quoted in ${currency}, got "${String(q.quote)}".`;
   if (!nonEmpty(q.base) || q.base !== assetBase) {
-    return `${who} is for the pair ${String(q.base)}/${String(q.quote)}, but ${e.asset} must be valued with a ${String(assetBase)}/NGN rate.`;
+    return `${who} is for the pair ${String(q.base)}/${String(q.quote)}, but ${e.asset} must be valued with a ${String(assetBase)}/${currency} rate.`;
   }
   if (!nonEmpty(q.sourceUrl)) return `${who} has no sourceUrl.`;
   if (!validDate(q.date)) return `${who} date is not a valid YYYY-MM-DD date.`;
@@ -138,7 +139,7 @@ function checkStatutory(e: LedgerEntry, q: Quote, rules: Rules, asOfMs: number):
   if (base === undefined) {
     return `Entry ${e.id}: ${String(e.asset)} cannot be valued yet. Only ${Object.keys(rules.valuation.assetBase).join(", ")} can be valued today.`;
   }
-  const bad = checkQuoteShape(e, q, "official naira rate", asOfMs, base, rules.timezoneOffset);
+  const bad = checkQuoteShape(e, q, "official naira rate", asOfMs, base, rules.timezoneOffset, rules.currency);
   if (bad) return bad;
   const prov = rules.valuation.statutoryProviders.find((p) => p.id === q.provider);
   if (!prov) return `Entry ${e.id}: the official naira rate comes from provider "${q.provider}", which is not an accepted official source.`;
@@ -149,7 +150,7 @@ function checkStatutory(e: LedgerEntry, q: Quote, rules: Rules, asOfMs: number):
 }
 
 function checkEconomic(e: LedgerEntry, q: Quote, rules: Rules, asOfMs: number): string | null {
-  const bad = checkQuoteShape(e, q, "market rate", asOfMs, baseFor(rules, e.asset), rules.timezoneOffset);
+  const bad = checkQuoteShape(e, q, "market rate", asOfMs, baseFor(rules, e.asset), rules.timezoneOffset, rules.currency);
   if (bad) return bad;
   if (!/^https:\/\/\S+$/.test(q.sourceUrl)) return `Entry ${e.id}: the market rate sourceUrl must be an https URL.`;
   try {
@@ -629,7 +630,7 @@ function estimateChecked(input: EstimateInput, rulesOverride?: Rules): EstimateR
   return {
     status: "ok",
     taxYear: input.taxYear,
-    currency: "NGN",
+    currency: rules.currency,
     grossIncomeNgn: formatKobo(gross),
     reliefs,
     taxableIncomeNgn: formatKobo(taxable),

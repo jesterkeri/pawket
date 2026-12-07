@@ -26,7 +26,7 @@ describe("adversary r3a: the fx gap and duplicate payments", () => {
     expect(r.status).toBe("refused");
   });
   it("a payment so small its naira value rounds to zero still shows the rates' gap", () => {
-    const r = estimate(input([inc("1", { amount: "0.0000001", fx: { statutory: cbn("1500", "2026-05-10"), economic: mkt("1560", "2026-05-10") } })]));
+    const r = estimate(input([inc("1", { amount: "0.000001", fx: { statutory: cbn("1500", "2026-05-10"), economic: mkt("1560", "2026-05-10") } })]));
     expect(r.status).toBe("ok");
     if (r.status !== "ok") return;
     expect(r.incomeLines[0]!.fxGapPct).toBe("4.00");

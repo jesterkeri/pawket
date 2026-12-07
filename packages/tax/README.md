@@ -9,7 +9,7 @@ The output is always an estimate: `disclaimer: "This is an estimate, not tax adv
 ## Design
 
 - Pure functions. No network, no database, no clock reads. `asOf` is an input.
-- No runtime dependencies. Money is `bigint` in integer minor units, with exact decimal parsing. Ledger amounts and rates must be plain decimals with no surrounding whitespace; naira the user types (`otherIncomeNgn`, `annualRentNgn`) is trimmed first. USDC has 7 decimals. No floats.
+- No runtime dependencies. Money is `bigint` in integer minor units, with exact decimal parsing. Ledger amounts and rates must be plain decimals with no surrounding whitespace; naira the user types (`otherIncomeNgn`, `annualRentNgn`) is trimmed first. USDC on Solana has 6 decimals, so an amount with more decimal places is refused as a misread. No floats.
 - Tax rules are data in `rules/<country>/<year>.json`, loaded by `getRules(country, year)`. Logic never hardcodes a rate or band. A new year is a new JSON file plus one line in `src/rules.ts`.
 - A later primary-source pass only edits the JSON: change `citation`, `url`, `confidence` and `verifiedOn`, and any number that turns out wrong.
 

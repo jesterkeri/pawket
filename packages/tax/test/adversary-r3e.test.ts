@@ -42,7 +42,7 @@ describe("adv r3e: differential naira figure", () => {
       const entries = [];
       let gross = 0n;
       for (let i = 0; i < n; i++) {
-        const amount = dec(r, 1 + pick(r, 7), pick(r, 8)).replace(/(\.\d{7})\d+$/, "$1");
+        const amount = dec(r, 1 + pick(r, 7), pick(r, 8)).replace(/(\.\d{6})\d+$/, "$1");
         const rate = dec(r, 4, pick(r, 7)).replace(/(\.\d{6})\d+$/, "$1");
         entries.push({
           id: `e${t}-${i}`,

@@ -1,7 +1,7 @@
 export type FxQuote = {
   provider: string;
   base: string;
-  quote: "NGN";
+  quote: string; // the rules' currency
   date: string; // YYYY-MM-DD
   ngnPerUnit: string;
   sourceUrl: string;
@@ -138,7 +138,7 @@ export type Informational = {
 export type Estimate = {
   status: "ok";
   taxYear: number;
-  currency: "NGN";
+  currency: string;
   grossIncomeNgn: string;
   reliefs: { ruleId: string; label: string; amountNgn: string }[];
   taxableIncomeNgn: string;

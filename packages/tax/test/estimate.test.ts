@@ -138,8 +138,8 @@ describe("what counts as income", () => {
 });
 
 describe("exact money", () => {
-  it("0.0000001 USDC at 1532.45 rounds to 0.00 without float error", () => {
-    const r = ok(input([income("1", "0.0000001", "1532.45")]));
+  it("0.000001 USDC at 1532.45 rounds to 0.00 without float error", () => {
+    const r = ok(input([income("1", "0.000001", "1532.45")]));
     expect(r.incomeLines[0]!.ngnValue).toBe("0.00");
   });
   it("500 USDC at 1532.45 is exactly 766225.00", () => {
