@@ -21,6 +21,13 @@ goal's money stays until its date. Two things sit outside that promise:
 
 The order of the pockets is for display only: each pocket takes its share of a payment independently.
 
+## Money on devnet
+
+On mainnet a profile holds Circle's USDC only. On devnet it holds Pawket's test dollars instead
+(`7VdixW1QYFxWnu54SoJBSZpgPcj5h7NFcSjxHRofRv9Z`, 6 decimals, no freeze authority), which the app gives to
+testers and to the clients who pay them, so nobody needs an outside faucet. They are worth nothing. Pawket
+holds the mint authority, server-side only.
+
 ## Build and test
 
 Tests (LiteSVM) load `target/deploy/pockets.so` and need an SBPF v0 build. They also load a stand-in smart

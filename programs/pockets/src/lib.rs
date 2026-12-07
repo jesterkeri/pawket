@@ -22,9 +22,11 @@ pub const PROFILE_SEED: &[u8] = b"profile";
 pub const VAULT_SEED: &[u8] = b"vault";
 pub const GOAL_SEED: &[u8] = b"goal";
 pub const INVOICE_SEED: &[u8] = b"invoice";
-/// The only mint a profile can hold: Circle's USDC (devnet unless built with `mainnet`).
+/// The only mint a profile can hold. Mainnet (`mainnet` feature): Circle's USDC. Devnet: Pawket's
+/// test dollars, a stand-in for USDC (6 decimals, no freeze authority) that Pawket gives testers
+/// in the app, because Circle's devnet faucet cannot supply every tester (Joshua, 7 Dec).
 #[cfg(not(feature = "mainnet"))]
-pub const USDC_MINT: Pubkey = pubkey!("4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU");
+pub const USDC_MINT: Pubkey = pubkey!("7VdixW1QYFxWnu54SoJBSZpgPcj5h7NFcSjxHRofRv9Z");
 #[cfg(feature = "mainnet")]
 pub const USDC_MINT: Pubkey = pubkey!("EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v");
 
