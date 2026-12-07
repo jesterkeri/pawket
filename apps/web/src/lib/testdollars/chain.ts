@@ -1,6 +1,6 @@
 // The slice of the Solana network the grants need, so tests can run it against
 // an offline SPL Token program. Server only.
-import { Connection, Keypair, PublicKey, Transaction, TransactionExpiredBlockheightExceededError } from "@solana/web3.js";
+import { Connection, Keypair, PublicKey, Transaction } from "@solana/web3.js";
 import {
   ASSOCIATED_TOKEN_PROGRAM_ID,
   TOKEN_PROGRAM_ID,
@@ -14,6 +14,10 @@ import { DECIMALS, TEST_DOLLAR_MINT } from "./config";
 
 /** Longest wait for one RPC request. */
 const RPC_TIMEOUT_MS = 15_000;
+/** Longest wait for a sent transaction to confirm or expire (a blockhash lives about a minute);
+ *  past it the outcome is unknown and the reservation is kept. One RPC request may overrun it. */
+const CONFIRM_DEADLINE_MS = 90_000;
+const POLL_MS = 1_000;
 
 /** Thrown when a transaction certainly minted nothing (never submitted, rejected, failed on chain or
  *  expired unconfirmed), so its reservation can be given back. */
@@ -40,7 +44,7 @@ export function buildMintTransaction(authority: Keypair, owner: PublicKey, amoun
 }
 
 export function rpcChain(rpcUrl: string): Chain {
-  // Every RPC request has a deadline; confirming is bounded by the blockhash's expiry.
+  // Every RPC request has a deadline, and confirming has one of its own.
   const connection = new Connection(rpcUrl, { commitment: "confirmed", fetch: fetchWithDeadline(RPC_TIMEOUT_MS) });
   return {
     genesisHash: () => connection.getGenesisHash(),
@@ -61,16 +65,38 @@ export function rpcChain(rpcUrl: string): Chain {
         if (e instanceof Error && e.name === "SendTransactionError") throw new NotSentError("rejected before sending");
         throw e;
       }
-      let res;
-      try {
-        res = await connection.confirmTransaction({ signature, blockhash, lastValidBlockHeight }, "confirmed");
-      } catch (e) {
-        // Its blockhash expired without it confirming, so it can never land.
-        if (e instanceof TransactionExpiredBlockheightExceededError) throw new NotSentError("expired unconfirmed");
-        throw e;
+      void blockhash; // lastValidBlockHeight comes from a blockhash no older than the one signed, so expiry is never early
+      // Polled over plain requests (no websocket): only the signature's own status says it landed,
+      // and expiry counts only once the network shows no trace of it.
+      const status = async (history: boolean) => {
+        const s = (await connection.getSignatureStatuses([signature], { searchTransactionHistory: history })).value[0];
+        if (!s) return "none";
+        if (s.confirmationStatus !== "confirmed" && s.confirmationStatus !== "finalized") return "pending";
+        // It ran and failed: a failed transaction changes no balance.
+        return s.err ? "failed" : "landed";
+      };
+      const settle = (st: string) => {
+        if (st === "landed") return true;
+        if (st === "failed") throw new NotSentError("failed on chain");
+        return false;
+      };
+      const end = Date.now() + CONFIRM_DEADLINE_MS;
+      while (Date.now() < end) {
+        try {
+          if (settle(await status(false))) return;
+          if ((await connection.getBlockHeight("confirmed")) > lastValidBlockHeight) {
+            const last = await status(true);
+            if (settle(last)) return;
+            // Past its blockhash's last valid height with no trace anywhere: it can never land.
+            if (last === "none") throw new NotSentError("expired unconfirmed");
+          }
+        } catch (e) {
+          if (e instanceof NotSentError) throw e;
+          // the node did not answer: keep asking until the deadline
+        }
+        await new Promise((r) => setTimeout(r, POLL_MS));
       }
-      // It ran and failed: a failed transaction changes no balance.
-      if (res.value.err) throw new NotSentError("failed on chain");
+      throw new Error("confirmation timed out; the outcome is unknown");
     },
   };
 }

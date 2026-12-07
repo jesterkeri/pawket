@@ -13,6 +13,12 @@ vi.mock("@solana/web3.js", async (orig) => {
     async getLatestBlockhash() { return { blockhash: "11111111111111111111111111111111", lastValidBlockHeight: 10 }; }
     async sendRawTransaction() { return "sig"; }
     async confirmTransaction() { return web3.confirm!(); }
+    // chain.ts polls the signature's status: report the same outcome confirm() would
+    async getSignatureStatuses() {
+      const r = (await web3.confirm!()) as { value: { err: unknown } };
+      return { value: [{ confirmationStatus: "confirmed", err: r.value.err }] };
+    }
+    async getBlockHeight() { return 0; }
     async getGenesisHash() { return "EtWTRABZaYq6iMfeYKouRu166VU2xqa1wcaWoxPkrZBG"; }
   }
   return { ...real, Connection: FakeConnection };
