@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { CIRCLE_USDC_MINT, TETHER_USDT_MINT, tokenVerdict, type CoinGeckoView, type VerdictInput } from "../src/lib/live/verdict";
+import { USDC_MINT, TETHER_USDT_MINT, tokenVerdict, type CoinGeckoView, type VerdictInput } from "../src/lib/live/verdict";
 
 const liquid: CoinGeckoView = { state: "data", coinId: "some", isHoneypot: false, gtVerified: true, liquidityUsd: 250_000 };
 const base: VerdictInput = {
@@ -13,11 +13,11 @@ const base: VerdictInput = {
 };
 
 describe("tokenVerdict", () => {
-  it("verifies Circle's mint on each network", () => {
-    expect(tokenVerdict({ ...base, mint: CIRCLE_USDC_MINT.mainnet }).status).toBe("verified");
-    expect(tokenVerdict({ ...base, network: "devnet", mint: CIRCLE_USDC_MINT.devnet }).status).toBe("verified");
+  it("verifies the pockets' USDC mint on each network (Pawket test dollars on devnet)", () => {
+    expect(tokenVerdict({ ...base, mint: USDC_MINT.mainnet }).status).toBe("verified");
+    expect(tokenVerdict({ ...base, network: "devnet", mint: USDC_MINT.devnet }).status).toBe("verified");
     // the devnet mint is not USDC on mainnet
-    expect(tokenVerdict({ ...base, mint: CIRCLE_USDC_MINT.devnet }).status).not.toBe("verified");
+    expect(tokenVerdict({ ...base, mint: USDC_MINT.devnet }).status).not.toBe("verified");
   });
 
   it("flags fake USDC: right symbol, wrong mint", () => {

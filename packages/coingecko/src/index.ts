@@ -33,7 +33,7 @@ export interface Sourced<T> {
 
 export type FetchLike = (
   url: string,
-  init: { headers: Record<string, string> },
+  init: { headers: Record<string, string>; signal?: AbortSignal },
 ) => Promise<{
   status: number;
   headers: { get(name: string): string | null };
@@ -234,6 +234,9 @@ export function parsePools(json: unknown): Pool[] {
 
 // ---- client ----
 
+/** A call that has not fully answered by then fails as a network error, so no caller hangs. */
+export const REQUEST_TIMEOUT_MS = 8_000;
+
 const SOLANA_ADDRESS = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/;
 const SAFE_ID = /^[A-Za-z0-9._-]+$/;
 
@@ -266,10 +269,18 @@ export function createCoinGecko(options: ClientOptions = {}) {
     const pending = inflight.get(key);
     if (pending) return pending as Promise<Result<{ json: unknown; fetchedAt: string }>>;
 
-    const run = (async (): Promise<Result<{ json: unknown; fetchedAt: string }>> => {
+    const abort = new AbortController();
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const timedOut = new Promise<Result<never>>((resolve) => {
+      timer = setTimeout(() => {
+        abort.abort();
+        resolve(fail("network", `CoinGecko did not answer within ${REQUEST_TIMEOUT_MS / 1000} seconds on ${path.split("?")[0]}`));
+      }, REQUEST_TIMEOUT_MS);
+    });
+    const attempt = (async (): Promise<Result<{ json: unknown; fetchedAt: string }>> => {
       let res;
       try {
-        res = await doFetch(base.url + path, { headers: { accept: "application/json", [base.header]: apiKey } });
+        res = await doFetch(base.url + path, { headers: { accept: "application/json", [base.header]: apiKey }, signal: abort.signal });
       } catch (e) {
         const name = e instanceof Error ? e.name : "Error";
         return fail("network", scrub(`request failed (${name}) for ${path.split("?")[0]}`));
@@ -293,6 +304,7 @@ export function createCoinGecko(options: ClientOptions = {}) {
       }
       return { ok: true, data: { json, fetchedAt: new Date(now()).toISOString() } };
     })();
+    const run = Promise.race([attempt, timedOut]).finally(() => clearTimeout(timer));
 
     inflight.set(key, run);
     try {

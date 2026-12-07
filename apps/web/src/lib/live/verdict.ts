@@ -3,11 +3,13 @@ import type { TokenStatus } from "@/lib/mock";
 // The verdict rules for one token, as a pure function. No network, no clock.
 // Never trusts a token's own name or symbol: only the mint decides what is verified.
 
-export const CIRCLE_USDC_MINT = {
-  devnet: "4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU",
+/** The USDC Pawket's pockets hold: Circle's on mainnet; on devnet, Pawket's own test dollars
+ *  (the stand-in the pockets program pins there), not Circle's devnet USDC. */
+export const USDC_MINT = {
+  devnet: "7VdixW1QYFxWnu54SoJBSZpgPcj5h7NFcSjxHRofRv9Z",
   mainnet: "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
 } as const;
-export type Network = keyof typeof CIRCLE_USDC_MINT;
+export type Network = keyof typeof USDC_MINT;
 
 /** Tether's USDT mint. Pawket accepts USDT for payments; it keeps a freeze authority,
  *  so it is verified by its mint, like USDC. No official devnet USDT exists. */
@@ -45,17 +47,32 @@ export type Verdict = { status: TokenStatus; line: string; reasons: string[] };
 
 const active = (a: string | null | undefined) => typeof a === "string" && a !== "no";
 const renounced = (a: string | null | undefined) => a === null || a === "no";
+/** Letters that look like Latin ones in token names (Cyrillic, Greek, currency signs). */
+const LOOKALIKE: Record<string, string> = {
+  "С": "C", "с": "C", "Ϲ": "C", "ϲ": "C", "Ꮯ": "C", "Ⅽ": "C", "ⅽ": "C",
+  "Ѕ": "S", "ѕ": "S", "$": "S",
+  "Т": "T", "т": "T", "Τ": "T", "₮": "T",
+  "Ս": "U", "υ": "U", "∪": "U",
+  "Ꭰ": "D", "Ⅾ": "D", "ⅾ": "D",
+};
+/** A name reduced to its Latin letters, so separators, invisible characters and look-alike letters cannot hide a claim. */
+const skeleton = (s: string) =>
+  [...s.normalize("NFKC")].map((c) => LOOKALIKE[c] ?? c).join("").toUpperCase().replace(/[^A-Z]/g, "");
 const LINKISH = /https?:|www\.|\.(com|net|org|io|xyz|click|link|top|site|app)\b|\bclaim\b|\bairdrop\b/i;
 
 export function tokenVerdict(t: VerdictInput): Verdict {
-  if (t.mint === CIRCLE_USDC_MINT[t.network]) {
-    return { status: "verified", line: "Circle’s USDC, the verified mint. Your pockets hold this.", reasons: [] };
+  if (t.mint === USDC_MINT[t.network]) {
+    const line = t.network === "mainnet"
+      ? "Circle’s USDC, the verified mint. Your pockets hold this."
+      : "Pawket test dollars, the stand-in for USDC while Pawket is in testing. Your pockets hold this.";
+    return { status: "verified", line, reasons: [] };
   }
   if (t.mint === TETHER_USDT_MINT[t.network]) {
     return { status: "verified", line: "Tether’s USDT, the verified mint.", reasons: [] };
   }
 
   const text = `${t.claimedName ?? ""} ${t.claimedSymbol ?? ""}`;
+  const letters = skeleton(text);
   // The line is the first reason's headline, in the wording approved for the Your wallet page.
   const scam: string[] = [];
   let line = "";
@@ -63,10 +80,10 @@ export function tokenVerdict(t: VerdictInput): Verdict {
     if (!line) line = headline;
     scam.push(reason);
   };
-  if (/\busdc\b|\busd coin\b/i.test(text)) {
+  if (letters.includes("USDC")) {
     flag("Looks like USDC, but it isn’t Circle’s.", "Same name or symbol as USDC, but a different mint");
   }
-  if (/\busdt\b|\btether\b/i.test(text)) {
+  if (letters.includes("USDT") || letters.includes("TETHER")) {
     flag("Looks like USDT, but it isn’t Tether’s.", "Same name or symbol as USDT, but a different mint");
   }
   if (LINKISH.test(text)) {
@@ -93,7 +110,7 @@ export function tokenVerdict(t: VerdictInput): Verdict {
   if (active(t.freezeAuthority)) why.push("Its issuer can freeze your tokens at any time");
   if (active(t.mintAuthority)) why.push("Its issuer can create more of it whenever they like");
   if (t.freezeAuthority === undefined || t.mintAuthority === undefined) why.push("We couldn’t read who controls it");
-  if (cg.state === "data" && cg.isHoneypot === "unknown") why.push("CoinGecko couldn’t tell whether it can be sold");
+  if (cg.state === "data" && cg.isHoneypot !== false) why.push("CoinGecko couldn’t tell whether it can be sold");
 
   if (why.length === 0 && cg.state === "data" && renounced(t.mintAuthority) && renounced(t.freezeAuthority)) {
     const listed = cg.coinId !== null || cg.gtVerified === true;

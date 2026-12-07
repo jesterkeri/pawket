@@ -10,7 +10,7 @@ import {
 import { createCoinGecko, type CoinGecko } from "@pawket/coingecko";
 import type { CurrencyCode, WalletPage, WalletToken } from "@/lib/mock";
 import { getRates } from "./rates";
-import { CIRCLE_USDC_MINT, tokenVerdict, type CoinGeckoView, type Network } from "./verdict";
+import { USDC_MINT, tokenVerdict, type CoinGeckoView, type Network } from "./verdict";
 
 // checkWallet: every SPL token account the wallet holds (Token and Token-2022), each given a status.
 // Authorities and names come from the chain itself. CoinGecko adds listing, honeypot and liquidity,
@@ -45,12 +45,14 @@ type MintFacts = {
   symbol: string | null;
 };
 
-/** Token names are plain text: drop control characters and cap the length. */
-const clean = (s: string | null | undefined, max: number): string | null => {
+/** Token names are plain text: drop control characters. The verdict reads the whole name;
+ *  only what is shown is capped (`cap`), so a claim cannot hide past the cap. */
+const clean = (s: string | null | undefined): string | null => {
   if (typeof s !== "string") return null;
-  const t = s.replace(/[\u0000-\u001f\u007f]/g, "").trim().slice(0, max);
+  const t = s.replace(/[\u0000-\u001f\u007f]/g, "").trim();
   return t === "" ? null : t;
 };
+const cap = (s: string | null, max: number) => (s === null ? null : [...s].slice(0, max).join(""));
 
 const shortMint = (m: string) => `${m.slice(0, 4)}…${m.slice(-4)}`;
 const obj = (v: unknown): Record<string, unknown> | null =>
@@ -71,7 +73,7 @@ function parseMetaplex(base64: string): { name: string | null; symbol: string | 
   };
   const name = read();
   const symbol = name === null ? null : read();
-  return { name: clean(name, 60), symbol: clean(symbol, 12) };
+  return { name: clean(name), symbol: clean(symbol) };
 }
 
 async function readHoldings(rpc: SolanaRpc, owner: Address): Promise<Holding[]> {
@@ -111,8 +113,8 @@ async function readMintFacts(rpc: SolanaRpc, mints: string[]): Promise<Map<strin
           const e = obj(ext);
           const st = e?.extension === "tokenMetadata" ? obj(e.state) : null;
           if (st) {
-            f.name = clean(typeof st.name === "string" ? st.name : null, 60);
-            f.symbol = clean(typeof st.symbol === "string" ? st.symbol : null, 12);
+            f.name = clean(typeof st.name === "string" ? st.name : null);
+            f.symbol = clean(typeof st.symbol === "string" ? st.symbol : null);
           }
         }
       }
@@ -188,7 +190,7 @@ export async function checkWallet(addr: string, opts: CheckWalletOptions): Promi
   let lookups = 0;
   for (const h of holdings) {
     const f = facts.get(h.mint);
-    const isUsdc = h.mint === CIRCLE_USDC_MINT[network];
+    const isUsdc = h.mint === USDC_MINT[network];
     let view: CoinGeckoView = { state: "no-data", why: "not-covered" };
     let cgFacts: Awaited<ReturnType<typeof coingeckoView>> | null = null;
     if (!isUsdc && network === "mainnet") {
@@ -199,16 +201,19 @@ export async function checkWallet(addr: string, opts: CheckWalletOptions): Promi
         view = { state: "no-data", why: "error" };
       }
     }
-    // The chain's own authority fields win over CoinGecko's copy
-    const name = isUsdc ? "USD Coin" : (f?.name ?? clean(cgFacts?.name, 60));
-    const symbol = isUsdc ? "USDC" : (f?.symbol ?? clean(cgFacts?.symbol, 12));
+    const claimedName = f?.name ?? clean(cgFacts?.name);
+    const claimedSymbol = f?.symbol ?? clean(cgFacts?.symbol);
+    const name = isUsdc ? (network === "mainnet" ? "USD Coin" : "Pawket test dollars") : cap(claimedName, 60);
+    const symbol = isUsdc ? "USDC" : cap(claimedSymbol, 12);
+    // The chain's own authority fields win over CoinGecko's copy, a renounced one (null) included
+    const chainOr = <T,>(chain: T | undefined, copy: T | undefined) => (chain !== undefined ? chain : copy);
     const v = tokenVerdict({
       mint: h.mint,
       network,
-      claimedName: f?.name ?? clean(cgFacts?.name, 60),
-      claimedSymbol: f?.symbol ?? clean(cgFacts?.symbol, 12),
-      mintAuthority: f?.mintAuthority ?? cgFacts?.mintAuthority,
-      freezeAuthority: f?.freezeAuthority ?? cgFacts?.freezeAuthority,
+      claimedName,
+      claimedSymbol,
+      mintAuthority: chainOr(f?.mintAuthority, cgFacts?.mintAuthority),
+      freezeAuthority: chainOr(f?.freezeAuthority, cgFacts?.freezeAuthority),
       coingecko: view,
     });
     const reasons = [...v.reasons];

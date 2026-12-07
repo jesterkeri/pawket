@@ -64,6 +64,10 @@ export async function getRates(currency: CurrencyCode, cg: CoinGecko = defaultCl
   ) {
     return { ok: false, error: { kind: "parse", message: "CoinGecko left out a price we asked for" } };
   }
+  // A price of zero or less, or not a number, is not a rate: report it unavailable rather than show it.
+  if (![usdc, usdt, sol, usdcUsd, usdtUsd, solUsd].every((n) => typeof n === "number" && Number.isFinite(n) && n > 0)) {
+    return { ok: false, error: { kind: "parse", message: "CoinGecko returned a price that cannot be right" } };
+  }
   return {
     ok: true,
     data: {
