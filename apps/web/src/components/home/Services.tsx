@@ -39,7 +39,7 @@ const ALL: Record<string, Tile> = {
   yield: { key: "yield", label: "Yield", Icon: TrendUp, well: quiet, href: "/yield", feature: "yield" },
   referrals: { key: "referrals", label: "Referrals", Icon: Gift, well: quiet, sheet: "referrals", feature: "referrals" },
   afford: { key: "afford", label: "Afford it?", Icon: Calculator, well: quiet, href: "/afford" },
-  card: { key: "card", label: "Card", Icon: CreditCard, well: quiet, sheet: "card", feature: "card" },
+  card: { key: "card", label: "Card", Icon: CreditCard, well: quiet, href: "/card", feature: "card" },
   wallet: { key: "wallet", label: "Your wallet", Icon: Wallet, well: quiet, href: "/wallet" }, // token check (Joshua, 7 Dec)
 };
 const ROW = ["send", "receive", "escrow", "debts", "savings", "yield", "bills"];

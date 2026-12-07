@@ -27,7 +27,7 @@ function Pencil({ id }: { id: string }) {
   );
 }
 
-/** prop: the page's object the cat keeps holding while it dozes or yawns ("bill", "coin", "lens", "mirror", "pencil", "stamp", "padlock", "sprout", "calculator", "pie", "plane", "book", "hourglass", "jars", "testcoin", "chain").
+/** prop: the page's object the cat keeps holding while it dozes or yawns ("bill", "coin", "lens", "mirror", "pencil", "stamp", "padlock", "sprout", "calculator", "pie", "plane", "book", "hourglass", "jars", "testcoin", "chain", "paycard").
  *  pet: draw this animal instead of the user's choice (the picker shows them all). */
 type Props = { className?: string; style?: CSSProperties; mood?: CatMood; prop?: string; pet?: PetId };
 
@@ -249,6 +249,22 @@ export function CatPaws({ className = "", style, mood = "peek", prop, pet }: Pro
       aria-hidden
     >
       <Pencil id={id} />
+      {/* Card: a little card terminal on the rim; Pawket taps its card on it (the card is in the right paw) */}
+      {prop === "paycard" && (
+        <g className="cat-pos" strokeLinejoin="round">
+          <rect x={64} y={-2} width={20} height={28} rx={4} fill="#2b2c33" stroke="var(--pc-line)" strokeWidth={1.4} />
+          <rect x={67} y={1.5} width={14} height={8} rx={1.6} fill="#cfe3c6" />
+          <path d="M68 14 h3 M72.5 14 h3 M77 14 h3 M68 18 h3 M72.5 18 h3 M77 18 h3" stroke="#8a8f9c" strokeWidth={1.6} strokeLinecap="round" />
+          <g className="cat-pos-waves" fill="none" stroke="var(--amber)" strokeWidth={1.3} strokeLinecap="round">
+            <path d="M88 2 q3 3 0 6" />
+            <path d="M91 0 q5 5 0 10" />
+          </g>
+          <g className="cat-pos-tick">
+            <rect x={67} y={1.5} width={14} height={8} rx={1.6} fill="var(--good, #1d9a5c)" />
+            <path d="M71 5.6 l2 2 3.6 -3.8" fill="none" stroke="#fff" strokeWidth={1.4} strokeLinecap="round" strokeLinejoin="round" />
+          </g>
+        </g>
+      )}
       {/* Debts: a short chain held between the paws; Pawket pulls and the middle link breaks */}
       {prop === "chain" && (
         <g className="cat-chain" fill="none" strokeLinecap="round">
@@ -431,6 +447,14 @@ export function CatPaws({ className = "", style, mood = "peek", prop, pet }: Pro
         <path d={toesL} {...line} stroke="var(--pc-toe)" strokeWidth={1.3} />
       </g>
       <g className="cat-paw-r">
+        {/* Card: the card in the paw */}
+        {prop === "paycard" && (
+          <g className="cat-paycard">
+            <rect x={98} y={-3} width={20} height={13} rx={2.4} fill="#1d1d22" stroke="var(--pc-line)" strokeWidth={1.2} />
+            <rect x={101} y={0} width={5} height={3.6} rx={0.8} fill="var(--amber)" />
+            <path d="M101 6.6 h10" stroke="rgb(255 255 255 / 0.5)" strokeWidth={1} strokeLinecap="round" />
+          </g>
+        )}
         {/* Invoices: the pencil in the paw, tip on the invoice */}
         {prop === "pencil" && (
           <g className="cat-pencil" transform="translate(99 21) rotate(34) scale(1.1)" strokeLinejoin="round">

@@ -1,15 +1,17 @@
+import Link from "next/link";
 import { Soon } from "@/components/ui/Soon";
 import { isOn } from "@/lib/features";
 
-/* The Pawket debit card, as its own feature tile on Bills (Joshua, 6 Dec: important features sit
+/* The Pawket debit card, as its own feature tile on Bills; it opens the card page (/card) (Joshua, 6 Dec: important features sit
    outside the main card, each with its own design). Locked for the hackathon (lib/features.ts):
    it needs a licensed card-issuing partner, and Pawket never holds the money. */
 export function CardFeature() {
   const on = isOn("card");
   return (
-    <section
+    <Link
+      href="/card"
       aria-label="The Pawket card"
-      className="relative flex items-center gap-4 overflow-hidden rounded-[28px] bg-card p-5 shadow-[0_0_0_1px_var(--border),var(--shadow-card)]"
+      className="state relative flex items-center gap-4 overflow-hidden rounded-[28px] bg-card p-5 shadow-[0_0_0_1px_var(--border),var(--shadow-card)]"
     >
       <div className="min-w-0 flex-1">
         <p className="flex flex-wrap items-center gap-2 text-[13px] font-semibold text-muted">
@@ -19,7 +21,7 @@ export function CardFeature() {
         <p className="mt-1.5 text-[13.5px] leading-snug text-muted">Subscriptions charge the card and the money comes out of Bills. No topping up, no surprises.</p>
       </div>
       <CardArt />
-    </section>
+    </Link>
   );
 }
 

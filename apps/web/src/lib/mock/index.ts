@@ -1539,6 +1539,53 @@ export async function getSendPage(opts: { state?: HomeState } = {}): Promise<Sen
   };
 }
 
+/* ----------------------------------------------------------------------- Card */
+// The Pawket card (FRONTEND_SCOPE, LOCKED for the hackathon): a debit card issued by a licensed partner.
+// Bills and subscriptions charge it and the money comes out of the Bills pocket; everyday spending comes
+// out of Spend; Tax and Goals are never touched. The partner turns USDC into the card's currency at the
+// moment you pay. Pawket never holds the money. Sample numbers only.
+
+export type CardCharge = { id: string; what: string; at: string; local: number; currency: CurrencyCode | "USD"; amount: number; from: "bills" | "spend" };
+export type CardPage = {
+  currency: CurrencyCode;
+  rate: number;
+  last4: string;
+  name: string;
+  frozen: boolean;
+  online: boolean;
+  monthlyLimitLocal: number;
+  spentThisMonthLocal: number;
+  subscriptions: { id: string; name: string; amount: number; currency: CurrencyCode | "USD"; next: string }[];
+  recent: CardCharge[];
+};
+
+export async function getCard(opts: { state?: HomeState } = {}): Promise<CardPage> {
+  await wait(550);
+  if (opts.state === "error") throw new Error("We couldn’t load your card just now.");
+  return {
+    currency: "NGN",
+    rate: 1612.4,
+    last4: "4821",
+    name: "Ada Okafor",
+    frozen: false,
+    online: true,
+    monthlyLimitLocal: 300000,
+    spentThisMonthLocal: 96500,
+    subscriptions: [
+      { id: "sub_figma", name: "Figma", amount: 15, currency: "USD", next: "2026-12-12" },
+      { id: "sub_chatgpt", name: "ChatGPT Plus", amount: 20, currency: "USD", next: "2026-12-14" },
+      { id: "sub_vercel", name: "Vercel Pro", amount: 20, currency: "USD", next: "2026-12-18" },
+      { id: "bill_internet", name: "Internet", amount: 28000, currency: "NGN", next: "2026-12-09" },
+    ],
+    recent: [
+      { id: "cc_1", what: "Shoprite", at: "2026-12-06", local: 38500, currency: "NGN", amount: 38500, from: "spend" },
+      { id: "cc_2", what: "Bolt", at: "2026-12-05", local: 3400, currency: "NGN", amount: 3400, from: "spend" },
+      { id: "cc_3", what: "Internet", at: "2026-12-01", local: 28000, currency: "NGN", amount: 28000, from: "bills" },
+      { id: "cc_4", what: "Figma", at: "2026-11-12", local: 24186, currency: "USD", amount: 15, from: "bills" },
+    ],
+  };
+}
+
 /* ---------------------------------------------------------------------- Debts */
 // Debt management (FRONTEND_SCOPE, LOCKED for the hackathon): what you owe, a plan to clear it a bit at a
 // time, the debt-free date, and what paying a little more would change. Sample numbers only.

@@ -2994,6 +2994,71 @@ body {
   100% { transform: none; }
 }
 
+/* tapping (Card): a little card terminal stands on the rim; Pawket brings the card in its right paw over
+   to it, taps, the contactless waves show and the screen turns green with a tick; a pleased squint.
+   At night it dozes, card in paw. */
+.cat-paws .cat-pos-waves,
+.cat-paws .cat-pos-tick {
+  opacity: 0;
+}
+.cat-paws[data-prop="paycard"] .cat-paw-l {
+  transform: translate(4px, 4px);
+}
+.cat-paws[data-prop="paycard"] .cat-paw-r {
+  transform: translate(0, 4px);
+}
+.cat-paws[data-mood="tapping"] .cat-paw-r {
+  animation: cat-tap-paw 5s var(--ease-standard) infinite;
+}
+.cat-paws[data-mood="tapping"] .cat-pos-waves {
+  animation: cat-tap-waves 5s infinite;
+}
+.cat-paws[data-mood="tapping"] .cat-pos-tick {
+  animation: cat-tap-tick 5s infinite;
+}
+.cat[data-mood="tapping"] .cat-pupil {
+  animation: cat-tap-look 5s var(--ease-standard) infinite;
+}
+.cat[data-mood="tapping"] .cat-eyes {
+  animation: cat-send-eyes 5s infinite;
+}
+.cat[data-mood="tapping"] .cat-happy {
+  animation: cat-send-happy 5s infinite;
+}
+@keyframes cat-tap-paw {
+  0%,
+  10% { transform: translate(0, 4px); }
+  24% { transform: translate(-18px, -2px); }
+  28% { transform: translate(-19px, 1px); }
+  34% { transform: translate(-18px, -2px); }
+  44%,
+  100% { transform: translate(0, 4px); }
+}
+@keyframes cat-tap-waves {
+  0%,
+  25% { opacity: 0; }
+  28%,
+  36% { opacity: 1; }
+  40%,
+  100% { opacity: 0; }
+}
+@keyframes cat-tap-tick {
+  0%,
+  33% { opacity: 0; }
+  36%,
+  80% { opacity: 1; }
+  86%,
+  100% { opacity: 0; }
+}
+@keyframes cat-tap-look {
+  0%,
+  10% { transform: translate(1px, 3px); }
+  24%,
+  40% { transform: translate(-2px, 3.5px); }
+  56%,
+  100% { transform: none; }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .cat *,
   .cat-paws * {

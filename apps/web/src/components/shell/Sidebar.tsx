@@ -7,7 +7,7 @@ import { NetworkPill } from "@/components/ui/bits";
 import { Activity, Calculator, Calendar, Flag, Home, Invoice, Person, Plus, Pockets, QrCode, Spark, Tax } from "@/components/ui/icons";
 import { openReceive } from "@/components/receive/ReceiveSheet";
 
-export type NavKey = "home" | "agent" | "afford" | "invoices" | "bills" | "goals" | "activity" | "tax" | "me" | "escrow" | "yield" | "split" | "send" | "digest" | "book" | "wallet" | "debts";
+export type NavKey = "home" | "agent" | "afford" | "invoices" | "bills" | "goals" | "activity" | "tax" | "me" | "escrow" | "yield" | "split" | "send" | "digest" | "book" | "wallet" | "debts" | "card";
 
 /* Where an item shows: "both", "desktop" (sidebar only) or "phone" (tab bar only).
    Desktop lists every section. Phones keep five tabs: Bills, Goals and Activity sit under one
