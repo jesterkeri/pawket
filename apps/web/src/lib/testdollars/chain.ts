@@ -1,6 +1,6 @@
 // The slice of the Solana network the grants need, so tests can run it against
 // an offline SPL Token program. Server only.
-import { Connection, Keypair, PublicKey, SendTransactionError, Transaction } from "@solana/web3.js";
+import { Connection, Keypair, PublicKey, SendTransactionError, Transaction, type SignatureStatus } from "@solana/web3.js";
 import {
   ASSOCIATED_TOKEN_PROGRAM_ID,
   TOKEN_PROGRAM_ID,
@@ -67,10 +67,14 @@ export function rpcChain(rpcUrl: string): Chain {
     blockHeight: () => connection.getBlockHeight("confirmed"),
     async outcomes(signatures) {
       if (signatures.length === 0) return [];
-      const v = (await connection.getSignatureStatuses(signatures, { searchTransactionHistory: true })).value;
+      const v: unknown = (await connection.getSignatureStatuses(signatures, { searchTransactionHistory: true })).value;
+      // Only an answer for every signature counts; a short or missing list says nothing about any of them.
+      if (!Array.isArray(v) || v.length !== signatures.length) return signatures.map(() => "unknown");
       return signatures.map((_, i) => {
-        const s = v[i];
-        if (!s) return "none";
+        const s = v[i] as SignatureStatus | null | undefined;
+        // Only an explicit null is "no trace"; anything else that is not a status is no answer.
+        if (s === null) return "none";
+        if (typeof s !== "object" || s === undefined) return "unknown";
         if (s.confirmationStatus !== "confirmed" && s.confirmationStatus !== "finalized") return "unknown";
         return s.err ? "failed" : "landed";
       });
@@ -90,8 +94,11 @@ export function rpcChain(rpcUrl: string): Chain {
       // Polled over plain requests (no websocket): only the signature's own status says it landed,
       // and expiry counts only once the network shows no trace of it.
       const status = async (history: boolean) => {
-        const s = (await connection.getSignatureStatuses([signature], { searchTransactionHistory: history })).value[0];
-        if (!s) return "none";
+        const v: unknown = (await connection.getSignatureStatuses([signature], { searchTransactionHistory: history })).value;
+        if (!Array.isArray(v) || v.length !== 1) return "pending";
+        const s = v[0] as SignatureStatus | null | undefined;
+        if (s === null) return "none";
+        if (typeof s !== "object" || s === undefined) return "pending";
         if (s.confirmationStatus !== "confirmed" && s.confirmationStatus !== "finalized") return "pending";
         // It ran and failed: a failed transaction changes no balance.
         return s.err ? "failed" : "landed";
