@@ -12,7 +12,7 @@ export const MAINNET_USDC_MINT = new PublicKey("EPjFWdd5AufqSSqeM2qN1xzybapC8G4w
 export function mintFor(cluster: Cluster): PublicKey {
   if (cluster === "devnet") return DEVNET_MINT;
   if (cluster === "mainnet") return MAINNET_USDC_MINT;
-  throw new Error(`unknown cluster: ${String(cluster)}`);
+  throw new Error("unknown cluster");
 }
 
 export const DECIMALS = 6;

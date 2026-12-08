@@ -12,27 +12,27 @@ export class Writer {
     return this;
   }
   u8(n: number) {
-    if (!Number.isInteger(n) || n < 0 || n > 0xff) throw new Error(`not a u8: ${n}`);
+    if (!Number.isInteger(n) || n < 0 || n > 0xff) throw new Error("not a u8");
     this.parts.push(n);
     return this;
   }
   u16(n: number) {
-    if (!Number.isInteger(n) || n < 0 || n > 0xffff) throw new Error(`not a u16: ${n}`);
+    if (!Number.isInteger(n) || n < 0 || n > 0xffff) throw new Error("not a u16");
     this.parts.push(n & 0xff, n >> 8);
     return this;
   }
   u64(n: bigint) {
-    if (typeof n !== "bigint" || n < 0n || n > U64_MAX) throw new Error(`not a u64: ${String(n)}`);
+    if (typeof n !== "bigint" || n < 0n || n > U64_MAX) throw new Error("not a u64");
     for (let i = 0n; i < 8n; i++) this.parts.push(Number((n >> (8n * i)) & 0xffn));
     return this;
   }
   i64(n: bigint) {
-    if (typeof n !== "bigint" || n < I64_MIN || n > I64_MAX) throw new Error(`not an i64: ${String(n)}`);
+    if (typeof n !== "bigint" || n < I64_MIN || n > I64_MAX) throw new Error("not an i64");
     return this.u64(BigInt.asUintN(64, n));
   }
   bool(b: boolean) {
     // not truthiness: a missing flag (undefined) must not quietly encode as false
-    if (typeof b !== "boolean") throw new Error(`not a boolean: ${String(b)}`);
+    if (typeof b !== "boolean") throw new Error("not a boolean");
     return this.u8(b ? 1 : 0);
   }
   /** Fixed-size arrays have no length prefix. */

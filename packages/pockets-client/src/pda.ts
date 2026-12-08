@@ -5,7 +5,7 @@ import { GOAL_SEED, INVOICE_SEED, PROFILE_SEED, PROGRAM_ID, VAULT_SEED } from ".
 const enc = new TextEncoder();
 
 function u32le(n: number): Uint8Array {
-  if (!Number.isInteger(n) || n < 0 || n > 0xffffffff) throw new Error(`not a u32: ${n}`);
+  if (!Number.isInteger(n) || n < 0 || n > 0xffffffff) throw new Error("not a u32");
   const b = new Uint8Array(4);
   new DataView(b.buffer).setUint32(0, n, true);
   return b;
