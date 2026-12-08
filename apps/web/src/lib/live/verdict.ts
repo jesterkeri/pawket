@@ -1,5 +1,6 @@
 import { CONFUSABLES } from "./confusables";
 import { LATIN_MARKED } from "./latin-lookalikes";
+import { BIDI_CLASSES } from "./bidi-classes";
 import { BRACKETS } from "./brackets";
 import { MIRRORS } from "./mirrors";
 import { CC_TLDS, IDN_ASCII_TLDS, IDN_TLDS, WEB_TLDS } from "./tlds";
@@ -198,7 +199,9 @@ const letterWords = perVerdict((s: string) =>
 const signWords = perVerdict((s: string) =>
   [...plain(s)].map((c) => (/\p{L}/u.test(c) ? fold(c) : " ")).join("").toUpperCase().split(/[^A-Z]+/).map((w) => w.replace(/L/g, "I")).filter(Boolean));
 /** A right-to-left letter and the other letters beside it are drawn apart, so they are read as two words ("اCLAIM"). */
-const RTL_BESIDE = /([\p{Script=Hebrew}\p{Script=Arabic}\p{Script=Syriac}\p{Script=Thaana}\p{Script=Nko}])(?=[^\s\p{Script=Hebrew}\p{Script=Arabic}\p{Script=Syriac}\p{Script=Thaana}\p{Script=Nko}])|([^\s\p{Script=Hebrew}\p{Script=Arabic}\p{Script=Syriac}\p{Script=Thaana}\p{Script=Nko}])(?=[\p{Script=Hebrew}\p{Script=Arabic}\p{Script=Syriac}\p{Script=Thaana}\p{Script=Nko}])/gu;
+const RTL_LETTER = "(?:(?=\\p{L})[\\p{Script=Hebrew}\\p{Script=Arabic}\\p{Script=Syriac}\\p{Script=Thaana}\\p{Script=Nko}])";
+// letters only: an invisible mark of those scripts (the Arabic letter mark U+061C, a Hebrew point) splits nothing
+const RTL_BESIDE = new RegExp(`(${RTL_LETTER})(?=(?!${RTL_LETTER})[^\\s])|((?!${RTL_LETTER})[^\\s])(?=${RTL_LETTER})`, "gu");
 /** The fourth reading: each word without the signs and digits before its first letter ("$Cl4im", "10Cl4im") or the
  *  sentence marks after its end ("U S D 7!"), the rest read as the letters they imitate, and right-to-left letters
  *  apart from the letters beside them. */
@@ -401,11 +404,28 @@ const clipName = (raw: string) => shrink(raw.length > 2 * MAX_NAME_CHECK ? `${ra
 const readings = perVerdict((s: string): string[] =>
   MARK.test(s)
     ? [...new Set([s, [...s].reverse().join(""), s.replace(/[\u202e\u2067]([^\u202c\u2069\n]*)/g, (_, run: string) => [...run].reverse().join("")), drawn(s)])]
-    : RTL.test(s)
+    : [...s].some((c) => bidiClass(c) === "R" || bidiClass(c) === "AL")
       ? [...new Set([s, drawn(s)])]
       : [s]);
 const MARK = /[\u202a-\u202e\u2066-\u2069]/;
-const RTL = /[\u200f\u061c\p{Script=Hebrew}\p{Script=Arabic}\p{Script=Syriac}\p{Script=Thaana}\p{Script=Nko}]/u;
+/** Each code point's bidi class (UAX #9 Table 4, from bidi-classes.ts): the runs' first code points, searched by halving. */
+const BIDI_START: number[] = [];
+const BIDI_CLASS: string[] = [];
+for (const e of BIDI_CLASSES.split(",")) {
+  const [hex, c] = e.split(" ");
+  BIDI_START.push(parseInt(hex!, 16));
+  BIDI_CLASS.push(c!);
+}
+const bidiClass = (c: string) => {
+  const cp = c.codePointAt(0)!;
+  let lo = 0;
+  for (let hi = BIDI_START.length - 1; lo < hi; ) {
+    const mid = (lo + hi + 1) >> 1;
+    if (BIDI_START[mid]! <= cp) lo = mid;
+    else hi = mid - 1;
+  }
+  return BIDI_CLASS[lo]!;
+};
 /** Each opening bracket's closing one, and each closing bracket as it is compared (〈 U+2329 closes with 〉 U+3009, its
  *  canonical equivalent), from brackets.ts. */
 const CLOSE_OF = new Map(BRACKETS.match(/../gu)!.map((p) => [...p]).map(([o, c]) => [o!, c!.normalize("NFC")] as [string, string]));
@@ -413,15 +433,14 @@ const CLOSING = new Map(BRACKETS.match(/../gu)!.map((p) => [...p]).map(([, c]) =
 /** Each character and the one a screen draws in its place in right-to-left text (mirrors.ts). */
 const MIRROR = new Map(MIRRORS.match(/../gu)!.map((p) => [...p] as [string, string]));
 /** Each line in the order the Unicode bidi algorithm draws it in a left-to-right paragraph, from its explicit marks
- *  (X1 to X8: nested overrides, embeddings and isolates, at most 125 deep), the direction of each letter and number
- *  (W2, W3 and W7 for European and Arabic digits, N0 for paired brackets, N1 and N2 for neutrals, I1 and I2) and L2
- *  reordering.
+ *  (X1 to X8: nested overrides, embeddings and isolates, at most 125 deep), each character's bidi class (bidi-classes.ts),
+ *  with those of no direction dropped (X9), the W rules (W1 to W7: marks, digits, separators and terminators such as $),
+ *  paired brackets (N0), neutrals (N1, N2), I1 and I2, and L2 reordering, each over an isolating run sequence (BD13).
  *  Isolate marks stay as neutrals (X5a, X6a), a first-strong isolate takes its first letter's direction (X5c), neutrals
  *  are resolved across an isolate to its closing mark and take the higher level at a run's ends (BD13, X10), paragraph
  *  separators end every override (P1), trailing spaces and tabs return to the paragraph's level (L1), and mirrored
  *  characters in right-to-left text are drawn as their mirrors (L4).
- *  "\u202eCD\u202dUS" draws USDC, and "\u202bM\u200f41\u200fCL\u202c" draws CL41M. Approximations: separators between
- *  digits are read as neutrals, and a digit's W rules do not look past an isolate. */
+ *  "\u202eCD\u202dUS" draws USDC, "\u202bM\u200f41\u200fCL\u202c" draws CL41M, and "\u202bC\u200f$5U$D" draws $5U$DC. */
 const drawn = (s: string) =>
   s
     // P1: every paragraph separator ends a paragraph, and with it every override and embedding
@@ -433,20 +452,18 @@ const drawn = (s: string) =>
       const pair: number[] = [];
       const chars: string[] = [];
       const base: number[] = [];
-      const types: ("L" | "R" | "AL" | "EN" | "AN" | null)[] = [];
+      type Type = "L" | "R" | "AL" | "EN" | "AN" | "ES" | "ET" | "CS" | "NSM" | null;
+      const types: Type[] = [];
       const cps = [...ln];
       // X5c: a first-strong isolate is right-to-left when the first strong letter inside it (outside isolates nested in
       // it) is, else left-to-right. Each character's class is worked out once (only on a line with such an isolate),
       // so each scan is a pass of comparisons: nested isolates in a name of a few thousand characters stay cheap.
       let cls: number[] | null = null;
       const firstStrongRtl = (from: number) => {
-        cls ??= cps.map((c) =>
-          c === "\u2066" || c === "\u2067" || c === "\u2068" ? 3
-          : c === "\u2069" ? 4
-          : c === "\u200e" || /\p{Script=Latin}/u.test(c) ? 1
-          // a right-to-left letter; Arabic digits and marks are not strong, so they do not decide it
-          : c === "\u200f" || c === "\u061c" || /(?=\p{L})[\p{Script=Hebrew}\p{Script=Arabic}\p{Script=Syriac}\p{Script=Thaana}\p{Script=Nko}]/u.test(c) ? 2
-          : 0);
+        cls ??= cps.map((c) => {
+          const k = bidiClass(c);
+          return k === "LRI" || k === "RLI" || k === "FSI" ? 3 : k === "PDI" ? 4 : k === "L" ? 1 : k === "R" || k === "AL" ? 2 : 0;
+        });
         for (let k = from, depth = 0; k < cls.length; k++) {
           const t = cls[k]!;
           if (t === 3) depth++;
@@ -489,19 +506,12 @@ const drawn = (s: string) =>
           base.push(out.level);
           types.push(out.dir);
         } else {
-          const type =
+          const k = bidiClass(c);
+          // X9: a character of no direction (a zero-width joiner, a soft hyphen) is dropped
+          if (k === "BN") continue;
+          const type: Type =
             top.dir ??
-            (c === "\u200e" || /\p{Script=Latin}/u.test(c)
-              ? "L"
-              : c === "\u200f" || /\p{Script=Hebrew}/u.test(c)
-                ? "R"
-                : /[0-9\u06f0-\u06f9\uff10-\uff19\u2070-\u2079\u2080-\u2089\u00b2\u00b3\u00b9]/.test(c)
-                  ? "EN"
-                  : /[\u0660-\u0669\u066b\u066c]/.test(c)
-                    ? "AN"
-                    : c === "\u061c" || /[\p{Script=Arabic}\p{Script=Syriac}\p{Script=Thaana}\p{Script=Nko}]/u.test(c)
-                      ? "AL"
-                      : null);
+            (k === "L" || k === "R" || k === "AL" || k === "EN" || k === "AN" || k === "ES" || k === "ET" || k === "CS" || k === "NSM" ? k : null);
           chars.push(c);
           base.push(top.level);
           types.push(type);
@@ -509,28 +519,14 @@ const drawn = (s: string) =>
         }
       }
       const own = (level: number): "L" | "R" => (level % 2 === 0 ? "L" : "R");
-      // W2, W7 and W3: a European digit after an Arabic letter is an Arabic number, after a Latin one (or at the start of
-      // a left-to-right level) it is drawn as Latin; then Arabic letters are right-to-left letters.
       // X10: a level run starts (sos) and ends (eos) with the direction of the higher of its level and the level next
       // to it (the paragraph's, 0, at the line's ends)
       const edge = (i: number, next: number) => own(Math.max(base[i]!, next >= 0 && next < chars.length ? base[next]! : 0));
-      let strong: string = "L";
-      for (let i = 0; i < chars.length; i++) {
-        if (i === 0 || base[i] !== base[i - 1]) strong = edge(i, i - 1);
-        const t = types[i];
-        if (t === "L" || t === "R" || t === "AL") strong = t;
-        else if (t === "EN") types[i] = strong === "AL" ? "AN" : strong === "L" ? "L" : "EN";
-      }
-      for (let i = 0; i < chars.length; i++) if (types[i] === "AL") types[i] = "R";
-      const side = (t: (typeof types)[number]) => (t === "L" ? "L" : "R");
-      // Neighbours within an isolating run sequence (BD13): past an isolate's opening mark comes its closing mark, so the
-      // text inside an isolate is not a neutral's neighbour. An opening mark left unclosed ends its sequence. Each pass
-      // reads every character once, so this stays linear.
+      const side = (t: Type) => (t === "L" ? "L" : "R");
+      // Isolating run sequences (BD13): past an isolate's opening mark comes its closing mark, so the text inside an
+      // isolate is not part of the text around it. An opening mark left unclosed ends its sequence. The W and N rules
+      // read each sequence; each reads every character a bounded number of times, so this stays linear.
       const opening = (i: number) => chars[i] === "\u2066" || chars[i] === "\u2067" || chars[i] === "\u2068";
-      // N0: brackets paired within an isolating run sequence (BD16: at most 63 open at once) take the direction of its
-      // level when a letter of that direction is inside them; else, when a letter of the other direction is inside, the
-      // direction of the first letter before them (or of the sequence's start), if that is the other one too; else the
-      // level's. Numbers count as right-to-left; brackets with no letter inside stay neutral. ("\u202b(DC)US" draws US(DC).)
       const inSeq = new Uint8Array(chars.length);
       for (let first = 0; first < chars.length; first++) {
         if (inSeq[first]) continue;
@@ -542,6 +538,51 @@ const drawn = (s: string) =>
           if (n < 0 || n >= chars.length || base[n] !== base[i]) break;
           i = n;
         }
+        const sos = edge(first, first - 1);
+        const at = (k: number) => (k >= 0 && k < seq.length ? types[seq[k]!] : undefined);
+        // W1: a combining mark takes the class of the character before it (sos at the start), a neutral after an isolate mark
+        for (const [k, i] of seq.entries()) {
+          if (types[i] !== "NSM") continue;
+          const p = seq[k - 1];
+          types[i] = p === undefined ? sos : opening(p) || chars[p] === "\u2069" ? null : types[p]!;
+        }
+        // W2: a European digit after an Arabic letter is an Arabic number. W3: Arabic letters are right-to-left letters.
+        let strong: Type = sos;
+        for (const i of seq) {
+          const t = types[i];
+          if (t === "L" || t === "R" || t === "AL") strong = t;
+          else if (t === "EN" && strong === "AL") types[i] = "AN";
+        }
+        for (const i of seq) if (types[i] === "AL") types[i] = "R";
+        // W4: one separator between two numbers of a kind joins them ("1,5", "1+5")
+        for (let k = 1; k + 1 < seq.length; k++) {
+          const t = at(k);
+          if (at(k - 1) === "EN" && at(k + 1) === "EN" && (t === "ES" || t === "CS")) types[seq[k]!] = "EN";
+          else if (at(k - 1) === "AN" && at(k + 1) === "AN" && t === "CS") types[seq[k]!] = "AN";
+        }
+        // W5: terminators ($, %, #) next to a European number are part of it
+        for (let k = 0; k < seq.length; ) {
+          if (at(k) !== "ET") {
+            k++;
+            continue;
+          }
+          let j = k;
+          while (at(j) === "ET") j++;
+          if (at(k - 1) === "EN" || at(j) === "EN") for (let x = k; x < j; x++) types[seq[x]!] = "EN";
+          k = j;
+        }
+        // W6: other separators and terminators are neutrals. W7: a European number after a Latin letter (or sos) is Latin.
+        for (const i of seq) if (types[i] === "ES" || types[i] === "ET" || types[i] === "CS") types[i] = null;
+        strong = sos;
+        for (const i of seq) {
+          const t = types[i];
+          if (t === "L" || t === "R") strong = t;
+          else if (t === "EN" && strong === "L") types[i] = "L";
+        }
+        // N0: brackets paired within the sequence (BD16: at most 63 open at once) take the direction of its level when a
+        // letter of that direction is inside them; else, when a letter of the other direction is inside, the direction
+        // of the first letter before them (or sos), if that is the other one too; else the level's. Numbers count as
+        // right-to-left; brackets with no letter inside stay neutral. ("\u202b(DC)US" draws US(DC).)
         const openers: { close: string; at: number }[] = [];
         const pairs: [number, number][] = [];
         for (const [k, i] of seq.entries()) {
@@ -570,7 +611,7 @@ const drawn = (s: string) =>
           if (inside === null) continue;
           let dir = e;
           if (inside !== e) {
-            let prior = edge(first, first - 1);
+            let prior = sos;
             for (let k = o - 1; k >= 0; k--) {
               const t = types[seq[k]!];
               if (t !== null) {
@@ -609,11 +650,11 @@ const drawn = (s: string) =>
       // L1: a segment separator (tab), and the spaces and isolate marks before it or at the line's end, are drawn at
       // the paragraph's level, so trailing spaces never move into a reversed run
       for (let i = chars.length - 1, reset = true; i >= 0; i--) {
-        const c = chars[i]!;
-        if (/[\t\u000b\u001f]/.test(c)) {
+        const k = bidiClass(chars[i]!);
+        if (k === "S") {
           levels[i] = 0;
           reset = true;
-        } else if (reset && /[\p{Zs}\u2028\f\u2066-\u2069]/u.test(c)) levels[i] = 0;
+        } else if (reset && (k === "WS" || k === "LRI" || k === "RLI" || k === "FSI" || k === "PDI")) levels[i] = 0;
         else reset = false;
       }
       // L4: a mirrored character in right-to-left text is drawn as its mirror (")" as "(")
