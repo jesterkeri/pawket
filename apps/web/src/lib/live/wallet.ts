@@ -246,13 +246,14 @@ export async function checkWallet(addr: string, opts: CheckWalletOptions): Promi
     let cgFacts: Awaited<ReturnType<typeof coingeckoView>> | null = null;
     let listing: ListingView | undefined;
     if (!isUsdc && network === "mainnet") {
-      if (lookups++ < MAX_COINGECKO_LOOKUPS && Date.now() < lookupsEnd) {
+      const tooMany = lookups++ >= MAX_COINGECKO_LOOKUPS;
+      if (!tooMany && Date.now() < lookupsEnd) {
         cgFacts = await coingeckoView(cg, h.mint);
         view = cgFacts.view;
         if (view.state === "data") listing = await listingView(cg, h.mint, view.coinId !== null, now());
       } else {
         // never asked; the verdict says so (Tether's mint is verified by its address alone, with no reasons)
-        view = { state: "no-data", why: "skipped" };
+        view = { state: "no-data", why: tooMany ? "skipped" : "slow" };
       }
     }
     const cgName = clean(cgFacts?.name);

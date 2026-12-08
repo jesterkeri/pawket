@@ -14,7 +14,8 @@ reasons; `checkWallet` in `wallet.ts` reads the chain and CoinGecko and calls it
 - Scam: a name or symbol that claims to be USDC or USDT (by ticker or full name, through look-alike letters from any
   script, accents, invisible characters, fullwidth forms, separators, spacing or right-to-left tricks), or that tells
   the holder to claim something or announces an airdrop, whatever the listing says. A disguise that keeps such a
-  token from being a scam is P0.
+  token from being a scam is P0. A name or symbol too long for the checks to read whole (over 4096 characters) is a
+  scam too, since its unread middle could hide a claim.
 - Ordinary real Solana token names, in any language, are not flagged as scams.
 - A name shaped like a web address (a real top-level domain, a scheme, www, t.me, a path) gets exactly one neutral
   caution, "This token’s name looks like a website. Verify the token and avoid visiting links you don’t trust.",

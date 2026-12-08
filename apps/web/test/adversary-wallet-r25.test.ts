@@ -47,7 +47,9 @@ describe("a token skipped for the CoinGecko budget", () => {
     if (!r.ok) return;
     expect(asked).not.toContain(MINTS[1]);
     const second = r.data.tokens.find((t) => t.id === MINTS[1]);
-    expect(second?.reasons).toContain("Too many tokens to check them all, so this one was skipped");
+    // ASSERTION CHANGED (adversary wallet r29): this wallet holds two tokens, so "too many tokens" was untrue; the time
+    // budget, not the count, stopped the lookups, and the reason now says so.
+    expect(second?.reasons).toContain("CoinGecko was slow to answer, so we stopped before checking this one");
     expect(second?.reasons?.join(" ")).not.toMatch(/couldn’t reach CoinGecko/);
   });
 });
