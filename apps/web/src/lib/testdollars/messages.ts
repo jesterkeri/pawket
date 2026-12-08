@@ -24,6 +24,13 @@ export const MESSAGES = {
   walletLimit: "This wallet already got test dollars today. Try again tomorrow.",
   // true also when what is left today is less than this invoice
   globalCap: "We've reached today's limit for test dollars. Try again tomorrow.",
+  // the shared sign-up limit; the wait is known only when no sign-up is still unconfirmed
+  signupCap: (retrySeconds: number | null): string => {
+    const base = "We've reached today's limit for new test dollar accounts.";
+    if (retrySeconds === null || !Number.isFinite(retrySeconds)) return `${base} Try again later.`;
+    const hours = Math.max(1, Math.ceil(retrySeconds / 3600));
+    return `${base} Try again in about ${hours} ${hours === 1 ? "hour" : "hours"}.`;
+  },
   // today's limit is held by sends not confirmed yet: some may be given back
   capPending: "Test dollars are busy right now. Try again in a few minutes.",
-} as const;
+};

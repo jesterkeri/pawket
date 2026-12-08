@@ -1,24 +1,26 @@
 // The grants table, reached through the database functions in
-// supabase/migrations/20261207110000_test_dollar_grants.sql. Server only: the
+// supabase/migrations/20261207110000_test_dollar_grants.sql and 20261208120000_test_dollars_r2.sql. Server only: the
 // functions are granted to the service role, which is the only caller.
 import { createClient } from "@supabase/supabase-js";
 import { SUPABASE_REQUEST_TIMEOUT_MS, fetchWithin } from "@/lib/supabase/deadline";
 import { supabaseEnvOrNull } from "@/lib/supabase/env";
 
-export type Claim = { outcome: string; grantId: string | null };
+/** `retrySeconds`: only for a refused sign-up (signup_cap): when it can next succeed, null when that is uncertain. */
+export type Claim = { outcome: string; grantId: string | null; retrySeconds: number | null };
 
 export type Store = {
   walletOf(userId: string): Promise<string | null>;
   /** `request` is this request's own random id; only it can release the reservation later. */
   /** `lastValid` is the last block height the signed blockhash is valid at; left out, the sweep never gives it back. */
-  claimSignup(userId: string, wallet: string, amount: bigint, signature: string, request?: string, lastValid?: number): Promise<Claim>;
+  claimSignup(userId: string, wallet: string, amount: bigint, signature: string, marker: string, request?: string, lastValid?: number): Promise<Claim>;
   payAmount(invoiceId: string, cap: bigint): Promise<{ outcome: string; amount: bigint | null }>;
-  claimPay(invoiceId: string, wallet: string, amount: bigint, signature: string, cap: bigint, globalCap: bigint, request?: string, lastValid?: number): Promise<Claim>;
+  claimPay(invoiceId: string, wallet: string, amount: bigint, signature: string, marker: string, cap: bigint, globalCap: bigint, request?: string, lastValid?: number): Promise<Claim>;
   confirm(grantId: string): Promise<void>;
   /** Gives back the reservation made by this request (its random id), if still unconfirmed. */
   release(request: string): Promise<void>;
-  /** Reservations still unconfirmed 5 minutes after they were made, oldest first, at most 20. */
-  staleGrants(): Promise<{ grantId: string; requestId: string; signature: string; lastValid: number }[]>;
+  /** Up to 5 reservations still unconfirmed 5 minutes after they were made, the ones looked at longest ago first; each is marked
+   *  as looked at, so the next call returns others. */
+  staleGrants(): Promise<{ grantId: string; requestId: string; signature: string; marker: string; lastValid: number }[]>;
 };
 
 /** One database function call. Throws on any database error. */
@@ -34,32 +36,32 @@ export function storeOver(rpc: Rpc): Store {
   };
   const claim = async (fn: string, args: Record<string, unknown>): Promise<Claim> => {
     const r = await first(fn, args);
-    return { outcome: r.outcome as string, grantId: (r.grant_id as string | null) ?? null };
+    return { outcome: r.outcome as string, grantId: (r.grant_id as string | null) ?? null, retrySeconds: r.retry_seconds == null ? null : Number(r.retry_seconds) };
   };
   return {
     async walletOf(userId) {
       const v = await rpc("test_dollar_wallet", { p_user_id: userId });
       return typeof v === "string" ? v : null;
     },
-    claimSignup: (userId, wallet, amount, signature, request = crypto.randomUUID(), lastValid = Number.MAX_SAFE_INTEGER) =>
+    claimSignup: (userId, wallet, amount, signature, marker, request = crypto.randomUUID(), lastValid = Number.MAX_SAFE_INTEGER) =>
       claim("claim_signup_grant", {
-        p_user_id: userId, p_wallet: wallet, p_amount: amount.toString(), p_signature: signature, p_request: request, p_last_valid: lastValid,
+        p_user_id: userId, p_wallet: wallet, p_amount: amount.toString(), p_signature: signature, p_marker: marker, p_request: request, p_last_valid: lastValid,
       }),
     async payAmount(invoiceId, cap) {
       const r = await first("pay_grant_amount", { p_invoice_id: invoiceId, p_cap: cap.toString() });
       // An exact integer, at most the cap (1000 dollars), so it fits a JSON number or string.
       return { outcome: r.outcome as string, amount: r.amount == null ? null : BigInt(r.amount as string | number) };
     },
-    claimPay: (invoiceId, wallet, amount, signature, cap, globalCap, request = crypto.randomUUID(), lastValid = Number.MAX_SAFE_INTEGER) =>
+    claimPay: (invoiceId, wallet, amount, signature, marker, cap, globalCap, request = crypto.randomUUID(), lastValid = Number.MAX_SAFE_INTEGER) =>
       claim("claim_pay_grant", {
-        p_invoice_id: invoiceId, p_wallet: wallet, p_amount: amount.toString(), p_signature: signature,
+        p_invoice_id: invoiceId, p_wallet: wallet, p_amount: amount.toString(), p_signature: signature, p_marker: marker,
         p_cap: cap.toString(), p_global_cap: globalCap.toString(), p_request: request, p_last_valid: lastValid,
       }),
     async confirm(grantId) { await rpc("confirm_grant", { p_id: grantId }); },
     async release(request) { await rpc("release_grant", { p_request: request }); },
     async staleGrants() {
       return rows(await rpc("stale_grants", {})).map((r) => ({
-        grantId: String(r.grant_id), requestId: String(r.request_id), signature: String(r.signature), lastValid: Number(r.last_valid_height),
+        grantId: String(r.grant_id), requestId: String(r.request_id), signature: String(r.signature), marker: String(r.marker), lastValid: Number(r.last_valid_height),
       }));
     },
   };

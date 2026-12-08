@@ -1,6 +1,6 @@
 // POST: the signed-in user's one-time 50 test dollars. Devnet only. No body.
 import { UNREACHABLE, session } from "@/lib/data/shared";
-import { grantSignup } from "@/lib/testdollars/grant";
+import { grantSignup, onDevnet } from "@/lib/testdollars/grant";
 import { defaultDeps } from "@/lib/testdollars/deps";
 import { MESSAGES } from "@/lib/testdollars/messages";
 
@@ -12,9 +12,9 @@ export const maxDuration = 60;
 
 export async function POST(): Promise<Response> {
   const start = performance.now();
-  // Configuration first: on a deployment without test dollars, nobody's sign-in state matters.
+  // Configuration and network first: on a deployment without test dollars, nobody's sign-in state matters.
   const deps = defaultDeps(start);
-  if (!deps) return Response.json({ ok: false, message: MESSAGES.unavailable }, { status: 503 });
+  if (!deps || !(await onDevnet(deps.chain))) return Response.json({ ok: false, message: MESSAGES.unavailable }, { status: 503 });
   let timer: ReturnType<typeof setTimeout> | undefined;
   const late = new Promise<"late">((r) => (timer = setTimeout(() => r("late"), SESSION_DEADLINE_MS)));
   const s = await Promise.race([session(), late]).finally(() => clearTimeout(timer));
