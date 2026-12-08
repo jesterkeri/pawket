@@ -189,7 +189,8 @@ function checkStatutory(e: LedgerEntry, q: Quote, rules: R, asOfUs: number): str
   if (bad) return bad;
   const prov = rules.valuation.statutoryProviders.find((p) => p.id === q.provider);
   if (!prov) return `Entry ${e.id}: the official naira rate comes from provider "${q.provider}", which is not an accepted official source.`;
-  if (!/^https:\/\/\S+$/.test(q.sourceUrl) || !q.sourceUrl.startsWith(prov.urlPrefix)) {
+  if (!/^https:\/\/\S+$/.test(q.sourceUrl)) return `Entry ${e.id}: the official naira rate sourceUrl must be an https URL with no spaces.`;
+  if (!q.sourceUrl.startsWith(prov.urlPrefix)) {
     return `Entry ${e.id}: the official naira rate sourceUrl must start with ${prov.urlPrefix} for provider ${prov.id}.`;
   }
   return null;
@@ -251,12 +252,13 @@ const isObject = (v: unknown): v is Record<string, unknown> => typeof v === "obj
  * input values.
  */
 function limitsReason(input: object): string | null {
-  const stack: [unknown, string, number][] = [[input, "input", 0]];
+  // The fourth field: this value is a list slot, already counted with its list's length.
+  const stack: [unknown, string, number, boolean][] = [[input, "input", 0, false]];
   const seen = new Set<object>();
   let values = 0;
   while (stack.length > 0) {
-    const [v, path, depth] = stack.pop()!;
-    if (++values > MAX_VALUES) return `The input holds more than ${MAX_VALUES} values, which is too large.`;
+    const [v, path, depth, counted] = stack.pop()!;
+    if (!counted && ++values > MAX_VALUES) return `The input holds more than ${MAX_VALUES} values, which is too large.`;
     if (typeof v === "string") {
       if (v.length > MAX_STRING_LEN) return `${path} is longer than ${MAX_STRING_LEN} characters.`;
       continue;
@@ -278,7 +280,7 @@ function limitsReason(input: object): string | null {
     if (keys.length > MAX_VALUES) return `The input holds more than ${MAX_VALUES} values, which is too large.`;
     for (const k of keys) {
       if (k.length > MAX_KEY_LEN) return `${path} has a field name longer than ${MAX_KEY_LEN} characters.`;
-      stack.push([(v as Record<string, unknown>)[k], Array.isArray(v) ? `${path}[${k}]` : `${path}.${k}`, depth + 1]);
+      stack.push([(v as Record<string, unknown>)[k], Array.isArray(v) ? `${path}[${k}]` : `${path}.${k}`, depth + 1, Array.isArray(v)]);
     }
   }
   return null;
