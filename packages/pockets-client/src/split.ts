@@ -21,9 +21,11 @@ export function validShares(shares: readonly number[]): boolean {
 
 /** allocate.rs `valid_split`: valid shares, and the order names each funded pocket once. */
 export function validSplit(shares: readonly number[], order: readonly number[]): boolean {
-  if (order.length !== FUNDED) return false;
+  if (!isList(order) || order.length !== FUNDED) return false;
   const seen = new Set<number>();
-  for (const p of order) {
+  // an index loop, so a hole is refused instead of skipped
+  for (let i = 0; i < FUNDED; i++) {
+    const p = order[i]!;
     if (!Number.isInteger(p) || p < 0 || p >= FUNDED || seen.has(p)) return false;
     seen.add(p);
   }
