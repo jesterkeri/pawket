@@ -24,3 +24,4 @@ What `/api/pay/[id]`, `/api/actions/pay/[id]` and `/actions.json` must guarantee
 - Both pay routes export `maxDuration = 60`, and one request's budget (body wait, two limit calls, the work budget) stays under 55 s.
 - The sponsor signs only through `signAsSponsor`: one `pay_invoice`, an optional compute limit, the sponsor as fee payer and the payer as the only other signer.
 - Nothing in a response, log line or error carries the RPC URL, a key or a secret.
+- The session proxy (`src/proxy.ts`) does not run on `/api/pay/*`, `/api/actions/*` or `/actions.json`: nothing reaches the network before a pay request is counted.
