@@ -101,14 +101,22 @@ const LOOKALIKE: Record<string, string> = {
   "Ս": "U", "υ": "U", "∪": "U", "ᴜ": "U",
   "Х": "X", "х": "X", "Χ": "X",
   "У": "Y", "у": "Y", "Υ": "Y",
+  "Տ": "S", "Ꭲ": "T", "Ⲥ": "C", "ⲥ": "C", "ᑌ": "U",
 };
+/** Look-alikes that NFKD would turn into something else first (the lunate sigmas Ϲ and ϲ become Σ and σ),
+ *  so they are mapped before normalising. */
+const EARLY: Record<string, string> = Object.fromEntries(Object.entries(LOOKALIKE).filter(([k]) => k.normalize("NFKD") !== k));
 /** Compatibility forms folded (fullwidth, ligatures), accents and invisible characters removed, and the
  *  ideographic full stops a browser's address bar reads as a dot (U+3002, U+FF61) made one. */
-const plain = (s: string) => s.normalize("NFKD").replace(/[\p{M}\p{Cf}]/gu, "").replace(/[\u3002\uff61]/g, ".");
+const plain = (s: string) =>
+  [...s].map((c) => EARLY[c] ?? c).join("").normalize("NFKD").replace(/[\p{M}\p{Cf}]/gu, "").replace(/[\u3002\uff61]/g, ".");
 /** Only non-ASCII look-alikes replaced, so digits stay digits: "Pepe 1.50" is a price, not a web address. */
 const foldLetters = (s: string) => [...plain(s)].map((c) => (c > "\x7f" ? LOOKALIKE[c] ?? c : c)).join("");
 /** Look-alikes replaced by the Latin letter they imitate; punctuation kept. */
 const fold = (s: string) => [...plain(s)].map((c) => LOOKALIKE[c] ?? c).join("");
+/** Like fold, but a run of digits with no letter in it stays digits ("1.50" is a price), while digits mixed
+ *  with letters are read as the letters they imitate ("c0m"). */
+const foldMixed = (s: string) => plain(s).replace(/[\p{L}\p{N}$|!]+/gu, (run) => (/\p{L}/u.test(run) ? fold(run) : run));
 /** Each word reduced to its Latin capitals, so separators and look-alikes cannot hide a claim.
  *  I and L are one letter here ("CIaim", "Alrdrop"); no brand or bait word needs them apart. */
 const words = (s: string) =>
@@ -152,17 +160,21 @@ const claims = (text: string, brands: string[]) => {
 const bait = (text: string) =>
   [words(text), letterWords(text)].some((w) => w.some((_, i) => ["CLAIM", "AIRDROP"].map(IL).some((b) => joinFrom(w, i, b.length).startsWith(b))));
 /** Top-level domains a bare web address in a token name uses. A dotted name ending in anything
- *  else ("Mr.Pepe") is a name, not an address. */
-const TLDS = "com|net|org|io|xyz|fun|app|gg|me|co|ly|to|cc|in|us|site|top|live|info|club|pro|vip|online|store|world|lol|click|link|finance|money|network|cash|bet|win|gift|ai|so|sh|dev|tech";
+ *  else ("Mr.Pepe", "Dr.Doge") is a name, not an address, and gets no caution. */
+const TLDS = "com|net|org|io|xyz|fun|app|gg|me|co|ly|to|cc|in|us|site|top|live|info|club|pro|vip|online|store|world|lol|click|link|finance|money|network|cash|bet|win|gift|ai|so|sh|dev|tech|biz|ru|cn|tk|icu|buzz|shop|space|website|fyi|life|fund|today|trade|exchange";
+/** A domain label: letters of any script, digits, symbols such as emoji, and hyphens, starting where no such
+ *  character comes before it (so a search tries each label once, keeping long names linear). */
+const LABEL = "(?<![\\p{L}\\p{N}\\p{So}-])[\\p{L}\\p{N}\\p{So}-]+";
 /** Anything shaped like a web address: a scheme, www, a path after a domain ("t.co/x", "bit.ly/x"),
  *  t.me, or a bare domain with a web top-level domain ("sol.fun"). */
-const LINK = new RegExp(`https?:|www\\.|\\bt\\.me\\b|\\b[a-z0-9-]+\\.[a-z]{2,}\\/|\\b[a-z0-9-]+\\.(?:${TLDS})\\b`);
+const LINK = new RegExp(`https?:|www\\.|(?<![\\p{L}\\p{N}])t\\.me(?![\\p{L}\\p{N}])|${LABEL}\\.[a-z]{2,}\\/|${LABEL}\\.(?:${TLDS})(?![\\p{L}\\p{N}])`, "u");
 /** Characters outside plain printable ASCII, once compatibility forms are folded. A line break
  *  is how wallet.ts joins the names different sources give, so it is not one. */
 const unusual = (text: string) => /[^\x20-\x7E\n]/.test(text.normalize("NFKC"));
-/** Dotted like a web address with a top-level domain outside TLDS ("rewards.biz", but also "Mr.Pepe"),
- *  or one disguised with digits or spaces ("sol . c0m"): not called a link, but never plain either. */
-const DOTTED = /\b[a-z0-9-]+\.[a-z]{2,}\b/;
+/** A web address disguised with digits or spaces around the dot ("sol . c0m"), read after foldMixed. */
+const DOTTED = new RegExp(`${LABEL}\\.(?:${TLDS})(?![\\p{L}\\p{N}])`, "u");
+/** The longest stretch of a name the website checks read: far more than any address, and it keeps them fast. */
+const MAX_NAME_SCAN = 256;
 
 export function tokenVerdict(t: VerdictInput): Verdict {
   if (t.mint === USDC_MINT[t.network]) {
@@ -238,7 +250,10 @@ export function tokenVerdict(t: VerdictInput): Verdict {
   if (unusual(text)) why.push("Its name uses unusual characters, a common way to disguise a token");
   // Website-shaped names: a caution for an unlisted token, nothing for one CoinGecko lists under this exact mint.
   // The name is only ever shown as text, never as a link.
-  const websiteShaped = LINK.test(foldLetters(text).toLowerCase()) || DOTTED.test(fold(text).toLowerCase().replace(/\s*\.\s*/g, "."));
+  // "_" separates like a space ("free_rewards.xyz"); a name longer than the scan cannot look plain either.
+  const scan = (f: (s: string) => string) => f(text.slice(0, MAX_NAME_SCAN * 2)).slice(0, MAX_NAME_SCAN).toLowerCase().replace(/_/g, " ");
+  const websiteShaped = LINK.test(scan(foldLetters)) || DOTTED.test(scan(foldMixed).replace(/\s*\.\s*/g, "."));
+  if (text.length > MAX_NAME_SCAN) why.push("Its name is unusually long, so we couldn’t check all of it");
   if (websiteShaped && !listed) why.push("This token’s name looks like a website. Verify the token and avoid visiting links you don’t trust.");
   if (cg.state === "data" && cg.isHoneypot !== false) why.push("CoinGecko couldn’t tell whether it can be sold");
 
