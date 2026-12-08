@@ -24,8 +24,14 @@ import { signAsSponsor } from "./sponsor";
 
 /** Compute units asked for. pay_invoice with the most goals a profile may have is measured in the tests. */
 export const COMPUTE_UNIT_LIMIT = 400_000;
-/** A profile's goal ids only go up. Past this many ids ever used, we refuse rather than read them all. */
-export const MAX_GOAL_IDS = 1000;
+/**
+ * A profile's goal ids only go up, and closed ones leave gaps. Live goals are found by reading ids from the
+ * newest down, stopping once all `goalCount` are found; at most this many ids are read before giving up.
+ */
+export const MAX_GOAL_IDS = 10_000;
+/** Ids per getAccounts call (the RPC maximum), and calls sent at once. */
+const GOAL_BATCH = 100;
+const GOAL_WAVE = 5;
 
 export type Built = { ok: true; transaction: string; message: string; /** the invoice owner's profile, for the per-owner limit */ ownerProfile: string };
 export type Refused = { ok: false; status: number; reason: string };
@@ -171,24 +177,37 @@ export async function buildPayTransaction(a: {
   if ("ok" in open) return open;
   const { profile, invoice } = open;
 
-  // Every goal the profile has: ids 0 to next-1, minus the closed ones, which no longer exist.
-  if (profile.nextGoalId > MAX_GOAL_IDS) return refuse(409, REASONS.notSetUp);
-  const goalAddrs = Array.from({ length: profile.nextGoalId }, (_, id) => goalPda(profileAddr, id)[0]);
-  const goalAccts = goalAddrs.length ? await chain.getAccounts(goalAddrs) : [];
+  // Every live goal: ids below nextGoalId, minus the closed ones, which no longer exist. Newest first, and only
+  // until all goalCount are found, so a long history of closed goals costs nothing once they are behind.
   const goalIds: number[] = [];
-  for (let id = 0; id < goalAccts.length; id++) {
-    const g = goalAccts[id];
-    // A closed goal's address can be sent lamports by anyone: an account there not owned by the program is no goal.
-    if (!g || !g.owner.equals(PROGRAM_ID)) continue;
-    let goal;
-    try {
-      goal = decodeGoal(g.data);
-    } catch {
-      return refuse(409, REASONS.notSetUp);
+  const lowest = Math.max(0, profile.nextGoalId - MAX_GOAL_IDS);
+  let next = profile.nextGoalId - 1;
+  while (goalIds.length < profile.goalCount && next >= lowest) {
+    const chunks: number[][] = [];
+    for (let c = 0; c < GOAL_WAVE && next >= lowest; c++) {
+      const ids: number[] = [];
+      for (; ids.length < GOAL_BATCH && next >= lowest; next--) ids.push(next);
+      chunks.push(ids);
     }
-    if (!goal.profile.equals(profileAddr) || goal.id !== id) return refuse(409, REASONS.notSetUp);
-    goalIds.push(id);
+    const answers = await Promise.all(chunks.map((ids) => chain.getAccounts(ids.map((id) => goalPda(profileAddr, id)[0]))));
+    for (let c = 0; c < chunks.length; c++) {
+      for (let i = 0; i < chunks[c]!.length; i++) {
+        const id = chunks[c]![i]!;
+        const g = answers[c]![i];
+        // A closed goal's address can be sent lamports by anyone: an account there not owned by the program is no goal.
+        if (!g || !g.owner.equals(PROGRAM_ID)) continue;
+        let goal;
+        try {
+          goal = decodeGoal(g.data);
+        } catch {
+          return refuse(409, REASONS.notSetUp);
+        }
+        if (!goal.profile.equals(profileAddr) || goal.id !== id) return refuse(409, REASONS.notSetUp);
+        goalIds.push(id);
+      }
+    }
   }
+  goalIds.sort((a, b) => a - b);
   if (goalIds.length !== profile.goalCount) {
     // The chain read and the profile disagree (a read that lagged): never send a payment that would fail.
     return refuse(503, REASONS.network);

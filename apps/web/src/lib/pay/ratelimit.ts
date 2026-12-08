@@ -21,7 +21,7 @@
 export type Limit = { max: number; windowMs: number };
 
 const TEN_MINUTES = 10 * 60 * 1000;
-/** Per payer wallet address. */
+/** Per payer wallet address, from one client (an address is public: keyed by it alone, anyone could use it up). */
 export const PAYER_LIMIT: Limit = { max: 5, windowMs: TEN_MINUTES };
 /** Per invoice, across all payers. */
 export const INVOICE_LIMIT: Limit = { max: 20, windowMs: TEN_MINUTES };

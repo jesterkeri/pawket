@@ -631,3 +631,13 @@ describe("public information and the Actions plumbing", () => {
     expect(() => onchainInvoiceId("short")).toThrow();
   });
 });
+
+describe("clientOf, IPv4 written as IPv6", () => {
+  it("the dotted and hex forms name the same IPv4 client", async () => {
+    const { clientOf } = await import("../src/lib/pay/handlers");
+    const at = (ip: string) => clientOf(new Request("https://pawket.test/", { headers: { "x-real-ip": ip } }));
+    expect(at("::ffff:198.51.100.1")).toBe("198.51.100.1");
+    expect(at("::FFFF:c633:6401")).toBe("198.51.100.1");
+    expect(at("2001:db8::1")).toBe("v6:2001:db8:0:0");
+  });
+});

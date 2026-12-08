@@ -78,6 +78,14 @@ export function clientOf(request: Request): string | null {
   const ip = request.headers.get("x-real-ip")?.trim() || request.headers.get("x-forwarded-for")?.split(",")[0]?.trim();
   if (!ip) return null;
   // One IPv6 network (/64) is one client: a single host is usually given a whole /64 to pick addresses from.
+  // An IPv4 address written as IPv6 (::ffff:a.b.c.d) is that IPv4 client, not one shared /64.
+  const mapped = /^::ffff:(\d{1,3}(?:\.\d{1,3}){3})$/i.exec(ip);
+  if (mapped) return mapped[1]!;
+  const hex = /^::ffff:([0-9a-f]{1,4}):([0-9a-f]{1,4})$/i.exec(ip);
+  if (hex) {
+    const [hi, lo] = [parseInt(hex[1]!, 16), parseInt(hex[2]!, 16)];
+    return `${hi >> 8}.${hi & 255}.${lo >> 8}.${lo & 255}`;
+  }
   return ip.includes(":") ? `v6:${ipv6Prefix(ip)}` : ip.slice(0, 64);
 }
 
@@ -100,6 +108,9 @@ function clientLimited(deps: PayDeps, kind: Kind, client: string | null, prefix:
 /** GET: what a wallet shows before it asks for a transaction. */
 export async function handleInfo(kind: Kind, id: string, origin: string, deps: PayDeps = defaultDeps, client: string | null = null): Promise<Response> {
   if (!UUID.test(id)) return json(404, errorBody(kind, REASONS.missing));
+  // Counted before the database or the chain is read, so a client's reads are limited whatever they ask for.
+  const busy = clientLimited(deps, kind, client, "info", INFO_LIMIT);
+  if (busy) return busy;
   const found = await deps.lookup(id.toLowerCase());
   if (!found.ok) return json(503, errorBody(kind, found.reason));
   const rec = found.data;
@@ -115,9 +126,6 @@ export async function handleInfo(kind: Kind, id: string, origin: string, deps: P
     console.error("pay routes are not configured:", e instanceof PayConfigError ? e.message : "unreadable settings");
     return json(503, errorBody(kind, REASONS.notOn));
   }
-  // Reading the chain costs RPC calls, so page views count against the client's own limit.
-  const busy = clientLimited(deps, kind, client, "info", INFO_LIMIT);
-  if (busy) return busy;
   const where = invoiceAddresses(rec, cfg.cluster);
   if ("ok" in where) return json(where.status, errorBody(kind, where.reason));
   try {
@@ -211,7 +219,8 @@ export async function handleBuild(kind: Kind, id: string, request: Request, deps
   const payer = payerKey(account, cfg.sponsor);
   if (!(payer instanceof PublicKey)) return json(payer.status, errorBody(kind, payer.reason));
 
-  const busy = clientLimited(deps, kind, clientOf(request), "client", CLIENT_LIMIT);
+  const client = clientOf(request);
+  const busy = clientLimited(deps, kind, client, "client", CLIENT_LIMIT);
   if (busy) return busy;
 
   // Only a built transaction costs the sponsor, so only a built one counts against these limits; a refused
@@ -221,7 +230,9 @@ export async function handleBuild(kind: Kind, id: string, request: Request, deps
   const fees: [string, Limit][] = [
     ["global", GLOBAL_LIMIT],
     [`invoice:${invoiceKey}`, INVOICE_LIMIT],
-    [`payer:${account}`, PAYER_LIMIT],
+    // Per client and payer: an address is public, so a limit keyed by the address alone could be used up by
+    // anyone naming it, locking its owner out everywhere.
+    [`payer:${client ?? ""}:${account}`, PAYER_LIMIT],
   ];
   const tooBusy = (retryAfterSec: number) => json(429, errorBody(kind, REASONS.tooBusy), { "Retry-After": String(retryAfterSec) });
   const room = deps.limiter.check(fees);
