@@ -33,5 +33,6 @@ The tests run the real program in LiteSVM (the `litesvm` npm package). Build it 
     pnpm -C packages/pockets-client test
     pnpm -C packages/pockets-client typecheck
 
-Expected values in the tests are worked out by hand, except the differential tests (adversary-r3, -r9), which
-compare the client's preview against the program's own PaymentSplit events on random inputs.
+Expected values in the tests are worked out by hand, except the differential tests, which compare the client's
+preview against the program's own PaymentSplit events: adversary-r3 on seeded random inputs, adversary-r9 on one
+fixed case (two goals with unlimited rooms).
