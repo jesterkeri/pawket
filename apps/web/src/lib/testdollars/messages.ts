@@ -11,6 +11,8 @@ export const MESSAGES = {
   noWallet: "Finish setting up your wallet first, then you can get your test dollars.",
   walletChanged: "Your wallet changed while we were sending. Try again.",
   alreadySignup: "You've already received your test dollars.",
+  // an earlier send is not confirmed yet: it may still arrive, or be given back if it never can
+  pending: "Your earlier test dollars aren't confirmed yet. Check your balance in a minute.",
   noEmail: "Sign in with your Google account to get your test dollars.",
   invoiceNotOpen: "This invoice isn't open, so we can't send test dollars for it.",
   invoiceNotDollars: "Test dollars only cover invoices priced in US dollars.",

@@ -92,7 +92,8 @@ language sql stable security definer set search_path = '' as $$
   select address from public.wallets where user_id = p_user_id
 $$;
 
--- Reserve the one sign-up grant. outcome: ok | no_wallet | wallet_changed | no_email | already_granted | bad_amount | released
+-- Reserve the one sign-up grant. outcome: ok | no_wallet | wallet_changed | no_email | already_granted | pending | bad_amount | released
+-- (pending: the grant that blocks this one is not confirmed on chain yet, so it may still land or be given back)
 create function public.claim_signup_grant(p_user_id uuid, p_wallet text, p_amount bigint, p_signature text, p_request uuid,
   p_last_valid bigint default 9007199254740991)
 returns table (outcome text, grant_id uuid)
@@ -119,7 +120,13 @@ begin
   values ('signup', p_user_id, p_user_id, v_email, p_wallet, p_amount, p_signature, p_request, p_last_valid)
   on conflict do nothing
   returning id into v_id;
-  if v_id is null then return query select 'already_granted'::text, null::uuid; return; end if;
+  if v_id is null then
+    if exists (select 1 from public.test_dollar_grants where kind = 'signup' and status = 'confirmed'
+               and (user_key = p_user_id or wallet = p_wallet or email_key = v_email)) then
+      return query select 'already_granted'::text, null::uuid; return;
+    end if;
+    return query select 'pending'::text, null::uuid; return;
+  end if;
   return query select 'ok'::text, v_id;
 end $$;
 
@@ -141,7 +148,7 @@ end $$;
 
 -- Reserve a pay-page grant. The amount is recomputed here and must equal p_amount.
 -- outcome: ok | invoice_not_open | invoice_not_dollars | invoice_amount_invalid | over_cap |
---          invoice_changed | already_granted | wallet_limit | global_cap | released
+--          invoice_changed | already_granted | pending | wallet_limit | global_cap | released
 create function public.claim_pay_grant(
   p_invoice_id uuid, p_wallet text, p_amount bigint, p_signature text, p_cap bigint, p_global_cap bigint, p_request uuid,
   p_last_valid bigint default 9007199254740991)
@@ -159,8 +166,11 @@ begin
   select a.outcome, a.amount into v_out, v_amt from public.pay_grant_amount(p_invoice_id, p_cap) a;
   if v_out <> 'ok' then return query select v_out, null::uuid; return; end if;
   if v_amt <> p_amount then return query select 'invoice_changed'::text, null::uuid; return; end if;
-  if exists (select 1 from public.test_dollar_grants where kind = 'pay' and invoice_id = p_invoice_id) then
+  if exists (select 1 from public.test_dollar_grants where kind = 'pay' and invoice_id = p_invoice_id and status = 'confirmed') then
     return query select 'already_granted'::text, null::uuid; return;
+  end if;
+  if exists (select 1 from public.test_dollar_grants where kind = 'pay' and invoice_id = p_invoice_id) then
+    return query select 'pending'::text, null::uuid; return;
   end if;
   if exists (select 1 from public.test_dollar_grants
              where kind = 'pay' and wallet = p_wallet and created_at > now() - interval '24 hours') then

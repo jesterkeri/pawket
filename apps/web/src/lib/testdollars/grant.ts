@@ -157,6 +157,7 @@ export async function grantSignup(deps: Deps, userId: string): Promise<GrantResu
   if (!owner) return refuse(409, MESSAGES.badWallet);
   return mint(deps, owner, SIGNUP_GRANT, (sig, request, lastValid) => deps.store.claimSignup(userId, address, SIGNUP_GRANT, sig, request, lastValid), {
     already_granted: MESSAGES.alreadySignup,
+    pending: MESSAGES.pending,
     no_wallet: MESSAGES.noWallet,
     wallet_changed: MESSAGES.walletChanged,
     no_email: MESSAGES.noEmail,
@@ -178,6 +179,7 @@ export async function grantForInvoice(deps: Deps, invoiceId: unknown, wallet: un
     over_cap: MESSAGES.overCap,
     invoice_changed: MESSAGES.invoiceChanged,
     already_granted: MESSAGES.alreadyInvoice,
+    pending: MESSAGES.pending,
     wallet_limit: MESSAGES.walletLimit,
     global_cap: MESSAGES.globalCap,
   };
