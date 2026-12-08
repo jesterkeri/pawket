@@ -1,10 +1,10 @@
 import { PublicKey } from "@solana/web3.js";
 import { getPublicInvoiceRecord, type PublicInvoiceRecord } from "@/lib/data/invoices";
 import type { Result } from "@/lib/data/shared";
-import { buildPayTransaction, REASONS } from "./build";
+import { buildPayTransaction, checkInvoice, invoiceAddresses, payerKey, REASONS, shownName } from "./build";
 import { rpcReader, type ChainReader } from "./chain";
 import { loadPayConfig, PayConfigError, type PayConfig } from "./config";
-import { GLOBAL_LIMIT, INVOICE_LIMIT, PAYER_LIMIT, RateLimiter } from "./ratelimit";
+import { GLOBAL_LIMIT, INFO_LIMIT, INVOICE_LIMIT, PAYER_LIMIT, RateLimiter } from "./ratelimit";
 
 /**
  * Both public endpoints for paying an invoice share this file:
@@ -73,8 +73,31 @@ export async function handleInfo(kind: Kind, id: string, origin: string, deps: P
   const rec = found.data;
   if (rec.state === "missing") return json(404, errorBody(kind, REASONS.missing));
   if (rec.state === "cancelled") return json(409, errorBody(kind, REASONS.cancelled));
+
+  // The chain, not the database, says whether the invoice can still be paid (it may be paid already).
+  let cfg: PayConfig;
+  try {
+    cfg = deps.config();
+  } catch (e) {
+    console.error("pay routes are not configured:", e instanceof PayConfigError ? e.message : "unreadable settings");
+    return json(503, errorBody(kind, REASONS.notOn));
+  }
+  // Reading the chain costs RPC calls, so a page view counts against its own overall limit.
+  const taken = deps.limiter.take([["info:global", INFO_LIMIT]]);
+  if (!taken.ok) return json(429, errorBody(kind, REASONS.tooBusy), { "Retry-After": String(taken.retryAfterSec) });
+  const where = invoiceAddresses(rec, cfg.cluster);
+  if ("ok" in where) return json(where.status, errorBody(kind, where.reason));
+  try {
+    const [profileAcct, invoiceAcct] = await deps.reader(cfg).getAccounts([where.profileAddr, where.invoiceAddr]);
+    const open = checkInvoice(where.owner, where.mint, where.profileAddr, profileAcct ?? null, invoiceAcct ?? null);
+    if ("ok" in open) return json(open.status, errorBody(kind, open.reason));
+  } catch (e) {
+    console.error("reading an invoice failed:", e instanceof Error ? e.name : "unknown error");
+    return json(503, errorBody(kind, REASONS.network));
+  }
+
   const icon = `${origin}/icon.svg`;
-  const from = rec.from.name ?? "Pawket";
+  const from = (rec.from.name && shownName(rec.from.name)) || "Pawket";
   if (kind === "pay") return json(200, { label: `Pawket: ${from}`, icon });
   return json(200, {
     type: "action",
@@ -148,6 +171,10 @@ export async function handleBuild(kind: Kind, id: string, request: Request, deps
     console.error("pay routes are not configured:", e instanceof PayConfigError ? e.message : "unreadable settings");
     return json(503, errorBody(kind, REASONS.notOn));
   }
+
+  // A payer that can never pay is refused before it counts against the invoice, so made-up addresses cannot lock an invoice.
+  const payer = payerKey(account, cfg.sponsor);
+  if (!(payer instanceof PublicKey)) return json(payer.status, errorBody(kind, payer.reason));
 
   const invoiceKey = id.toLowerCase();
   const taken = deps.limiter.take([

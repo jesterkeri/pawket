@@ -18,9 +18,11 @@ export const PAYER_LIMIT: Limit = { max: 5, windowMs: TEN_MINUTES };
 export const INVOICE_LIMIT: Limit = { max: 20, windowMs: TEN_MINUTES };
 /** Across everything this instance builds. */
 export const GLOBAL_LIMIT: Limit = { max: 300, windowMs: TEN_MINUTES };
+/** Page views (GET), across everything: each one reads the chain. */
+export const INFO_LIMIT: Limit = { max: 3000, windowMs: TEN_MINUTES };
 /** Most distinct keys remembered. Past this, new keys are refused rather than the memory growing. */
 export const MAX_KEYS = 10_000;
-const LONGEST_WINDOW = Math.max(PAYER_LIMIT.windowMs, INVOICE_LIMIT.windowMs, GLOBAL_LIMIT.windowMs);
+const LONGEST_WINDOW = Math.max(PAYER_LIMIT.windowMs, INVOICE_LIMIT.windowMs, GLOBAL_LIMIT.windowMs, INFO_LIMIT.windowMs);
 
 export type Take = { ok: true } | { ok: false; retryAfterSec: number };
 
@@ -51,8 +53,10 @@ export class RateLimiter {
     for (const [key, limit] of pairs) {
       const kept = this.live(key, limit, t);
       if (kept.length >= limit.max) wait = Math.max(wait, kept[0]! + limit.windowMs - t);
-      else if (!this.hits.has(key) && this.hits.size >= MAX_KEYS) wait = Math.max(wait, limit.windowMs);
     }
+    // Every key this request would add must fit, not just the first.
+    const fresh = new Set(pairs.map(([key]) => key).filter((key) => !this.hits.has(key))).size;
+    if (fresh > 0 && this.hits.size + fresh > MAX_KEYS) wait = Math.max(wait, ...pairs.map(([, l]) => l.windowMs));
     if (wait > 0) return { ok: false, retryAfterSec: Math.max(1, Math.ceil(wait / 1000)) };
     for (const [key] of pairs) this.hits.set(key, [...(this.hits.get(key) ?? []), t]);
     return { ok: true };

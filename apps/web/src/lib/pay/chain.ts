@@ -21,7 +21,10 @@ export function rpcReader(rpcUrl: string): ChainReader {
     async getAccounts(keys) {
       const out: (RawAccount | null)[] = [];
       for (let i = 0; i < keys.length; i += BATCH) {
-        const res = await conn.getMultipleAccountsInfo(keys.slice(i, i + BATCH), "confirmed");
+        const ask = keys.slice(i, i + BATCH);
+        const res = await conn.getMultipleAccountsInfo(ask, "confirmed");
+        // A short answer would read as "no such account": treat it as the network failing instead.
+        if (!Array.isArray(res) || res.length !== ask.length) throw new Error("the node answered for the wrong number of accounts");
         for (const a of res) out.push(a ? { owner: a.owner, data: a.data } : null);
       }
       return out;

@@ -571,6 +571,9 @@ describe("rate limits hold", () => {
 describe("public information and the Actions plumbing", () => {
   it("GET: Solana Pay gives a label and icon, Actions gives the action card, a cancelled or unknown invoice gives a refusal", async () => {
     const uuid = dbInvoice();
+    // (setup, changed with the round-2 fix: GET now reads the chain) an invoice not yet open on chain is refused
+    expect((await get(payGet, uuid)).status).toBe(409);
+    openOnChain(uuid);
     const p = await get(payGet, uuid);
     expect(p.status).toBe(200);
     expect(await p.json()).toEqual({ label: "Pawket: Ada Okafor", icon: "https://pawket.test/icon.svg" });

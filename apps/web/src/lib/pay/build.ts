@@ -17,7 +17,7 @@ import {
   type Cluster,
 } from "@pawket/pockets-client";
 import type { PublicInvoiceRecord } from "@/lib/data/invoices";
-import type { ChainReader } from "./chain";
+import type { ChainReader, RawAccount } from "./chain";
 import { onchainInvoiceId } from "./invoice-id";
 import { signAsSponsor } from "./sponsor";
 
@@ -62,32 +62,21 @@ function readTokenAccount(data: Uint8Array) {
   return { mint: new PublicKey(b.subarray(0, 32)), owner: new PublicKey(b.subarray(32, 64)), amount: b.readBigUInt64LE(64), state: b[108]! };
 }
 
-/**
- * Builds the sponsor-signed pay_invoice transaction for `account` to pay `record`, or says why not.
- *
- * Checks on chain, before anything is built: the invoice exists and is open, belongs to the recipient's
- * profile, the profile holds the cluster's mint, and the payer holds enough of that mint. The
- * transaction is built here from those facts (never from anything the client sent but its address),
- * and only then does the sponsor sign it, through signAsSponsor.
- */
-export async function buildPayTransaction(a: {
-  record: PublicInvoiceRecord;
-  account: string;
-  cluster: Cluster;
-  sponsor: Keypair;
-  chain: ChainReader;
-}): Promise<Built | Refused> {
-  const { record, cluster, sponsor, chain } = a;
-
+/** The payer's key, or why it cannot pay: not a canonical address, the sponsor or the program, or a key that cannot sign. */
+export function payerKey(account: string, sponsor: Keypair): PublicKey | Refused {
   let payer: PublicKey;
   try {
-    payer = new PublicKey(a.account);
+    payer = new PublicKey(account);
   } catch {
     return refuse(400, REASONS.badWallet);
   }
-  if (payer.toBase58() !== a.account || payer.equals(sponsor.publicKey) || payer.equals(PROGRAM_ID)) return refuse(400, REASONS.badWallet);
+  if (payer.toBase58() !== account || payer.equals(sponsor.publicKey) || payer.equals(PROGRAM_ID)) return refuse(400, REASONS.badWallet);
   if (!PublicKey.isOnCurve(payer.toBytes())) return refuse(400, REASONS.cantSign);
+  return payer;
+}
 
+/** Where the invoice's profile and on-chain invoice live, or why the database record cannot be paid. */
+export function invoiceAddresses(record: PublicInvoiceRecord, cluster: Cluster) {
   if (record.state === "missing") return refuse(404, REASONS.missing);
   if (record.state === "cancelled") return refuse(409, REASONS.cancelled);
   if (!record.from.wallet) return refuse(409, REASONS.notReady);
@@ -97,14 +86,12 @@ export async function buildPayTransaction(a: {
   } catch {
     return refuse(409, REASONS.notReady);
   }
-
-  const mint = mintFor(cluster);
   const profileAddr = profilePda(owner)[0];
-  const invoiceAddr = invoicePda(profileAddr, onchainInvoiceId(record.id))[0];
-  const payerToken = associatedTokenAddress(payer, mint);
+  return { record, owner, mint: mintFor(cluster), profileAddr, invoiceAddr: invoicePda(profileAddr, onchainInvoiceId(record.id))[0] };
+}
 
-  const [profileAcct, invoiceAcct, tokenAcct] = await chain.getAccounts([profileAddr, invoiceAddr, payerToken]);
-
+/** The recipient's profile and the invoice as the chain holds them, or why it cannot be paid now (paid, cancelled, not set up). */
+export function checkInvoice(owner: PublicKey, mint: PublicKey, profileAddr: PublicKey, profileAcct: RawAccount | null, invoiceAcct: RawAccount | null) {
   if (!profileAcct || !profileAcct.owner.equals(PROGRAM_ID)) return refuse(409, REASONS.notSetUp);
   let profile;
   try {
@@ -125,6 +112,42 @@ export async function buildPayTransaction(a: {
   if (invoice.status === INVOICE_PAID) return refuse(409, REASONS.paid);
   if (invoice.status === INVOICE_CANCELLED) return refuse(409, REASONS.cancelled);
   if (invoice.status !== INVOICE_OPEN || invoice.amount <= 0n) return refuse(409, NOT_READY);
+  return { profile, invoice };
+}
+
+/** A name from the database, shown inside a wallet's message: one line, no control characters, at most 40 characters. */
+export const shownName = (name: string): string =>
+  [...name.replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu, "").replace(/\s+/g, " ").trim()].slice(0, 40).join("");
+
+/**
+ * Builds the sponsor-signed pay_invoice transaction for `account` to pay `record`, or says why not.
+ *
+ * Checks on chain, before anything is built: the invoice exists and is open, belongs to the recipient's
+ * profile, the profile holds the cluster's mint, and the payer holds enough of that mint. The
+ * transaction is built here from those facts (never from anything the client sent but its address),
+ * and only then does the sponsor sign it, through signAsSponsor.
+ */
+export async function buildPayTransaction(a: {
+  record: PublicInvoiceRecord;
+  account: string;
+  cluster: Cluster;
+  sponsor: Keypair;
+  chain: ChainReader;
+}): Promise<Built | Refused> {
+  const { cluster, sponsor, chain } = a;
+
+  const payer = payerKey(a.account, sponsor);
+  if (!(payer instanceof PublicKey)) return payer;
+
+  const where = invoiceAddresses(a.record, cluster);
+  if ("ok" in where) return where;
+  const { record, owner, mint, profileAddr, invoiceAddr } = where;
+  const payerToken = associatedTokenAddress(payer, mint);
+
+  const [profileAcct, invoiceAcct, tokenAcct] = await chain.getAccounts([profileAddr, invoiceAddr, payerToken]);
+  const open = checkInvoice(owner, mint, profileAddr, profileAcct ?? null, invoiceAcct ?? null);
+  if ("ok" in open) return open;
+  const { profile, invoice } = open;
 
   // Every goal the profile has: ids 0 to next-1, minus the closed ones, which no longer exist.
   if (profile.nextGoalId > MAX_GOAL_IDS) return refuse(409, REASONS.notSetUp);
@@ -161,6 +184,8 @@ export async function buildPayTransaction(a: {
   tx.add(payInvoice({ payer, payerToken, profileOwner: owner, cluster, goalIds, amount: invoice.amount, id: onchainInvoiceId(record.id) }));
 
   const transaction = signAsSponsor(tx, sponsor, payer);
-  const who = record.from.name ? ` from ${record.from.name}` : "";
-  return { ok: true, transaction, message: `Pay invoice ${record.number}${who}: ${dollars(invoice.amount)} dollars.` };
+  // The amount comes first and the name is quoted, so nothing in a name can read as part of the amount.
+  const name = record.from.name ? shownName(record.from.name) : "";
+  const who = name ? `, to “${name}”` : "";
+  return { ok: true, transaction, message: `Pay invoice ${record.number}: ${dollars(invoice.amount)} dollars${who}.` };
 }
