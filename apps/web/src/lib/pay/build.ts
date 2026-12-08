@@ -57,7 +57,7 @@ export const REASONS = {
   cantReceive: "The person you're paying can't receive dollars right now. Ask them to check Pawket.",
   noDollars: "Your wallet doesn't hold any of the dollars this invoice is paid in.",
   frozen: "Your wallet's dollar account is locked, so it can't pay this invoice.",
-  tooBusy: "Too many people are paying this invoice right now. Try again in a few minutes.",
+  tooBusy: "There are too many payment requests right now. Try again in a few minutes.",
   network: "Pawket can't reach the network right now. Nothing was sent. Try again in a moment.",
   unavailable: "Payments are temporarily unavailable. Please try again in a few minutes.",
   cantCheckBalance: "We couldn't check your balance right now. Try again in a moment.",
@@ -80,12 +80,7 @@ function readTokenAccount(data: Uint8Array) {
   return { mint: new PublicKey(b.subarray(0, 32)), owner: new PublicKey(b.subarray(32, 64)), amount: b.readBigUInt64LE(64), state: b[108]! };
 }
 
-/**
- * The payer's key, or why it cannot pay: not a canonical address, the sponsor or the program, or an address that is
- * not an ordinary key. Smart wallets (program-derived, off-curve addresses) are refused: Pawket's transaction format
- * needs the payer to sign directly (two top-level signers, the sponsor and the payer), which an off-curve address
- * cannot do. Paying from a smart wallet is a later feature.
- */
+/** The payer's key, or why it is not one: not a canonical address, or the sponsor or the program. */
 export function payerKey(account: string, sponsor: Keypair): PublicKey | Refused {
   let payer: PublicKey;
   try {
@@ -94,7 +89,6 @@ export function payerKey(account: string, sponsor: Keypair): PublicKey | Refused
     return refuse(400, REASONS.badWallet);
   }
   if (payer.toBase58() !== account || payer.equals(sponsor.publicKey) || payer.equals(PROGRAM_ID)) return refuse(400, REASONS.badWallet);
-  if (!PublicKey.isOnCurve(payer.toBytes())) return refuse(400, REASONS.cantSign);
   return payer;
 }
 
@@ -204,7 +198,7 @@ export const invoiceTitle = (n: string): string => (/^INV-[0-9]{4,12}$/.test(n) 
 // with no letter, digit, symbol or punctuation is no name.
 export const shownName = (name: string): string => {
   const shown =
-    [...name.normalize("NFKC").replace(/[\p{Cc}\p{Cf}\u115f\u1160\u3164\uffa0\u2800\p{Zl}\p{Zp}\p{Pi}\p{Pf}"'`\u2018-\u201f\u2032-\u2037\u2039\u203a\u00ab\u00bb\u275b-\u2760\u276e\u276f\u2e42\u3003\u300c-\u300f\u301d-\u301f\uff02\uff07\u{1f676}-\u{1f678}]/gu, "").replace(/\s+/g, " ").trim()].slice(0, 40).join("");
+    [...name.normalize("NFKC").replace(/[\p{Cc}\p{Cf}\u115f\u1160\u3164\uffa0\u2800\p{Zl}\p{Zp}\p{Pi}\p{Pf}"'`\u2018-\u201f\u2032-\u2037\u2039\u203a\u00ab\u00bb\u275b-\u2760\u276e\u276f\u2e42\u3003\u300c-\u300f\u301d-\u301f\uff02\uff07\u{1f676}-\u{1f678}\u{1d159}]/gu, "").replace(/\s+/g, " ").trim()].slice(0, 40).join("");
   return /[\p{L}\p{N}\p{S}\p{P}]/u.test(shown) ? shown : "";
 };
 
@@ -228,9 +222,10 @@ export function recipientOf(record: Exclude<PublicInvoiceRecord, { state: "missi
  * Refusal order, a rule: the invoice and its on-chain amount first (including that the database and the chain
  * agree), then the payer's funds, then the goal scan. A payer who cannot pay never costs a goal scan.
  *
- * Cancellation contract: an invoice counts as cancelled once its on-chain cancellation is finalized. This reads the
- * on-chain status, and the program refuses to pay an invoice that is not open, so a payment transaction handed out
- * before the cancellation was final fails on chain after it.
+ * Cancellation: the owner's app shows "Cancelling…" until the on-chain cancellation is finalized. This route reads
+ * the chain at "confirmed", so it refuses a payer as soon as the cancellation is confirmed (refusing early costs the
+ * payer nothing), and the program refuses to pay an invoice that is not open, so a payment transaction handed out
+ * before the cancellation landed fails on chain after it.
  */
 export async function buildPayTransaction(a: {
   record: PublicInvoiceRecord;
@@ -255,6 +250,10 @@ export async function buildPayTransaction(a: {
   const { profile, invoice } = open;
   const stale = amountsAgree(record, invoice.amount);
   if (stale) return stale;
+  // Smart wallets (program-derived, off-curve addresses) are refused, after the invoice so a paid or cancelled invoice
+  // says so first: Pawket's transaction needs the payer to sign directly (two top-level signers, the sponsor and the
+  // payer), which an off-curve address cannot do. Paying from a smart wallet is a later feature.
+  if (!PublicKey.isOnCurve(payer.toBytes())) return refuse(400, REASONS.cantSign);
 
   // The payer's dollars before the owner's goals: a payer who cannot pay costs at most two reads, whatever the
   // owner's history. The associated account first; the program takes any of the payer's accounts of the mint, so
