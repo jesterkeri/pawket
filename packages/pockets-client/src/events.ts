@@ -4,7 +4,7 @@ import { Reader, isBytes } from "./borsh";
 import { PROGRAM_ID } from "./constants";
 import { eventAuthorityPda } from "./pda";
 import { discriminator } from "./sha256";
-import { isList } from "./split";
+import { byIndex, isList } from "./split";
 
 type Four = [number, number, number, number];
 
@@ -77,7 +77,7 @@ export function decodeEventData(raw: Uint8Array | readonly number[]): PocketsEve
   let data: Uint8Array;
   if (isBytes(raw)) data = raw;
   else if (isList(raw) && raw.length <= MAX_TX_BYTES && Array.from({ length: raw.length }, (_, i) => raw[i]).every((b) => Number.isInteger(b) && b! >= 0 && b! <= 0xff)) {
-    data = Uint8Array.from(raw as number[]);
+    data = Uint8Array.from(byIndex(raw as readonly number[]));
   } else throw new Error("event data must be bytes");
   if (data.length < 16) throw new Error("event data too short");
   for (let i = 0; i < 8; i++) if (data[i] !== EVENT_IX_TAG[i]) throw new Error("not an event-CPI instruction");
@@ -105,8 +105,10 @@ export interface InnerIx {
  * of successful transactions only.
  */
 export function eventFromInstruction(ix: InnerIx, programId = PROGRAM_ID): PocketsEvent | null {
-  if (!ix.programId.equals(programId)) return null;
-  if (ix.accounts.length !== 1 || !ix.accounts[0]!.equals(eventAuthorityPda(programId)[0])) return null;
+  // Keys a caller resolved from RPC JSON can be missing: anything that is not a key is not an event.
+  const isKey = (k: unknown): k is PublicKey => typeof (k as PublicKey | null)?.equals === "function";
+  if (!isKey(ix?.programId) || !ix.programId.equals(programId)) return null;
+  if (!isList(ix.accounts) || ix.accounts.length !== 1 || !isKey(ix.accounts[0]) || !ix.accounts[0].equals(eventAuthorityPda(programId)[0])) return null;
   try {
     return decodeEventData(ix.data);
   } catch {

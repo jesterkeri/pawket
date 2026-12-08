@@ -35,6 +35,10 @@ export function validSplit(shares: readonly number[], order: readonly number[]):
   return validShares(shares);
 }
 
+/** A list's elements read by index, as every check reads them: Array.from(v) would read its iterator, which
+ *  can be made to disagree with the elements. Call only on an isList value, whose length is checked. */
+export const byIndex = <T>(v: ArrayLike<T>): T[] => Array.from({ length: v.length }, (_, i) => v[i]!);
+
 /** A real list: an array or a typed array (not a DataView, a Set or a plain object, which have no usable entries). */
 export const isList = (v: unknown): v is ArrayLike<unknown> =>
   Array.isArray(v) || (ArrayBuffer.isView(v) && Object.prototype.toString.call(v) !== "[object DataView]"); // any realm's DataView
@@ -48,13 +52,15 @@ const isU64 = (v: unknown): v is bigint => typeof v === "bigint" && v >= 0n && v
  */
 export function previewSplit(amount: bigint, shares: readonly number[], rooms: readonly bigint[]): SplitPreview {
   if (typeof amount !== "bigint" || amount < 0n || amount > U64_MAX) throw new Error("amount must be a u64");
+  if (!isList(shares)) throw new Error("shares must be four basis-point values adding up to at most 10000");
+  shares = byIndex(shares);
   if (!validShares(shares)) throw new Error("shares must be four basis-point values adding up to at most 10000");
   if (!isList(rooms) || rooms.length !== FUNDED) throw new Error("rooms needs four u64 entries (a room is never negative)");
   // Goals (index 2) is a sum of goal rooms, which the program saturates at U64_MAX; the others are single u64 values.
-  const capped = Array.from(rooms, (r, i) => (i === GOALS_INDEX && typeof r === "bigint" && r > U64_MAX ? U64_MAX : r));
+  const capped = byIndex(rooms).map((r, i) => (i === GOALS_INDEX && typeof r === "bigint" && r > U64_MAX ? U64_MAX : r));
   if (!capped.every(isU64)) throw new Error("rooms needs four u64 entries (a room is never negative)");
   // Array.from, not shares.map: a typed array's map would keep its own element type
-  const parts = Array.from(shares, (s, i) => {
+  const parts = shares.map((s, i) => {
     const share = (amount * BigInt(s)) / BigInt(BPS);
     const room = capped[i]!;
     return share < room ? share : room;
@@ -65,9 +71,9 @@ export function previewSplit(amount: bigint, shares: readonly number[], rooms: r
 
 /** Mirrors allocate.rs `fill_goals`: goals fill in the order given, each up to its room. At most MAX_GOALS rooms. */
 export function fillGoals(amount: bigint, rooms: readonly bigint[]): bigint[] {
-  if (!isU64(amount) || !isList(rooms) || rooms.length > MAX_GOALS || !Array.from(rooms).every(isU64)) throw new Error("amount and rooms must be u64 values (a room is never negative)");
+  if (!isU64(amount) || !isList(rooms) || rooms.length > MAX_GOALS || !byIndex(rooms).every(isU64)) throw new Error("amount and rooms must be u64 values (a room is never negative)");
   let left = amount;
-  return Array.from(rooms, (r) => {
+  return byIndex(rooms).map((r) => {
     const take = left < r ? left : r;
     left -= take;
     return take;

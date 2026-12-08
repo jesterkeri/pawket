@@ -3,7 +3,7 @@ import { Writer, isBytes } from "./borsh";
 import { FUNDED, MAX_GOALS, PROGRAM_ID, mintFor, type Cluster } from "./constants";
 import { eventAuthorityPda, goalPda, invoicePda, profilePda, vaultPda } from "./pda";
 import { discriminator } from "./sha256";
-import { isList } from "./split";
+import { byIndex, isList } from "./split";
 
 export const TOKEN_PROGRAM_ID = new PublicKey("TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA");
 export const ASSOCIATED_TOKEN_PROGRAM_ID = new PublicKey("ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL");
@@ -83,12 +83,12 @@ function goalMetas(profile: PublicKey, goalIds: readonly number[], programId: Pu
   for (let i = 1; i < goalIds.length; i++) {
     if (goalIds[i]! <= goalIds[i - 1]!) throw new Error("goalIds must be strictly increasing");
   }
-  // Array.from, not goalIds.map: a typed array's map would keep its own element type
-  return Array.from(goalIds, (id) => m(goalPda(profile, id, programId)[0], false, true));
+  // by index, as checked above (not goalIds.map: a typed array's map would keep its own element type)
+  return byIndex(goalIds).map((id) => m(goalPda(profile, id, programId)[0], false, true));
 }
 
 export function initProfile(a: Common & { payer: PublicKey; owner: PublicKey; cluster: Cluster; shares: Shares; order: Order }): TransactionInstruction {
-  const programId = a.programId ?? PROGRAM_ID;
+  const programId = a.programId === undefined ? PROGRAM_ID : a.programId;
   const profile = profilePda(a.owner, programId)[0];
   return build(programId, "init_profile", new Writer().u16Array(a.shares, FUNDED).u8Array(a.order, FUNDED), [
     m(a.payer, true, true),
@@ -103,13 +103,13 @@ export function initProfile(a: Common & { payer: PublicKey; owner: PublicKey; cl
 }
 
 export function setSplit(a: Common & { owner: PublicKey; shares: Shares; order: Order }): TransactionInstruction {
-  const programId = a.programId ?? PROGRAM_ID;
+  const programId = a.programId === undefined ? PROGRAM_ID : a.programId;
   return build(programId, "set_split", new Writer().u16Array(a.shares, FUNDED).u8Array(a.order, FUNDED), ownerOnlyKeys(a.owner, programId));
 }
 
 /** `bills` and `buffer` are base units; U64_MAX means no target. */
 export function setTargets(a: Common & { owner: PublicKey; bills: bigint; buffer: bigint }): TransactionInstruction {
-  const programId = a.programId ?? PROGRAM_ID;
+  const programId = a.programId === undefined ? PROGRAM_ID : a.programId;
   return build(programId, "set_targets", new Writer().u64(a.bills).u64(a.buffer), ownerOnlyKeys(a.owner, programId));
 }
 
@@ -117,7 +117,7 @@ export function setTargets(a: Common & { owner: PublicKey; bills: bigint; buffer
 export function openInvoice(
   a: Common & { payer: PublicKey; owner: PublicKey; id: Uint8Array; amount: bigint; shares?: Shares | null },
 ): TransactionInstruction {
-  const programId = a.programId ?? PROGRAM_ID;
+  const programId = a.programId === undefined ? PROGRAM_ID : a.programId;
   const profile = profilePda(a.owner, programId)[0];
   return build(programId, "open_invoice", new Writer().u8Array(a.id, 16).u64(a.amount).optU16Array(a.shares, FUNDED), [
     m(a.payer, true, true),
@@ -140,11 +140,11 @@ function ownerInvoice(name: string, args: Writer, owner: PublicKey, id: Uint8Arr
 }
 
 export function setInvoiceAmount(a: Common & { owner: PublicKey; id: Uint8Array; amount: bigint }): TransactionInstruction {
-  return ownerInvoice("set_invoice_amount", new Writer().u64(a.amount), a.owner, a.id, a.programId ?? PROGRAM_ID);
+  return ownerInvoice("set_invoice_amount", new Writer().u64(a.amount), a.owner, a.id, a.programId === undefined ? PROGRAM_ID : a.programId);
 }
 
 export function cancelInvoice(a: Common & { owner: PublicKey; id: Uint8Array }): TransactionInstruction {
-  return ownerInvoice("cancel_invoice", new Writer(), a.owner, a.id, a.programId ?? PROGRAM_ID);
+  return ownerInvoice("cancel_invoice", new Writer(), a.owner, a.id, a.programId === undefined ? PROGRAM_ID : a.programId);
 }
 
 interface PayArgs extends Common {
@@ -160,7 +160,7 @@ interface PayArgs extends Common {
 }
 
 export function payInvoice(a: PayArgs & { id: Uint8Array }): TransactionInstruction {
-  const programId = a.programId ?? PROGRAM_ID;
+  const programId = a.programId === undefined ? PROGRAM_ID : a.programId;
   const profile = profilePda(a.profileOwner, programId)[0];
   return build(programId, "pay_invoice", new Writer().u64(a.amount), [
     ...payInKeys(a.payer, a.payerToken, a.profileOwner, a.cluster, programId),
@@ -175,7 +175,7 @@ export function payInvoice(a: PayArgs & { id: Uint8Array }): TransactionInstruct
  * builder refuses it rather than build an instruction that means something else.
  */
 export function deposit(a: PayArgs & { useSplit: boolean }): TransactionInstruction {
-  const programId = a.programId ?? PROGRAM_ID;
+  const programId = a.programId === undefined ? PROGRAM_ID : a.programId;
   // Compared as bytes (through key), so a PublicKey from any copy of web3.js counts, as in every other builder.
   if (a.useSplit === false && !key(a.payer).equals(key(a.profileOwner))) {
     throw new Error("useSplit: false needs the profile owner as payer; the program splits anyone else's deposit");
@@ -190,7 +190,7 @@ export function deposit(a: PayArgs & { useSplit: boolean }): TransactionInstruct
 
 /** `to` must be a token account whose authority is the owner. `pocket` is not Goals. */
 export function withdraw(a: Common & { owner: PublicKey; cluster: Cluster; to: PublicKey; pocket: number; amount: bigint }): TransactionInstruction {
-  const programId = a.programId ?? PROGRAM_ID;
+  const programId = a.programId === undefined ? PROGRAM_ID : a.programId;
   const profile = profilePda(a.owner, programId)[0];
   return build(programId, "withdraw", new Writer().u8(a.pocket).u64(a.amount), [
     m(a.owner, true, false),
@@ -204,7 +204,7 @@ export function withdraw(a: Common & { owner: PublicKey; cluster: Cluster; to: P
 }
 
 export function moveBetween(a: Common & { owner: PublicKey; from: number; to: number; amount: bigint }): TransactionInstruction {
-  const programId = a.programId ?? PROGRAM_ID;
+  const programId = a.programId === undefined ? PROGRAM_ID : a.programId;
   return build(programId, "move_between", new Writer().u8(a.from).u8(a.to).u64(a.amount), ownerOnlyKeys(a.owner, programId));
 }
 
@@ -215,7 +215,7 @@ export function moveBetween(a: Common & { owner: PublicKey; from: number; to: nu
 export function createGoal(
   a: Common & { payer: PublicKey; owner: PublicKey; goalId: number; target: bigint; unlockAt: bigint },
 ): TransactionInstruction {
-  const programId = a.programId ?? PROGRAM_ID;
+  const programId = a.programId === undefined ? PROGRAM_ID : a.programId;
   const profile = profilePda(a.owner, programId)[0];
   return build(programId, "create_goal", new Writer().u64(a.target).i64(a.unlockAt), [
     m(a.payer, true, true),
@@ -228,23 +228,23 @@ export function createGoal(
 }
 
 export function updateGoal(a: Common & { owner: PublicKey; goalId: number; target: bigint; unlockAt: bigint }): TransactionInstruction {
-  const programId = a.programId ?? PROGRAM_ID;
+  const programId = a.programId === undefined ? PROGRAM_ID : a.programId;
   return build(programId, "update_goal", new Writer().u64(a.target).i64(a.unlockAt), ownerGoalKeys(a.owner, a.goalId, programId));
 }
 
 export function fundGoal(a: Common & { owner: PublicKey; goalId: number; from: number; amount: bigint }): TransactionInstruction {
-  const programId = a.programId ?? PROGRAM_ID;
+  const programId = a.programId === undefined ? PROGRAM_ID : a.programId;
   return build(programId, "fund_goal", new Writer().u8(a.from).u64(a.amount), ownerGoalKeys(a.owner, a.goalId, programId));
 }
 
 export function releaseGoal(a: Common & { owner: PublicKey; goalId: number; amount: bigint }): TransactionInstruction {
-  const programId = a.programId ?? PROGRAM_ID;
+  const programId = a.programId === undefined ? PROGRAM_ID : a.programId;
   return build(programId, "release_goal", new Writer().u64(a.amount), ownerGoalKeys(a.owner, a.goalId, programId));
 }
 
 /** `rentPayer` must be the goal's recorded `rentPayer`; it gets the rent back. */
 export function closeGoal(a: Common & { owner: PublicKey; goalId: number; rentPayer: PublicKey }): TransactionInstruction {
-  const programId = a.programId ?? PROGRAM_ID;
+  const programId = a.programId === undefined ? PROGRAM_ID : a.programId;
   const profile = profilePda(a.owner, programId)[0];
   return build(programId, "close_goal", new Writer(), [
     m(a.owner, true, false),
@@ -256,7 +256,7 @@ export function closeGoal(a: Common & { owner: PublicKey; goalId: number; rentPa
 }
 
 export function reconcile(a: Common & { owner: PublicKey }): TransactionInstruction {
-  const programId = a.programId ?? PROGRAM_ID;
+  const programId = a.programId === undefined ? PROGRAM_ID : a.programId;
   const profile = profilePda(a.owner, programId)[0];
   return build(programId, "reconcile", new Writer(), [
     m(a.owner, true, false),
