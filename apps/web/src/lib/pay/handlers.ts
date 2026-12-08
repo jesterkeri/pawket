@@ -229,9 +229,10 @@ export async function handleBuild(kind: Kind, id: string, request: Request, deps
   const invoiceKey = id.toLowerCase();
   const fees: [string, Limit][] = [
     ["global", GLOBAL_LIMIT],
-    [`invoice:${invoiceKey}`, INVOICE_LIMIT],
-    // Per client and payer: an address is public, so a limit keyed by the address alone could be used up by
-    // anyone naming it, locking its owner out everywhere.
+    // Payer, invoice and owner limits are per client: wallet addresses are public and anyone holding the amount
+    // can be named, so a limit shared across clients could be used up by a stranger who spends nothing, locking
+    // the real payer out. Only the global ceiling is shared (see ratelimit.ts).
+    [`invoice:${client ?? ""}:${invoiceKey}`, INVOICE_LIMIT],
     [`payer:${client ?? ""}:${account}`, PAYER_LIMIT],
   ];
   const tooBusy = (retryAfterSec: number) => json(429, errorBody(kind, REASONS.tooBusy), { "Retry-After": String(retryAfterSec) });
@@ -244,7 +245,7 @@ export async function handleBuild(kind: Kind, id: string, request: Request, deps
     const built = await buildPayTransaction({ record: found.data, account, cluster: cfg.cluster, sponsor: cfg.sponsor, chain: deps.reader(cfg) });
     if (!built.ok) return json(built.status, errorBody(kind, built.reason));
     // The signed transaction is only handed out if it fits, the owner's own limit included; otherwise it is dropped unused.
-    const taken = deps.limiter.take([...fees, [`owner:${built.ownerProfile}`, OWNER_LIMIT]]);
+    const taken = deps.limiter.take([...fees, [`owner:${client ?? ""}:${built.ownerProfile}`, OWNER_LIMIT]]);
     if (!taken.ok) return tooBusy(taken.retryAfterSec);
     return json(200, kind === "action" ? { type: "transaction", transaction: built.transaction, message: built.message } : { transaction: built.transaction, message: built.message });
   } catch (e) {

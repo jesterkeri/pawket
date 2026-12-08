@@ -2,14 +2,13 @@
  * Limits on building pay transactions, so repeated requests cannot drain the sponsor (every
  * transaction the payer signs and sends costs the sponsor a network fee, even if it then fails).
  *
- * Only a transaction actually built and signed counts against the payer, invoice and global limits:
- * a request that is refused (no such invoice, no dollars, a made-up wallet) costs the sponsor nothing,
- * so it can never use up a limit a real payer needs. To be built, a request must come from a wallet that
- * holds at least the invoice's amount, so the invoice limit bounds the cost per invoice and the global
- * limit is the ceiling on everything. One invoice owner's invoices together get at most OWNER_LIMIT of it,
- * so an owner paying their own cheap invoices cannot use up the ceiling alone; someone who sets up several
- * profiles and funds wallets for each still can, until it is shared storage with a per-sponsor budget
- * (shortcut: in memory for the beta, revisit before mainnet).
+ * Only a transaction actually built and signed counts against these limits: a request that is refused (no
+ * such invoice, no dollars, a made-up wallet) costs the sponsor nothing, so it can never use up a limit a real
+ * payer needs. To be built, the named wallet must hold at least the invoice's amount, but any public wallet that
+ * does can be named, so the payer, invoice and owner limits count per client: one client cannot use up another's.
+ * GLOBAL_LIMIT is shared and is the ceiling on everything. Residual: a stranger with many client addresses can
+ * use up that ceiling and stop every payment on this instance until the window passes; closing it needs shared
+ * storage with a per-sponsor budget (shortcut: in memory for the beta, revisit before mainnet).
  * Reads (database and RPC) are limited per client address (CLIENT_LIMIT, INFO_LIMIT) where the host names the
  * client, in a separate limiter that forgets its oldest client when full, so made-up addresses can never fill
  * the memory the fee limits use.
@@ -23,9 +22,9 @@ export type Limit = { max: number; windowMs: number };
 const TEN_MINUTES = 10 * 60 * 1000;
 /** Per payer wallet address, from one client (an address is public: keyed by it alone, anyone could use it up). */
 export const PAYER_LIMIT: Limit = { max: 5, windowMs: TEN_MINUTES };
-/** Per invoice, across all payers. */
+/** Per invoice, from one client. */
 export const INVOICE_LIMIT: Limit = { max: 20, windowMs: TEN_MINUTES };
-/** Per invoice owner (their profile), across all their invoices. */
+/** Per invoice owner (their profile), across all their invoices, from one client. */
 export const OWNER_LIMIT: Limit = { max: 60, windowMs: TEN_MINUTES };
 /** Across everything this instance builds. */
 export const GLOBAL_LIMIT: Limit = { max: 300, windowMs: TEN_MINUTES };
