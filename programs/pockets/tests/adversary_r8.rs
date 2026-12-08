@@ -69,6 +69,8 @@ impl T {
                 vault: self.vault,
                 token_program: spl_token::ID,
                 system_program: system_program::ID,
+                event_authority: event_authority(),
+                program: pockets::ID,
             }
             .to_account_metas(None),
         );
@@ -151,7 +153,7 @@ impl T {
 
     fn create_goal(&mut self, target: u64, unlock_at: i64) -> R {
         let goal = self.goal_key(self.profile().next_goal_id);
-        let metas = acc::CreateGoal { payer: self.sponsor.pubkey(), owner: self.owner.pubkey(), profile: self.profile, goal, system_program: system_program::ID }.to_account_metas(None);
+        let metas = acc::CreateGoal { payer: self.sponsor.pubkey(), owner: self.owner.pubkey(), profile: self.profile, goal, system_program: system_program::ID, event_authority: event_authority(), program: pockets::ID }.to_account_metas(None);
         self.owner_ix(ix::CreateGoal { target, unlock_at }.data(), metas)
     }
 
@@ -205,11 +207,11 @@ fn nobody_but_the_owner_can_create_goals_open_invoices_or_init_the_owners_profil
             let goal = t.goal_key(0);
             let invoice = t.invoice_key([9; 16]);
             let mut cases: Vec<(Vec<u8>, Vec<AccountMeta>)> = vec![
-                (ix::CreateGoal { target: 1, unlock_at: 0 }.data(), acc::CreateGoal { payer: w, owner: o, profile, goal, system_program: system_program::ID }.to_account_metas(None)),
+                (ix::CreateGoal { target: 1, unlock_at: 0 }.data(), acc::CreateGoal { payer: w, owner: o, profile, goal, system_program: system_program::ID, event_authority: event_authority(), program: pockets::ID }.to_account_metas(None)),
                 (ix::OpenInvoice { id: [9; 16], amount: 1, shares_bps: None }.data(), acc::OpenInvoice { payer: w, owner: o, profile, invoice, system_program: system_program::ID, event_authority: event_authority(), program: pockets::ID }.to_account_metas(None)),
             ];
             // init_profile naming the victim as owner again (already exists) must also not pass
-            cases.push((ix::InitProfile { shares_bps: [0; 4], order: ORDER }.data(), acc::InitProfile { payer: w, owner: o, profile, mint, vault: t.vault, token_program: spl_token::ID, system_program: system_program::ID }.to_account_metas(None)));
+            cases.push((ix::InitProfile { shares_bps: [0; 4], order: ORDER }.data(), acc::InitProfile { payer: w, owner: o, profile, mint, vault: t.vault, token_program: spl_token::ID, system_program: system_program::ID, event_authority: event_authority(), program: pockets::ID }.to_account_metas(None)));
             for (data, mut metas) in cases {
                 for m in metas.iter_mut() {
                     m.is_signer = m.pubkey == w;
@@ -234,7 +236,7 @@ fn a_stranger_cannot_create_a_profile_for_an_address_that_did_not_sign() {
     let stranger = Keypair::new();
     let profile = pda(&[pockets::PROFILE_SEED, victim.pubkey().as_ref()]);
     let vault = pda(&[pockets::VAULT_SEED, profile.as_ref()]);
-    let mut metas = acc::InitProfile { payer: stranger.pubkey(), owner: victim.pubkey(), profile, mint: t.mint, vault, token_program: spl_token::ID, system_program: system_program::ID }.to_account_metas(None);
+    let mut metas = acc::InitProfile { payer: stranger.pubkey(), owner: victim.pubkey(), profile, mint: t.mint, vault, token_program: spl_token::ID, system_program: system_program::ID, event_authority: event_authority(), program: pockets::ID }.to_account_metas(None);
     for m in metas.iter_mut() {
         m.is_signer = m.pubkey == stranger.pubkey();
     }
