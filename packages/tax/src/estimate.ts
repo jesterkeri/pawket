@@ -598,11 +598,14 @@ function estimateChecked(input: EstimateInput, rulesOverride?: Rules): EstimateR
   // Reliefs.
   const reliefs: { ruleId: string; label: string; amountNgn: string }[] = [];
   let reliefTotal = 0n;
-  const usedSources: SourceRef[] = [toSource(rules.virtualAssetIncome), toSource(rules.valuation), toSource(rules.pit)];
+  // Only the rules actually used: the income and valuation rules only when there is income on chain.
+  const usedSources: SourceRef[] = incomeLines.length > 0 ? [toSource(rules.virtualAssetIncome), toSource(rules.valuation), toSource(rules.pit)] : [toSource(rules.pit)];
   if (rentKobo !== null) {
     const raw = koboTimesRate(rentKobo, parseDec(rules.rentRelief.rate));
     const cap = toKobo(parseDec(rules.rentRelief.capNgn));
-    const amount = raw < cap ? raw : cap;
+    const capped = raw < cap ? raw : cap;
+    // the relief applied, which is never more than the income it relieves, so gross minus reliefs is taxable
+    const amount = capped < gross ? capped : gross;
     reliefTotal += amount;
     reliefs.push({ ruleId: rules.rentRelief.id, label: "Rent relief", amountNgn: formatKobo(amount) });
     usedSources.push(toSource(rules.rentRelief));

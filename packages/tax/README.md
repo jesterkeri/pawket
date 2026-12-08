@@ -47,7 +47,7 @@ The economic (market) quote has the same structure, except `provider` may be any
 
 `grossIncomeNgn`, `reliefs`, `taxableIncomeNgn`, `bands` (each with `ruleId`), `totalTaxNgn`, `effectiveRate`, `incomeLines`, `declaredIncomeLines`, `informational`, `sources`, `disclaimer`.
 
-Every number traces to a rule: bands, reliefs and income lines carry a `ruleId`, and `sources` lists the citation, url and `confidence` of each rule used, so the UI can badge secondary sources.
+Every number traces to a rule: bands, reliefs and income lines carry a `ruleId`, and `sources` lists the citation, url and `confidence` of each rule used, so the UI can badge secondary sources. A relief is shown as applied: never more than the gross income it is taken from, so gross income less the reliefs is the taxable income.
 
 Each income line carries the assumptions that qualify its naira value: `valuationBasis` (how the valuation rule applies, `analogy` for professional fees today) and `assumptionIds`, which point to `informational` notes of kind `valuation_basis` (the rules' valuation note) and `asset_assumption` (the asset's base, e.g. that 1 USDC is taken as 1 USD). Those notes appear once whenever there is at least one income line. A UI that shows a line's naira value must show these notes with it.
 
