@@ -179,7 +179,7 @@ const composed = (s: string) => s.normalize("NFKC").replace(/\p{Cf}/gu, "").repl
 /** Only non-ASCII look-alikes replaced, so digits stay digits: "Pepe 1.50" is a price, not a web address. */
 const foldLetters = (s: string) => [...plain(s)].map((c) => (c > "\x7f" ? look(c) ?? c : c)).join("");
 /** Look-alikes replaced by the Latin letter they imitate; punctuation kept. */
-const fold = (s: string) => [...plain(s)].map((c) => look(c) ?? c).join("");
+const fold = perVerdict((s: string) => [...plain(s)].map((c) => look(c) ?? c).join(""));
 /** Like fold, but a run of digits with no letter in it stays digits ("1.50" is a price), and so does a number
  *  with a one-letter unit ("1.5x", "2.5k", "v1.0a"), while other digits mixed with letters are read as the
  *  letters they imitate ("c0m", "0rg"). */
