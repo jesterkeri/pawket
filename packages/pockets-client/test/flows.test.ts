@@ -119,10 +119,12 @@ describe("the pockets program through @pawket/pockets-client", () => {
   });
 
   it("a stranger cannot skip the split: useSplit false is split anyway (Tax 1.5, Spend 8.5; others are full)", () => {
-    const { events } = chain.send(
-      deposit({ payer: stranger.publicKey, payerToken: strangerToken, profileOwner: owner.publicKey, cluster: "devnet", goalIds: [0, 1], amount: 10n * U, useSplit: false }),
-      [stranger],
-    );
+    // The builder refuses useSplit false from a non-owner, so the program's own guard is tested with the flag
+    // flipped by hand: the last data byte is the bool.
+    const ix = deposit({ payer: stranger.publicKey, payerToken: strangerToken, profileOwner: owner.publicKey, cluster: "devnet", goalIds: [0, 1], amount: 10n * U, useSplit: true });
+    ix.data[ix.data.length - 1] = 0;
+    expect(() => deposit({ payer: stranger.publicKey, payerToken: strangerToken, profileOwner: owner.publicKey, cluster: "devnet", goalIds: [0, 1], amount: 10n * U, useSplit: false })).toThrow(/profile owner/);
+    const { events } = chain.send(ix, [stranger]);
     expect(only(events)).toMatchObject({ name: "PaymentSplit", amount: 10n * U, bills: 0n, tax: 1_500_000n, goals: 0n, buffer: 0n, spend: 8_500_000n, goalFills: [] });
     expect(prof().balances).toEqual(bals(300, 151.5, 70, 20, 568.5));
   });

@@ -118,6 +118,9 @@ export interface CompiledInner {
  * accountKeysFromLookups: meta.loadedAddresses }).keySegments().flat()`). `data` may be base58 (RPC
  * JSON) or bytes. Call only for successful transactions.
  */
+/** The largest a Solana transaction can be. */
+const MAX_TX_BYTES = 1232;
+
 export function eventsFromInnerInstructions(inner: readonly CompiledInner[], accountKeys: readonly PublicKey[], programId = PROGRAM_ID): PocketsEvent[] {
   const out: PocketsEvent[] = [];
   const authority = eventAuthorityPda(programId)[0];
@@ -129,7 +132,15 @@ export function eventsFromInnerInstructions(inner: readonly CompiledInner[], acc
       if (!pid || !pid.equals(programId) || ix.accounts.length !== 1) continue;
       const accounts = Array.from(ix.accounts, (i) => accountKeys[i]); // a typed array's map would turn keys into numbers
       if (!accounts[0] || !accounts[0].equals(authority)) continue;
-      const data = typeof ix.data === "string" ? bs58.decode(ix.data) : ix.data;
+      // A transaction is at most 1232 bytes, so longer data is not from one (base58 of 1232 bytes is under 1700
+      // characters); decoding it would cost time quadratic in its length. Undecodable data is skipped too.
+      if (ix.data.length > MAX_TX_BYTES * 2) continue;
+      let data: Uint8Array;
+      try {
+        data = typeof ix.data === "string" ? bs58.decode(ix.data) : ix.data;
+      } catch {
+        continue;
+      }
       const ev = eventFromInstruction({ programId: pid, accounts: accounts as PublicKey[], data }, programId);
       if (ev) out.push(ev);
     }

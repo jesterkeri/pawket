@@ -169,9 +169,15 @@ export function payInvoice(a: PayArgs & { id: Uint8Array }): TransactionInstruct
   ]);
 }
 
-/** `useSplit: false` only works when the payer is the owner; for anyone else the program splits anyway. */
+/**
+ * `useSplit: false` only works when the payer is the owner: for anyone else the program splits anyway, so the
+ * builder refuses it rather than build an instruction that means something else.
+ */
 export function deposit(a: PayArgs & { useSplit: boolean }): TransactionInstruction {
   const programId = a.programId ?? PROGRAM_ID;
+  if (a.useSplit === false && !(a.payer instanceof PublicKey && a.payer.equals(a.profileOwner))) {
+    throw new Error("useSplit: false needs the profile owner as payer; the program splits anyone else's deposit");
+  }
   const profile = profilePda(a.profileOwner, programId)[0];
   return build(programId, "deposit", new Writer().u64(a.amount).bool(a.useSplit), [
     ...payInKeys(a.payer, a.payerToken, a.profileOwner, a.cluster, programId),
