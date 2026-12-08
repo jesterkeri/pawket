@@ -65,6 +65,13 @@ begin
   if v_domain in ('gmail.com', 'googlemail.com') then
     v_local := replace(v_local, '.', '');
     v_domain := 'gmail.com';
+  -- Apple delivers all three domains to one iCloud inbox
+  elsif v_domain in ('icloud.com', 'me.com', 'mac.com') then
+    v_domain := 'icloud.com';
+  -- Proton delivers all of these to one inbox, and ignores dots, hyphens and underscores in the name
+  elsif v_domain in ('proton.me', 'protonmail.com', 'protonmail.ch', 'pm.me') then
+    v_local := regexp_replace(v_local, '[._-]', '', 'g');
+    v_domain := 'proton.me';
   end if;
   if v_local = '' then return null; end if;
   return v_local || '@' || v_domain;
