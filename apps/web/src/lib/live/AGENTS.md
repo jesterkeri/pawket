@@ -2,7 +2,7 @@
 
 `tokenVerdict` gives each token in a Solana wallet a status (verified, known, unknown or scam) and plain-language
 reasons; `checkWallet` in `wallet.ts` reads the chain and CoinGecko and calls it. These rules cover `verdict.ts`,
-`wallet.ts` and the generated `tlds.ts`, `confusables.ts`, `latin-lookalikes.ts` and `mirrors.ts`.
+`wallet.ts` and the generated `tlds.ts`, `confusables.ts`, `latin-lookalikes.ts`, `mirrors.ts` and `brackets.ts`.
 
 ## Code Review Rules
 
