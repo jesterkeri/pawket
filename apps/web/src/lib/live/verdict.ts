@@ -1,5 +1,5 @@
 import { LATIN_MARKED } from "./latin-lookalikes";
-import { CC_TLDS, IDN_TLDS, WEB_TLDS } from "./tlds";
+import { CC_TLDS, IDN_ASCII_TLDS, IDN_TLDS, WEB_TLDS } from "./tlds";
 import type { TokenStatus } from "@/lib/mock";
 
 // The verdict rules for one token, as a pure function. No network, no clock.
@@ -189,25 +189,25 @@ const claimsIn = (w: string[], brands: string[]) => {
  *  word wholly in one other script ("Հայաստան", Armenia) is that script's word, and two wildcards are too many
  *  (迷你SD卡 and 서울DC are names, not claims). Skeletons: Latin-script letters as capitals, other scripts'
  *  look-alikes as small letters, unknown letters as "?". */
+const skeletonOf = (word: string) => {
+  const scripts = new Set<number>();
+  const skeleton = [...word]
+    .map((c) => {
+      if (/^[A-Za-z]$/.test(c)) return c.toUpperCase().replace("L", "I");
+      // a letter, or a numeral drawn like one (the ideographic zero 〇); ASCII digits are the look-alikes they map to
+      const letter = /\p{L}/u.test(c) || (c > "\x7f" && /\p{N}/u.test(c));
+      const s = scriptOf(c);
+      if (letter || s >= 0) scripts.add(s);
+      const f = look(c);
+      if (f && /^[A-Za-z]$/.test(f)) return s === 0 ? f.toUpperCase().replace("L", "I") : f.toLowerCase().replace("l", "i");
+      return letter ? "?" : "";
+    })
+    .join("");
+  // letters from two or more scripts in one word is itself a disguise (ՍЅԀⲦ), even with no Latin letter
+  return { skeleton, scripts, mixed: scripts.size > 1 };
+};
 const wildClaim = (text: string, brands: string[]) => {
-  const words = plain(text)
-    .split(/\s+/)
-    .map((word) => {
-      const scripts = new Set<number>();
-      const skeleton = [...word]
-        .map((c) => {
-          if (/^[A-Za-z]$/.test(c)) return c.toUpperCase().replace("L", "I");
-          const letter = /\p{L}/u.test(c);
-          const s = scriptOf(c);
-          if (letter || s >= 0) scripts.add(s);
-          const f = look(c);
-          if (f && /^[A-Za-z]$/.test(f)) return s === 0 ? f.toUpperCase().replace("L", "I") : f.toLowerCase().replace("l", "i");
-          return letter ? "?" : "";
-        })
-        .join("");
-      // letters from two or more scripts in one word is itself a disguise (ՍЅԀⲦ), even with no Latin letter
-      return { skeleton, scripts, mixed: scripts.size > 1 };
-    });
+  const words = plain(text).split(/\s+/).map(skeletonOf);
   // A full name (USDCOIN, TETHERUSD) is two words ("USD Cσin"), so for those the words are also read joined.
   const joined = words.map((w) => w.skeleton).join("");
   const joinedMixed = new Set(words.flatMap((w) => [...w.scripts])).size > 1;
@@ -225,9 +225,9 @@ const LOOKALIKE_SCRIPTS = ["Latin", "Greek", "Cyrillic", "Armenian", "Coptic", "
 const scriptOf = (c: string) => LOOKALIKE_SCRIPTS.findIndex((r) => r.test(c));
 /** Some stretch of skeleton `w` matches a brand, with at most a quarter of its letters "?" and either one a
  *  Latin-script capital or the word mixing scripts. */
-const matchesWild = (w: string, brands: string[], mixed: boolean) =>
+const matchesWild = (w: string, brands: string[], mixed: boolean, atStart = false) =>
       brands.some((b) => {
-        for (let i = 0; i + b.length <= w.length; i++) {
+        for (let i = 0; i + b.length <= w.length && (i === 0 || !atStart); i++) {
           let wild = 0;
           let latin = 0;
           let k = 0;
@@ -247,10 +247,16 @@ const bait = (text: string) =>
   [words(text), letterWords(text)].some((w) =>
     // An airdrop anywhere inside one word ("FreeAirdrop"); a claim only at a word's start ("Reclaim" is a word).
     w.some((x, i) => x.includes(IL("AIRDROP")) || ["CLAIM", "AIRDROP"].map(IL).some((b) => joinFrom(w, i, b.length).startsWith(b))),
-  );
+  ) ||
+  // A look-alike the table does not know ("ΛIRDROP", "ClΛim"), read as in wildClaim, in each stretch between
+  // separators and ASCII digits (as letterWords splits it).
+  plain(text)
+    .split(/[^\p{L}\p{N}]+|[0-9]+/u)
+    .map(skeletonOf)
+    .some((w) => w.skeleton.includes("?") && (matchesWild(w.skeleton, [IL("AIRDROP")], w.mixed) || matchesWild(w.skeleton, [IL("CLAIM")], w.mixed, true)));
 /** Top-level domains: every real one, country and generic, in any script (tlds.ts). A dotted name
  *  ending in anything else ("Mr.Pepe", "Dr.Doge") is a name, not an address, and gets no caution. */
-const TLDS = [CC_TLDS, WEB_TLDS, IDN_TLDS].join(" ").split(" ").join("|");
+const TLDS = [CC_TLDS, WEB_TLDS, IDN_TLDS, IDN_ASCII_TLDS].join(" ").split(" ").join("|");
 /** A domain label: letters of any script, digits, symbols such as emoji, and hyphens, starting where no such
  *  character comes before it (so a search tries each label once, keeping long names linear). A title before
  *  a name ("Mr.Dog", "Dr.Cat") is not a label, though .dog and .cat are real domains. The titles are a fixed list of
@@ -286,13 +292,68 @@ const shrink = (l: string) =>
  *  known, see tooLong). */
 const clipName = (raw: string) => shrink(raw.length > 2 * MAX_NAME_CHECK ? `${raw.slice(0, MAX_NAME_CHECK)} ${raw.slice(-MAX_NAME_CHECK)}` : raw);
 
-/** A name as stored, and when it holds a right-to-left override (\u202e, or the isolate \u2067), also reversed whole and
- *  as a screen draws it: each overridden stretch, up to its closing mark or the line's end, reversed in place
- *  ("\u202eCDSU" and "US\u202eCD" both show USDC). Every check reads every reading. */
+/** A name as stored, and when it holds a direction mark (overrides, embeddings, isolates), also reversed whole, with each
+ *  stretch after \u202e or \u2067 reversed in place ("\u202eCDSU" and "US\u202eCD" both show USDC), and in the order a
+ *  screen draws it (drawn). Every check reads every reading. */
 const readings = (s: string): string[] =>
-  /[\u202e\u2067]/.test(s)
-    ? [s, [...s].reverse().join(""), s.replace(/[\u202e\u2067]([^\u202c\u2069\n]*)/g, (_, run: string) => [...run].reverse().join(""))]
+  /[\u202a-\u202e\u2066-\u2069]/.test(s)
+    ? [s, [...s].reverse().join(""), s.replace(/[\u202e\u2067]([^\u202c\u2069\n]*)/g, (_, run: string) => [...run].reverse().join("")), drawn(s)]
     : [s];
+/** Each line in the order the Unicode bidi algorithm draws it in a left-to-right paragraph, from its explicit marks
+ *  (X1 to X8: nested overrides, embeddings and isolates, at most 125 deep), the strong direction of each letter (W and
+ *  I rules, with neutrals and numbers left at their embedding level) and L2 reordering. "\u202eCD\u202dUS" draws
+ *  USDC. An approximation for neutrals, exact for letters, which are what a claim is made of. */
+const drawn = (s: string) =>
+  s
+    .split("\n")
+    .map((ln) => {
+      const stack: { level: number; dir: "L" | "R" | null; isolate: boolean }[] = [{ level: 0, dir: null, isolate: false }];
+      const chars: string[] = [];
+      const levels: number[] = [];
+      for (const c of ln) {
+        const top = stack[stack.length - 1]!;
+        const odd = top.level % 2 === 0 ? top.level + 1 : top.level + 2;
+        const even = top.level % 2 === 0 ? top.level + 2 : top.level + 1;
+        const open = (level: number, dir: "L" | "R" | null, isolate: boolean) => {
+          if (level <= 125) stack.push({ level, dir, isolate });
+        };
+        if (c === "\u202b" || c === "\u202e") open(odd, c === "\u202e" ? "R" : null, false);
+        else if (c === "\u202a" || c === "\u202d") open(even, c === "\u202d" ? "L" : null, false);
+        else if (c === "\u2067") open(odd, null, true);
+        else if (c === "\u2066" || c === "\u2068") open(even, null, true);
+        else if (c === "\u202c") {
+          if (stack.length > 1 && !top.isolate) stack.pop();
+        } else if (c === "\u2069") {
+          const at = stack.findLastIndex((e, i) => i > 0 && e.isolate);
+          if (at > 0) stack.length = at;
+        } else {
+          const type = top.dir ?? (/\p{Script=Latin}/u.test(c) ? "L" : /[\p{Script=Hebrew}\p{Script=Arabic}\p{Script=Syriac}\p{Script=Thaana}\p{Script=Nko}]/u.test(c) ? "R" : null);
+          chars.push(c);
+          levels.push(top.level + ((type === "R" && top.level % 2 === 0) || (type === "L" && top.level % 2 === 1) ? 1 : 0));
+        }
+      }
+      const max = Math.max(0, ...levels);
+      const lowestOdd = Math.min(max + 1, ...levels.filter((l) => l % 2 === 1));
+      // L2: from the highest level down to the lowest odd one, reverse every run at that level or higher
+      for (let level = max; level >= lowestOdd; level--) {
+        for (let i = 0; i < chars.length; ) {
+          if (levels[i]! < level) {
+            i++;
+            continue;
+          }
+          let j = i;
+          while (j < chars.length && levels[j]! >= level) j++;
+          // in place, so each level costs one pass over the line
+          for (let x = i, y = j - 1; x < y; x++, y--) {
+            [chars[x], chars[y]] = [chars[y]!, chars[x]!];
+            [levels[x], levels[y]] = [levels[y]!, levels[x]!];
+          }
+          i = j;
+        }
+      }
+      return chars.join("");
+    })
+    .join("\n");
 
 export function tokenVerdict(t: VerdictInput): Verdict {
   if (t.mint === USDC_MINT[t.network]) {
