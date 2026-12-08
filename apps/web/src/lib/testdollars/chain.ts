@@ -1,6 +1,6 @@
 // The slice of the Solana network the grants need, so tests can run it against
 // an offline SPL Token program. Server only.
-import { Connection, Keypair, PublicKey, Transaction } from "@solana/web3.js";
+import { Connection, Keypair, PublicKey, SendTransactionError, Transaction } from "@solana/web3.js";
 import {
   ASSOCIATED_TOKEN_PROGRAM_ID,
   TOKEN_PROGRAM_ID,
@@ -23,6 +23,12 @@ const POLL_MS = 1_000;
 /** Thrown when a transaction certainly minted nothing (never submitted, rejected, failed on chain or
  *  expired unconfirmed), so its reservation can be given back. */
 export class NotSentError extends Error {}
+
+/** The node ran the preflight simulation and refused the transaction, so it never went out. */
+const preflightRejected = (e: SendTransactionError) => {
+  const { message = "", logs = [] } = e.transactionError;
+  return /^Transaction simulation failed/.test(message) && !/already been processed|AlreadyProcessed/i.test(`${message}\n${logs.join("\n")}`);
+};
 
 export type Outcome = "landed" | "failed" | "none" | "unknown";
 
@@ -76,8 +82,9 @@ export function rpcChain(rpcUrl: string): Chain {
         // Preflight on: a transaction the network rejects never lands.
         await connection.sendRawTransaction(tx.serialize(), { skipPreflight: false });
       } catch (e) {
-        // An answer saying the simulation failed means it was not submitted; a timeout or dropped connection does not.
-        if (e instanceof Error && e.name === "SendTransactionError") throw new NotSentError("rejected before sending");
+        // Only the node's own "simulation failed" answer means it was not submitted. A timeout, a dropped
+        // connection or any other error does not, and "already processed" means it is in a block.
+        if (e instanceof SendTransactionError && preflightRejected(e)) throw new NotSentError("rejected before sending");
         throw e;
       }
       // Polled over plain requests (no websocket): only the signature's own status says it landed,

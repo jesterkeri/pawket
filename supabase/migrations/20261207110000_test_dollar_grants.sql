@@ -52,7 +52,9 @@ revoke all on public.test_dollar_released from anon, authenticated, public;
 -- dots dropped and googlemail.com read as gmail.com. Null when there is no usable address.
 create function public.test_dollar_inbox(p_email text) returns text
 language plpgsql immutable set search_path = '' as $$
-declare v text := lower(trim(coalesce(p_email, ''))); v_local text; v_domain text;
+-- Only the characters a real (Google) address uses are kept, so whitespace, quotes, control or invisible
+-- characters cannot make one inbox look like two. Dropping more only ever merges addresses, never splits one.
+declare v text := regexp_replace(lower(coalesce(p_email, '')), '[^a-z0-9@._+-]', '', 'g'); v_local text; v_domain text;
 begin
   v_domain := substring(v from '@([^@]+)$');
   if v_domain is null then return null; end if;

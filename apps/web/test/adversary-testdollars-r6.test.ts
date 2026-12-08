@@ -107,3 +107,14 @@ describe("once per person: one per inbox, however it is written", () => {
     expect(rig.supply()).toBeLessThanOrEqual(BigInt(50_000_000));
   });
 });
+
+describe("once per person: whitespace, quotes and invisible characters do not make a new inbox", () => {
+  it("(added with the round-8 fix) tabs, a no-break space, quotes and a zero-width space all name the same inbox", async () => {
+    const aliases = ["tester@gmail.com", "\ttester@gmail.com", "tester@gmail.com ", "\"tester\"@gmail.com", "tes​ter@gmail.com"];
+    for (const email of aliases) {
+      const user = await addUser(db, newWallet(), email);
+      await grantSignup(rig.deps(), user);
+    }
+    expect(rig.supply()).toBeLessThanOrEqual(BigInt(50_000_000));
+  });
+});
