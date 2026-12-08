@@ -33,7 +33,7 @@ export interface Sourced<T> {
 
 export type FetchLike = (
   url: string,
-  init: { headers: Record<string, string> },
+  init: { headers: Record<string, string>; signal?: AbortSignal; redirect?: "error" },
 ) => Promise<{
   status: number;
   headers: { get(name: string): string | null };
@@ -54,6 +54,7 @@ export const TTL = {
   history: 24 * 3_600_000,
   tokenInfo: 3_600_000,
   pools: 300_000,
+  listing: 3_600_000,
 } as const;
 
 interface CallOpts {
@@ -99,6 +100,12 @@ const numStr = (v: unknown, where: string): number => {
 };
 const numStrOrNull = (v: unknown, where: string): number | null => (v === null ? null : numStr(v, where));
 const strOrNull = (v: unknown, where: string): string | null => (v === null ? null : str(v, where));
+/** A text field a token creator may leave blank: "" or null reads as "". Anything else must be a string. */
+const text = (v: unknown, where: string): string => {
+  if (v === null || v === undefined) return "";
+  if (typeof v !== "string") throw new ParseError(`${where}: expected string`);
+  return v;
+};
 
 // ---- output types ----
 
@@ -131,6 +138,13 @@ export interface TokenInfo {
   gtVerified: boolean | null;
 }
 
+/** A CoinGecko coin page found by a token address. */
+export interface Listing {
+  coinId: string;
+  /** The Solana mint CoinGecko records for that coin, exactly as CoinGecko writes it; null if none. */
+  solanaAddress: string | null;
+}
+
 export interface Pool {
   address: string;
   name: string;
@@ -151,9 +165,16 @@ export function parseSimplePrice(json: unknown, ids: string[], currencies: strin
   for (const id of ids) {
     const row = obj(root[id], `simple/price.${id}`);
     prices[id] = {};
-    for (const c of currencies) prices[id][c] = num(row[c], `simple/price.${id}.${c}`);
+    for (const c of currencies) prices[id][c] = positive(row[c], `simple/price.${id}.${c}`);
   }
   return { prices };
+}
+
+/** A price: a finite number above zero. Zero or less is not a price, so it is a parse error. */
+function positive(v: unknown, where: string): number {
+  const n = num(v, where);
+  if (!(n > 0)) throw new ParseError(`${where}: not a positive price`);
+  return n;
 }
 
 /** Picks the point closest to atMs. Rejects a gap above maxGapMs. */
@@ -168,7 +189,7 @@ export function parseMarketChartRange(
   points.forEach((p, i) => {
     const pair = arr(p, `prices[${i}]`);
     const t = num(pair[0], `prices[${i}][0]`);
-    const price = num(pair[1], `prices[${i}][1]`);
+    const price = positive(pair[1], `prices[${i}][1]`);
     if (best === null || Math.abs(t - atMs) < Math.abs(best.pointAtMs - atMs)) best = { price, pointAtMs: t };
   });
   const b = best as { price: number; pointAtMs: number } | null;
@@ -197,8 +218,9 @@ export function parseTokenInfo(json: unknown): TokenInfo {
   const cg = a.coingecko_coin_id;
   return {
     address: str(a.address, "data.attributes.address"),
-    name: str(a.name, "data.attributes.name"),
-    symbol: str(a.symbol, "data.attributes.symbol"),
+    // Blank names are allowed: a creator may leave them empty, and refusing the answer would lose its honeypot flag.
+    name: text(a.name, "data.attributes.name"),
+    symbol: text(a.symbol, "data.attributes.symbol"),
     decimals: num(a.decimals, "data.attributes.decimals"),
     coingeckoCoinId: cg === undefined ? null : strOrNull(cg, "data.attributes.coingecko_coin_id"),
     mintAuthority: strOrNull(a.mint_authority, "data.attributes.mint_authority"),
@@ -207,6 +229,13 @@ export function parseTokenInfo(json: unknown): TokenInfo {
     gtScore: (gt ?? null) as number | null,
     gtVerified: (ver ?? null) as boolean | null,
   };
+}
+
+export function parseListing(json: unknown): Listing {
+  const o = obj(json, "listing");
+  const p = o.platforms == null ? {} : obj(o.platforms, "listing.platforms");
+  const sol = Object.prototype.hasOwnProperty.call(p, "solana") ? p.solana : undefined;
+  return { coinId: str(o.id, "listing.id"), solanaAddress: typeof sol === "string" && sol !== "" ? sol : null };
 }
 
 export function parsePools(json: unknown): Pool[] {
@@ -234,8 +263,12 @@ export function parsePools(json: unknown): Pool[] {
 
 // ---- client ----
 
+/** A call that has not fully answered by then fails as a network error, so no caller hangs. */
+export const REQUEST_TIMEOUT_MS = 8_000;
+
 const SOLANA_ADDRESS = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/;
-const SAFE_ID = /^[A-Za-z0-9._-]+$/;
+/** Ids and currencies: letters, digits, _ and -, with single dots between parts, so ".." can never climb the path. */
+const SAFE_ID = /^[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)*$/;
 
 export function createCoinGecko(options: ClientOptions = {}) {
   const env = options.env ?? process.env;
@@ -266,17 +299,36 @@ export function createCoinGecko(options: ClientOptions = {}) {
     const pending = inflight.get(key);
     if (pending) return pending as Promise<Result<{ json: unknown; fetchedAt: string }>>;
 
-    const run = (async (): Promise<Result<{ json: unknown; fetchedAt: string }>> => {
+    const abort = new AbortController();
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const timedOut = new Promise<Result<never>>((resolve) => {
+      timer = setTimeout(() => {
+        abort.abort();
+        resolve(fail("network", `CoinGecko did not answer within ${REQUEST_TIMEOUT_MS / 1000} seconds on ${path.split("?")[0]}`));
+      }, REQUEST_TIMEOUT_MS);
+    });
+    const attempt = (async (): Promise<Result<{ json: unknown; fetchedAt: string }>> => {
       let res;
       try {
-        res = await doFetch(base.url + path, { headers: { accept: "application/json", [base.header]: apiKey } });
+        res = await doFetch(base.url + path, {
+          headers: { accept: "application/json", [base.header]: apiKey },
+          signal: abort.signal,
+          // fetch keeps custom headers across redirects, so never follow one: the key goes only to CoinGecko.
+          redirect: "error",
+        });
       } catch (e) {
         const name = e instanceof Error ? e.name : "Error";
         return fail("network", scrub(`request failed (${name}) for ${path.split("?")[0]}`));
       }
       const endpoint = path.split("?")[0] as string;
+      if (typeof res?.status !== "number") return fail("http", `CoinGecko gave no status on ${endpoint}`);
       if (res.status === 429) {
-        const ra = Number(res.headers.get("retry-after"));
+        let ra = NaN;
+        try {
+          ra = Number(res.headers.get("retry-after"));
+        } catch {
+          // no usable retry-after
+        }
         return fail("rate_limited", `CoinGecko rate limit hit on ${endpoint}`, {
           status: 429,
           ...(Number.isFinite(ra) && ra > 0 ? { retryAfterSec: ra } : {}),
@@ -293,6 +345,7 @@ export function createCoinGecko(options: ClientOptions = {}) {
       }
       return { ok: true, data: { json, fetchedAt: new Date(now()).toISOString() } };
     })();
+    const run = Promise.race([attempt, timedOut]).finally(() => clearTimeout(timer));
 
     inflight.set(key, run);
     try {
@@ -371,7 +424,17 @@ export function createCoinGecko(options: ClientOptions = {}) {
     /** GET /onchain/networks/solana/tokens/{address}/info */
     async solanaTokenInfo(address: string, o: CallOpts = {}) {
       if (!SOLANA_ADDRESS.test(address)) return badInput("Solana address");
-      return call(`/onchain/networks/solana/tokens/${address}/info`, o.ttlMs ?? TTL.tokenInfo, parseTokenInfo);
+      return call(`/onchain/networks/solana/tokens/${address}/info`, o.ttlMs ?? TTL.tokenInfo, (j) => {
+        const info = parseTokenInfo(j);
+        if (info.address !== address) throw new ParseError("data.attributes.address: not the token asked for");
+        return info;
+      });
+    },
+
+    /** GET /coins/solana/contract/{address}: the CoinGecko coin listed under this Solana mint, if any (404 when none). */
+    async solanaListing(address: string, o: CallOpts = {}) {
+      if (!SOLANA_ADDRESS.test(address)) return badInput("Solana address");
+      return call(`/coins/solana/contract/${address}`, o.ttlMs ?? TTL.listing, parseListing);
     },
 
     /** GET /onchain/networks/solana/tokens/{address}/pools (up to 20, ranked by CoinGecko). */

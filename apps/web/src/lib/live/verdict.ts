@@ -1,0 +1,506 @@
+import { LATIN_MARKED } from "./latin-lookalikes";
+import { CC_TLDS, IDN_ASCII_TLDS, IDN_TLDS, WEB_TLDS } from "./tlds";
+import type { TokenStatus } from "@/lib/mock";
+
+// The verdict rules for one token, as a pure function. No network, no clock.
+// Never trusts a token's own name or symbol: only the mint decides what is verified or known.
+//
+// Statuses:
+// - verified: one of the mints Pawket names below (USDC, USDT), or SOL itself (wallet.ts: SOL is the
+//   network's own coin, not a token, so it has no mint to match and is the one explicit exception).
+// - known: CoinGecko lists a coin whose Solana address is exactly this mint (chain and address match,
+//   case-sensitive), the listing was read within LISTING_MAX_AGE_MS, and the token passes every other check
+//   (nobody can mint more, freeze, pause or take it; it trades; its name raises nothing). Names, symbols,
+//   logos and anything the token says about itself never establish the match. "Known" means it passed these
+//   checks, not that it is safe or that Pawket endorses it.
+// - scam: a strong warning sign (claims to be USDC or USDT, bait in its name, a CoinGecko honeypot flag),
+//   whatever its listing says. A listing never overrides a warning.
+// - unknown: everything else, including a missing, mismatched, stale or unreadable listing.
+// Listings are refreshed by reading them again: a listing is cached for at most an hour, so a coin CoinGecko
+// removes, or whose Solana address it changes, stops being known within the hour. Devnet has no listings.
+
+/** The USDC Pawket's pockets hold: Circle's on mainnet; on devnet, Pawket's own test dollars
+ *  (the stand-in the pockets program pins there), not Circle's devnet USDC. */
+export const USDC_MINT = {
+  devnet: "7VdixW1QYFxWnu54SoJBSZpgPcj5h7NFcSjxHRofRv9Z",
+  mainnet: "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+} as const;
+export type Network = keyof typeof USDC_MINT;
+
+/** Tether's USDT mint. Pawket accepts USDT for payments; it keeps a freeze authority,
+ *  so it is verified by its mint, like USDC. No official devnet USDT exists. */
+export const TETHER_USDT_MINT: Partial<Record<Network, string>> = {
+  mainnet: "Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB",
+};
+
+/** Least top-pool liquidity, in US dollars, for a token to count as traded. */
+export const MIN_LIQUIDITY_USD = 10_000;
+
+export type CoinGeckoView =
+  | { state: "no-data"; why: "not-covered" | "not-found" | "error" }
+  | {
+      state: "data";
+      coinId: string | null;
+      isHoneypot: boolean | string | null;
+      gtVerified: boolean | null;
+      /** Biggest pool, null when CoinGecko lists none; "unread" when the pools lookup failed */
+      liquidityUsd: number | null | "unread";
+    };
+
+/** A CoinGecko listing is trusted for this long after it was read. */
+export const LISTING_MAX_AGE_MS = 3_600_000;
+
+/** CoinGecko's coin listing for this exact Solana mint: "match" only when its Solana address equals the mint. */
+export type ListingView =
+  | { state: "match"; coinId: string }
+  | { state: "none" | "mismatch" | "stale" | "error" };
+
+/** Token-2022 extensions that give the issuer no power over holders. Any other one keeps a token from "known". */
+const HARMLESS_EXTENSIONS = new Set(["metadataPointer", "tokenMetadata", "groupPointer", "groupMemberPointer", "tokenGroup", "tokenGroupMember"]);
+const EXTENSION_REASON: Record<string, string> = {
+  pausableConfig: "Its issuer can pause it, so you might not be able to send or sell it",
+  permanentDelegate: "Its issuer can move or burn the tokens in your wallet",
+};
+
+export type VerdictInput = {
+  mint: string;
+  network: Network;
+  /** What the token calls itself. Only ever used to catch impostors. */
+  claimedName: string | null;
+  claimedSymbol: string | null;
+  /** string = active authority, null = renounced, undefined = not known */
+  mintAuthority: string | null | undefined;
+  freezeAuthority: string | null | undefined;
+  coingecko: CoinGeckoView;
+  /** CoinGecko's listing for this mint; absent means none was read. */
+  listing?: ListingView;
+  /** The mint's Token-2022 extensions by name; absent or empty for a classic token. */
+  extensions?: string[];
+};
+
+export type Verdict = { status: TokenStatus; line: string; reasons: string[] };
+
+const active = (a: string | null | undefined) => typeof a === "string" && a !== "no";
+const renounced = (a: string | null | undefined) => a === null || a === "no";
+/** Characters that look like Latin letters in token names (Cyrillic, Greek, Cherokee, small
+ *  capitals, stroked letters, signs and digits). Anything else non-Latin is dropped by the skeleton,
+ *  and a name with any such character can never look safe (see `unusual`). */
+const LOOKALIKE: Record<string, string> = {
+  "А": "A", "а": "A", "Α": "A", "α": "A", "ᴀ": "A", "4": "A",
+  "В": "B", "в": "B", "Β": "B", "ʙ": "B",
+  "С": "C", "с": "C", "Ϲ": "C", "ϲ": "C", "Ꮯ": "C", "Ⅽ": "C", "ⅽ": "C", "ᴄ": "C",
+  "Ԁ": "D", "ԁ": "D", "Ꭰ": "D", "Ⅾ": "D", "ⅾ": "D", "ᴅ": "D", "Đ": "D", "đ": "D", "Ð": "D",
+  "Е": "E", "е": "E", "Ε": "E", "ᴇ": "E", "3": "E",
+  "Н": "H", "Η": "H", "ʜ": "H",
+  "І": "I", "і": "I", "Ι": "I", "ɪ": "I", "1": "I", "|": "I", "!": "I",
+  "К": "K", "к": "K", "Κ": "K", "ᴋ": "K",
+  "М": "M", "м": "M", "Μ": "M", "ᴍ": "M",
+  "Ν": "N", "ɴ": "N",
+  "О": "O", "о": "O", "Ο": "O", "ο": "O", "ᴏ": "O", "0": "O",
+  "Р": "P", "р": "P", "Ρ": "P", "ρ": "P", "ᴘ": "P",
+  "Ѕ": "S", "ѕ": "S", "Ꮪ": "S", "Ꮥ": "S", "ꜱ": "S", "$": "S", "5": "S",
+  "Т": "T", "т": "T", "Τ": "T", "τ": "T", "ᴛ": "T", "Ŧ": "T", "ŧ": "T", "₮": "T", "7": "T",
+  "Ս": "U", "υ": "U", "∪": "U", "ᴜ": "U",
+  "Х": "X", "х": "X", "Χ": "X",
+  "@": "A", "(": "C",
+  "У": "Y", "у": "Y", "Υ": "Y",
+  "Տ": "S", "Ꭲ": "T", "Ⲥ": "C", "ⲥ": "C", "ᑌ": "U",
+  "ɑ": "A", "Ɑ": "A", "ӏ": "I", "Ӏ": "I", "ս": "U", "օ": "O", "Օ": "O", "ꓲ": "I",
+  // Lisu, a whole alphabet of Latin capital look-alikes
+  "ꓮ": "A", "ꓐ": "B", "ꓚ": "C", "ꓓ": "D", "ꓰ": "E", "ꓝ": "F", "ꓖ": "G", "ꓧ": "H", "ꓙ": "J", "ꓗ": "K",
+  "ꓡ": "L", "ꓟ": "M", "ꓠ": "N", "ꓳ": "O", "ꓑ": "P", "ꓣ": "R", "ꓢ": "S", "ꓔ": "T", "ꓴ": "U", "ꓦ": "V",
+  "ꓪ": "W", "ꓫ": "X", "ꓬ": "Y", "ꓜ": "Z",
+};
+// Enclosed capitals with no NFKD form: negative circled (🅐), negative squared (🅰) and regional indicators (🇦).
+for (const start of [0x1f150, 0x1f170, 0x1f1e6]) {
+  for (let i = 0; i < 26; i++) LOOKALIKE[String.fromCodePoint(start + i)] = String.fromCharCode(65 + i);
+}
+Object.assign(LOOKALIKE, { "Ⲧ": "T", "ⲧ": "T", "Դ": "D", "ᗞ": "D", "Ҫ": "C", "ҫ": "C", "⊂": "C", "§": "S", "¢": "C", "©": "C", "⊤": "T", "⟙": "T", "₵": "C", "₸": "T", "⋃": "U", "σ": "O", "ө": "O", "Ө": "O", "ո": "N", "ռ": "N" });
+// Canadian syllabics drawn like Latin capitals (ᑌᔕᗪᑕ reads USDC)
+Object.assign(LOOKALIKE, { "ᔕ": "S", "ᗪ": "D", "ᑕ": "C", "ᑎ": "N", "ᗩ": "A", "ᕼ": "H", "ᖇ": "R", "ᗷ": "B", "ᗰ": "M", "ᒪ": "L", "ᑭ": "P", "ᗯ": "W", "ᘔ": "Z", "ᓰ": "I" });
+// Latin letters with hooks, bars, strokes and tails (ɖ, ʂ, ʉ, ƈ), from their Unicode names; the table above wins.
+for (const [c, l] of LATIN_MARKED.match(/../gu)!.map((p) => [...p])) LOOKALIKE[c!] ??= l!;
+/** A non-ASCII character's Latin look-alike, also through its capital form (Cherokee small ꮯ is capital Ꮯ). */
+const look = (c: string): string | undefined => {
+  if (lookSeen.has(c)) return lookSeen.get(c);
+  const l = LOOKALIKE[c] ?? (c > "\x7f" ? LOOKALIKE[c.toUpperCase()] : undefined);
+  return remember(lookSeen, c, l);
+};
+/** Per-character answers kept across verdicts: a name reads each character many times. At most 4096 kept, so a
+ *  stream of names in every script cannot grow them without bound. */
+const lookSeen = new Map<string, string | undefined>();
+const remember = <V>(m: Map<string, V>, k: string, v: V): V => {
+  if (m.size >= 4096) m.clear();
+  m.set(k, v);
+  return v;
+};
+/** Look-alikes that NFKD would turn into something else first (the lunate sigmas Ϲ and ϲ become Σ and σ),
+ *  so they are mapped before normalising. */
+const EARLY: Record<string, string> = Object.fromEntries(Object.entries(LOOKALIKE).filter(([k]) => k.normalize("NFKD") !== k));
+/** Letters that draw nothing (Hangul fillers, the blank braille cell), removed like invisible format characters. */
+const BLANK_LETTERS = /[\u115f\u1160\u3164\uffa0\u2800]/g;
+/** Compatibility forms folded (fullwidth, ligatures), accents and invisible characters removed, and the
+ *  ideographic full stops a browser's address bar reads as a dot (U+3002, U+FF61) made one. */
+const plain = (s: string) => {
+  let p = plainSeen.get(s);
+  if (p === undefined) {
+    p = [...s].map((c) => EARLY[c] ?? c).join("").normalize("NFKD").replace(/[\p{M}\p{Cf}]/gu, "").replace(BLANK_LETTERS, "").replace(/[\u3002\uff61]/g, ".");
+    plainSeen.set(s, p);
+  }
+  return p;
+};
+/** plain() of each text one verdict reads, since every check reads every reading; emptied at each verdict. */
+const plainSeen = new Map<string, string>();
+/** Caches emptied at the start of each verdict, so a name's word lists are built once however many checks read them. */
+const verdictCaches: Map<string, unknown>[] = [plainSeen];
+const perVerdict = <V>(f: (s: string) => V): ((s: string) => V) => {
+  const m = new Map<string, V>();
+  verdictCaches.push(m as Map<string, unknown>);
+  return (s) => {
+    if (m.has(s)) return m.get(s)!;
+    const v = f(s);
+    m.set(s, v);
+    return v;
+  };
+};
+/** Compatibility forms folded but letters kept whole (the й of .онлайн), for endings in other scripts. */
+const composed = (s: string) => s.normalize("NFKC").replace(/\p{Cf}/gu, "").replace(BLANK_LETTERS, "").replace(/[\u3002\uff61]/g, ".");
+/** Only non-ASCII look-alikes replaced, so digits stay digits: "Pepe 1.50" is a price, not a web address. */
+const foldLetters = (s: string) => [...plain(s)].map((c) => (c > "\x7f" ? look(c) ?? c : c)).join("");
+/** Look-alikes replaced by the Latin letter they imitate; punctuation kept. */
+const fold = (s: string) => [...plain(s)].map((c) => look(c) ?? c).join("");
+/** Like fold, but a run of digits with no letter in it stays digits ("1.50" is a price), and so does a number
+ *  with a one-letter unit ("1.5x", "2.5k", "v1.0a"), while other digits mixed with letters are read as the
+ *  letters they imitate ("c0m", "0rg"). */
+const foldMixed = (s: string) =>
+  plain(s).replace(/[\p{L}\p{N}$|!]+/gu, (run) => (/\p{L}/u.test(run) && !/^\p{N}+\p{L}$/u.test(run) ? fold(run) : run));
+/** Each word reduced to its Latin capitals, so separators and look-alikes cannot hide a claim.
+ *  I and L are one letter here ("CIaim", "Alrdrop"); no brand or bait word needs them apart. */
+const words = perVerdict((s: string) =>
+  plain(s).split(/\s+/).map((w) => fold(w).toUpperCase().replace(/[^A-Z]/g, "").replace(/L/g, "I")).filter(Boolean));
+const IL = (b: string) => b.replace(/L/g, "I");
+/** Only letters, digits and symbols as separators ("$CLAIM", "100Claim", "FREE-AIRDROP" read as their words). */
+const letterWords = perVerdict((s: string) =>
+  foldLetters(s).toUpperCase().split(/[^A-Z]+/).map((w) => w.replace(/L/g, "I")).filter(Boolean));
+/** Only letters as letters: every sign, digit and symbol separates, even one drawn like a letter ("U§S§D§C",
+ *  "C∪L∪A∪I∪M"), the third way a name is read, so no sign can be both a letter in one reading and hide the claim in the
+ *  others. */
+const signWords = perVerdict((s: string) =>
+  [...plain(s)].map((c) => (/\p{L}/u.test(c) ? fold(c) : " ")).join("").toUpperCase().split(/[^A-Z]+/).map((w) => w.replace(/L/g, "I")).filter(Boolean));
+/** Whole words from i on, joined until at least n letters long. Bounded by n, so a long name costs linear time. */
+const joinFrom = (w: string[], i: number, n: number) => {
+  let s = "";
+  for (let k = i; k < w.length && s.length < n; k++) s += w[k];
+  return s;
+};
+/** True when a name claims `brand`: inside one word ("USDC_v2"), or spelled exactly by whole words ("Official U S D C",
+ *  "USD Coin"). A word that only starts the same way does not count ("USD Treasury" is not USDT). */
+const claims = (text: string, brands: string[]) =>
+  // Read three ways: with signs and digits as the letters they imitate ("U$DC", "Cl@im"), with ASCII ones as separators
+  // ("U|S|D|C"), and with every sign as a separator ("U§S§D§C").
+  [words(text), letterWords(text), signWords(text)].some((w) => claimsIn(w, brands)) || wildClaim(text, brands);
+const claimsIn = (w: string[], brands: string[]) => {
+  // A word followed by single letters reads as one ("xU S D C", "TheUSD C"); a word of two letters or more does not
+  // ("MUSD Token", "Focus DT", "Bonus DC", "USD to the Moon"). Only as many letters as the brand is long can matter, which
+  // keeps this linear.
+  const glued = (i: number, b: string) => {
+    let s = w[i]!;
+    let added = 0;
+    for (let j = i + 1; j < w.length && w[j]!.length === 1 && added < b.length; j++) {
+      s += w[j];
+      added += w[j]!.length;
+    }
+    return s;
+  };
+  const spelled = (i: number, b: string) => {
+    let s = "";
+    for (let k = i; k < w.length && s.length < b.length; k++) {
+      s += w[k];
+      if (s === b) return true;
+    }
+    return false;
+  };
+  return brands.map(IL).some((b) => w.some((x, i) => x.includes(b) || spelled(i, b) || glued(i, b).includes(b)));
+};
+/** A look-alike the table does not know is still a letter standing where a Latin one should be. Each word with
+ *  such a letter is read with it as "?", and claims the brand if some stretch of it matches the brand with at most a
+ *  quarter of its letters "?" (one of USDC's four), and the word has a Latin-script letter or mixes scripts
+ *  ("UടDC" is U?DC, "ʉʂɖ?" is USD?). Only within one word, so other scripts' names are not misread across words. A
+ *  word wholly in one other script ("Հայաստան", Armenia) is that script's word, and two wildcards are too many
+ *  (迷你SD卡 and 서울DC are names, not claims). Skeletons: Latin-script letters as capitals, other scripts'
+ *  look-alikes as small letters, unknown letters as "?". */
+const skeletonOf = (word: string) => {
+  const scripts = new Set<number>();
+  const skeleton = [...word]
+    .map((c) => {
+      if (/^[A-Za-z]$/.test(c)) return c.toUpperCase().replace("L", "I");
+      // a letter, or a numeral drawn like one (the ideographic zero 〇); ASCII digits are the look-alikes they map to
+      const letter = /\p{L}/u.test(c) || (c > "\x7f" && /\p{N}/u.test(c));
+      const s = scriptOf(c);
+      if (letter || s >= 0) scripts.add(s);
+      const f = look(c);
+      if (f && /^[A-Za-z]$/.test(f)) return s === 0 ? f.toUpperCase().replace("L", "I") : f.toLowerCase().replace("l", "i");
+      return letter ? "?" : "";
+    })
+    .join("");
+  // letters from two or more scripts in one word is itself a disguise (ՍЅԀⲦ), even with no Latin letter
+  return { skeleton, scripts, mixed: scripts.size > 1 };
+};
+const wordSkeletons = perVerdict((text: string) => plain(text).split(/\s+/).map(skeletonOf));
+const stretchSkeletons = perVerdict((text: string) => plain(text).split(/[^\p{L}\p{N}]+|[0-9]+/u).map(skeletonOf));
+const wildClaim = (text: string, brands: string[]) => {
+  const words = wordSkeletons(text);
+  // A full name (USDCOIN, TETHERUSD) is two words ("USD Cσin"), so for those the words are also read joined.
+  const joined = words.map((w) => w.skeleton).join("");
+  const joinedMixed = new Set(words.flatMap((w) => [...w.scripts])).size > 1;
+  const fullNames = brands.map(IL).filter((b) => b.length > 4);
+  return (
+    words.filter((w) => w.skeleton.includes("?")).some((w) => matchesWild(w.skeleton, brands.map(IL), w.mixed)) ||
+    (joined.includes("?") && matchesWild(joined, fullNames, joinedMixed))
+  );
+};
+/** Scripts that have letters drawn like Latin ones, by index (0 is Latin itself); -1 for any other (a letter of
+ *  another script still counts as one more script when telling whether a word mixes scripts). */
+const LOOKALIKE_SCRIPTS = ["Latin", "Greek", "Cyrillic", "Armenian", "Coptic", "Cherokee", "Lisu", "Canadian_Aboriginal", "Georgian", "Tifinagh"].map(
+  (n) => new RegExp(`\\p{Script=${n}}`, "u"),
+);
+const scriptOf = (c: string) => scriptSeen.get(c) ?? remember(scriptSeen, c, LOOKALIKE_SCRIPTS.findIndex((r) => r.test(c)));
+const scriptSeen = new Map<string, number>();
+/** Some stretch of skeleton `w` matches a brand, with at most a quarter of its letters "?" and either one a
+ *  Latin-script capital or the word mixing scripts. */
+const matchesWild = (w: string, brands: string[], mixed: boolean, atStart = false) =>
+      brands.some((b) => {
+        for (let i = 0; i + b.length <= w.length && (i === 0 || !atStart); i++) {
+          let wild = 0;
+          let latin = 0;
+          let k = 0;
+          for (; k < b.length; k++) {
+            const c = w[i + k]!;
+            if (c === "?") wild++;
+            else if (c.toUpperCase() !== b[k]) break;
+            else if (c === b[k]) latin++;
+          }
+          // at most a quarter wild (one of USDC's four): 迷你SD卡 or 서울DC would need two, and are names, not claims
+          if (k === b.length && wild * 4 <= b.length && (latin > 0 || mixed)) return true;
+        }
+        return false;
+      });
+/** A claim or airdrop call starting at a word, even spelled across words ("Claim", "CLAIM_NOW", "Airdrops", "C L A I M"). */
+/** A capital after a small letter starts a word, as people read "FreeClaim" ("Free Claim"); "Reclaim" stays one word. */
+const camel = (s: string) => s.replace(/(\p{Ll})(\p{Lu})/gu, "$1 $2");
+const bait = (text: string) => baitIn(text) || (camel(text) !== text && baitIn(camel(text)));
+const baitIn = (text: string) =>
+  [words(text), letterWords(text), signWords(text)].some((w) =>
+    // An airdrop anywhere inside one word ("FreeAirdrop"); a claim only at a word's start ("Reclaim" is a word).
+    w.some((x, i) => x.includes(IL("AIRDROP")) || ["CLAIM", "AIRDROP"].map(IL).some((b) => joinFrom(w, i, b.length).startsWith(b))),
+  ) ||
+  // A look-alike the table does not know ("ΛIRDROP", "ClΛim"), read as in wildClaim, in each stretch between
+  // separators and ASCII digits (as letterWords splits it).
+  stretchSkeletons(text).some((w) => w.skeleton.includes("?") && (matchesWild(w.skeleton, [IL("AIRDROP")], w.mixed) || matchesWild(w.skeleton, [IL("CLAIM")], w.mixed, true)));
+/** Top-level domains: every real one, country and generic, in any script (tlds.ts). A dotted name
+ *  ending in anything else ("Mr.Pepe", "Dr.Doge") is a name, not an address, and gets no caution. */
+const TLDS = [CC_TLDS, WEB_TLDS, IDN_TLDS, IDN_ASCII_TLDS].join(" ").split(" ").join("|");
+/** A domain label: letters of any script, digits, symbols such as emoji, and hyphens, starting where no such
+ *  character comes before it (so a search tries each label once, keeping long names linear). A title before
+ *  a name ("Mr.Dog", "Dr.Cat") is not a label, though .dog and .cat are real domains. The titles are a fixed list of
+ *  common ones (people, ranks, places such as Mt. and Ft.): a rarer one still gets the neutral website caution. */
+const LABEL = "(?<![\\p{L}\\p{N}\\p{So}-])(?!(?:mrs?|ms|mx|dr|st|jr|sr|prof|capt|rev|sgt|gen|col|lt|fr|hon|gov|pres|sen|rep|maj|adm|cmdr|det|sir|mme|mlle|herr|frau|pvt|pfc|cpl|cpt|spc|ens|insp|supt|mstr|esq|rt|ft|mt|bro|sis|mgr|dir|ceo)\\.)[\\p{L}\\p{N}\\p{So}-]+";
+/** Anything shaped like a web address: a scheme (http:, or any "name://", such as ipfs:// or wss://), www, a path after a domain ("t.co/x", "bit.ly/x"),
+ *  t.me, or a bare domain with a web top-level domain ("sol.fun"). */
+const LINK = new RegExp(`https?:|(?<![\\p{L}\\p{N}])[a-z][a-z0-9+.-]*:\\/\\/|www\\.|(?<![\\p{L}\\p{N}])t\\.me(?![\\p{L}\\p{N}])|${LABEL}\\.[a-z]{2,}\\/|${LABEL}\\.(?:${TLDS})(?![\\p{L}\\p{N}])`, "u");
+/** Characters outside plain printable ASCII, as written: fullwidth letters and ligatures count too. A line
+ *  break is how wallet.ts joins the names different sources give, so it is not one. */
+const unusual = (text: string) => /[^\x20-\x7E\n]/.test(text);
+/** A web address disguised with digits, or with spaces on both sides of the dot ("sol . c0m"), read after
+ *  foldMixed. A dot followed by a space only ends a sentence or an abbreviation ("Pepe Inc. To Moon", "Dr. Me"). */
+const DOTTED = new RegExp(`${LABEL}\\.(?:${TLDS})(?![\\p{L}\\p{N}])`, "u");
+/** The longest stretch of a name the website checks read: far more than any address, and it keeps them fast. */
+const MAX_NAME_SCAN = 256;
+/** The longest name or symbol any check reads, so one token is judged in bounded time. */
+const MAX_NAME_CHECK = 2048;
+/** wallet.ts joins at most three sources' names, one per line; more lines than this make a name never known. */
+const MAX_SOURCES = 4;
+
+/** A character that expands to more than 4 once compatibility forms are expanded, with no Latin letter or digit in
+ *  its expansion: the Arabic ligatures (ﷺ is 18 letters) and a few Japanese and Korean squares. Every one of them
+ *  is read as the first letter of its expansion, so a name full of them costs no more to check than any other and
+ *  nothing in it is dropped. Checked over all of Unicode: the only expanders past 4 with a Latin letter are ㎮ ㎯
+ *  ("rad∕s"), kept whole. */
+const shrink = (l: string) =>
+  l.replace(/[^\x00-\x7f]/gu, (c) => {
+    const n = c.normalize("NFKD");
+    return n.length > 4 && !/[A-Za-z0-9]/.test(n) ? [...n][0]! : c;
+  });
+/** A name cut to its first and last MAX_NAME_CHECK characters, every line in them kept (a longer one is never
+ *  known, see tooLong). */
+const clipName = (raw: string) => shrink(raw.length > 2 * MAX_NAME_CHECK ? `${raw.slice(0, MAX_NAME_CHECK)} ${raw.slice(-MAX_NAME_CHECK)}` : raw);
+
+/** A name as stored, and when it holds a direction mark (overrides, embeddings, isolates), also reversed whole, with each
+ *  stretch after \u202e or \u2067 reversed in place ("\u202eCDSU" and "US\u202eCD" both show USDC), and in the order a
+ *  screen draws it (drawn). Every check reads every reading. */
+const readings = perVerdict((s: string): string[] =>
+  /[\u202a-\u202e\u2066-\u2069]/.test(s)
+    ? [...new Set([s, [...s].reverse().join(""), s.replace(/[\u202e\u2067]([^\u202c\u2069\n]*)/g, (_, run: string) => [...run].reverse().join("")), drawn(s)])]
+    : [s]);
+/** Each line in the order the Unicode bidi algorithm draws it in a left-to-right paragraph, from its explicit marks
+ *  (X1 to X8: nested overrides, embeddings and isolates, at most 125 deep), the strong direction of each letter (W and
+ *  I rules, with neutrals and numbers left at their embedding level) and L2 reordering. "\u202eCD\u202dUS" draws
+ *  USDC. An approximation for neutrals, exact for letters, which are what a claim is made of. */
+const drawn = (s: string) =>
+  s
+    .split("\n")
+    .map((ln) => {
+      const stack: { level: number; dir: "L" | "R" | null; isolate: boolean }[] = [{ level: 0, dir: null, isolate: false }];
+      const chars: string[] = [];
+      const levels: number[] = [];
+      for (const c of ln) {
+        const top = stack[stack.length - 1]!;
+        const odd = top.level % 2 === 0 ? top.level + 1 : top.level + 2;
+        const even = top.level % 2 === 0 ? top.level + 2 : top.level + 1;
+        const open = (level: number, dir: "L" | "R" | null, isolate: boolean) => {
+          if (level <= 125) stack.push({ level, dir, isolate });
+        };
+        if (c === "\u202b" || c === "\u202e") open(odd, c === "\u202e" ? "R" : null, false);
+        else if (c === "\u202a" || c === "\u202d") open(even, c === "\u202d" ? "L" : null, false);
+        else if (c === "\u2067") open(odd, null, true);
+        else if (c === "\u2066" || c === "\u2068") open(even, null, true);
+        else if (c === "\u202c") {
+          if (stack.length > 1 && !top.isolate) stack.pop();
+        } else if (c === "\u2069") {
+          const at = stack.findLastIndex((e, i) => i > 0 && e.isolate);
+          if (at > 0) stack.length = at;
+        } else {
+          const type = top.dir ?? (/\p{Script=Latin}/u.test(c) ? "L" : /[\p{Script=Hebrew}\p{Script=Arabic}\p{Script=Syriac}\p{Script=Thaana}\p{Script=Nko}]/u.test(c) ? "R" : null);
+          chars.push(c);
+          levels.push(top.level + ((type === "R" && top.level % 2 === 0) || (type === "L" && top.level % 2 === 1) ? 1 : 0));
+        }
+      }
+      const max = Math.max(0, ...levels);
+      const lowestOdd = Math.min(max + 1, ...levels.filter((l) => l % 2 === 1));
+      // L2: from the highest level down to the lowest odd one, reverse every run at that level or higher
+      for (let level = max; level >= lowestOdd; level--) {
+        for (let i = 0; i < chars.length; ) {
+          if (levels[i]! < level) {
+            i++;
+            continue;
+          }
+          let j = i;
+          while (j < chars.length && levels[j]! >= level) j++;
+          // in place, so each level costs one pass over the line
+          for (let x = i, y = j - 1; x < y; x++, y--) {
+            const c = chars[x]!;
+            chars[x] = chars[y]!;
+            chars[y] = c;
+            const l = levels[x]!;
+            levels[x] = levels[y]!;
+            levels[y] = l;
+          }
+          i = j;
+        }
+      }
+      return chars.join("");
+    })
+    .join("\n");
+
+export function tokenVerdict(t: VerdictInput): Verdict {
+  if (t.mint === USDC_MINT[t.network]) {
+    const line = t.network === "mainnet"
+      ? "Circle’s USDC, the verified mint. Your pockets hold this."
+      : "Pawket test dollars, the stand-in for USDC while Pawket is in testing. Your pockets hold this.";
+    return { status: "verified", line, reasons: [] };
+  }
+  if (t.mint === TETHER_USDT_MINT[t.network]) {
+    return { status: "verified", line: "Tether’s USDT, the verified mint.", reasons: [] };
+  }
+
+  for (const m of verdictCaches) m.clear();
+  // shortcut: of a name longer than a few thousand characters (any number of lines), only the first and last
+  // MAX_NAME_CHECK characters are judged; such a name is never known (see below)
+  const clip = clipName;
+  const name = clip(t.claimedName ?? "");
+  const symbol = clip(t.claimedSymbol ?? "");
+  const lines = (s: string | null | undefined) => (s ?? "").split("\n").length;
+  const tooLong =
+    (t.claimedName ?? "").length + 1 + (t.claimedSymbol ?? "").length > MAX_NAME_SCAN || lines(t.claimedName) > MAX_SOURCES || lines(t.claimedSymbol) > MAX_SOURCES;
+  const text = `${name} ${symbol}`;
+  // The line is the first reason's headline, in the wording approved for the Your wallet page.
+  const scam: string[] = [];
+  let line = "";
+  const flag = (headline: string, reason: string) => {
+    if (!line) line = headline;
+    scam.push(reason);
+  };
+  // Name and symbol are checked apart, so a symbol cannot complete a word of the name.
+  // Each brand by its ticker and its full name ("USD Coin", "Tether USD"). "Tether" alone is not USDT ("Tether Gold").
+  // A right-to-left override is read every way it can show (readings).
+  const either = (s: string, b: string[]) => readings(s).some((r) => claims(r, b));
+  if (either(name, ["USDC", "USDCOIN"]) || either(symbol, ["USDC", "USDCOIN"])) {
+    flag("Looks like USDC, but it isn’t Circle’s.", "Same name or symbol as USDC, but a different mint");
+  }
+  if (either(name, ["USDT", "TETHERUSD"]) || either(symbol, ["USDT", "TETHERUSD"])) {
+    flag("Looks like USDT, but it isn’t Tether’s.", "Same name or symbol as USDT, but a different mint");
+  }
+  if (readings(name).some(bait) || readings(symbol).some(bait)) {
+    flag("Its name is a link: a common trick to empty wallets.", "The name sends you to a website or tells you to claim something");
+  }
+  const hp = t.coingecko.state === "data" ? t.coingecko.isHoneypot : null;
+  // some answers carry the flag as text ("true", "yes")
+  if (hp === true || (typeof hp === "string" && /^\s*(true|yes)\s*$/i.test(hp))) {
+    flag("CoinGecko flags it as a honeypot: you can buy it but not sell it.", "CoinGecko flags it as a honeypot");
+  }
+  if (scam.length > 0) return { status: "scam", line, reasons: scam };
+
+  const cg = t.coingecko;
+  const listed = t.network === "mainnet" && t.listing?.state === "match";
+  const why: string[] = [];
+  if (cg.state === "no-data") {
+    why.push(
+      cg.why === "not-covered"
+        ? "CoinGecko only covers mainnet tokens, so it has nothing on this one"
+        : cg.why === "error"
+          ? "We couldn’t reach CoinGecko, so this token is unchecked"
+          : "No CoinGecko listing",
+    );
+  } else if (cg.liquidityUsd === "unread") {
+    why.push("We couldn’t read its trading on CoinGecko, so this token is unchecked");
+  } else if (cg.liquidityUsd === null || !Number.isFinite(cg.liquidityUsd) || cg.liquidityUsd < MIN_LIQUIDITY_USD) {
+    why.push("Little or no trading: no pool on CoinGecko holds enough to sell into");
+  }
+  if (cg.state === "data" && !listed) {
+    const ls = t.listing?.state;
+    why.push(
+      ls === "stale" || ls === "error"
+        ? "We couldn’t check its CoinGecko listing just now, so this token is unchecked"
+        : ls === "mismatch"
+          ? "CoinGecko’s listing gives a different address, so this isn’t the listed token"
+          : "No CoinGecko listing for this exact token",
+    );
+  }
+  for (const x of t.extensions ?? []) {
+    if (HARMLESS_EXTENSIONS.has(x)) continue;
+    const r = EXTENSION_REASON[x] ?? "It has extra built-in rules we can’t check";
+    if (!why.includes(r)) why.push(r);
+  }
+  if (active(t.freezeAuthority)) why.push("Its issuer can freeze your tokens at any time");
+  if (active(t.mintAuthority)) why.push("Its issuer can create more of it whenever they like");
+  if (t.freezeAuthority === undefined || t.mintAuthority === undefined) why.push("We couldn’t read who controls it");
+  if (unusual(text)) why.push("Its name uses unusual characters, a common way to disguise a token");
+  // Website-shaped names: a caution for an unlisted token, nothing for one CoinGecko lists under this exact mint.
+  // The name is only ever shown as text, never as a link.
+  // "_" separates like a space ("free_rewards.xyz"); a name longer than the scan cannot look plain either.
+  // Cut before folding, never after: a name within the limit is read whole however long its folded form ("ﬃ").
+  const shaped = (r: string) => {
+    const scan = (f: (s: string) => string) => f(r.slice(0, MAX_NAME_SCAN + 1)).toLowerCase().replace(/_/g, " ");
+    return LINK.test(scan(foldLetters)) || LINK.test(scan(composed)) || DOTTED.test(scan(foldMixed).replace(/\s+\.\s+/g, "."));
+  };
+  // name and symbol also apart, so an override running to the name's end does not swallow the symbol
+  const websiteShaped = [text, name, symbol].some((x) => readings(x).some(shaped));
+  if (tooLong) why.push("Its name is unusually long, so we couldn’t check all of it");
+  if (websiteShaped && !listed) why.push("This token’s name looks like a website. Verify the token and avoid visiting links you don’t trust.");
+  if (cg.state === "data" && cg.isHoneypot !== false) why.push("CoinGecko couldn’t tell whether it can be sold");
+
+  if (why.length === 0 && listed && cg.state === "data" && renounced(t.mintAuthority) && renounced(t.freezeAuthority)) {
+    return { status: "known", line: "A known Solana token, listed on CoinGecko. Pawket doesn’t use it, so it isn’t in your pockets.", reasons: [] };
+  }
+  return { status: "unknown", line: "Pawket doesn’t recognise this token, so it can’t vouch for it.", reasons: why };
+}
