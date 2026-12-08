@@ -77,25 +77,34 @@ const errorBody = (_kind: Kind, message: string) => ({ message });
 export function clientOf(request: Request): string | null {
   const ip = request.headers.get("x-real-ip")?.trim() || request.headers.get("x-forwarded-for")?.split(",")[0]?.trim();
   if (!ip) return null;
+  if (!ip.includes(":")) return ip.slice(0, 64);
   // One IPv6 network (/64) is one client: a single host is usually given a whole /64 to pick addresses from.
-  // An IPv4 address written as IPv6 (::ffff:a.b.c.d) is that IPv4 client, not one shared /64.
-  const mapped = /^::ffff:(\d{1,3}(?:\.\d{1,3}){3})$/i.exec(ip);
-  if (mapped) return mapped[1]!;
-  const hex = /^::ffff:([0-9a-f]{1,4}):([0-9a-f]{1,4})$/i.exec(ip);
-  if (hex) {
-    const [hi, lo] = [parseInt(hex[1]!, 16), parseInt(hex[2]!, 16)];
-    return `${hi >> 8}.${hi & 255}.${lo >> 8}.${lo & 255}`;
-  }
-  return ip.includes(":") ? `v6:${ipv6Prefix(ip)}` : ip.slice(0, 64);
+  // An IPv4 address written as IPv6 (::ffff:a.b.c.d, in any spelling) is that IPv4 client, not one shared /64.
+  const g = ipv6Groups(ip);
+  if (!g) return `v6:${ip.slice(0, 64).toLowerCase()}`;
+  if (g.slice(0, 5).every((x) => x === 0) && g[5] === 0xffff) return `${g[6]! >> 8}.${g[6]! & 255}.${g[7]! >> 8}.${g[7]! & 255}`;
+  return `v6:${g.slice(0, 4).map((x) => x.toString(16)).join(":")}`;
 }
 
-/** The first four groups of an IPv6 address, with "::" expanded ("2001:db8::1" gives "2001:db8:0:0"). */
-function ipv6Prefix(ip: string): string {
-  const [head = "", tail] = ip.toLowerCase().split("%")[0]!.split("::");
-  const h = head ? head.split(":") : [];
-  const t = tail === undefined ? [] : tail ? tail.split(":") : [];
-  const groups = tail === undefined ? h : [...h, ...Array(Math.max(0, 8 - h.length - t.length)).fill("0"), ...t];
-  return groups.slice(0, 4).map((g) => g.replace(/^0+(?=.)/, "").slice(0, 4)).join(":");
+/** An IPv6 address as its eight 16-bit groups ("::" expanded, a trailing a.b.c.d as two groups), or null. */
+function ipv6Groups(ip: string): number[] | null {
+  let text = ip.toLowerCase().split("%")[0]!;
+  const quad = /(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(text);
+  if (quad) {
+    const b = quad.slice(1).map(Number);
+    if (b.some((x) => x > 255)) return null;
+    text = `${text.slice(0, quad.index)}${((b[0]! << 8) | b[1]!).toString(16)}:${((b[2]! << 8) | b[3]!).toString(16)}`;
+  }
+  const halves = text.split("::");
+  if (halves.length > 2) return null;
+  const part = (s: string) => (s ? s.split(":") : []);
+  const head = part(halves[0]!);
+  const tail = halves.length === 2 ? part(halves[1]!) : [];
+  const fill = 8 - head.length - tail.length;
+  if (halves.length === 2 ? fill < 1 : fill !== 0) return null;
+  const all = [...head, ...Array(Math.max(0, fill)).fill("0"), ...tail];
+  if (!all.every((x) => /^[0-9a-f]{1,4}$/.test(x))) return null;
+  return all.map((x) => parseInt(x, 16));
 }
 
 /** Longest a pay request may spend on the database and the chain together, inside a 60 s serverless limit. */
