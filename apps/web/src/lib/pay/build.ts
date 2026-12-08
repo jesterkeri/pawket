@@ -101,7 +101,7 @@ export function invoiceAddresses(record: PublicInvoiceRecord, cluster: Cluster) 
   try {
     owner = new PublicKey(record.from.wallet);
   } catch {
-    return refuse(409, REASONS.notReady);
+    return refuse(409, record.state === "cancelled" ? REASONS.cancelled : REASONS.notReady);
   }
   const profileAddr = profilePda(owner)[0];
   return {
@@ -222,8 +222,7 @@ export function recipientOf(record: Exclude<PublicInvoiceRecord, { state: "missi
  * Refusal order, a rule: the invoice and its on-chain amount first (including that the database and the chain
  * agree), then the payer's funds, then the goal scan. A payer who cannot pay never costs a goal scan.
  *
- * Cancellation: the owner's app shows "Cancelling…" until the on-chain cancellation is finalized. This route reads
- * the chain at "confirmed", so it refuses a payer as soon as the cancellation is confirmed (refusing early costs the
+ * Cancellation: this route reads the chain at "confirmed", so it refuses a payer as soon as the cancellation is confirmed (refusing early costs the
  * payer nothing), and the program refuses to pay an invoice that is not open, so a payment transaction handed out
  * before the cancellation landed fails on chain after it.
  */

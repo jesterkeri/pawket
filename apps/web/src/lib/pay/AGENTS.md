@@ -15,7 +15,7 @@ What `/api/pay/[id]`, `/api/actions/pay/[id]` and `/actions.json` must guarantee
 - Before any RPC data is used, the RPC's genesis hash must equal the configured cluster's. A mismatch answers "unavailable" and never shows the RPC URL.
 - Refusal order: the invoice and its on-chain amount, then the payer's funds, then the goal scan.
 - For a USD invoice the stored total in base units (6 decimals, exact) must equal the on-chain amount, otherwise "being updated, try again shortly". Non-USD invoices are not compared.
-- The routes read the chain at "confirmed": a payer is refused as soon as a cancellation is confirmed (the owner's app shows "Cancelling…" until it is finalized). A transaction handed out earlier fails on chain once the cancellation lands.
+- The routes read the chain at "confirmed": a payer is refused as soon as a cancellation is confirmed. A transaction handed out earlier fails on chain once the cancellation lands.
 - The wallet message and the Action card always name the recipient: the display name, or the wallet address as first 4 + "…" + last 4 characters when the name is missing or empty after sanitising.
 - An off-curve (smart wallet) payer is refused with the compatible-wallet message, after the invoice checks (a paid or cancelled invoice says so first). No wallet is named. The payer must sign directly.
 - The payer's token accounts are listed for the configured mint only. More than 100 accounts, or a list that cannot be read in full, answers "We couldn't check your balance right now. Try again in a moment." and never "not enough dollars".
