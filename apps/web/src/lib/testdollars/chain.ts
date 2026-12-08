@@ -9,11 +9,13 @@ import {
   getAssociatedTokenAddressSync,
 } from "@solana/spl-token";
 import bs58 from "bs58";
-import { fetchWithDeadline } from "@/lib/supabase/deadline";
+import { fetchWithin } from "@/lib/supabase/deadline";
 import { DECIMALS, HISTORY_CANARY, TEST_DOLLAR_MINT } from "./config";
 
 /** Longest wait for one RPC request. */
 const RPC_TIMEOUT_MS = 15_000;
+/** Every RPC call one request makes, together, ends within this of the chain being made (see deps.ts). */
+export const CHAIN_BUDGET_MS = 40_000;
 /** Longest wait for a sent transaction to confirm or show it expired. Past it the outcome is unknown:
  *  the reservation is kept, and the sweep in grant.ts settles it from the chain's history after 5 minutes.
  *  One RPC request may overrun it. */
@@ -60,9 +62,11 @@ export function buildMintTransaction(authority: Keypair, owner: PublicKey, amoun
   return { tx, signature: bs58.encode(tx.signature as Uint8Array) };
 }
 
-export function rpcChain(rpcUrl: string): Chain {
-  // Every RPC request has a deadline, and confirming has one of its own.
-  const connection = new Connection(rpcUrl, { commitment: "confirmed", fetch: fetchWithDeadline(RPC_TIMEOUT_MS) });
+/** A chain for one request: made per request, so `end` bounds all of that request's RPC calls together. */
+export function rpcChain(rpcUrl: string, end = performance.now() + CHAIN_BUDGET_MS): Chain {
+  // Every RPC request has a deadline, all of them together end by `end`, and web3.js's own retries on a busy
+  // node (each with a fresh wait) are off: a busy node is a failed call, which the grant handles.
+  const connection = new Connection(rpcUrl, { commitment: "confirmed", fetch: fetchWithin(end, RPC_TIMEOUT_MS), disableRetryOnRateLimit: true });
   return {
     genesisHash: () => connection.getGenesisHash(),
     latestBlockhash: () => connection.getLatestBlockhash("confirmed"),
@@ -122,8 +126,8 @@ export function rpcChain(rpcUrl: string): Chain {
         return false;
       };
       // A clock that never steps backwards, so the deadline holds whatever the wall clock does.
-      const end = performance.now() + CONFIRM_DEADLINE_MS;
-      while (performance.now() < end) {
+      const until = Math.min(performance.now() + CONFIRM_DEADLINE_MS, end);
+      while (performance.now() < until) {
         try {
           if (settle(await status(false))) return;
           const e = await connection.getEpochInfo("confirmed");

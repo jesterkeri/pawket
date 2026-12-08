@@ -1,21 +1,27 @@
 // Builds the real dependencies from server environment variables. Server only.
-import { rpcChain } from "./chain";
+import { CHAIN_BUDGET_MS, rpcChain } from "./chain";
 import { readSettings } from "./config";
 import { parseAuthority, type Deps } from "./grant";
-import { serviceStore } from "./store";
+import { STORE_BUDGET_MS, serviceStore } from "./store";
 
-/** Null unless the cluster is devnet and the authority key, RPC and database settings are all usable. */
+/**
+ * Null unless the cluster is devnet and the authority key, RPC and database settings are all usable. Made per
+ * request: RPC calls together end within CHAIN_BUDGET_MS and database calls within STORE_BUDGET_MS of this call,
+ * so a grant answers inside a serverless limit (60 s) however slow the node or database. Cutting a request short
+ * is safe: a reservation is only given back on proof (see grant.ts), and the sweep settles the rest.
+ */
 export function defaultDeps(): Deps | null {
+  const start = performance.now();
   const settings = readSettings();
   if (!settings) return null;
   const authority = parseAuthority(settings.authoritySecret);
-  const store = serviceStore();
+  const store = serviceStore(start + STORE_BUDGET_MS);
   if (!authority || !store) {
     console.error("test dollars: not configured (authority key or database key missing or unusable)");
     return null;
   }
   try {
-    return { chain: rpcChain(settings.rpcUrl), store, authority };
+    return { chain: rpcChain(settings.rpcUrl, start + CHAIN_BUDGET_MS), store, authority };
   } catch (e) {
     // a mistyped RPC address: the route answers in words instead of throwing
     console.error("test dollars: not configured (RPC address unusable)", e instanceof Error ? e.name : "");
