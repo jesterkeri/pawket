@@ -154,7 +154,14 @@ async function countAttempt(deps: PayDeps, kind: Kind, client: string | null, pr
 
 /** GET: what a wallet shows before it asks for a transaction. */
 export async function handleInfo(kind: Kind, id: string, origin: string, deps: PayDeps = defaultDeps, client: string | null = null): Promise<Response> {
-  // Counted first, before the database or the chain is read, so a client's reads are limited whatever they ask for.
+  let cfg: PayConfig;
+  try {
+    cfg = deps.config();
+  } catch (e) {
+    console.error("pay routes are not configured:", e instanceof PayConfigError ? e.message : "unreadable settings");
+    return json(503, errorBody(kind, REASONS.notOn));
+  }
+  // Counted next, before the database or the chain is read, so a client's reads are limited whatever they ask for.
   const busy = await countAttempt(deps, kind, client, "info", INFO_LIMIT);
   if (busy) return busy;
   if (!UUID.test(id)) return json(404, errorBody(kind, REASONS.missing));
@@ -171,13 +178,6 @@ export async function handleInfo(kind: Kind, id: string, origin: string, deps: P
 
   // The chain, not the database, says whether the invoice can still be paid (it may be paid already).
   let amount: bigint;
-  let cfg: PayConfig;
-  try {
-    cfg = deps.config();
-  } catch (e) {
-    console.error("pay routes are not configured:", e instanceof PayConfigError ? e.message : "unreadable settings");
-    return json(503, errorBody(kind, REASONS.notOn));
-  }
   const where = invoiceAddresses(rec, cfg.cluster);
   if ("ok" in where) return json(where.status, errorBody(kind, where.reason));
   try {

@@ -113,8 +113,9 @@ export function invoiceAddresses(record: PublicInvoiceRecord, cluster: Cluster) 
 
 /** A stored total (dollars) in base units, 6 decimals, exactly; null when it has more than 6 decimals or is not a usable number. */
 function baseUnits(total: number): bigint | null {
-  // Above 2^53 base units a double cannot tell neighbouring 6-decimal totals apart, so no comparison is exact there.
-  if (!Number.isFinite(total) || total < 0 || total * 1e6 > Number.MAX_SAFE_INTEGER) return null;
+  // From 2^33 dollars up, neighbouring doubles are more than a millionth apart, so a stored 6-decimal total may already
+  // have been rounded to a different one; below it every 6-decimal total is told apart, so the comparison is exact.
+  if (!Number.isFinite(total) || total < 0 || total >= 2 ** 33) return null;
   const text = total.toFixed(6);
   if (Number(text) !== total) return null;
   return BigInt(text.replace(".", ""));
