@@ -63,7 +63,9 @@ function submit(chain: Chain, base64: string, payerKey: Keypair) {
 }
 
 const env = { PAWKET_SOLANA_CLUSTER: "devnet", SOLANA_RPC_URL: "https://rpc.example.test/", PAWKET_SPONSOR_SECRET_KEY: JSON.stringify(Array.from(sponsor.secretKey)) };
-const post = (id: string, account: string) => new Request(`https://pawket.test/api/pay/${id}`, { method: "POST", body: JSON.stringify({ account }) });
+// setup change (pay r2): an optional client address, so an attacker and a real payer can be different clients.
+const post = (id: string, account: string, ip?: string) =>
+  new Request(`https://pawket.test/api/pay/${id}`, { method: "POST", headers: ip ? { "x-real-ip": ip } : {}, body: JSON.stringify({ account }) });
 const deps = (over: Partial<PayDeps>): PayDeps => ({
   lookup: async () => ({ ok: true, data: record(Keypair.generate().publicKey.toBase58()) }),
   config: () => loadPayConfig(env),
@@ -84,8 +86,9 @@ describe("adversary round 3", () => {
       lookup: async (id) => (id === UUID ? { ok: true, data: record(w.owner.publicKey.toBase58()) } : { ok: true, data: { state: "missing" } }),
     });
     for (let i = 0; i < 300; i++) {
-      const r = await handleBuild("pay", crypto.randomUUID(), post("x", Keypair.generate().publicKey.toBase58()), d);
-      expect(r.status).toBe(404);
+      // setup change (pay r2): the attacker is its own client; one client's own attempts are now limited by design.
+      const r = await handleBuild("pay", crypto.randomUUID(), post("x", Keypair.generate().publicKey.toBase58(), "198.51.100.7"), d);
+      expect([404, 429]).toContain(r.status);
     }
     const payer = Keypair.generate();
     fund(w.chain, payer.publicKey, 500n * USDC);

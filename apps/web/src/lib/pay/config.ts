@@ -71,7 +71,7 @@ export type Limit = { max: number; windowMs: number };
 export const WINDOW_S = 10 * 60;
 const TEN_MINUTES = WINDOW_S * 1000;
 /** Why: one person paying, retrying and refreshing makes a few requests; a script makes thousands. Every POST counts, whatever its outcome. */
-export const CLIENT_LIMIT: Limit = { max: 600, windowMs: TEN_MINUTES };
+export const CLIENT_LIMIT: Limit = { max: 60, windowMs: TEN_MINUTES };
 /** Why: a page view is one GET; a person opens one invoice a few times, not 120. */
 export const INFO_LIMIT: Limit = { max: 120, windowMs: TEN_MINUTES };
 /** Why: every request from every client together, so one flood cannot exhaust the database and the RPC; about 5 a second. */

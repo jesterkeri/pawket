@@ -376,7 +376,7 @@ describe("refusals, each in plain English", () => {
     const { uuid } = await ready();
     await refused(uuid, "nonsense", 400, "That wallet address doesn't look right.");
     await refused(uuid, sponsor.publicKey.toBase58(), 400, "That wallet address doesn't look right.");
-    await refused(uuid, profile.toBase58(), 400, /can't sign a payment on its own/); // a PDA is off the curve
+    await refused(uuid, profile.toBase58(), 400, /can’t pay through this link yet/); // a PDA is off the curve
     for (const body of ["", "{", "[]", '{"account": 5}', JSON.stringify({ account: "x".repeat(5000) })]) {
       const res = await call(payPost, uuid, body);
       expect(res.status).toBe(400);
