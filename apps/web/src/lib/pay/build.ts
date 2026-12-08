@@ -200,7 +200,7 @@ export const invoiceTitle = (n: string): string => (/^INV-[0-9]{4,12}$/.test(n) 
 // with no letter, digit, symbol or punctuation is no name.
 export const shownName = (name: string): string => {
   const shown =
-    [...name.normalize("NFKC").replace(/[\p{Cc}\p{Cf}\u115f\u1160\u3164\uffa0\u2800\p{Zl}\p{Zp}\p{Pi}\p{Pf}"'`\u2018-\u201f\u2032-\u2037\u2039\u203a\u00ab\u00bb\u275b-\u2760\u276e\u276f\u2e42\u3003\u300c-\u300f\u301d-\u301f\uff02\uff07\u{1f676}-\u{1f678}\u{1d159}]/gu, "").replace(/\s+/g, " ").trim()].slice(0, 40).join("");
+    [...name.normalize("NFKC").replace(/[\t\n\v\f\r\u0085]/g, " ").replace(/[\p{Cc}\p{Cf}\u115f\u1160\u3164\uffa0\u2800\p{Zl}\p{Zp}\p{Pi}\p{Pf}"'`\u2018-\u201f\u2032-\u2037\u2039\u203a\u00ab\u00bb\u275b-\u2760\u276e\u276f\u2e42\u3003\u300c-\u300f\u301d-\u301f\uff02\uff07\u{1f676}-\u{1f678}\u{1d159}]/gu, "").replace(/\s+/g, " ").trim()].slice(0, 40).join("");
   return /[\p{L}\p{N}\p{S}\p{P}]/u.test(shown) ? shown : "";
 };
 
