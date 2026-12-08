@@ -167,19 +167,19 @@ describe("F5 market figures can be recomputed", () => {
 describe("F6 oversized input is refused with bounded work", () => {
   it("oversized_decimal_and_excessive_nesting_refuse_with_bounded_work", () => {
     const t0 = performance.now();
-    expect(why(estimate(input([inc("a", { amount: "9".repeat(100_000) })])))).toContain("longer than 2048 characters");
+    expect(why(estimate(input([inc("a", { amount: "9".repeat(100_000) })])))).toContain("longer than 512 characters");
     expect(why(estimate(input([inc("a", { amount: "9".repeat(60) })])))).toContain("Entry a: amount is not a plain decimal");
     let deep: unknown = 1;
     for (let i = 0; i < 100_000; i++) deep = [deep];
     expect(why(estimate({ ...input([]), extra: deep } as never))).toContain("nested more deeply");
-    expect(why(estimate(input(Array.from({ length: 50_001 }, (_, i) => inc(`e${i}`)))))).toContain("more than 50000 entries");
+    expect(why(estimate(input(Array.from({ length: 20_001 }, (_, i) => inc(`e${i}`)))))).toContain("more than 20000 entries");
     expect(why(estimate({ ...input([]), [`k${"x".repeat(1000)}`]: 1 } as never))).toContain("field name longer than 64");
-    const wide = Array.from({ length: 2_000_001 }, () => 0);
+    const wide = Array.from({ length: 1_000_001 }, () => 0);
     expect(why(estimate({ ...input([]), extra: wide } as never))).toContain("too large");
     expect(performance.now() - t0).toBeLessThan(5_000);
   });
   it("a long id is refused before any reason echoes it", () => {
-    const r = why(estimate(input([inc("x".repeat(5000))])));
+    const r = why(estimate(input([inc("x".repeat(600))])));
     expect(r.length).toBeLessThan(500);
   });
 });
@@ -237,5 +237,17 @@ describe("F9 every legal note has a source", () => {
   });
   it("no not-modelled note states a rate", () => {
     for (const n of getRules("NG", 2026)!.notModelled) expect(`${n.title} ${n.reason}`).not.toMatch(/\d\s*%/);
+  });
+});
+
+describe("instants stay exact", () => {
+  it("refuses years outside 1900 to 2199, where microseconds would stop being exact", () => {
+    for (const asOf of ["2200-01-01T00:00:00Z", "3000-01-01T00:00:00Z", "1899-12-31T23:59:59Z"]) {
+      expect(why(estimate(input([], { asOf })))).toContain("asOf is not a valid date");
+    }
+  });
+  it("refuses an account with more than 1,000 gaps before reading them", () => {
+    const gaps = Array.from({ length: 1001 }, () => ({ from: "2025-03-01T00:00:00Z", to: "2025-04-01T00:00:00Z" }));
+    expect(why(estimate(input([], { accounts: [{ ...acct, gaps }] })))).toContain("more than 1000 gaps");
   });
 });

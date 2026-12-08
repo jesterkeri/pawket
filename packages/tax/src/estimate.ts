@@ -38,13 +38,17 @@ const MAX_RATE_DP = 18;
 /** Most decimal places a naira amount typed by a person may carry (kobo). */
 const MAX_NAIRA_INPUT_DP = 2;
 /** Size limits, checked before any other work, so oversized input is refused quickly. */
-const MAX_ENTRIES = 50_000;
+const MAX_ENTRIES = 20_000;
 const MAX_ACCOUNTS = 50;
+const MAX_GAPS = 1_000;
 /** Values (objects, lists, strings, numbers) in the whole input. */
-const MAX_VALUES = 2_000_000;
+const MAX_VALUES = 1_000_000;
 /** Containers below the input: entries[i].fx.statutory is 4 deep. */
 const MAX_DEPTH = 5;
-const MAX_STRING_LEN = 2048;
+const MAX_STRING_LEN = 512;
+/** Years an instant may have. Microseconds stay exact in a double only until about 2255. */
+const MIN_YEAR = 1900;
+const MAX_YEAR = 2199;
 const MAX_KEY_LEN = 64;
 /** Longest note on income declared from elsewhere. */
 const MAX_NOTE_LEN = 200;
@@ -85,7 +89,7 @@ function us(iso: string): number {
   if (!m) return Number.NaN;
   const [y, mo, d, h, mi] = [m[1], m[2], m[3], m[4], m[5]].map(Number) as [number, number, number, number, number];
   const sec = m[6] === undefined ? 0 : Number(m[6]);
-  if (!validYmd(y, mo, d) || h > 23 || mi > 59 || sec > 59) return Number.NaN;
+  if (y < MIN_YEAR || y > MAX_YEAR || !validYmd(y, mo, d) || h > 23 || mi > 59 || sec > 59) return Number.NaN;
   const frac = m[7] ?? "";
   // finer than a microsecond cannot be compared exactly, so it is refused rather than rounded
   if (/[1-9]/.test(frac.slice(6))) return Number.NaN;
@@ -278,6 +282,11 @@ function shapeReasons(input: unknown): string[] {
   // Counts first: they are cheap, and they bound everything after them.
   if (Array.isArray(input.entries) && input.entries.length > MAX_ENTRIES) return [`The ledger has more than ${MAX_ENTRIES} entries, which is more than one estimate takes.`];
   if (Array.isArray(input.accounts) && input.accounts.length > MAX_ACCOUNTS) return [`There are more than ${MAX_ACCOUNTS} linked accounts, which is more than one estimate takes.`];
+  if (Array.isArray(input.accounts)) {
+    for (const [i, a] of input.accounts.entries()) {
+      if (isObject(a) && Array.isArray(a.gaps) && a.gaps.length > MAX_GAPS) return [`Account ${i + 1} has more than ${MAX_GAPS} gaps, which is more than one estimate takes.`];
+    }
+  }
   const limits = limitsReason(input);
   if (limits) return [limits];
   const reasons: string[] = [];
