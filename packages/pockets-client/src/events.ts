@@ -207,14 +207,16 @@ export function eventsFromInnerInstructions(inner: readonly CompiledInner[] | nu
     return out;
   }
   for (const group of groups) {
-    let ixs: unknown;
+    // a group whose instructions throw when read (a getter, a revoked or trapping Proxy) is skipped whole
+    let list: readonly unknown[];
     try {
-      ixs = (group as { instructions?: unknown } | null)?.instructions;
+      const ixs = (group as { instructions?: unknown } | null)?.instructions;
+      if (!Array.isArray(ixs)) continue;
+      list = readList(ixs, MAX_TRACE) ?? [];
     } catch {
       continue;
     }
-    if (!Array.isArray(ixs)) continue;
-    for (const ix of (readList(ixs, MAX_TRACE) ?? []) as CompiledInner["instructions"]) {
+    for (const ix of list as CompiledInner["instructions"]) {
       // anything that throws when read (a key, an account list entry, a getter) skips this instruction only
       try {
         // each field read once; an instruction whose field throws when read is skipped, never thrown on

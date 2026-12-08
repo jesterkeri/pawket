@@ -68,8 +68,11 @@ function once<T extends object>(a: T): T {
   // Lists too (a Proxy passes Array.isArray, and a typed array's own `length` can lie): read once with readList into
   // a plain array. Every list a builder takes has at most 16 entries, so a longer one is refused before it is copied.
   for (const f of ["shares", "order", "goalIds", "id"]) {
-    if (!isList(out[f])) continue;
-    out[f] = readList(out[f], MAX_LIST) ?? INVALID;
+    try {
+      if (isList(out[f])) out[f] = readList(out[f], MAX_LIST) ?? INVALID;
+    } catch {
+      out[f] = INVALID;
+    }
   }
   return out as T;
 }
