@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 import {
   BUFFER, GOALS, INVOICE_CANCELLED, INVOICE_OPEN, INVOICE_PAID, SPEND, U64_MAX,
   cancelInvoice, closeGoal, createGoal, decodeGoal, decodeInvoice, decodeProfile, deposit, fundGoal, goalPda, initProfile,
-  invoicePda, moveBetween, openInvoice, payInvoice, profilePda, reconcile, releaseGoal, setInvoiceAmount, setSplit, setTargets,
+  invoicePda, mintFor, moveBetween, openInvoice, payInvoice, profilePda, reconcile, releaseGoal, setInvoiceAmount, setSplit, setTargets,
   updateGoal, vaultPda, withdraw, type PocketsEvent,
 } from "../src/index";
 import { Chain, USDC } from "./harness";
@@ -38,7 +38,8 @@ describe("the pockets program through @pawket/pockets-client", () => {
       initProfile({ payer: chain.sponsor.publicKey, owner: owner.publicKey, cluster: "devnet", shares: [1000, 1000, 1000, 1000], order: [3, 2, 1, 0] }),
       [owner],
     );
-    expect(events).toEqual([]); // init_profile emits no event
+    // init_profile records ProfileCreated (Joshua, 8 Dec: settings show in Activity)
+    expect(events).toEqual([{ name: "ProfileCreated", profile: profilePda(owner.publicKey)[0], owner: owner.publicKey, mint: mintFor("devnet"), sharesBps: [1000, 1000, 1000, 1000], order: [3, 2, 1, 0] }]);
     const p = prof();
     expect(p.owner.equals(owner.publicKey)).toBe(true);
     expect(p.vault.equals(vault)).toBe(true);
@@ -64,7 +65,8 @@ describe("the pockets program through @pawket/pockets-client", () => {
   });
 
   it("set_targets sets Bills 300 and Buffer 20", () => {
-    chain.send(setTargets({ owner: owner.publicKey, bills: 300n * U, buffer: 20n * U }), [owner]);
+    const { events } = chain.send(setTargets({ owner: owner.publicKey, bills: 300n * U, buffer: 20n * U }), [owner]);
+    expect(events).toEqual([{ name: "TargetsChanged", profile: profilePda(owner.publicKey)[0], bills: 300n * U, buffer: 20n * U }]);
     expect(prof().targets).toEqual([300n * U, U64_MAX, U64_MAX, 20n * U]);
   });
 
@@ -72,7 +74,8 @@ describe("the pockets program through @pawket/pockets-client", () => {
     chain.setTime(1_000_000n);
     const p = prof();
     chain.send(createGoal({ payer: chain.sponsor.publicKey, owner: owner.publicKey, goalId: p.nextGoalId, target: 50n * U, unlockAt: 0n }), [owner]);
-    chain.send(createGoal({ payer: chain.sponsor.publicKey, owner: owner.publicKey, goalId: 1, target: 20n * U, unlockAt: 1_005_000n }), [owner]);
+    const { events } = chain.send(createGoal({ payer: chain.sponsor.publicKey, owner: owner.publicKey, goalId: 1, target: 20n * U, unlockAt: 1_005_000n }), [owner]);
+    expect(events).toEqual([{ name: "GoalCreated", profile: profilePda(owner.publicKey)[0], goal: 1, target: 20n * U, unlockAt: 1_005_000n }]);
     const g0 = goal(0);
     const g1 = goal(1);
     expect([g0.id, g0.target, g0.saved, g0.unlockAt]).toEqual([0, 50n * U, 0n, 0n]);
@@ -237,7 +240,8 @@ describe("the pockets program through @pawket/pockets-client", () => {
   });
 
   it("update_goal changes target and date", () => {
-    chain.send(updateGoal({ owner: owner.publicKey, goalId: 0, target: 60n * U, unlockAt: 0n }), [owner]);
+    const { events } = chain.send(updateGoal({ owner: owner.publicKey, goalId: 0, target: 60n * U, unlockAt: 0n }), [owner]);
+    expect(events).toEqual([{ name: "GoalUpdated", profile: profilePda(owner.publicKey)[0], goal: 0, target: 60n * U, unlockAt: 0n }]);
     expect([goal(0).target, goal(0).unlockAt]).toEqual([60n * U, 0n]);
   });
 

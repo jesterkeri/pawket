@@ -22,7 +22,14 @@ export type Shares = readonly [number, number, number, number];
 export type Order = readonly [number, number, number, number];
 
 type Meta = { pubkey: PublicKey; isSigner: boolean; isWritable: boolean };
-const m = (pubkey: PublicKey, isSigner: boolean, isWritable: boolean): Meta => ({ pubkey, isSigner, isWritable });
+/** Only a key is a key: a PublicKey (from any copy of web3.js) whose bytes are exactly 32. new PublicKey alone
+ *  would turn a number, an empty array or a short buffer into some other, valid-looking key. */
+function key(k: unknown): PublicKey {
+  const bytes = typeof (k as PublicKey | null)?.toBytes === "function" ? (k as PublicKey).toBytes() : null;
+  if (!(bytes instanceof Uint8Array) || bytes.length !== 32) throw new Error("expected a PublicKey");
+  return new PublicKey(bytes);
+}
+const m = (pubkey: PublicKey, isSigner: boolean, isWritable: boolean): Meta => ({ pubkey: key(pubkey), isSigner, isWritable });
 
 /** The two accounts `#[event_cpi]` appends to a struct. */
 function eventMetas(programId: PublicKey): Meta[] {
@@ -64,13 +71,16 @@ function payInKeys(payer: PublicKey, payerToken: PublicKey, profileOwner: Public
 
 /** Goals as writable remaining accounts, in goal id order. Required by split payments. */
 function goalMetas(profile: PublicKey, goalIds: readonly number[], programId: PublicKey): Meta[] {
+  // an array or a typed array: a Set or another iterable would skip the hole and order checks below
+  if (!Array.isArray(goalIds) && !ArrayBuffer.isView(goalIds)) throw new Error("goalIds must be an array");
   for (let i = 0; i < goalIds.length; i++) {
     if (!(i in goalIds)) throw new Error("goalIds must not have holes");
   }
   for (let i = 1; i < goalIds.length; i++) {
     if (goalIds[i]! <= goalIds[i - 1]!) throw new Error("goalIds must be strictly increasing");
   }
-  return goalIds.map((id) => m(goalPda(profile, id, programId)[0], false, true));
+  // Array.from, not goalIds.map: a typed array's map would keep its own element type
+  return Array.from(goalIds, (id) => m(goalPda(profile, id, programId)[0], false, true));
 }
 
 export function initProfile(a: Common & { payer: PublicKey; owner: PublicKey; cluster: Cluster; shares: Shares; order: Order }): TransactionInstruction {
@@ -84,6 +94,7 @@ export function initProfile(a: Common & { payer: PublicKey; owner: PublicKey; cl
     m(vaultPda(profile, programId)[0], false, true),
     m(TOKEN_PROGRAM_ID, false, false),
     m(SystemProgram.programId, false, false),
+    ...eventMetas(programId),
   ]);
 }
 
@@ -201,6 +212,7 @@ export function createGoal(
     m(profile, false, true),
     m(goalPda(profile, a.goalId, programId)[0], false, true),
     m(SystemProgram.programId, false, false),
+    ...eventMetas(programId),
   ]);
 }
 

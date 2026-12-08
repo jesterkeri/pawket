@@ -75,10 +75,15 @@ deploy fails, reclaim its buffer with `solana program close <buffer> --bypass-wa
 
 ## What the events cover
 
-Every instruction that changes money or an invoice records an event as self-CPI instruction data
+Every instruction that changes money, an invoice or a setting records an event as self-CPI instruction data
 (`emit_cpi!`), which other instructions in the same transaction cannot push out of the record. The app builds
 the activity history from these, from successful transactions only, and only from inner instructions this
 program signed with its event authority.
+
+Settings events carry the values as they now stand, so the history can explain why a later payment split
+the way it did: `ProfileCreated` (owner, mint, split and order; shown as a quiet "Pockets set up" entry),
+`SplitChanged`, `TargetsChanged` (Bills and Buffer targets), `GoalCreated` and `GoalUpdated` (target and
+unlock time; 0 is flexible).
 
 Tokens sent straight to the vault with a plain token transfer never run this program, so they have no event
 of their own. `reconcile` later books whatever the vault holds beyond the books into Spend and records one

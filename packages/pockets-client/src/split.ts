@@ -30,16 +30,18 @@ export function validSplit(shares: readonly number[], order: readonly number[]):
   return validShares(shares);
 }
 
+const isU64 = (v: unknown): v is bigint => typeof v === "bigint" && v >= 0n && v <= U64_MAX;
+
 /**
  * Mirrors allocate.rs `split`: each funded pocket takes floor(amount * share / 10000), at most its
  * room (U64_MAX: no limit); what is left, rounding included, is Spend's. `rooms` is what each pocket can
- * still take: Bills and Buffer from their targets minus balances, Tax unlimited, Goals the sum of the
+ * still take: Bills and Buffer from their targets minus balances (0, never negative, once over target), Tax unlimited, Goals the sum of the
  * goals' rooms. For display only: the program is authoritative.
  */
 export function previewSplit(amount: bigint, shares: readonly number[], rooms: readonly bigint[]): SplitPreview {
   if (typeof amount !== "bigint" || amount < 0n || amount > U64_MAX) throw new Error("amount must be a u64");
   if (!validShares(shares)) throw new Error("shares must be four basis-point values adding up to at most 10000");
-  if (rooms.length !== FUNDED) throw new Error("rooms needs four entries");
+  if (rooms.length !== FUNDED || !Array.from(rooms).every(isU64)) throw new Error("rooms needs four u64 entries (a room is never negative)");
   // Array.from, not shares.map: a typed array's map would keep its own element type
   const parts = Array.from(shares, (s, i) => {
     const share = (amount * BigInt(s)) / BigInt(BPS);
@@ -52,8 +54,9 @@ export function previewSplit(amount: bigint, shares: readonly number[], rooms: r
 
 /** Mirrors allocate.rs `fill_goals`: goals fill in the order given, each up to its room. */
 export function fillGoals(amount: bigint, rooms: readonly bigint[]): bigint[] {
+  if (!isU64(amount) || !Array.from(rooms).every(isU64)) throw new Error("amount and rooms must be u64 values (a room is never negative)");
   let left = amount;
-  return rooms.map((r) => {
+  return Array.from(rooms, (r) => {
     const take = left < r ? left : r;
     left -= take;
     return take;
