@@ -40,7 +40,7 @@ function eventMetas(programId: PublicKey): Meta[] {
 
 function build(programId: PublicKey, name: string, args: Writer, keys: Meta[]): TransactionInstruction {
   const data = new Writer().bytes(instructionDiscriminator(name)).bytes(args.out()).out();
-  return new TransactionInstruction({ programId, keys, data: Buffer.from(data) });
+  return new TransactionInstruction({ programId: key(programId), keys, data: Buffer.from(data) });
 }
 
 interface Common {
