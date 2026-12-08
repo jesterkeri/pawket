@@ -147,7 +147,7 @@ type Quote = LedgerEntry["fx"]["statutory"] & object;
 /** Fields every quote needs, statutory or economic. Returns a reason or null. */
 function checkQuoteShape(e: LedgerEntry, q: Quote, label: string, asOfUs: number, assetBase: string | undefined, offset: string, currency: string): string | null {
   const who = `Entry ${e.id}: the ${label}`;
-  if (q === null || typeof q !== "object") return `${who} is malformed.`;
+  if (q === null || typeof q !== "object" || Array.isArray(q)) return `${who} is malformed.`;
   if (!nonEmpty(q.provider)) return `${who} has no provider.`;
   if (q.quote !== currency) return `${who} must be quoted in ${currency}, got "${String(q.quote)}".`;
   if (!nonEmpty(q.base) || q.base !== assetBase) {
@@ -187,7 +187,7 @@ function checkStatutory(e: LedgerEntry, q: Quote, rules: R, asOfUs: number): str
   if (bad) return bad;
   const prov = rules.valuation.statutoryProviders.find((p) => p.id === q.provider);
   if (!prov) return `Entry ${e.id}: the official naira rate comes from provider "${q.provider}", which is not an accepted official source.`;
-  if (!q.sourceUrl.startsWith(prov.urlPrefix)) {
+  if (!/^https:\/\/\S+$/.test(q.sourceUrl) || !q.sourceUrl.startsWith(prov.urlPrefix)) {
     return `Entry ${e.id}: the official naira rate sourceUrl must start with ${prov.urlPrefix} for provider ${prov.id}.`;
   }
   return null;
@@ -619,7 +619,7 @@ function estimateChecked(input: EstimateInput, rulesOverride?: R): EstimateResul
     if (extra.length > 0) reasons.push(`Income scope has unknown field(s): ${extra.join(", ")}.`);
     // Optional; blank counts as no note. Anything else that is not text is refused, never replaced.
     const note = scope.otherIncomeNote;
-    if (note !== undefined && (typeof note !== "string" || [...note.trim()].length > MAX_NOTE_LEN)) {
+    if (note !== undefined && (typeof note !== "string" || [...note].length > MAX_NOTE_LEN)) {
       reasons.push(`The note on income from elsewhere must be text of at most ${MAX_NOTE_LEN} characters.`);
     }
     try {
@@ -782,6 +782,11 @@ function estimateChecked(input: EstimateInput, rulesOverride?: R): EstimateResul
   for (const n of rules.notModelled) {
     informational.push({ kind: "not_modelled", id: n.id, message: `${n.title}: ${n.reason}` });
     usedSources.push(toSource(n));
+  }
+  // a rules copy (rulesOverride) is not checked like the registry's files, so every cited source is checked here
+  const badSource = usedSources.find((s) => !nonEmpty(s.ruleId) || !nonEmpty(s.citation) || !/^https:\/\/\S+$/.test(s.url) || !CONFIDENCES.includes(s.confidence));
+  if (badSource) {
+    return refuse([`The tax rules could not be used: the rule ${JSON.stringify(String(badSource.ruleId))} has no https source link, citation or valid confidence.`]);
   }
 
   if (!wholeYear) {
