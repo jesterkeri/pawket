@@ -1,4 +1,5 @@
 import { PublicKey } from "@solana/web3.js";
+import { typedArrayKind } from "./kind";
 import { isList } from "./split";
 
 const U64_MAX = 0xffffffffffffffffn;
@@ -59,11 +60,9 @@ export class Writer {
   }
 }
 
-/** The typed-array kind from the engine's own slot, which an object cannot fake (Symbol.toStringTag can be). */
-const typedArrayName = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(Uint8Array.prototype), Symbol.toStringTag)!.get!;
 /** A Uint8Array (or Buffer) from any JS realm: instanceof fails for one made in an iframe or vm context, and a
  *  Uint16Array or other typed array must not pass, since its elements are not its bytes. */
-export const isBytes = (v: unknown): v is Uint8Array => typedArrayName.call(v) === "Uint8Array";
+export const isBytes = (v: unknown): v is Uint8Array => typedArrayKind(v) === "Uint8Array";
 
 export class Reader {
   private view: DataView;

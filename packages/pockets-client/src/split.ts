@@ -1,3 +1,4 @@
+import { typedArrayKind } from "./kind";
 import { BPS, FUNDED, MAX_GOALS, U64_MAX } from "./constants";
 
 /** The Goals pocket's place among the funded pockets (Bills, Tax, Goals, Buffer). */
@@ -40,8 +41,7 @@ export function validSplit(shares: readonly number[], order: readonly number[]):
 export const byIndex = <T>(v: ArrayLike<T>): T[] => Array.from({ length: v.length }, (_, i) => v[i]!);
 
 /** A real list: an array or a typed array (not a DataView, a Set or a plain object, which have no usable entries). */
-export const isList = (v: unknown): v is ArrayLike<unknown> =>
-  Array.isArray(v) || (ArrayBuffer.isView(v) && Object.prototype.toString.call(v) !== "[object DataView]"); // any realm's DataView
+export const isList = (v: unknown): v is ArrayLike<unknown> => Array.isArray(v) || typedArrayKind(v) !== undefined; // any realm
 const isU64 = (v: unknown): v is bigint => typeof v === "bigint" && v >= 0n && v <= U64_MAX;
 
 /**

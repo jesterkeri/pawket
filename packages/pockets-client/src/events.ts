@@ -29,6 +29,26 @@ export type PocketsEvent =
   | { name: "GoalCreated"; profile: PublicKey; goal: number; target: bigint; unlockAt: bigint }
   | { name: "GoalUpdated"; profile: PublicKey; goal: number; target: bigint; unlockAt: bigint };
 
+/** Whether `k` is the key `want`, by its 32 bytes: a key resolved from RPC JSON can be missing, and an object whose
+ *  `equals` always says yes is not a key. Never throws. */
+const sameKey = (k: unknown, want: PublicKey): boolean => {
+  try {
+    const b: unknown = (k as PublicKey).toBytes();
+    const w = want.toBytes();
+    return isBytes(b) && b.length === 32 && b.every((x, i) => x === w[i]);
+  } catch {
+    return false;
+  }
+};
+
+/** The event authority, derived once per program id (a derivation costs about 0.25 ms, too much per instruction). */
+let lastAuthority: { program: string; authority: PublicKey } | null = null;
+const authorityOf = (programId: PublicKey): PublicKey => {
+  const program = programId.toBase58();
+  if (lastAuthority?.program !== program) lastAuthority = { program, authority: eventAuthorityPda(programId)[0] };
+  return lastAuthority.authority;
+};
+
 /** Anchor's EVENT_IX_TAG_LE: 0x1d9acb512ea545e4 as little-endian bytes. */
 export const EVENT_IX_TAG = Uint8Array.from([0xe4, 0x45, 0xa5, 0x2e, 0x51, 0xcb, 0x9a, 0x1d]);
 
@@ -105,10 +125,8 @@ export interface InnerIx {
  * of successful transactions only.
  */
 export function eventFromInstruction(ix: InnerIx, programId = PROGRAM_ID): PocketsEvent | null {
-  // Keys a caller resolved from RPC JSON can be missing: anything that is not a key is not an event.
-  const isKey = (k: unknown): k is PublicKey => typeof (k as PublicKey | null)?.equals === "function";
-  if (!isKey(ix?.programId) || !ix.programId.equals(programId)) return null;
-  if (!isList(ix.accounts) || ix.accounts.length !== 1 || !isKey(ix.accounts[0]) || !ix.accounts[0].equals(eventAuthorityPda(programId)[0])) return null;
+  if (!sameKey(ix?.programId, programId)) return null;
+  if (!isList(ix.accounts) || ix.accounts.length !== 1 || !sameKey(ix.accounts[0], authorityOf(programId))) return null;
   try {
     return decodeEventData(ix.data);
   } catch {
@@ -132,14 +150,12 @@ const MAX_TX_BYTES = 1232;
  * JSON) or bytes. Call only for successful transactions.
  */
 /** The key at index `i`, or undefined: an index from RPC JSON can be anything ("length", "__proto__", -1, 1.5). */
-const keyAt = (keys: readonly PublicKey[], i: unknown): PublicKey | undefined => {
-  const k = isList(keys) && typeof i === "number" && Number.isInteger(i) && i >= 0 && i < keys.length ? keys[i] : undefined;
-  return typeof k?.equals === "function" ? k : undefined;
-};
+const keyAt = (keys: readonly PublicKey[], i: unknown): unknown =>
+  isList(keys) && typeof i === "number" && Number.isInteger(i) && i >= 0 && i < keys.length ? keys[i] : undefined;
 
 export function eventsFromInnerInstructions(inner: readonly CompiledInner[] | null | undefined, accountKeys: readonly PublicKey[], programId = PROGRAM_ID): PocketsEvent[] {
   const out: PocketsEvent[] = [];
-  const authority = eventAuthorityPda(programId)[0];
+  const authority = authorityOf(programId);
   // RPC JSON can hold anything: a group, instruction or field of the wrong shape is skipped, never thrown on,
   // so one bad entry cannot hide a genuine event next to it. A transaction with no inner instructions may give null.
   for (const group of Array.isArray(inner) ? inner : []) {
@@ -150,9 +166,9 @@ export function eventsFromInnerInstructions(inner: readonly CompiledInner[] | nu
       const pid = keyAt(accountKeys, ix.programIdIndex);
       // Skip everything but this program's event CPI (one account: the event authority) before decoding
       // anything: other instructions' data can be large and is not ours to read.
-      if (!pid || !pid.equals(programId) || !isList(ix.accounts) || ix.accounts.length !== 1) continue;
+      if (!sameKey(pid, programId) || !isList(ix.accounts) || ix.accounts.length !== 1) continue;
       const account = keyAt(accountKeys, ix.accounts[0]);
-      if (!account || !account.equals(authority)) continue;
+      if (!sameKey(account, authority)) continue;
       if (typeof ix.data !== "string" && !isList(ix.data)) continue;
       // A transaction is at most 1232 bytes, so longer data is not from one (base58 of 1232 bytes is under 1700
       // characters); decoding it would cost time quadratic in its length. Undecodable data is skipped too.
@@ -163,7 +179,7 @@ export function eventsFromInnerInstructions(inner: readonly CompiledInner[] | nu
       } catch {
         continue;
       }
-      const ev = eventFromInstruction({ programId: pid, accounts: [account], data }, programId);
+      const ev = eventFromInstruction({ programId: pid as PublicKey, accounts: [account as PublicKey], data }, programId);
       if (ev) out.push(ev);
     }
   }
