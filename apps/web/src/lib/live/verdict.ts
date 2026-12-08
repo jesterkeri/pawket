@@ -102,8 +102,9 @@ const LOOKALIKE: Record<string, string> = {
   "Х": "X", "х": "X", "Χ": "X",
   "У": "Y", "у": "Y", "Υ": "Y",
 };
-/** Compatibility forms folded (fullwidth, ligatures), accents and invisible characters removed. */
-const plain = (s: string) => s.normalize("NFKD").replace(/[\p{M}\p{Cf}]/gu, "");
+/** Compatibility forms folded (fullwidth, ligatures), accents and invisible characters removed, and the
+ *  ideographic full stops a browser's address bar reads as a dot (U+3002, U+FF61) made one. */
+const plain = (s: string) => s.normalize("NFKD").replace(/[\p{M}\p{Cf}]/gu, "").replace(/[\u3002\uff61]/g, ".");
 /** Only non-ASCII look-alikes replaced, so digits stay digits: "Pepe 1.50" is a price, not a web address. */
 const foldLetters = (s: string) => [...plain(s)].map((c) => (c > "\x7f" ? LOOKALIKE[c] ?? c : c)).join("");
 /** Look-alikes replaced by the Latin letter they imitate; punctuation kept. */
@@ -116,20 +117,40 @@ const IL = (b: string) => b.replace(/L/g, "I");
 /** Only letters, digits and symbols as separators ("$CLAIM", "100Claim", "FREE-AIRDROP" read as their words). */
 const letterWords = (s: string) =>
   foldLetters(s).toUpperCase().split(/[^A-Z]+/).map((w) => w.replace(/L/g, "I")).filter(Boolean);
-/** True when a name claims `brand`: inside one word ("USDC_v2"), or spelled across words that start at a word ("Official U S D C", "USD Coin"). */
+/** Whole words from i on, joined until at least n letters long. Bounded by n, so a long name costs linear time. */
+const joinFrom = (w: string[], i: number, n: number) => {
+  let s = "";
+  for (let k = i; k < w.length && s.length < n; k++) s += w[k];
+  return s;
+};
+/** True when a name claims `brand`: inside one word ("USDC_v2"), or spelled exactly by whole words ("Official U S D C",
+ *  "USD Coin"). A word that only starts the same way does not count ("USD Treasury" is not USDT). */
 const claims = (text: string, brands: string[]) => {
   const w = words(text);
   // A word followed by short fragments reads as one ("xU S D C", "TheUSD C"); a whole second word does not ("MUSD Token").
-  const glued = (i: number) => {
+  // Only as many fragments as the brand is long can matter, which keeps this linear.
+  const glued = (i: number, b: string) => {
     let s = w[i]!;
-    for (let j = i + 1; j < w.length && w[j]!.length <= 2; j++) s += w[j];
+    let added = 0;
+    for (let j = i + 1; j < w.length && w[j]!.length <= 2 && added < b.length; j++) {
+      s += w[j];
+      added += w[j]!.length;
+    }
     return s;
   };
-  return brands.map(IL).some((b) => w.some((x, i) => x.includes(b) || w.slice(i).join("").startsWith(b) || glued(i).includes(b)));
+  const spelled = (i: number, b: string) => {
+    let s = "";
+    for (let k = i; k < w.length && s.length < b.length; k++) {
+      s += w[k];
+      if (s === b) return true;
+    }
+    return false;
+  };
+  return brands.map(IL).some((b) => w.some((x, i) => x.includes(b) || spelled(i, b) || glued(i, b).includes(b)));
 };
 /** A claim or airdrop call starting at a word, even spelled across words ("Claim", "CLAIM_NOW", "Airdrops", "C L A I M"). */
 const bait = (text: string) =>
-  [words(text), letterWords(text)].some((w) => w.some((_, i) => ["CLAIM", "AIRDROP"].map(IL).some((b) => w.slice(i).join("").startsWith(b))));
+  [words(text), letterWords(text)].some((w) => w.some((_, i) => ["CLAIM", "AIRDROP"].map(IL).some((b) => joinFrom(w, i, b.length).startsWith(b))));
 /** Top-level domains a bare web address in a token name uses. A dotted name ending in anything
  *  else ("Mr.Pepe") is a name, not an address. */
 const TLDS = "com|net|org|io|xyz|fun|app|gg|me|co|ly|to|cc|in|us|site|top|live|info|club|pro|vip|online|store|world|lol|click|link|finance|money|network|cash|bet|win|gift|ai|so|sh|dev|tech";
@@ -165,10 +186,11 @@ export function tokenVerdict(t: VerdictInput): Verdict {
   // Name and symbol are checked apart, so a symbol cannot complete a word of the name.
   const name = t.claimedName ?? "";
   const symbol = t.claimedSymbol ?? "";
-  if (claims(name, ["USDC"]) || claims(symbol, ["USDC"])) {
+  // Each brand by its ticker and its full name ("USD Coin", "Tether USD"). "Tether" alone is not USDT ("Tether Gold").
+  if (claims(name, ["USDC", "USDCOIN"]) || claims(symbol, ["USDC", "USDCOIN"])) {
     flag("Looks like USDC, but it isn’t Circle’s.", "Same name or symbol as USDC, but a different mint");
   }
-  if (claims(name, ["USDT", "TETHER"]) || claims(symbol, ["USDT", "TETHER"])) {
+  if (claims(name, ["USDT", "TETHERUSD"]) || claims(symbol, ["USDT", "TETHERUSD"])) {
     flag("Looks like USDT, but it isn’t Tether’s.", "Same name or symbol as USDT, but a different mint");
   }
   if (bait(name) || bait(symbol)) {

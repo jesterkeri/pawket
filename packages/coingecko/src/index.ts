@@ -100,6 +100,12 @@ const numStr = (v: unknown, where: string): number => {
 };
 const numStrOrNull = (v: unknown, where: string): number | null => (v === null ? null : numStr(v, where));
 const strOrNull = (v: unknown, where: string): string | null => (v === null ? null : str(v, where));
+/** A text field a token creator may leave blank: "" or null reads as "". Anything else must be a string. */
+const text = (v: unknown, where: string): string => {
+  if (v === null || v === undefined) return "";
+  if (typeof v !== "string") throw new ParseError(`${where}: expected string`);
+  return v;
+};
 
 // ---- output types ----
 
@@ -212,8 +218,9 @@ export function parseTokenInfo(json: unknown): TokenInfo {
   const cg = a.coingecko_coin_id;
   return {
     address: str(a.address, "data.attributes.address"),
-    name: str(a.name, "data.attributes.name"),
-    symbol: str(a.symbol, "data.attributes.symbol"),
+    // Blank names are allowed: a creator may leave them empty, and refusing the answer would lose its honeypot flag.
+    name: text(a.name, "data.attributes.name"),
+    symbol: text(a.symbol, "data.attributes.symbol"),
     decimals: num(a.decimals, "data.attributes.decimals"),
     coingeckoCoinId: cg === undefined ? null : strOrNull(cg, "data.attributes.coingecko_coin_id"),
     mintAuthority: strOrNull(a.mint_authority, "data.attributes.mint_authority"),
