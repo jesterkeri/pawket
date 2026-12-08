@@ -26,14 +26,16 @@ import { signAsSponsor } from "./sponsor";
 export const COMPUTE_UNIT_LIMIT = 400_000;
 /**
  * A profile's goal ids only go up, and closed ones leave gaps. Live goals are found by reading ids from the
- * newest down, stopping once all `goalCount` are found. There is no limit on how far back, only on how long:
- * past this the request answers "network" rather than keep the payer waiting.
+ * newest down, stopping once all `goalCount` are found. The scan is bounded by time (this) and by reads
+ * (MAX_GOAL_SCAN_CALLS); past either the request answers "network" rather than keep the payer waiting.
  */
 export const GOAL_SCAN_DEADLINE_MS = 20_000;
 /** And at most this many reads (20,000 goal ids), so one request's RPC calls are bounded by count too. */
 export const MAX_GOAL_SCAN_CALLS = 200;
 /** Ids per getAccounts call (the RPC maximum), and calls sent at once. */
 const GOAL_BATCH = 100;
+/** The most of a payer's token accounts of the mint looked at, besides the associated one. */
+const MAX_PAYER_ACCOUNTS = 50;
 const GOAL_WAVE = 5;
 
 export type Built = { ok: true; transaction: string; message: string; /** the invoice owner's profile, for the per-owner limit */ ownerProfile: string };
@@ -143,6 +145,10 @@ export function checkInvoice(
   return { profile, invoice };
 }
 
+/** "Pay invoice INV-0042", or "Pay invoice" for a number not in the database's usual shape (INV- and 4 to 12
+ *  digits): an owner can edit their row, and a long number would push the amount out of the wallet's view. */
+export const invoiceTitle = (n: string): string => (/^INV-[0-9]{4,12}$/.test(n) ? `Pay invoice ${n}` : "Pay invoice");
+
 /**
  * A name from the database, shown inside a wallet's message: one line, no control characters and no quote
  * marks of any kind (so it cannot close the quotes around it), at most 40 characters.
@@ -173,20 +179,39 @@ export async function buildPayTransaction(a: {
   const where = invoiceAddresses(a.record, cluster);
   if ("ok" in where) return where;
   const { record, owner, mint, profileAddr, invoiceAddr, vaultAddr } = where;
-  const payerToken = associatedTokenAddress(payer, mint);
+  const ata = associatedTokenAddress(payer, mint);
 
-  const [profileAcct, invoiceAcct, tokenAcct, vaultAcct] = await chain.getAccounts([profileAddr, invoiceAddr, payerToken, vaultAddr]);
+  const [profileAcct, invoiceAcct, tokenAcct, vaultAcct] = await chain.getAccounts([profileAddr, invoiceAddr, ata, vaultAddr]);
   const open = checkInvoice(owner, mint, profileAddr, profileAcct ?? null, invoiceAcct ?? null, vaultAcct ?? null);
   if ("ok" in open) return open;
   const { profile, invoice } = open;
 
-  // The payer's dollars before the owner's goals: a payer who cannot pay costs one read, whatever the owner's history.
-  if (!tokenAcct || !tokenAcct.owner.equals(TOKEN_PROGRAM_ID)) return refuse(409, REASONS.noDollars);
-  const token = readTokenAccount(tokenAcct.data);
-  if (!token || !token.mint.equals(mint) || !token.owner.equals(payer) || token.state === 0) return refuse(409, REASONS.noDollars);
-  if (token.state === 2) return refuse(409, REASONS.frozen);
-  if (token.amount < invoice.amount) {
-    return refuse(409, `Your wallet doesn't hold enough dollars to pay this invoice. It needs ${dollars(invoice.amount)} and has ${dollars(token.amount)}.`);
+  // The payer's dollars before the owner's goals: a payer who cannot pay costs at most two reads, whatever the
+  // owner's history. The associated account first; the program takes any of the payer's accounts of the mint, so
+  // the others are read only when that one cannot pay.
+  const usable = (acct: RawAccount | null | undefined) => {
+    if (!acct || !acct.owner.equals(TOKEN_PROGRAM_ID)) return null;
+    const t = readTokenAccount(acct.data);
+    return t && t.mint.equals(mint) && t.owner.equals(payer) && t.state !== 0 ? t : null;
+  };
+  let payerToken = ata;
+  const first = usable(tokenAcct);
+  if (!first || first.state === 2 || first.amount < invoice.amount) {
+    const held: { address: PublicKey; token: NonNullable<ReturnType<typeof usable>> }[] = first ? [{ address: ata, token: first }] : [];
+    if (chain.tokenAccountsOf) {
+      for (const o of (await chain.tokenAccountsOf(payer, mint)).slice(0, MAX_PAYER_ACCOUNTS)) {
+        const t = o.address.equals(ata) ? null : usable(o.account);
+        if (t) held.push({ address: o.address, token: t });
+      }
+    }
+    const open = held.filter((h) => h.token.state === 1);
+    const enough = open.find((h) => h.token.amount >= invoice.amount);
+    if (!enough) {
+      if (open.length === 0) return refuse(409, held.length > 0 ? REASONS.frozen : REASONS.noDollars);
+      const most = open.reduce((m, h) => (h.token.amount > m ? h.token.amount : m), 0n);
+      return refuse(409, `Your wallet doesn't hold enough dollars to pay this invoice. It needs ${dollars(invoice.amount)} and has ${dollars(most)}.`);
+    }
+    payerToken = enough.address;
   }
 
   // Every live goal: ids below nextGoalId, minus the closed ones, which no longer exist. Newest first, and only
@@ -236,5 +261,5 @@ export async function buildPayTransaction(a: {
   // The amount comes first and the name is quoted, so nothing in a name can read as part of the amount.
   const name = record.from.name ? shownName(record.from.name) : "";
   const who = name ? `, to “${name}”` : "";
-  return { ok: true, transaction, message: `Pay invoice ${record.number}: ${dollars(invoice.amount)} dollars${who}.`, ownerProfile: profileAddr.toBase58() };
+  return { ok: true, transaction, message: `${invoiceTitle(record.number)}: ${dollars(invoice.amount)} dollars${who}.`, ownerProfile: profileAddr.toBase58() };
 }

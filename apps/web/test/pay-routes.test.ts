@@ -26,6 +26,8 @@ const h = vi.hoisted(() => ({
   chain: null as null | { svm: unknown },
   db: { invoices: [] as Record<string, unknown>[], profiles: [] as Record<string, unknown>[], wallets: [] as Record<string, unknown>[] },
   readerThrows: null as null | Error,
+  /** Token accounts the reader can list by owner (LiteSVM has no index): a test registers the ones it makes. */
+  tokens: [] as PublicKey[],
 }));
 
 vi.mock("../src/lib/supabase/server", () => ({
@@ -61,6 +63,16 @@ vi.mock("../src/lib/pay/chain", () => ({
     },
     async latestBlockhash() {
       return (h.chain!.svm as import("litesvm").LiteSVM).latestBlockhash();
+    },
+    async tokenAccountsOf(o: PublicKey, mint: PublicKey) {
+      const svm = h.chain!.svm as import("litesvm").LiteSVM;
+      return h.tokens.flatMap((address) => {
+        const a = svm.getAccount(address.toBase58() as never) as unknown as { exists: boolean; data: Uint8Array; programAddress: string };
+        if (!a.exists) return [];
+        const d = Buffer.from(a.data);
+        const mine = new PublicKey(d.subarray(0, 32)).equals(mint) && new PublicKey(d.subarray(32, 64)).equals(o);
+        return mine ? [{ address, account: { owner: new PublicKey(a.programAddress), data: a.data } }] : [];
+      });
     },
   }),
 }));
@@ -168,6 +180,7 @@ beforeEach(() => {
   process.env.PAWKET_SPONSOR_SECRET_KEY = JSON.stringify(Array.from(sponsor.secretKey));
   defaultDeps.limiter.reset();
   h.readerThrows = null;
+  h.tokens = [];
   logged = [];
   for (const m of ["log", "error", "warn", "info"] as const) vi.spyOn(console, m).mockImplementation((...a: unknown[]) => void logged.push(a.map(String).join(" ")));
 });
@@ -252,6 +265,33 @@ describe("a stranger with dollars and no SOL pays an invoice", () => {
     expect(failed).toBeNull();
     const used = (result as { computeUnitsConsumed(): bigint }).computeUnitsConsumed();
     expect(Number(used)).toBeLessThan(COMPUTE_UNIT_LIMIT);
+  });
+});
+
+describe("a payer's dollars outside the associated account", () => {
+  it("are used when the associated account holds too little, and the payment lands", async () => {
+    const uuid = dbInvoice();
+    openOnChain(uuid);
+    const s = Keypair.generate();
+    fundAta(s.publicKey, 1n * U);
+    const other = chain.tokenAccount(s.publicKey, 900n * U);
+    h.tokens.push(other);
+    const { res, body } = await post(payPost, uuid, s.publicKey.toBase58());
+    expect(res.status).toBe(200);
+    const { tx, failed } = submit(body.transaction!, s);
+    expect(failed).toBeNull();
+    expect(tx.instructions[1]!.keys.some((k) => k.pubkey.equals(other))).toBe(true);
+  });
+
+  it("a payer short in every account is told the most any one holds", async () => {
+    const uuid = dbInvoice();
+    openOnChain(uuid);
+    const s = Keypair.generate();
+    fundAta(s.publicKey, 30n * U);
+    h.tokens.push(chain.tokenAccount(s.publicKey, 60n * U));
+    const { res, body } = await post(payPost, uuid, s.publicKey.toBase58());
+    expect(res.status).toBe(409);
+    expect(JSON.stringify(body)).toContain("has 60");
   });
 });
 

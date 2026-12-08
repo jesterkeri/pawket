@@ -1,7 +1,7 @@
 import { PublicKey } from "@solana/web3.js";
 import { getPublicInvoiceRecord, type PublicInvoiceRecord } from "@/lib/data/invoices";
 import type { Result } from "@/lib/data/shared";
-import { buildPayTransaction, checkInvoice, dollars, invoiceAddresses, payerKey, REASONS, shownName } from "./build";
+import { buildPayTransaction, checkInvoice, dollars, invoiceAddresses, invoiceTitle, payerKey, REASONS, shownName } from "./build";
 import { rpcReader, type ChainReader } from "./chain";
 import { loadPayConfig, PayConfigError, type PayConfig } from "./config";
 import { CLIENT_LIMIT, GLOBAL_LIMIT, INFO_LIMIT, INVOICE_LIMIT, OWNER_LIMIT, PAYER_LIMIT, RateLimiter, type Limit } from "./ratelimit";
@@ -168,9 +168,9 @@ export async function handleInfo(kind: Kind, id: string, origin: string, deps: P
   return json(200, {
     type: "action",
     icon,
-    title: `Pay invoice ${rec.number}`,
+    title: invoiceTitle(rec.number),
     // The amount comes first and the name is quoted, as in the wallet's message, so a name cannot read as part of it.
-    description: `Invoice ${rec.number}: ${dollars(amount)} dollars${name ? `, to “${name}”` : ""}. You pay in dollars, Pawket covers the network fee, and the money goes straight into their pockets.`,
+    description: `${invoiceTitle(rec.number).replace("Pay invoice", "Invoice")}: ${dollars(amount)} dollars${name ? `, to “${name}”` : ""}. You pay in dollars, Pawket covers the network fee, and the money goes straight into their pockets.`,
     label: "Pay invoice",
   });
 }

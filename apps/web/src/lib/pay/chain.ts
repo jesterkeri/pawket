@@ -3,11 +3,14 @@ import { fetchWithDeadline } from "@/lib/supabase/deadline";
 
 export type RawAccount = { owner: PublicKey; data: Uint8Array };
 
-/** The only two things the pay routes need from Solana. Tests supply one backed by LiteSVM. */
+/** What the pay routes need from Solana. Tests supply one backed by LiteSVM. */
 export interface ChainReader {
   /** One entry per key, null when the account does not exist. */
   getAccounts(keys: PublicKey[]): Promise<(RawAccount | null)[]>;
   latestBlockhash(): Promise<string>;
+  /** The owner's token accounts of `mint`, any address (the program takes any of them, not only the associated
+   *  one). Optional: without it only the associated account is read. */
+  tokenAccountsOf?(owner: PublicKey, mint: PublicKey): Promise<{ address: PublicKey; account: RawAccount }[]>;
 }
 
 /** getMultipleAccounts takes at most 100 keys. */
@@ -31,6 +34,11 @@ export function rpcReader(rpcUrl: string): ChainReader {
     },
     async latestBlockhash() {
       return (await conn.getLatestBlockhash("confirmed")).blockhash;
+    },
+    async tokenAccountsOf(owner, mint) {
+      const res = await conn.getTokenAccountsByOwner(owner, { mint }, "confirmed");
+      if (!Array.isArray(res?.value)) throw new Error("the node gave no list of token accounts");
+      return res.value.map((v) => ({ address: v.pubkey, account: { owner: v.account.owner, data: v.account.data } }));
     },
   };
 }
