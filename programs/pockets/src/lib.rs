@@ -399,9 +399,10 @@ pub struct OwnerInvoice<'info> {
 pub struct PayIn<'info> {
     /// Whoever pays: signs for their own token account.
     pub payer: Signer<'info>,
-    #[account(mut, token::mint = mint, token::authority = payer)]
+    // Compared with the pinned mint here, before `mint` itself is checked, so a wrong mint on either side is WrongMint.
+    #[account(mut, constraint = payer_token.mint == USDC_MINT @ PocketsError::WrongMint, token::authority = payer)]
     pub payer_token: Account<'info, TokenAccount>,
-    #[account(mut, seeds = [PROFILE_SEED, profile.owner.as_ref()], bump = profile.bump, has_one = mint, has_one = vault, constraint = profile.mint == USDC_MINT @ PocketsError::WrongMint)]
+    #[account(mut, seeds = [PROFILE_SEED, profile.owner.as_ref()], bump = profile.bump, has_one = mint @ PocketsError::WrongMint, has_one = vault, constraint = profile.mint == USDC_MINT @ PocketsError::WrongMint)]
     pub profile: Account<'info, Profile>,
     #[account(mut)]
     pub vault: Account<'info, TokenAccount>,
@@ -416,7 +417,8 @@ pub struct PayIn<'info> {
 #[derive(Accounts)]
 pub struct PayInvoice<'info> {
     pub pay: PayIn<'info>,
-    #[account(mut, constraint = invoice.profile == pay.profile.key() @ PocketsError::InvoiceNotOpen, seeds = [INVOICE_SEED, pay.profile.key().as_ref(), invoice.id.as_ref()], bump = invoice.bump)]
+    // The seeds include the paid profile, so an invoice of another profile is refused here (ConstraintSeeds).
+    #[account(mut, seeds = [INVOICE_SEED, pay.profile.key().as_ref(), invoice.id.as_ref()], bump = invoice.bump)]
     pub invoice: Account<'info, Invoice>,
 }
 
@@ -430,7 +432,7 @@ pub struct Deposit<'info> {
 #[derive(Accounts)]
 pub struct Withdraw<'info> {
     pub owner: Signer<'info>,
-    #[account(mut, has_one = owner, has_one = mint, has_one = vault, seeds = [PROFILE_SEED, owner.key().as_ref()], bump = profile.bump, constraint = profile.mint == USDC_MINT @ PocketsError::WrongMint)]
+    #[account(mut, has_one = owner, has_one = mint @ PocketsError::WrongMint, has_one = vault, seeds = [PROFILE_SEED, owner.key().as_ref()], bump = profile.bump, constraint = profile.mint == USDC_MINT @ PocketsError::WrongMint)]
     pub profile: Account<'info, Profile>,
     #[account(mut)]
     pub vault: Account<'info, TokenAccount>,
@@ -438,7 +440,7 @@ pub struct Withdraw<'info> {
     pub mint: Account<'info, Mint>,
     /// A token account whose SPL authority is the owner's address. Whether a smart-wallet owner can then
     /// spend from it depends on that wallet program; see the README trust model.
-    #[account(mut, token::mint = mint, token::authority = owner)]
+    #[account(mut, constraint = to.mint == USDC_MINT @ PocketsError::WrongMint, token::authority = owner)]
     pub to: Account<'info, TokenAccount>,
     pub token_program: Program<'info, Token>,
 }
