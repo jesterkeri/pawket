@@ -227,7 +227,10 @@ const matchesWild = (w: string, brands: string[]) =>
       });
 /** A claim or airdrop call starting at a word, even spelled across words ("Claim", "CLAIM_NOW", "Airdrops", "C L A I M"). */
 const bait = (text: string) =>
-  [words(text), letterWords(text)].some((w) => w.some((_, i) => ["CLAIM", "AIRDROP"].map(IL).some((b) => joinFrom(w, i, b.length).startsWith(b))));
+  [words(text), letterWords(text)].some((w) =>
+    // An airdrop anywhere inside one word ("FreeAirdrop"); a claim only at a word's start ("Reclaim" is a word).
+    w.some((x, i) => x.includes(IL("AIRDROP")) || ["CLAIM", "AIRDROP"].map(IL).some((b) => joinFrom(w, i, b.length).startsWith(b))),
+  );
 /** Top-level domains: every real one, country and generic, in any script (tlds.ts). A dotted name
  *  ending in anything else ("Mr.Pepe", "Dr.Doge") is a name, not an address, and gets no caution. */
 const TLDS = [CC_TLDS, WEB_TLDS, IDN_TLDS].join(" ").split(" ").join("|");
@@ -252,23 +255,26 @@ const MAX_NAME_CHECK = 512;
 /** wallet.ts joins at most three sources' names, one per line; more lines than this make a name never known. */
 const MAX_SOURCES = 4;
 
-/** How many characters `c` becomes once compatibility forms are expanded (ﷺ is 18 letters), which is what the
- *  checks then read. */
-const expanded = (c: string) => (c < "\u00a0" ? 1 : c.normalize("NFKD").length);
-/** A line cut to its first and last MAX_NAME_CHECK characters, counted as they expand, so a few characters that
- *  expand a lot cannot make the checks slow. */
-const clipLine = (raw: string) => {
-  const l = raw.length > 2 * MAX_NAME_CHECK ? `${raw.slice(0, MAX_NAME_CHECK)} ${raw.slice(-MAX_NAME_CHECK)}` : raw;
-  const cs = [...l];
-  let w = 0;
-  let head = 0;
-  while (head < cs.length && w + expanded(cs[head]!) <= MAX_NAME_CHECK) w += expanded(cs[head++]!);
-  if (head === cs.length) return l;
-  w = 0;
-  let tail = cs.length;
-  while (tail > head && w + expanded(cs[tail - 1]!) <= MAX_NAME_CHECK) w += expanded(cs[--tail]!);
-  return tail === head ? l : `${cs.slice(0, head).join("")} ${cs.slice(tail).join("")}`;
-};
+/** A character that expands to more than 4 once compatibility forms are expanded, with no Latin letter or digit in
+ *  its expansion: the Arabic ligatures (ﷺ is 18 letters) and a few Japanese and Korean squares. Every one of them
+ *  is read as the first letter of its expansion, so a name full of them costs no more to check than any other and
+ *  nothing in it is dropped. Checked over all of Unicode: the only expanders past 4 with a Latin letter are ㎮ ㎯
+ *  ("rad∕s"), kept whole. */
+const shrink = (l: string) =>
+  l.replace(/[^\x00-\x7f]/gu, (c) => {
+    const n = c.normalize("NFKD");
+    return n.length > 4 && !/[A-Za-z0-9]/.test(n) ? [...n][0]! : c;
+  });
+/** A line cut to its first and last MAX_NAME_CHECK characters (a longer one is never known, see tooLong). */
+const clipLine = (raw: string) => shrink(raw.length > 2 * MAX_NAME_CHECK ? `${raw.slice(0, MAX_NAME_CHECK)} ${raw.slice(-MAX_NAME_CHECK)}` : raw);
+
+/** A name as stored, and when it holds a right-to-left override (\u202e, or the isolate \u2067), also reversed whole and
+ *  as a screen draws it: each overridden stretch, up to its closing mark or the line's end, reversed in place
+ *  ("\u202eCDSU" and "US\u202eCD" both show USDC). Every check reads every reading. */
+const readings = (s: string): string[] =>
+  /[\u202e\u2067]/.test(s)
+    ? [s, [...s].reverse().join(""), s.replace(/[\u202e\u2067]([^\u202c\u2069\n]*)/g, (_, run: string) => [...run].reverse().join(""))]
+    : [s];
 
 export function tokenVerdict(t: VerdictInput): Verdict {
   if (t.mint === USDC_MINT[t.network]) {
@@ -282,7 +288,7 @@ export function tokenVerdict(t: VerdictInput): Verdict {
   }
 
   // shortcut: of each source's name (one per line), only the first and last MAX_NAME_CHECK characters are judged,
-  // counted as they expand (see clipLine), and only the first MAX_SOURCES lines; a longer one is never known (see below)
+  // and only the first MAX_SOURCES lines; a longer one is never known (see below)
   const clip = (s: string) => s.split("\n").slice(0, MAX_SOURCES).map(clipLine).join("\n");
   const name = clip(t.claimedName ?? "");
   const symbol = clip(t.claimedSymbol ?? "");
@@ -299,18 +305,15 @@ export function tokenVerdict(t: VerdictInput): Verdict {
   };
   // Name and symbol are checked apart, so a symbol cannot complete a word of the name.
   // Each brand by its ticker and its full name ("USD Coin", "Tether USD"). "Tether" alone is not USDT ("Tether Gold").
-  // A right-to-left override ("\u202eCDSU" shows as USDC) is read both ways, and as drawn: each overridden stretch,
-  // up to its closing mark or the line's end, reversed in place ("US\u202eCD" shows as USDC).
-  const drawn = (s: string) => s.replace(/[\u202e\u2067]([^\u202c\u2069\n]*)/g, (_, run: string) => [...run].reverse().join(""));
-  const either = (s: string, b: string[]) =>
-    claims(s, b) || (/[\u202e\u2067]/.test(s) && (claims([...s].reverse().join(""), b) || claims(drawn(s), b)));
+  // A right-to-left override is read every way it can show (readings).
+  const either = (s: string, b: string[]) => readings(s).some((r) => claims(r, b));
   if (either(name, ["USDC", "USDCOIN"]) || either(symbol, ["USDC", "USDCOIN"])) {
     flag("Looks like USDC, but it isn’t Circle’s.", "Same name or symbol as USDC, but a different mint");
   }
   if (either(name, ["USDT", "TETHERUSD"]) || either(symbol, ["USDT", "TETHERUSD"])) {
     flag("Looks like USDT, but it isn’t Tether’s.", "Same name or symbol as USDT, but a different mint");
   }
-  if (bait(name) || bait(symbol)) {
+  if (readings(name).some(bait) || readings(symbol).some(bait)) {
     flag("Its name is a link: a common trick to empty wallets.", "The name sends you to a website or tells you to claim something");
   }
   const hp = t.coingecko.state === "data" ? t.coingecko.isHoneypot : null;
@@ -333,7 +336,7 @@ export function tokenVerdict(t: VerdictInput): Verdict {
     );
   } else if (cg.liquidityUsd === "unread") {
     why.push("We couldn’t read its trading on CoinGecko, so this token is unchecked");
-  } else if (cg.liquidityUsd === null || cg.liquidityUsd < MIN_LIQUIDITY_USD) {
+  } else if (cg.liquidityUsd === null || !Number.isFinite(cg.liquidityUsd) || cg.liquidityUsd < MIN_LIQUIDITY_USD) {
     why.push("Little or no trading: no pool on CoinGecko holds enough to sell into");
   }
   if (cg.state === "data" && !listed) {
@@ -359,8 +362,12 @@ export function tokenVerdict(t: VerdictInput): Verdict {
   // The name is only ever shown as text, never as a link.
   // "_" separates like a space ("free_rewards.xyz"); a name longer than the scan cannot look plain either.
   // Cut before folding, never after: a name within the limit is read whole however long its folded form ("ﬃ").
-  const scan = (f: (s: string) => string) => f(text.slice(0, MAX_NAME_SCAN + 1)).toLowerCase().replace(/_/g, " ");
-  const websiteShaped = LINK.test(scan(foldLetters)) || LINK.test(scan(composed)) || DOTTED.test(scan(foldMixed).replace(/\s+\.\s+/g, "."));
+  const shaped = (r: string) => {
+    const scan = (f: (s: string) => string) => f(r.slice(0, MAX_NAME_SCAN + 1)).toLowerCase().replace(/_/g, " ");
+    return LINK.test(scan(foldLetters)) || LINK.test(scan(composed)) || DOTTED.test(scan(foldMixed).replace(/\s+\.\s+/g, "."));
+  };
+  // name and symbol also apart, so an override running to the name's end does not swallow the symbol
+  const websiteShaped = [text, name, symbol].some((x) => readings(x).some(shaped));
   if (tooLong) why.push("Its name is unusually long, so we couldn’t check all of it");
   if (websiteShaped && !listed) why.push("This token’s name looks like a website. Verify the token and avoid visiting links you don’t trust.");
   if (cg.state === "data" && cg.isHoneypot !== false) why.push("CoinGecko couldn’t tell whether it can be sold");

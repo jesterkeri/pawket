@@ -221,7 +221,9 @@ export async function checkWallet(addr: string, opts: CheckWalletOptions): Promi
       timed(rpc.getBalance(owner).send()).then((r) => r.value),
     ]);
   } catch (e) {
-    return { ok: false, error: { kind: "rpc", message: `Solana didn’t answer: ${e instanceof Error ? e.message : "unknown error"}` } };
+    // only the error's name is logged and nothing of it is shown: an RPC error can carry the node's URL and its key
+    console.error("wallet check: Solana read failed:", e instanceof Error ? e.name : typeof e);
+    return { ok: false, error: { kind: "rpc", message: "Solana didn’t answer. Try again in a moment." } };
   }
 
   const usdcRate = rates.data.rate.usdcToLocal;
