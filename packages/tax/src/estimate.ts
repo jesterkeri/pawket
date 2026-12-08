@@ -534,7 +534,7 @@ function estimateChecked(input: EstimateInput, rulesOverride?: R): EstimateResul
   // is compared without surrounding spaces, the amount as a number (10 = 10.0).
   // Case counts: Solana signatures are case-sensitive.
   if (reasons.length === 0) {
-    const transfers = new Map<string, { id: string; asset: string; amount: unknown; in?: string; out?: string }>();
+    const transfers = new Map<string, { id: string; asset: string; amount: unknown; in?: string; out?: string; income?: string; inAt?: string; outAt?: string }>();
     for (const e of input.entries) {
       const k = JSON.stringify([e.txHash.trim(), e.transferIndex]);
       const amount = canonicalAmount(e.amount);
@@ -546,6 +546,16 @@ function estimateChecked(input: EstimateInput, rulesOverride?: R): EstimateResul
       } else if (t[dir] !== undefined) {
         reasons.push(`Entries ${t[dir]} and ${e.id} are the same transfer (transaction ${e.txHash}, transfer ${e.transferIndex}) listed twice.`);
       } else t[dir] = e.id;
+      const rec = t ?? transfers.get(k)!;
+      if (dir === "in" && e.kind === "income") rec.income = e.id;
+      if (dir === "in") rec.inAt ??= e.accountId;
+      else rec.outAt ??= e.accountId;
+    }
+    // Both ends in two different linked accounts: the person's own money moving, which is never income.
+    for (const t of transfers.values()) {
+      if (t.income !== undefined && t.out !== undefined && t.outAt !== t.inAt) {
+        reasons.push(`Entry ${t.income} is marked as income, but the same transfer leaves your linked account in entry ${t.out}. Money moved between your own accounts is not income: mark it as an own transfer.`);
+      }
     }
   }
   for (const e of input.entries) {
