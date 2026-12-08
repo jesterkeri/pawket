@@ -742,12 +742,15 @@ export function tokenVerdict(t: VerdictInput): Verdict {
   // "_" separates like a space ("free_rewards.xyz"). The whole name is read (up to MAX_NAME_CHECK at each end), so an
   // address after a long run of padding is still seen.
   const shaped = (r: string) => {
+    // every shape has a dot or a colon, and no look-alike folds into one, so a reading with neither is skipped
+    if (!/[.:]/.test(plain(r)) && !/[.:]/.test(composed(r))) return false;
     const scan = (f: (s: string) => string) => f(r).toLowerCase();
     const words = (x: string) => x.replace(/_/g, " ");
     return LINK.test(words(scan(foldLetters))) || LINK.test(words(scan(composed))) || DOTTED.test(scan(foldMixed).replace(/\s+\.\s+/g, "."));
   };
-  // name and symbol also apart, so an override running to the name's end does not swallow the symbol
-  const websiteShaped = [text, name, symbol].some((x) => readings(x).some(shaped));
+  // name and symbol apart, so an override running to the name's end does not swallow the symbol (an address only
+  // ever lies within one of them); never read for a listed token, which never gets the caution
+  const websiteShaped = !listed && [name, symbol].some((x) => readings(x).some(shaped));
   if (tooLong) why.push("Its name is unusually long, so we couldn’t check all of it");
   if (websiteShaped && !listed) why.push("This token’s name looks like a website. Verify the token and avoid visiting links you don’t trust.");
   if (cg.state === "data" && cg.isHoneypot !== false) why.push("CoinGecko couldn’t tell whether it can be sold");
