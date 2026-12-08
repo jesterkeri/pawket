@@ -105,7 +105,8 @@ export function decodeEventData(raw: Uint8Array | readonly number[]): PocketsEve
   // longer than a transaction can carry.
   let data: Uint8Array;
   const list = isBytes(raw) ? null : readList(raw, MAX_EVENT_BYTES);
-  if (isBytes(raw)) data = raw;
+  // a copy from the engine's own length (an own `length` property can lie)
+  if (isBytes(raw)) data = new Uint8Array(raw);
   else if (list && list.every((b) => Number.isInteger(b) && (b as number) >= 0 && (b as number) <= 0xff)) data = Uint8Array.from(list as number[]);
   else throw new Error("event data must be bytes");
   if (data.length < 16) throw new Error("event data too short");

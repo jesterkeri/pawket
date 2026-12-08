@@ -45,10 +45,10 @@ export const GOAL_DISCRIMINATOR = discriminator("account:Goal");
 export const INVOICE_DISCRIMINATOR = discriminator("account:Invoice");
 
 function open(data: Uint8Array, disc: Uint8Array, name: string): Reader {
-  if (data.length < 8) throw new Error(`${name}: data too short`);
-  for (let i = 0; i < 8; i++) if (data[i] !== disc[i]) throw new Error(`${name}: wrong account discriminator`);
+  // the Reader copies the bytes at their real length; the discriminator is read from it, not from `data`
   const r = new Reader(data);
-  r.pos = 8;
+  const tag = r.bytes(8);
+  for (let i = 0; i < 8; i++) if (tag[i] !== disc[i]) throw new Error(`${name}: wrong account discriminator`);
   return r;
 }
 

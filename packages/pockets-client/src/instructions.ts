@@ -3,7 +3,7 @@ import { Writer, isBytes } from "./borsh";
 import { FUNDED, MAX_GOALS, PROGRAM_ID, mintFor, type Cluster } from "./constants";
 import { eventAuthorityPda, goalPda, invoicePda, profilePda, vaultPda } from "./pda";
 import { discriminator } from "./sha256";
-import { readList } from "./split";
+import { isList, readList } from "./split";
 
 export const TOKEN_PROGRAM_ID = new PublicKey("TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA");
 export const ASSOCIATED_TOKEN_PROGRAM_ID = new PublicKey("ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL");
@@ -33,22 +33,25 @@ function key(k: unknown): PublicKey {
 }
 /** The longest list any builder takes (goal ids, MAX_GOALS); shares, order and an invoice id are shorter. */
 const MAX_LIST = 16;
+/** Every field a builder reads. Each is read once here, inherited ones too, so a value on the prototype is used
+ *  rather than silently replaced by a default (a programId there must not become PROGRAM_ID). */
+const FIELDS = ["amount", "bills", "buffer", "cluster", "from", "goalId", "goalIds", "id", "order", "owner", "payer", "payerToken", "pocket", "profileOwner", "programId", "rentPayer", "shares", "target", "to", "unlockAt", "useSplit"];
 /** Fields that hold keys ("to" is a pocket number in moveBetween, so numbers are left as they are). */
 const KEY_FIELDS = ["payer", "owner", "profileOwner", "payerToken", "rentPayer", "to", "programId"];
 /** The arguments with each key read once: an object whose toBytes answers differently on each call must not give an
  *  instruction a signer of one owner and a profile of another. */
 function once<T extends object>(a: T): T {
   if (typeof a !== "object" || a === null) throw new Error("expected an arguments object");
-  const out = { ...a } as Record<string, unknown>;
+  const out: Record<string, unknown> = {};
+  for (const f of FIELDS) if (f in a) out[f] = (a as Record<string, unknown>)[f];
   for (const f of KEY_FIELDS) if (out[f] !== undefined && typeof out[f] !== "number") out[f] = key(out[f]);
-  // Lists too (a Proxy passes Array.isArray): copied once by index, so each element and the length are read once.
-  // Every list a builder takes has at most 16 entries, so a longer one is refused before it is copied.
+  // Lists too (a Proxy passes Array.isArray, and a typed array's own `length` can lie): read once with readList into
+  // a plain array. Every list a builder takes has at most 16 entries, so a longer one is refused before it is copied.
   for (const f of ["shares", "order", "goalIds", "id"]) {
-    const v = out[f];
-    if (!Array.isArray(v)) continue;
-    const n = v.length;
-    if (!Number.isInteger(n) || n > MAX_LIST) throw new Error(`${f} has too many entries`);
-    out[f] = Array.from({ length: n }, (_, i) => v[i]);
+    if (!isList(out[f])) continue;
+    const copy = readList(out[f], MAX_LIST);
+    if (!copy) throw new Error(`${f} must be a list of at most ${MAX_LIST} plain values`);
+    out[f] = copy;
   }
   return out as T;
 }

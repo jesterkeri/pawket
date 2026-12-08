@@ -67,8 +67,12 @@ export const isBytes = (v: unknown): v is Uint8Array => typedArrayKind(v) === "U
 export class Reader {
   private view: DataView;
   pos = 0;
-  constructor(private data: Uint8Array) {
-    if (!isBytes(data)) throw new Error("data must be a Uint8Array of bytes");
+  private data: Uint8Array;
+  constructor(input: Uint8Array) {
+    if (!isBytes(input)) throw new Error("data must be a Uint8Array of bytes");
+    // A copy made from the engine's own length: an own `length` property on the input can say anything.
+    const data = new Uint8Array(input);
+    this.data = data;
     this.view = new DataView(data.buffer, data.byteOffset, data.byteLength);
   }
   private need(n: number) {
