@@ -4,7 +4,7 @@ import { Reader, isBytes, key32 } from "./borsh";
 import { MAX_GOALS, PROGRAM_ID } from "./constants";
 import { eventAuthorityPda } from "./pda";
 import { discriminator } from "./sha256";
-import { isList, readList } from "./split";
+import { isList, lengthOf, readList } from "./split";
 
 type Four = [number, number, number, number];
 
@@ -142,7 +142,7 @@ export interface InnerIx {
 export function eventFromInstruction(ix: InnerIx, programId = PROGRAM_ID): PocketsEvent | null {
   programId = ownKey(programId);
   if (!sameKey(ix?.programId, programId)) return null;
-  if (!isList(ix.accounts) || ix.accounts.length !== 1 || !sameKey(ix.accounts[0], authorityOf(programId))) return null;
+  if (!isList(ix.accounts) || lengthOf(ix.accounts) !== 1 || !sameKey(ix.accounts[0], authorityOf(programId))) return null;
   try {
     return decodeEventData(ix.data);
   } catch {
@@ -164,7 +164,7 @@ const MAX_EVENT_BASE58 = Math.ceil((MAX_EVENT_BYTES * 8) / Math.log2(58));
 
 /** The key at index `i`, or undefined: an index from RPC JSON can be anything ("length", "__proto__", -1, 1.5). */
 const keyAt = (keys: readonly PublicKey[], i: unknown): unknown =>
-  isList(keys) && typeof i === "number" && Number.isInteger(i) && i >= 0 && i < keys.length ? keys[i] : undefined;
+  isList(keys) && typeof i === "number" && Number.isInteger(i) && i >= 0 && i < lengthOf(keys) ? keys[i] : undefined;
 
 /**
  * All of this program's events in a transaction's inner instructions, in order. `accountKeys` is the
@@ -186,13 +186,14 @@ export function eventsFromInnerInstructions(inner: readonly CompiledInner[] | nu
       const pid = keyAt(accountKeys, ix.programIdIndex);
       // Skip everything but this program's event CPI (one account: the event authority) before decoding
       // anything: other instructions' data can be large and is not ours to read.
-      if (!sameKey(pid, programId) || !isList(ix.accounts) || ix.accounts.length !== 1) continue;
+      // lengths by lengthOf: a typed array's own `length` can lie
+      if (!sameKey(pid, programId) || !isList(ix.accounts) || lengthOf(ix.accounts) !== 1) continue;
       const account = keyAt(accountKeys, ix.accounts[0]);
       if (!sameKey(account, authority)) continue;
       if (typeof ix.data !== "string" && !isList(ix.data)) continue;
       // Longer data is not one of this program's events, and base58 decoding costs time quadratic in its length.
       // Undecodable data is skipped too.
-      if (ix.data.length > (typeof ix.data === "string" ? MAX_EVENT_BASE58 : MAX_EVENT_BYTES)) continue;
+      if (typeof ix.data === "string" ? ix.data.length > MAX_EVENT_BASE58 : lengthOf(ix.data) > MAX_EVENT_BYTES) continue;
       let data: Uint8Array | readonly number[];
       try {
         data = typeof ix.data === "string" ? bs58.decode(ix.data) : ix.data;

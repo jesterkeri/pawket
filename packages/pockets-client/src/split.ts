@@ -12,11 +12,13 @@ export interface SplitPreview {
 
 /** allocate.rs `valid_shares`: at most 100% in all. */
 export function validShares(shares: readonly number[]): boolean {
-  if (!isList(shares) || shares.length !== FUNDED) return false;
+  // read once (readList), by the engine's length: a typed array's own `length` can lie
+  const list = readList(shares, FUNDED);
+  if (!list || list.length !== FUNDED) return false;
   let sum = 0;
-  // an index loop, so a hole in a sparse array is refused instead of skipped
+  // a hole in a sparse array reads as undefined, so it is refused instead of skipped
   for (let i = 0; i < FUNDED; i++) {
-    const s = shares[i];
+    const s = list[i] as number | undefined;
     if (!Number.isInteger(s) || s! < 0 || s! > 0xffff) return false;
     sum += s!;
   }
@@ -25,11 +27,12 @@ export function validShares(shares: readonly number[]): boolean {
 
 /** allocate.rs `valid_split`: valid shares, and the order names each funded pocket once. */
 export function validSplit(shares: readonly number[], order: readonly number[]): boolean {
-  if (!isList(order) || order.length !== FUNDED) return false;
+  const list = readList(order, FUNDED);
+  if (!list || list.length !== FUNDED) return false;
   const seen = new Set<number>();
-  // an index loop, so a hole is refused instead of skipped
+  // a hole reads as undefined, so it is refused instead of skipped
   for (let i = 0; i < FUNDED; i++) {
-    const p = order[i]!;
+    const p = list[i] as number;
     if (!Number.isInteger(p) || p < 0 || p >= FUNDED || seen.has(p)) return false;
     seen.add(p);
   }
@@ -43,7 +46,7 @@ export function validSplit(shares: readonly number[], order: readonly number[]):
  *  by a getter. */
 export function readList(v: unknown, max: number): unknown[] | null {
   if (!isList(v)) return null;
-  const n = typedArrayKind(v) === undefined ? v.length : typedArrayLength(v as unknown as ArrayBufferView);
+  const n = lengthOf(v);
   if (!Number.isInteger(n) || n < 0 || n > max) return null;
   const out: unknown[] = new Array(n);
   for (let i = 0; i < n; i++) {
@@ -54,6 +57,10 @@ export function readList(v: unknown, max: number): unknown[] | null {
   }
   return out;
 }
+
+/** A list's real length: a typed array's from the engine (an own `length` property can lie), an array's own. */
+export const lengthOf = (v: ArrayLike<unknown>): number =>
+  typedArrayKind(v) === undefined ? v.length : typedArrayLength(v as unknown as ArrayBufferView);
 
 /** A real list: an array or a typed array (not a DataView, a Set or a plain object, which have no usable entries). */
 export const isList = (v: unknown): v is ArrayLike<unknown> => Array.isArray(v) || typedArrayKind(v) !== undefined; // any realm

@@ -46,7 +46,14 @@ const INVALID = Object.freeze(Object.create(null));
 function once<T extends object>(a: T): T {
   if (typeof a !== "object" || a === null) throw new Error("expected an arguments object");
   const out: Record<string, unknown> = {};
-  for (const f of FIELDS) if (f in a) out[f] = (a as Record<string, unknown>)[f];
+  // a field that throws when read is INVALID too, so it refuses only a builder that takes it
+  for (const f of FIELDS) {
+    try {
+      if (f in a) out[f] = (a as Record<string, unknown>)[f];
+    } catch {
+      out[f] = INVALID;
+    }
+  }
   // A value that cannot be read as a key or a list becomes INVALID, which the builder refuses only if it uses that
   // field: a field a builder does not take (payer: null on setTargets) must not refuse the call.
   for (const f of KEY_FIELDS) {
