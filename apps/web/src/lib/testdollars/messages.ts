@@ -11,7 +11,8 @@ export const MESSAGES = {
   noWallet: "Finish setting up your wallet first, then you can get your test dollars.",
   // the wallet changed between reading it and reserving the grant: nothing was sent
   walletChanged: "Your wallet changed just now. Try again.",
-  alreadySignup: "You've already received your test dollars.",
+  // also for an account whose wallet or inbox already had them on another account
+  alreadySignup: "Test dollars were already sent to this account, its wallet or its email.",
   // an earlier send is not confirmed yet: it may still arrive, or be given back if it never can
   pending: "Your earlier test dollars aren't confirmed yet. Check your balance in a minute.",
   noEmail: "Sign in with your Google account to get your test dollars.",

@@ -82,13 +82,20 @@ async function sweep(deps: Deps): Promise<void> {
   }
   const stop = performance.now() + SWEEP_MAX_MS;
   for (const g of stale) {
-    if (performance.now() > stop) break;
+    const left = stop - performance.now();
+    if (left <= 0) break;
+    let timer: ReturnType<typeof setTimeout> | undefined;
     try {
-      const proof = await proveMarker(deps.chain, new PublicKey(g.marker), g.lastValid);
+      // the chain's answer only within the time left: a late one settles nothing (the row comes round again)
+      const late = new Promise<"late">((r) => (timer = setTimeout(() => r("late"), left)));
+      const proof = await Promise.race([proveMarker(deps.chain, new PublicKey(g.marker), g.lastValid), late]);
+      if (proof === "late") break;
       if (proof === "landed") await deps.store.confirm(g.grantId);
       else if (proof === "expired") await deps.store.release(g.requestId);
     } catch (e) {
       logFailure("could not settle an old reservation", e);
+    } finally {
+      clearTimeout(timer);
     }
   }
 }

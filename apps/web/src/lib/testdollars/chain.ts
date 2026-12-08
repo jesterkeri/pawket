@@ -21,7 +21,7 @@ export const CHAIN_BUDGET_MS = 40_000;
 const SEND_MIN_MS = 2_000;
 /** Longest wait for a sent transaction's marker to be final (about 13 s on devnet) or provably never to land.
  *  Past it the outcome is not known yet: the reservation is kept and the sweep in grant.ts settles it later.
- *  The chain budget above still ends it first. One RPC request may overrun it. */
+ *  The chain budget above ends it sooner when less of it is left. One RPC request may overrun it. */
 const CONFIRM_DEADLINE_MS = 30_000;
 const POLL_MS = 1_000;
 
