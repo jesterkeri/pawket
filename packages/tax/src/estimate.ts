@@ -4,6 +4,7 @@ import {
   formatRatio,
   koboTimesRate,
   mulToKobo,
+  MAX_DEC_LEN,
   parseDec,
   toKobo,
 } from "./decimal";
@@ -203,7 +204,7 @@ function checkEconomic(e: LedgerEntry, q: Quote, rules: R, asOfUs: number): stri
   try {
     if (parseDec(q.ngnPerUnit).n === 0n) return `Entry ${e.id}: the market rate is zero.`;
   } catch {
-    return `Entry ${e.id}: the market rate is not a valid number.`;
+    return `Entry ${e.id}: the market rate is ${tooLongDec(q.ngnPerUnit) ? `longer than ${MAX_DEC_LEN} characters` : "not a valid number"}.`;
   }
   return null;
 }
@@ -233,11 +234,14 @@ function canonicalAmount(v: unknown): unknown {
   }
 }
 
-/** An input value inside a reason: text as is (the limits keep it short), anything else by its kind only, so a
- *  huge list or object is never turned into text. */
+/** A decimal string longer than can be read: its reason names the length, not some other fault. */
+const tooLongDec = (v: unknown) => typeof v === "string" && v.length > MAX_DEC_LEN;
+
 /** A value given in the wrong form, said so: text is quoted and named as text ("the text \"2026\""). */
 const asGiven = (v: unknown): string => (typeof v === "string" ? `the text "${v.length > 40 ? `${v.slice(0, 40)}…` : v}"` : shown(v));
 
+/** An input value inside a reason: text as is (the limits keep it short), anything else by its kind only, so a
+ *  huge list or object is never turned into text. */
 const shown = (v: unknown): string =>
   typeof v === "string" ? v : typeof v === "number" || typeof v === "boolean" || v === null || v === undefined ? String(v) : Array.isArray(v) ? "a list" : `a ${typeof v}`;
 
@@ -364,7 +368,7 @@ function shapeReasons(input: unknown): string[] {
         reasons.push(`Entry ${e.id} has no transferIndex (a whole number from 0: which transfer in the transaction it is).`);
       }
       if (typeof e.asset !== "string" || e.asset.trim() === "") reasons.push(`Entry ${e.id} has no asset (a non-empty string).`);
-      if (!validAmount(e.amount)) reasons.push(`Entry ${e.id}: amount is not a plain decimal with at most ${MAX_AMOUNT_DP} decimal places.`);
+      if (!validAmount(e.amount)) reasons.push(`Entry ${e.id}: amount is not a plain decimal ${tooLongDec(e.amount) ? `of at most ${MAX_DEC_LEN} characters` : `with at most ${MAX_AMOUNT_DP} decimal places`}.`);
       if (!isObject(e.fx)) reasons.push(`Entry ${e.id}: fx must be an object with statutory and economic quotes.`);
     });
   if (!isObject(input.profile)) reasons.push("profile must be an object.");
@@ -518,7 +522,7 @@ function estimateChecked(input: EstimateInput, rulesOverride?: R): EstimateResul
         // A gap is [from, to): `to` is the instant history resumes, the same
         // meaning as coverageFrom. The year is [start, end). So a gap that only
         // touches the year at one end does not overlap it.
-        reasons.push(`Account "${a.label}" has missing history from ${g.from} to ${g.to}, inside ${input.taxYear}.`);
+        reasons.push(`Account "${a.label}" has missing history from ${g.from} to ${g.to}, which overlaps ${input.taxYear}.`);
       }
     }
   }
@@ -587,9 +591,10 @@ function estimateChecked(input: EstimateInput, rulesOverride?: R): EstimateResul
       if (dir === "in") rec.inAt ??= e.accountId;
       else rec.outAt ??= e.accountId;
     }
-    // Both ends in two different linked accounts: the person's own money moving, which is never income.
+    // Both ends in two different linked accounts: the person's own money moving, which is never income. (An end on an
+    // account that is not linked is refused below for that reason, not called the person's own.)
     for (const t of transfers.values()) {
-      if (t.income !== undefined && t.out !== undefined && t.outAt !== t.inAt) {
+      if (t.income !== undefined && t.out !== undefined && t.outAt !== t.inAt && accountIds.has(t.outAt!) && accountIds.has(t.inAt!)) {
         reasons.push(`Entry ${t.income} is marked as income, but the same transfer leaves your linked account in entry ${t.out}. Money moved between your own accounts is not income: mark it as an own transfer.`);
       }
     }
@@ -672,7 +677,7 @@ function estimateChecked(input: EstimateInput, rulesOverride?: R): EstimateResul
     try {
       rate = parseDec(e.fx.statutory.ngnPerUnit);
     } catch {
-      reasons.push(`Entry ${e.id}: the official naira rate is not a valid number.`);
+      reasons.push(`Entry ${e.id}: the official naira rate is ${tooLongDec(e.fx.statutory.ngnPerUnit) ? `longer than ${MAX_DEC_LEN} characters` : "not a valid number"}.`);
       continue;
     }
     if (rate.n === 0n) {
