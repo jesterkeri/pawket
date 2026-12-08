@@ -378,6 +378,9 @@ function shapeReasons(input: unknown): string[] {
 /** What a rules copy lacks beyond its sources and figures (checked first), or null: the text every note and line shows, the
  *  rate providers and valued assets, and income tax bands that run from 0 upwards with no gap or overlap, the last open. */
 function rulesFault(rules: R): string | null {
+  // every date, figure and note uses these: a Lagos-style offset (+01:00) and a three-letter currency (NGN)
+  if (typeof rules.timezoneOffset !== "string" || !/^[+-](?:0\d|1[0-4]):[0-5]\d$/.test(rules.timezoneOffset)) return "the time zone offset is not of the form +01:00";
+  if (typeof rules.currency !== "string" || !/^[A-Z]{3}$/.test(rules.currency)) return "the currency is not a three-letter code";
   const v = rules.valuation as unknown as Record<string, unknown>;
   if (!nonEmpty(v.basis) || !nonEmpty(v.note) || !nonEmpty(v.assetBaseNote)) return "the valuation rule lacks its basis, note or asset note";
   const providers: unknown = v.statutoryProviders;
@@ -444,8 +447,10 @@ function estimateChecked(input: EstimateInput, rulesOverride?: R): EstimateResul
   }
   if (!Array.isArray(rules.notModelled)) return refuse(["The tax rules could not be used: the list of things not modelled is missing."]);
   const cited: unknown[] = [rules.virtualAssetIncome, rules.valuation, rules.pit, rules.rentRelief, rules.stampDuty, ...rules.notModelled];
-  const badSource = cited.find((r) => !isObject(r) || !nonEmpty(r.id) || !nonEmpty(r.citation) || !isHttps(r.url) || !CONFIDENCES.includes(r.confidence));
-  if (badSource !== undefined) {
+  // by index: a missing rule is itself undefined, so find() could not tell it from "none bad"
+  const badAt = cited.findIndex((r) => !isObject(r) || !nonEmpty(r.id) || !nonEmpty(r.citation) || !isHttps(r.url) || !CONFIDENCES.includes(r.confidence));
+  if (badAt >= 0) {
+    const badSource = cited[badAt];
     const id = isObject(badSource) && nonEmpty(badSource.id) ? ` ${JSON.stringify(badSource.id)}` : "";
     return refuse([`The tax rules could not be used: the rule${id} has no https source link, citation or valid confidence.`]);
   }
