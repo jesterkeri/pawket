@@ -137,7 +137,8 @@ const unavailable = (kind: Kind) => json(503, errorBody(kind, REASONS.unavailabl
 
 /**
  * The first thing every request does, before any database or RPC read and before anything is signed: one atomic
- * call counts the attempt against the client's own limit and, only if that fits, against the global attempt limit.
+ * call refuses while the global attempt limit is full, and otherwise counts the attempt against the client's own limit
+ * and, only if that fits, against the global attempt limit.
  * An attempt is never given back, so a request that fails later still used it. A request with no address counts
  * against the one shared UNKNOWN_CLIENT. If the database cannot answer, the request is refused as unavailable.
  */
@@ -167,7 +168,6 @@ export async function handleInfo(kind: Kind, id: string, origin: string, deps: P
   if (!found.ok) return json(503, errorBody(kind, found.reason));
   const rec = found.data;
   if (rec.state === "missing") return json(404, errorBody(kind, REASONS.missing));
-  if (rec.state === "cancelled") return json(409, errorBody(kind, REASONS.cancelled));
 
   // The chain, not the database, says whether the invoice can still be paid (it may be paid already).
   let amount: bigint;
@@ -182,7 +182,7 @@ export async function handleInfo(kind: Kind, id: string, origin: string, deps: P
   if ("ok" in where) return json(where.status, errorBody(kind, where.reason));
   try {
     const [profileAcct, invoiceAcct, vaultAcct] = await within(deps.reader(cfg).getAccounts([where.profileAddr, where.invoiceAddr, where.vaultAddr]), end);
-    const open = checkInvoice(where.owner, where.mint, where.profileAddr, profileAcct ?? null, invoiceAcct ?? null, vaultAcct ?? null);
+    const open = checkInvoice(where.owner, where.mint, where.profileAddr, profileAcct ?? null, invoiceAcct ?? null, vaultAcct ?? null, rec.state === "cancelled");
     if ("ok" in open) return json(open.status, errorBody(kind, open.reason));
     const stale = amountsAgree(rec, open.invoice.amount);
     if (stale) return json(stale.status, errorBody(kind, stale.reason));

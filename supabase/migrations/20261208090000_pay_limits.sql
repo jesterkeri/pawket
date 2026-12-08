@@ -44,7 +44,8 @@ begin
   return null;
 end $$;
 
--- The start of every request. Counts the attempt against the client's own limit
+-- The start of every request. A full global attempt limit refuses at once and
+-- writes nothing. Otherwise the attempt is counted against the client's own limit
 -- first; only an attempt within that limit is counted against the global attempt
 -- limit. Attempts are never given back: a request that fails later still used its
 -- attempt. outcome: ok | client | global
@@ -54,6 +55,12 @@ language plpgsql security definer set search_path = '' as $$
 declare v_wait integer;
 begin
   delete from public.pay_limit_counters where window_end <= now();
+  -- A full global limit refuses before the client's row is written, so a flood of new client keys adds no rows.
+  select greatest(1, ceil(extract(epoch from (c.window_end - now())))::integer) into v_wait
+    from public.pay_limit_counters c
+    where c.key = 'attempts' and c.window_start = to_timestamp(floor(extract(epoch from now()) / p_window_s) * p_window_s)
+      and c.hits >= p_global_max;
+  if v_wait is not null then return query select 'global'::text, v_wait; return; end if;
   v_wait := public.pay_hit(p_client_key, p_client_max, p_window_s);
   if v_wait is not null then return query select 'client'::text, v_wait; return; end if;
   v_wait := public.pay_hit('attempts', p_global_max, p_window_s);

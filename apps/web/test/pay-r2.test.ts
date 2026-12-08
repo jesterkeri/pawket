@@ -123,7 +123,8 @@ describe("limits are shared through the database", () => {
     expect(await hits("attempts")).toBe(3);
     expect((await s.attempt("client:d", 1, 3, 600)).ok).toBe(false); // the global limit
     expect(await hits("attempts")).toBe(3);
-    expect(await hits("client:d")).toBe(1); // within its own limit, so counted; never given back
+    // changed with adversary r12: a full global limit refuses before anything is written, so a flood of new clients adds no rows
+    expect(await hits("client:d")).toBe(0);
   });
 
   it("windows that have ended are deleted by the same call, so the table stays bounded", async () => {
@@ -347,7 +348,7 @@ describe("wording", () => {
     const res = await handleBuild("pay", UUID, post(s.publicKey.toBase58(), "203.0.113.5"), deps(w.reader, w.record()));
     expect(res.status).toBe(409);
     const { message } = await json(res);
-    expect(message).toBe("No single dollar account in your wallet holds enough to pay this invoice. It needs 100.00, and your largest account has 60.00.");
+    expect(message).toBe("No single dollar account in your wallet holds enough to pay this invoice. It needs 100.00, and your largest usable account has 60.00.");
     expect(message).not.toContain("110");
   });
 });

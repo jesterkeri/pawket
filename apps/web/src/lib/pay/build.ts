@@ -101,8 +101,8 @@ export function payerKey(account: string, sponsor: Keypair): PublicKey | Refused
 /** Where the invoice's profile and on-chain invoice live, or why the database record cannot be paid. */
 export function invoiceAddresses(record: PublicInvoiceRecord, cluster: Cluster) {
   if (record.state === "missing") return refuse(404, REASONS.missing);
-  if (record.state === "cancelled") return refuse(409, REASONS.cancelled);
-  if (!record.from.wallet) return refuse(409, REASONS.notReady);
+  // A cancelled invoice still has its chain read: a payment that landed first shows paid (see checkInvoice).
+  if (!record.from.wallet) return refuse(409, record.state === "cancelled" ? REASONS.cancelled : REASONS.notReady);
   let owner: PublicKey;
   try {
     owner = new PublicKey(record.from.wallet);
@@ -147,6 +147,21 @@ export function checkInvoice(
   profileAcct: RawAccount | null,
   invoiceAcct: RawAccount | null,
   vaultAcct: RawAccount | null,
+  cancelledInDb = false,
+) {
+  const found = chainInvoice(owner, mint, profileAddr, profileAcct, invoiceAcct, vaultAcct);
+  // The database's cancellation stands unless the chain shows the invoice paid: a payment that lands first shows paid.
+  if (cancelledInDb && !("ok" in found && found.reason === REASONS.paid)) return refuse(409, REASONS.cancelled);
+  return found;
+}
+
+function chainInvoice(
+  owner: PublicKey,
+  mint: PublicKey,
+  profileAddr: PublicKey,
+  profileAcct: RawAccount | null,
+  invoiceAcct: RawAccount | null,
+  vaultAcct: RawAccount | null,
 ) {
   if (!profileAcct || !profileAcct.owner.equals(PROGRAM_ID)) return refuse(409, REASONS.notSetUp);
   let profile;
@@ -185,8 +200,13 @@ export const invoiceTitle = (n: string): string => (/^INV-[0-9]{4,12}$/.test(n) 
  * A name from the database, shown inside a wallet's message: one line, no control characters and no quote
  * marks of any kind (so it cannot close the quotes around it), at most 40 characters.
  */
-export const shownName = (name: string): string =>
-  [...name.normalize("NFKC").replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}\p{Pi}\p{Pf}"'`\u2018-\u201f\u2032-\u2037\u2039\u203a\u00ab\u00bb\u275b-\u2760\u276e\u276f\u2e42\u3003\u300c-\u300f\u301d-\u301f\uff02\uff07\u{1f676}-\u{1f678}]/gu, "").replace(/\s+/g, " ").trim()].slice(0, 40).join("");
+// Hangul fillers and the Braille blank draw nothing but are letters or symbols, so they are named here. A name left
+// with no letter, digit, symbol or punctuation is no name.
+export const shownName = (name: string): string => {
+  const shown =
+    [...name.normalize("NFKC").replace(/[\p{Cc}\p{Cf}\u115f\u1160\u3164\uffa0\u2800\p{Zl}\p{Zp}\p{Pi}\p{Pf}"'`\u2018-\u201f\u2032-\u2037\u2039\u203a\u00ab\u00bb\u275b-\u2760\u276e\u276f\u2e42\u3003\u300c-\u300f\u301d-\u301f\uff02\uff07\u{1f676}-\u{1f678}]/gu, "").replace(/\s+/g, " ").trim()].slice(0, 40).join("");
+  return /[\p{L}\p{N}\p{S}\p{P}]/u.test(shown) ? shown : "";
+};
 
 /**
  * Who is being paid, for the wallet message and the Action card: the display name, quoted, or when there is none
@@ -230,7 +250,7 @@ export async function buildPayTransaction(a: {
   const ata = associatedTokenAddress(payer, mint);
 
   const [profileAcct, invoiceAcct, tokenAcct, vaultAcct] = await chain.getAccounts([profileAddr, invoiceAddr, ata, vaultAddr]);
-  const open = checkInvoice(owner, mint, profileAddr, profileAcct ?? null, invoiceAcct ?? null, vaultAcct ?? null);
+  const open = checkInvoice(owner, mint, profileAddr, profileAcct ?? null, invoiceAcct ?? null, vaultAcct ?? null, record.state === "cancelled");
   if ("ok" in open) return open;
   const { profile, invoice } = open;
   const stale = amountsAgree(record, invoice.amount);
@@ -269,10 +289,10 @@ export async function buildPayTransaction(a: {
     if (!enough) {
       if (open.length === 0) return refuse(409, held.length > 0 ? REASONS.frozen : REASONS.noDollars);
       const most = open.reduce((m, h) => (h.token.amount > m ? h.token.amount : m), 0n);
-      // One account only: its amount is the wallet's whole balance, so the plain wording is exact. With several,
-      // the program needs one account to cover the invoice, so say that and give the largest account's amount.
-      if (open.length === 1) return refuse(409, `Your wallet doesn't hold enough dollars to pay this invoice. It needs ${dollars(invoice.amount)} and has ${dollars(most)}.`);
-      return refuse(409, `No single dollar account in your wallet holds enough to pay this invoice. It needs ${dollars(invoice.amount)}, and your largest account has ${dollars(most)}.`);
+      // One account of the mint in all (none frozen): its amount is the wallet's whole balance, so the plain wording is
+      // exact. With several, the program needs one open account to cover the invoice, so say that and give the largest.
+      if (held.length === 1) return refuse(409, `Your wallet doesn't hold enough dollars to pay this invoice. It needs ${dollars(invoice.amount)} and has ${dollars(most)}.`);
+      return refuse(409, `No single dollar account in your wallet holds enough to pay this invoice. It needs ${dollars(invoice.amount)}, and your largest usable account has ${dollars(most)}.`);
     }
     payerToken = enough.address;
   }
