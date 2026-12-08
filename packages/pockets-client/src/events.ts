@@ -4,6 +4,7 @@ import { Reader } from "./borsh";
 import { PROGRAM_ID } from "./constants";
 import { eventAuthorityPda } from "./pda";
 import { discriminator } from "./sha256";
+import { isList } from "./split";
 
 type Four = [number, number, number, number];
 
@@ -70,7 +71,14 @@ const byDiscriminator = new Map<string, { name: string; read: (r: Reader) => Poc
 );
 
 /** Decodes an instruction's data as an `emit_cpi!` event: tag, event discriminator, Borsh body. Throws if it is not one. */
-export function decodeEventData(data: Uint8Array): PocketsEvent {
+export function decodeEventData(raw: Uint8Array | readonly number[]): PocketsEvent {
+  // Bytes may come as a plain list of numbers (as some RPC libraries give them): checked, then copied, never
+  // longer than a transaction can carry.
+  let data: Uint8Array;
+  if (raw instanceof Uint8Array) data = raw;
+  else if (isList(raw) && raw.length <= MAX_TX_BYTES && Array.from({ length: raw.length }, (_, i) => raw[i]).every((b) => Number.isInteger(b) && b! >= 0 && b! <= 0xff)) {
+    data = Uint8Array.from(raw as number[]);
+  } else throw new Error("event data must be bytes");
   if (data.length < 16) throw new Error("event data too short");
   for (let i = 0; i < 8; i++) if (data[i] !== EVENT_IX_TAG[i]) throw new Error("not an event-CPI instruction");
   const entry = byDiscriminator.get(hex(data.subarray(8, 16)));
@@ -86,7 +94,7 @@ export function decodeEventData(data: Uint8Array): PocketsEvent {
 export interface InnerIx {
   programId: PublicKey;
   accounts: PublicKey[];
-  data: Uint8Array;
+  data: Uint8Array | readonly number[];
 }
 
 /**
@@ -109,7 +117,7 @@ export function eventFromInstruction(ix: InnerIx, programId = PROGRAM_ID): Pocke
 /** Compiled inner instructions as `getTransaction` returns them (`meta.innerInstructions`). */
 export interface CompiledInner {
   index: number;
-  instructions: { programIdIndex: number; accounts: number[]; data: string | Uint8Array }[];
+  instructions: { programIdIndex: number; accounts: number[]; data: string | Uint8Array | readonly number[] }[];
 }
 
 /** The largest a Solana transaction can be. */
@@ -121,10 +129,11 @@ const MAX_TX_BYTES = 1232;
  * accountKeysFromLookups: meta.loadedAddresses }).keySegments().flat()`). `data` may be base58 (RPC
  * JSON) or bytes. Call only for successful transactions.
  */
-export function eventsFromInnerInstructions(inner: readonly CompiledInner[], accountKeys: readonly PublicKey[], programId = PROGRAM_ID): PocketsEvent[] {
+export function eventsFromInnerInstructions(inner: readonly CompiledInner[] | null | undefined, accountKeys: readonly PublicKey[], programId = PROGRAM_ID): PocketsEvent[] {
   const out: PocketsEvent[] = [];
   const authority = eventAuthorityPda(programId)[0];
-  for (const group of inner) {
+  // A transaction with no inner instructions may give null here.
+  for (const group of inner ?? []) {
     for (const ix of group.instructions) {
       const pid = accountKeys[ix.programIdIndex];
       // Skip everything but this program's event CPI (one account: the event authority) before decoding
@@ -135,7 +144,7 @@ export function eventsFromInnerInstructions(inner: readonly CompiledInner[], acc
       // A transaction is at most 1232 bytes, so longer data is not from one (base58 of 1232 bytes is under 1700
       // characters); decoding it would cost time quadratic in its length. Undecodable data is skipped too.
       if (ix.data.length > MAX_TX_BYTES * 2) continue;
-      let data: Uint8Array;
+      let data: Uint8Array | readonly number[];
       try {
         data = typeof ix.data === "string" ? bs58.decode(ix.data) : ix.data;
       } catch {
