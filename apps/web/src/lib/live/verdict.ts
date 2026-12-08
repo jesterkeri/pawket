@@ -114,7 +114,7 @@ const LOOKALIKE: Record<string, string> = {
 for (const start of [0x1f150, 0x1f170, 0x1f1e6]) {
   for (let i = 0; i < 26; i++) LOOKALIKE[String.fromCodePoint(start + i)] = String.fromCharCode(65 + i);
 }
-Object.assign(LOOKALIKE, { "¢": "C", "©": "C", "⊤": "T", "⟙": "T", "₵": "C", "₸": "T", "⋃": "U", "σ": "O", "ө": "O", "Ө": "O", "ո": "N", "ռ": "N" });
+Object.assign(LOOKALIKE, { "⊂": "C", "§": "S", "¢": "C", "©": "C", "⊤": "T", "⟙": "T", "₵": "C", "₸": "T", "⋃": "U", "σ": "O", "ө": "O", "Ө": "O", "ո": "N", "ռ": "N" });
 // Canadian syllabics drawn like Latin capitals (ᑌᔕᗪᑕ reads USDC)
 Object.assign(LOOKALIKE, { "ᔕ": "S", "ᗪ": "D", "ᑕ": "C", "ᑎ": "N", "ᗩ": "A", "ᕼ": "H", "ᖇ": "R", "ᗷ": "B", "ᗰ": "M", "ᒪ": "L", "ᑭ": "P", "ᗯ": "W", "ᘔ": "Z", "ᓰ": "I" });
 // Latin letters with hooks, bars, strokes and tails (ɖ, ʂ, ʉ, ƈ), from their Unicode names; the table above wins.
@@ -236,9 +236,9 @@ const TLDS = [CC_TLDS, WEB_TLDS, IDN_TLDS].join(" ").split(" ").join("|");
  *  a name ("Mr.Dog", "Dr.Cat") is not a label, though .dog and .cat are real domains. The titles are a fixed list of
  *  common ones (people, ranks, places such as Mt. and Ft.): a rarer one still gets the neutral website caution. */
 const LABEL = "(?<![\\p{L}\\p{N}\\p{So}-])(?!(?:mrs?|ms|mx|dr|st|jr|sr|prof|capt|rev|sgt|gen|col|lt|fr|hon|gov|pres|sen|rep|maj|adm|cmdr|det|sir|mme|mlle|herr|frau|pvt|pfc|cpl|cpt|spc|ens|insp|supt|mstr|esq|rt|ft|mt|bro|sis|mgr|dir|ceo)\\.)[\\p{L}\\p{N}\\p{So}-]+";
-/** Anything shaped like a web address: a scheme, www, a path after a domain ("t.co/x", "bit.ly/x"),
+/** Anything shaped like a web address: a scheme (http:, or any "name://", such as ipfs:// or wss://), www, a path after a domain ("t.co/x", "bit.ly/x"),
  *  t.me, or a bare domain with a web top-level domain ("sol.fun"). */
-const LINK = new RegExp(`https?:|www\\.|(?<![\\p{L}\\p{N}])t\\.me(?![\\p{L}\\p{N}])|${LABEL}\\.[a-z]{2,}\\/|${LABEL}\\.(?:${TLDS})(?![\\p{L}\\p{N}])`, "u");
+const LINK = new RegExp(`https?:|(?<![\\p{L}\\p{N}])[a-z][a-z0-9+.-]*:\\/\\/|www\\.|(?<![\\p{L}\\p{N}])t\\.me(?![\\p{L}\\p{N}])|${LABEL}\\.[a-z]{2,}\\/|${LABEL}\\.(?:${TLDS})(?![\\p{L}\\p{N}])`, "u");
 /** Characters outside plain printable ASCII, as written: fullwidth letters and ligatures count too. A line
  *  break is how wallet.ts joins the names different sources give, so it is not one. */
 const unusual = (text: string) => /[^\x20-\x7E\n]/.test(text);
@@ -252,6 +252,24 @@ const MAX_NAME_CHECK = 512;
 /** wallet.ts joins at most three sources' names, one per line; more lines than this make a name never known. */
 const MAX_SOURCES = 4;
 
+/** How many characters `c` becomes once compatibility forms are expanded (ﷺ is 18 letters), which is what the
+ *  checks then read. */
+const expanded = (c: string) => (c < "\u00a0" ? 1 : c.normalize("NFKD").length);
+/** A line cut to its first and last MAX_NAME_CHECK characters, counted as they expand, so a few characters that
+ *  expand a lot cannot make the checks slow. */
+const clipLine = (raw: string) => {
+  const l = raw.length > 2 * MAX_NAME_CHECK ? `${raw.slice(0, MAX_NAME_CHECK)} ${raw.slice(-MAX_NAME_CHECK)}` : raw;
+  const cs = [...l];
+  let w = 0;
+  let head = 0;
+  while (head < cs.length && w + expanded(cs[head]!) <= MAX_NAME_CHECK) w += expanded(cs[head++]!);
+  if (head === cs.length) return l;
+  w = 0;
+  let tail = cs.length;
+  while (tail > head && w + expanded(cs[tail - 1]!) <= MAX_NAME_CHECK) w += expanded(cs[--tail]!);
+  return tail === head ? l : `${cs.slice(0, head).join("")} ${cs.slice(tail).join("")}`;
+};
+
 export function tokenVerdict(t: VerdictInput): Verdict {
   if (t.mint === USDC_MINT[t.network]) {
     const line = t.network === "mainnet"
@@ -264,9 +282,8 @@ export function tokenVerdict(t: VerdictInput): Verdict {
   }
 
   // shortcut: of each source's name (one per line), only the first and last MAX_NAME_CHECK characters are judged,
-  // and only the first MAX_SOURCES lines; a longer one is never known (see below)
-  const clip = (s: string) =>
-    s.split("\n").slice(0, MAX_SOURCES).map((l) => (l.length > 2 * MAX_NAME_CHECK ? `${l.slice(0, MAX_NAME_CHECK)} ${l.slice(-MAX_NAME_CHECK)}` : l)).join("\n");
+  // counted as they expand (see clipLine), and only the first MAX_SOURCES lines; a longer one is never known (see below)
+  const clip = (s: string) => s.split("\n").slice(0, MAX_SOURCES).map(clipLine).join("\n");
   const name = clip(t.claimedName ?? "");
   const symbol = clip(t.claimedSymbol ?? "");
   const lines = (s: string | null | undefined) => (s ?? "").split("\n").length;
@@ -282,8 +299,11 @@ export function tokenVerdict(t: VerdictInput): Verdict {
   };
   // Name and symbol are checked apart, so a symbol cannot complete a word of the name.
   // Each brand by its ticker and its full name ("USD Coin", "Tether USD"). "Tether" alone is not USDT ("Tether Gold").
-  // A right-to-left override ("\u202eCDSU" shows as USDC) is read both ways.
-  const either = (s: string, b: string[]) => claims(s, b) || (/[\u202e\u2067]/.test(s) && claims([...s].reverse().join(""), b));
+  // A right-to-left override ("\u202eCDSU" shows as USDC) is read both ways, and as drawn: each overridden stretch,
+  // up to its closing mark or the line's end, reversed in place ("US\u202eCD" shows as USDC).
+  const drawn = (s: string) => s.replace(/[\u202e\u2067]([^\u202c\u2069\n]*)/g, (_, run: string) => [...run].reverse().join(""));
+  const either = (s: string, b: string[]) =>
+    claims(s, b) || (/[\u202e\u2067]/.test(s) && (claims([...s].reverse().join(""), b) || claims(drawn(s), b)));
   if (either(name, ["USDC", "USDCOIN"]) || either(symbol, ["USDC", "USDCOIN"])) {
     flag("Looks like USDC, but it isn’t Circle’s.", "Same name or symbol as USDC, but a different mint");
   }
@@ -293,7 +313,9 @@ export function tokenVerdict(t: VerdictInput): Verdict {
   if (bait(name) || bait(symbol)) {
     flag("Its name is a link: a common trick to empty wallets.", "The name sends you to a website or tells you to claim something");
   }
-  if (t.coingecko.state === "data" && t.coingecko.isHoneypot === true) {
+  const hp = t.coingecko.state === "data" ? t.coingecko.isHoneypot : null;
+  // some answers carry the flag as text ("true", "yes")
+  if (hp === true || (typeof hp === "string" && /^\s*(true|yes)\s*$/i.test(hp))) {
     flag("CoinGecko flags it as a honeypot: you can buy it but not sell it.", "CoinGecko flags it as a honeypot");
   }
   if (scam.length > 0) return { status: "scam", line, reasons: scam };
