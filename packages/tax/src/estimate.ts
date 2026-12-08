@@ -248,6 +248,8 @@ function limitsReason(input: object): string | null {
     if (!Array.isArray(v) && (Object.hasOwn(v, "toString") || Object.hasOwn(v, "valueOf"))) {
       return `${path} has a "toString" or "valueOf" field, which is not part of the documented structure.`;
     }
+    // A list's length, not its filled slots: a sparse list would still be walked index by index later.
+    if (Array.isArray(v) && v.length > MAX_VALUES) return `The input holds more than ${MAX_VALUES} values, which is too large.`;
     const keys = Object.keys(v);
     if (keys.length > MAX_VALUES) return `The input holds more than ${MAX_VALUES} values, which is too large.`;
     for (const k of keys) {
@@ -368,7 +370,8 @@ function estimateChecked(input: EstimateInput, rulesOverride?: R): EstimateResul
   if (asOfUs < periodStart) {
     return refuse([`asOf (${input.asOf}) is before ${input.taxYear} begins, so the tax year has not started.`]);
   }
-  const staleHours = input.staleAfterHours ?? DEFAULT_STALE_HOURS;
+  // Only a missing value takes the default: null or any other non-number is refused.
+  const staleHours = input.staleAfterHours === undefined ? DEFAULT_STALE_HOURS : input.staleAfterHours;
   if (typeof staleHours !== "number" || !Number.isFinite(staleHours) || staleHours <= 0 || staleHours > MAX_STALE_HOURS) {
     return refuse([`staleAfterHours must be more than 0 and at most ${MAX_STALE_HOURS} hours, got ${String(input.staleAfterHours)}.`]);
   }
@@ -439,6 +442,26 @@ function estimateChecked(input: EstimateInput, rulesOverride?: R): EstimateResul
       }
     }
   }
+
+  // The one instant every account's history is proven complete up to: the end of the year once every account is
+  // synced past it, else the oldest sync (never before the year starts). Income is counted up to it and no further,
+  // so the estimate is one consistent snapshot, and the result says where it ends.
+  const yearStartRaw = `${input.taxYear}-01-01T00:00:00${rules.timezoneOffset}`;
+  let until = periodEnd;
+  let untilRaw = `${input.taxYear + 1}-01-01T00:00:00${rules.timezoneOffset}`;
+  for (const a of input.accounts) {
+    const synced = us(a.lastSyncedAt);
+    if (synced < until) {
+      until = synced;
+      untilRaw = a.lastSyncedAt;
+    }
+  }
+  if (until < periodStart) {
+    until = periodStart;
+    untilRaw = yearStartRaw;
+  }
+  const wholeYear = until === periodEnd;
+  let notYetCounted = 0;
 
   // Income entries.
   type Parsed = { e: (typeof input.entries)[number]; amt: Dec; rate: Dec };
@@ -516,6 +539,11 @@ function estimateChecked(input: EstimateInput, rulesOverride?: R): EstimateResul
       reasons.push(`Entry ${e.id} is dated ${e.occurredAt}, after ${input.asOf}.`);
       continue;
     }
+    // After the snapshot: another account's history is not proven up to here yet. Counted in the cutoff note.
+    if (occurred > until) {
+      notYetCounted++;
+      continue;
+    }
     // Absent means null or missing. Any other value is a malformed quote, reported as such below.
     if (e.fx.statutory === null || e.fx.statutory === undefined) {
       reasons.push(`Entry ${e.id} (${e.txHash}) has no official naira rate for its date.`);
@@ -572,7 +600,7 @@ function estimateChecked(input: EstimateInput, rulesOverride?: R): EstimateResul
     if (extra.length > 0) reasons.push(`Income scope has unknown field(s): ${extra.join(", ")}.`);
     // Optional; blank counts as no note. Anything else that is not text is refused, never replaced.
     const note = scope.otherIncomeNote;
-    if (note !== undefined && (typeof note !== "string" || note.trim().length > MAX_NOTE_LEN)) {
+    if (note !== undefined && (typeof note !== "string" || [...note.trim()].length > MAX_NOTE_LEN)) {
       reasons.push(`The note on income from elsewhere must be text of at most ${MAX_NOTE_LEN} characters.`);
     }
     try {
@@ -737,23 +765,12 @@ function estimateChecked(input: EstimateInput, rulesOverride?: R): EstimateResul
     usedSources.push(toSource(n));
   }
 
-  // What the history covers. In an open year that is up to the oldest sync, and the result says so.
-  const yearStartRaw = `${input.taxYear}-01-01T00:00:00${rules.timezoneOffset}`;
-  let until = periodEnd;
-  let untilRaw = `${input.taxYear + 1}-01-01T00:00:00${rules.timezoneOffset}`;
-  for (const a of input.accounts) {
-    const synced = us(a.lastSyncedAt);
-    if (synced < until) {
-      until = synced;
-      untilRaw = a.lastSyncedAt;
-    }
-  }
-  const wholeYear = until === periodEnd;
   if (!wholeYear) {
+    const later = notYetCounted === 0 ? "" : ` ${notYetCounted} later ${notYetCounted === 1 ? "payment is" : "payments are"} not included yet.`;
     informational.push({
       kind: "history_cutoff",
       id: "history_cutoff",
-      message: `This estimate counts income up to ${untilRaw}, when your accounts were last synced. Income after that is not included yet.`,
+      message: `This estimate counts income up to ${untilRaw}, the oldest of your accounts' last syncs, so every account's history is complete up to then. Income after that is not counted yet.${later}`,
     });
   }
 
@@ -796,6 +813,7 @@ export function stampDutyNotice(rules: R): StampDutyNotice {
     for (const f of ["id", "citation", "url", "notice"] as const) {
       if (!nonEmpty(sd[f])) return refused(`the stamp duty rule has no ${f}`);
     }
+    if (!/^https:\/\/\S+$/.test(sd.url)) return refused("the stamp duty rule's source is not an https link");
     if (!CONFIDENCES.includes(sd.confidence)) return refused("the stamp duty rule has no valid confidence");
     if (sd.borneBy !== "transferee" && sd.borneBy !== "transferor") return refused("the stamp duty rule does not say who bears the duty");
     if (!sd.notice.includes("{ratePct}")) return refused("the stamp duty notice has no place for the rate");

@@ -132,6 +132,13 @@ describe("F4 the result says what history it covers", () => {
     const after = inc("b", { occurredAt: "2026-12-01T07:00:00Z", fx: { statutory: cbn("1500", "2026-12-01"), economic: null } });
     expect(why(estimate(input([after], { accounts: [later, acct] })))).toContain("after account");
   });
+  it("income on a later-synced account after the oldest sync waits for the next snapshot, and the note counts it", () => {
+    const later = { ...acct, id: "a2", label: "Second", lastSyncedAt: "2026-12-01T09:00:00Z" };
+    const e = inc("b", { accountId: "a2", occurredAt: "2026-12-01T08:00:00Z", fx: { statutory: cbn("1500", "2026-12-01", { retrievedAt: "2026-12-01T08:30:00Z" }), economic: null } });
+    const r = ok(estimate(input([inc("a"), e], { accounts: [acct, later] })));
+    expect(r.incomeLines.map((l) => l.entryId)).toEqual(["a"]);
+    expect(r.informational.find((n) => n.kind === "history_cutoff")?.message).toContain("1 later payment is not included yet.");
+  });
   it("a closed year synced past its end covers the whole year", () => {
     const synced = { ...acct, lastSyncedAt: "2027-01-02T06:00:00Z" };
     const r = ok(estimate(input([inc("a")], { asOf: "2027-01-02T12:00:00Z", accounts: [synced] })));
