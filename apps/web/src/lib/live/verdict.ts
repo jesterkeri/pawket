@@ -1,3 +1,4 @@
+import { CONFUSABLES } from "./confusables";
 import { LATIN_MARKED } from "./latin-lookalikes";
 import { CC_TLDS, IDN_ASCII_TLDS, IDN_TLDS, WEB_TLDS } from "./tlds";
 import type { TokenStatus } from "@/lib/mock";
@@ -83,7 +84,7 @@ export type Verdict = { status: TokenStatus; line: string; reasons: string[] };
 const active = (a: string | null | undefined) => typeof a === "string" && a !== "no";
 const renounced = (a: string | null | undefined) => a === null || a === "no";
 /** Characters that look like Latin letters in token names (Cyrillic, Greek, Cherokee, small
- *  capitals, stroked letters, signs and digits). Anything else non-Latin is dropped by the skeleton,
+ *  capitals, stroked letters, signs and digits), then Unicode's confusables and Latin marked letters. Anything else non-Latin is dropped by the skeleton,
  *  and a name with any such character can never look safe (see `unusual`). */
 const LOOKALIKE: Record<string, string> = {
   "А": "A", "а": "A", "Α": "A", "α": "A", "ᴀ": "A", "4": "A",
@@ -118,7 +119,9 @@ for (const start of [0x1f150, 0x1f170, 0x1f1e6]) {
 Object.assign(LOOKALIKE, { "Ⲧ": "T", "ⲧ": "T", "Դ": "D", "ᗞ": "D", "Ҫ": "C", "ҫ": "C", "⊂": "C", "§": "S", "¢": "C", "©": "C", "⊤": "T", "⟙": "T", "₵": "C", "₸": "T", "⋃": "U", "σ": "O", "ө": "O", "Ө": "O", "ո": "N", "ռ": "N", "Ɖ": "D", "𐐕": "C", "𐐽": "C" });
 // Canadian syllabics drawn like Latin capitals (ᑌᔕᗪᑕ reads USDC)
 Object.assign(LOOKALIKE, { "ᔕ": "S", "ᗪ": "D", "ᑕ": "C", "ᑎ": "N", "ᗩ": "A", "ᕼ": "H", "ᖇ": "R", "ᗷ": "B", "ᗰ": "M", "ᒪ": "L", "ᑭ": "P", "ᗯ": "W", "ᘔ": "Z", "ᓰ": "I" });
-// Latin letters with hooks, bars, strokes and tails (ɖ, ʂ, ʉ, ƈ), from their Unicode names; the table above wins.
+// Unicode's own look-alikes (confusables.ts: ʋ is u, ∣ is l, ֆ is $); the tables above win.
+for (const [c, l] of CONFUSABLES.match(/../gu)!.map((p) => [...p])) LOOKALIKE[c!] ??= l!;
+// Latin letters with hooks, bars, strokes and tails (ɖ, ʂ, ʉ, ƈ), from their Unicode names; the tables above win.
 for (const [c, l] of LATIN_MARKED.match(/../gu)!.map((p) => [...p])) LOOKALIKE[c!] ??= l!;
 /** A non-ASCII character's Latin look-alike, also through its capital form (Cherokee small ꮯ is capital Ꮯ). */
 const look = (c: string): string | undefined => {
@@ -222,41 +225,55 @@ const claimsIn = (w: string[], brands: string[]) => {
   };
   return brands.map(IL).some((b) => w.some((x, i) => x.includes(b) || spelled(i, b) || glued(i, b).includes(b)));
 };
-/** A look-alike the table does not know is still a letter standing where a Latin one should be. Each word with
- *  such a letter is read with it as "?", and claims the brand if some stretch of it matches the brand with at most a
- *  quarter of its letters "?" (one of USDC's four), and the word has a Latin-script letter or mixes scripts
- *  ("UടDC" is U?DC, "ʉʂɖ?" is USD?). Only within one word, so other scripts' names are not misread across words. A
+/** A look-alike the table does not know is still a letter standing where a Latin one should be, and so is another
+ *  script's look-alike of a different letter (ყ is y). Each word with such a letter is read with it as wild, and claims
+ *  the brand if some stretch of it matches the brand with at most a quarter of its letters wild (one of USDC's four),
+ *  and the word has a Latin-script letter or mixes scripts ("USყC" is USyC, "ʉʂɖЖ" is USD?). Only within one word, so other scripts' names are not misread across words. A
  *  word wholly in one other script ("Հայաստան", Armenia) is that script's word, and two wildcards are too many
  *  (迷你SD卡 and 서울DC are names, not claims). Skeletons: Latin-script letters as capitals, other scripts'
  *  look-alikes as small letters, unknown letters as "?". */
 const skeletonOf = (word: string) => {
   const scripts = new Set<number>();
-  const skeleton = [...word]
-    .map((c) => {
-      if (/^[A-Za-z]$/.test(c)) return c.toUpperCase().replace("L", "I");
-      // a letter, or a numeral drawn like one (the ideographic zero 〇); ASCII digits are the look-alikes they map to
-      const letter = /\p{L}/u.test(c) || (c > "\x7f" && /\p{N}/u.test(c));
-      const s = scriptOf(c);
-      if (letter || s >= 0) scripts.add(s);
-      const f = look(c);
-      if (f && /^[A-Za-z]$/.test(f)) return s === 0 ? f.toUpperCase().replace("L", "I") : f.toLowerCase().replace("l", "i");
-      return letter ? "?" : "";
-    })
-    .join("");
+  let skeleton = "";
+  let soft = "";
+  for (const c of word) {
+    if (c < "\x80") {
+      if (/[A-Za-z]/.test(c)) {
+        skeleton += c.toUpperCase().replace("L", "I");
+        soft += " ";
+        continue;
+      }
+    }
+    // a letter, or a numeral drawn like one (the ideographic zero 〇); ASCII digits are the look-alikes they map to
+    const isLetter = /\p{L}/u.test(c);
+    const letter = isLetter || (c > "\x7f" && /\p{N}/u.test(c));
+    const s = scriptOf(c);
+    if (letter || s >= 0) scripts.add(s);
+    const f = look(c);
+    if (f && /^[A-Za-z]$/.test(f)) {
+      skeleton += s === 0 ? f.toUpperCase().replace("L", "I") : f.toLowerCase().replace("l", "i");
+      // another script's letter may stand for a different one (ყ for D); a digit or sign only for its own (1 is I)
+      soft += s !== 0 && isLetter ? "*" : " ";
+    } else if (letter) {
+      skeleton += "?";
+      soft += "*";
+    }
+  }
   // letters from two or more scripts in one word is itself a disguise (ՍЅԀⲦ), even with no Latin letter
-  return { skeleton, scripts, mixed: scripts.size > 1 };
+  return { skeleton, soft, scripts, mixed: scripts.size > 1 };
 };
+type Skeleton = { skeleton: string; soft: string; mixed: boolean };
+/** A skeleton with a letter that can stand for another: unknown ("?") or another script's letter. */
+const wildable = (w: Skeleton) => w.soft.includes("*");
 const wordSkeletons = perVerdict((text: string) => plain(text).split(/\s+/).map(skeletonOf));
 const stretchSkeletons = perVerdict((text: string) => plain(text).split(/[^\p{L}\p{N}]+|[0-9]+/u).map(skeletonOf));
 const wildClaim = (text: string, brands: string[]) => {
   const words = wordSkeletons(text);
   // A full name (USDCOIN, TETHERUSD) is two words ("USD Cσin"), so for those the words are also read joined.
-  const joined = words.map((w) => w.skeleton).join("");
-  const joinedMixed = new Set(words.flatMap((w) => [...w.scripts])).size > 1;
+  const joined = { skeleton: words.map((w) => w.skeleton).join(""), soft: words.map((w) => w.soft).join(""), mixed: new Set(words.flatMap((w) => [...w.scripts])).size > 1 };
   const fullNames = brands.map(IL).filter((b) => b.length > 4);
   return (
-    words.filter((w) => w.skeleton.includes("?")).some((w) => matchesWild(w.skeleton, brands.map(IL), w.mixed)) ||
-    (joined.includes("?") && matchesWild(joined, fullNames, joinedMixed))
+    words.filter(wildable).some((w) => matchesWild(w, brands.map(IL))) || (wildable(joined) && matchesWild(joined, fullNames))
   );
 };
 /** Scripts that have letters drawn like Latin ones, by index (0 is Latin itself); -1 for any other (a letter of
@@ -266,9 +283,9 @@ const LOOKALIKE_SCRIPTS = ["Latin", "Greek", "Cyrillic", "Armenian", "Coptic", "
 );
 const scriptOf = (c: string) => scriptSeen.get(c) ?? remember(scriptSeen, c, LOOKALIKE_SCRIPTS.findIndex((r) => r.test(c)));
 const scriptSeen = new Map<string, number>();
-/** Some stretch of skeleton `w` matches a brand, with at most a quarter of its letters "?" and either one a
- *  Latin-script capital or the word mixing scripts. */
-const matchesWild = (w: string, brands: string[], mixed: boolean, atStart = false) =>
+/** Some stretch of skeleton `w` matches a brand, with at most a quarter of its letters wild (unknown, or another
+ *  script's letter that is not the brand's) and either one a Latin-script capital or the word mixing scripts. */
+const matchesWild = ({ skeleton: w, soft, mixed }: Skeleton, brands: string[], atStart = false) =>
       brands.some((b) => {
         for (let i = 0; i + b.length <= w.length && (i === 0 || !atStart); i++) {
           let wild = 0;
@@ -276,9 +293,10 @@ const matchesWild = (w: string, brands: string[], mixed: boolean, atStart = fals
           let k = 0;
           for (; k < b.length; k++) {
             const c = w[i + k]!;
-            if (c === "?") wild++;
-            else if (c.toUpperCase() !== b[k]) break;
-            else if (c === b[k]) latin++;
+            // an unknown letter, or another script's look-alike of a different letter (ყ is y, standing for D)
+            if ((c === "?" ? c : c.toUpperCase()) !== b[k]) {
+              if (soft[i + k] !== "*" || ++wild * 4 > b.length) break;
+            } else if (c === b[k]) latin++;
           }
           // at most a quarter wild (one of USDC's four): 迷你SD卡 or 서울DC would need two, and are names, not claims
           if (k === b.length && wild * 4 <= b.length && (latin > 0 || mixed)) return true;
@@ -296,7 +314,7 @@ const baitIn = (text: string) =>
   ) ||
   // A look-alike the table does not know ("ΛIRDROP", "ClΛim"), read as in wildClaim, in each stretch between
   // separators and ASCII digits (as letterWords splits it).
-  stretchSkeletons(text).some((w) => w.skeleton.includes("?") && (matchesWild(w.skeleton, [IL("AIRDROP")], w.mixed) || matchesWild(w.skeleton, [IL("CLAIM")], w.mixed, true)));
+  stretchSkeletons(text).some((w) => wildable(w) && (matchesWild(w, [IL("AIRDROP")]) || matchesWild(w, [IL("CLAIM")], true)));
 /** Top-level domains: every real one, country and generic, in any script (tlds.ts). A dotted name
  *  ending in anything else ("Mr.Pepe", "Dr.Doge") is a name, not an address, and gets no caution.
  *  A top-level domain where the address ends: an ASCII one may run straight into text of another script ("pepe.com免费",
@@ -308,7 +326,7 @@ const TLD_END = `(?:(?:${[CC_TLDS, WEB_TLDS, IDN_ASCII_TLDS].join(" ").split(" "
  *  a name ("Mr.Dog", "Dr.Cat") is not a label, though .dog and .cat are real domains. The titles are a fixed list of
  *  common ones (people, ranks, places such as Mt. and Ft.): a rarer one still gets the neutral website caution. A title
  *  before a common web domain (ft.com, rt.com) is an address, not a title. Emoji skin tones count as part of a label. */
-const LABEL = "(?<![\\p{L}\\p{N}\\p{So}-])(?!(?:mrs?|ms|mx|dr|st|jr|sr|prof|capt|rev|sgt|gen|col|lt|fr|hon|gov|pres|sen|rep|maj|adm|cmdr|det|sir|mme|mlle|herr|frau|pvt|pfc|cpl|cpt|spc|ens|insp|supt|mstr|esq|rt|ft|mt|bro|sis|mgr|dir|ceo)\\.(?!(?:com|net|org|io|co|xyz|app|gg|fun|info|ai|tv|us|uk|ru|cn|de|fr)(?![\\p{L}\\p{N}])))[\\p{L}\\p{N}\\p{So}\\u{1F3FB}-\\u{1F3FF}-]+";
+const LABEL = "(?<![\\p{L}\\p{N}\\p{So}-])(?!(?:mrs?|ms|mx|dr|st|jr|sr|prof|capt|rev|sgt|gen|col|lt|fr|hon|gov|pres|sen|rep|maj|adm|cmdr|det|sir|mme|mlle|herr|frau|pvt|pfc|cpl|cpt|spc|ens|insp|supt|mstr|esq|rt|ft|mt|bro|sis|mgr|dir|ceo)\\.(?!(?:com|net|org|io|co|xyz|app|gg|fun|info|tv|us|uk|ru|cn|de|fr)(?![\\p{L}\\p{N}])))[\\p{L}\\p{N}\\p{So}\\u{1F3FB}-\\u{1F3FF}-]+";
 /** Anything shaped like a web address: a scheme (http:, or any "name://", such as ipfs:// or wss://), www, a path after a domain ("t.co/x", "bit.ly/x"),
  *  t.me, or a bare domain with a web top-level domain ("sol.fun"). */
 const LINK = new RegExp(`https?:|(?<![\\p{L}\\p{N}])[a-z][a-z0-9+.-]*:\\/\\/|www\\.|(?<![\\p{L}\\p{N}])t\\.me(?![\\p{L}\\p{N}])|${LABEL}\\.[a-z]{2,}\\/|${LABEL}\\.${TLD_END}`, "u");
