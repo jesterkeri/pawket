@@ -39,8 +39,9 @@ export const TETHER_USDT_MINT: Partial<Record<Network, string>> = {
 export const MIN_LIQUIDITY_USD = 10_000;
 
 export type CoinGeckoView =
-  /** skipped: never asked, because the wallet had more tokens than one check can look up */
-  | { state: "no-data"; why: "not-covered" | "not-found" | "error" | "skipped" }
+  /** skipped: never asked, because the wallet had more tokens than one check can look up; slow: never asked, because
+   *  CoinGecko's earlier answers used up the time one check has */
+  | { state: "no-data"; why: "not-covered" | "not-found" | "error" | "skipped" | "slow" }
   | {
       state: "data";
       coinId: string | null;
@@ -192,6 +193,17 @@ const letterWords = perVerdict((s: string) =>
  *  others. */
 const signWords = perVerdict((s: string) =>
   [...plain(s)].map((c) => (/\p{L}/u.test(c) ? fold(c) : " ")).join("").toUpperCase().split(/[^A-Z]+/).map((w) => w.replace(/L/g, "I")).filter(Boolean));
+/** A right-to-left letter and the other letters beside it are drawn apart, so they are read as two words ("اCLAIM"). */
+const RTL_BESIDE = /([\p{Script=Hebrew}\p{Script=Arabic}\p{Script=Syriac}\p{Script=Thaana}\p{Script=Nko}])(?=[^\s\p{Script=Hebrew}\p{Script=Arabic}\p{Script=Syriac}\p{Script=Thaana}\p{Script=Nko}])|([^\s\p{Script=Hebrew}\p{Script=Arabic}\p{Script=Syriac}\p{Script=Thaana}\p{Script=Nko}])(?=[\p{Script=Hebrew}\p{Script=Arabic}\p{Script=Syriac}\p{Script=Thaana}\p{Script=Nko}])/gu;
+/** The fourth reading: each word without the signs and digits before its first letter ("$Cl4im", "10Cl4im") or the
+ *  sentence marks after its end ("U S D 7!"), the rest read as the letters they imitate, and right-to-left letters
+ *  apart from the letters beside them. */
+const trimWords = perVerdict((s: string) =>
+  // split before plain(), which reads an Arabic presentation form (ﺍ) as the Latin letter it imitates
+  plain(s.replace(RTL_BESIDE, "$1$2 "))
+    .split(/\s+/)
+    .map((w) => fold(w.replace(/[!?.,;:]+$/, "").replace(/^[^\p{L}]+(?=\p{L})/u, "")).toUpperCase().replace(/[^A-Z]/g, "").replace(/L/g, "I"))
+    .filter(Boolean));
 /** Whole words from i on, joined until at least n letters long. Bounded by n, so a long name costs linear time. */
 const joinFrom = (w: string[], i: number, n: number) => {
   let s = "";
@@ -201,9 +213,9 @@ const joinFrom = (w: string[], i: number, n: number) => {
 /** True when a name claims `brand`: inside one word ("USDC_v2"), or spelled exactly by whole words ("Official U S D C",
  *  "USD Coin"). A word that only starts the same way does not count ("USD Treasury" is not USDT). */
 const claims = (text: string, brands: string[]) =>
-  // Read three ways: with signs and digits as the letters they imitate ("U$DC", "Cl@im"), with ASCII ones as separators
-  // ("U|S|D|C"), and with every sign as a separator ("U§S§D§C").
-  [words(text), letterWords(text), signWords(text)].some((w) => claimsIn(w, brands)) || wildClaim(text, brands);
+  // Read four ways: with signs and digits as the letters they imitate ("U$DC", "Cl@im"), with ASCII ones as separators
+  // ("U|S|D|C"), with every sign as a separator ("U§S§D§C"), and with each word's leading signs dropped (trimWords).
+  [words(text), letterWords(text), signWords(text), trimWords(text)].some((w) => claimsIn(w, brands)) || wildClaim(text, brands);
 const claimsIn = (w: string[], brands: string[]) => {
   // A word followed by single letters reads as one ("xU S D C", "TheUSD C"); a word of two letters or more does not
   // ("MUSD Token", "Focus DT", "Bonus DC", "USD to the Moon"). Only as many letters as the brand is long can matter, which
@@ -310,7 +322,7 @@ const matchesWild = ({ skeleton: w, soft, mixed }: Skeleton, brands: string[], a
 const camel = (s: string) => s.replace(/(\p{Ll})(\p{Lu})/gu, "$1 $2");
 const bait = (text: string) => baitIn(text) || (camel(text) !== text && baitIn(camel(text)));
 const baitIn = (text: string) =>
-  [words(text), letterWords(text), signWords(text)].some((w) =>
+  [words(text), letterWords(text), signWords(text), trimWords(text)].some((w) =>
     // An airdrop anywhere inside one word ("FreeAirdrop"); a claim only at a word's start ("Reclaim" is a word).
     w.some((x, i) => x.includes(IL("AIRDROP")) || ["CLAIM", "AIRDROP"].map(IL).some((b) => joinFrom(w, i, b.length).startsWith(b))),
   ) ||
@@ -594,6 +606,10 @@ export function tokenVerdict(t: VerdictInput): Verdict {
   if (hp === true || (typeof hp === "string" && /^\s*(true|yes)\s*$/i.test(hp))) {
     flag("CoinGecko flags it as a honeypot: you can buy it but not sell it.", "CoinGecko flags it as a honeypot");
   }
+  // A name or symbol longer than the checks read keeps its middle unread, where a claim could hide: that alone is a sign.
+  if ((t.claimedName ?? "").length > 2 * MAX_NAME_CHECK || (t.claimedSymbol ?? "").length > 2 * MAX_NAME_CHECK) {
+    flag("Its name is too long to check: a common way to hide a scam.", "Its name is too long for us to read all of it, so it could hide a claim");
+  }
   if (scam.length > 0) return { status: "scam", line, reasons: scam };
 
   const cg = t.coingecko;
@@ -607,6 +623,8 @@ export function tokenVerdict(t: VerdictInput): Verdict {
           ? "We couldn’t reach CoinGecko, so this token is unchecked"
           : cg.why === "skipped"
             ? "Too many tokens to check them all, so this one was skipped"
+            : cg.why === "slow"
+              ? "CoinGecko was slow to answer, so we stopped before checking this one"
           : "No CoinGecko listing",
     );
   } else if (cg.liquidityUsd === "unread") {
