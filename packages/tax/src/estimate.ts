@@ -62,8 +62,12 @@ const toSource = (r: { id: string; citation: string; url: string; confidence: So
   confidence: r.confidence,
 });
 
+/** Most reasons a refusal lists; past it, one line says how many more there are. */
+const MAX_REASONS = 50;
+
 function refuse(reasons: string[]): EstimateResult {
-  return { status: "refused", reasons, disclaimer: DISCLAIMER };
+  const shown = reasons.length > MAX_REASONS ? [...reasons.slice(0, MAX_REASONS), `And ${reasons.length - MAX_REASONS} more problems like these.`] : reasons;
+  return { status: "refused", reasons: shown, disclaimer: DISCLAIMER };
 }
 
 const INSTANT_RE = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2})(?:\.(\d+))?)?(Z|[+-]\d{2}:\d{2})$/;
@@ -113,7 +117,8 @@ function us(iso: string): number {
 function validDate(d: unknown): d is string {
   if (typeof d !== "string") return false;
   const m = DATE_RE.exec(d);
-  return !!m && validYmd(Number(m[1]), Number(m[2]), Number(m[3]));
+  // The same years as instants, so a date's start can always be compared exactly.
+  return !!m && Number(m[1]) >= MIN_YEAR && Number(m[1]) <= MAX_YEAR && validYmd(Number(m[1]), Number(m[2]), Number(m[3]));
 }
 
 /** A finite positive number as the exact decimal JavaScript prints for it ("2.3", "2e-7"), as num / den. */
@@ -158,7 +163,7 @@ function checkQuoteShape(e: LedgerEntry, q: Quote, label: string, asOfUs: number
   }
   try {
     if (parseDec(q.ngnPerUnit).scale > MAX_RATE_DP) {
-      return `${who} rate has more than ${MAX_RATE_DP} decimal places.`;
+      return `${who} has more than ${MAX_RATE_DP} decimal places.`;
     }
   } catch {
     // An unparseable rate is reported by the caller.
@@ -376,6 +381,9 @@ function estimateChecked(input: EstimateInput, rulesOverride?: R): EstimateResul
 
   const periodStart = us(`${input.taxYear}-01-01T00:00:00${rules.timezoneOffset}`);
   const periodEnd = us(`${input.taxYear + 1}-01-01T00:00:00${rules.timezoneOffset}`);
+  if (Number.isNaN(periodStart) || Number.isNaN(periodEnd)) {
+    return refuse([`The tax year ${input.taxYear} is outside the years an estimate can cover.`]);
+  }
   if (asOfUs < periodStart) {
     return refuse([`asOf (${input.asOf}) is before ${input.taxYear} begins, so the tax year has not started.`]);
   }
@@ -465,7 +473,9 @@ function estimateChecked(input: EstimateInput, rulesOverride?: R): EstimateResul
       untilRaw = a.lastSyncedAt;
     }
   }
-  if (until < periodStart) {
+  // An account last synced before the year began proves nothing about the year, not even its first instant.
+  const nothingProven = until < periodStart;
+  if (nothingProven) {
     until = periodStart;
     untilRaw = yearStartRaw;
   }
@@ -549,7 +559,7 @@ function estimateChecked(input: EstimateInput, rulesOverride?: R): EstimateResul
       continue;
     }
     // After the snapshot: another account's history is not proven up to here yet. Counted in the cutoff note.
-    if (occurred > until) {
+    if (occurred > until || nothingProven) {
       notYetCounted++;
       continue;
     }
@@ -779,7 +789,9 @@ function estimateChecked(input: EstimateInput, rulesOverride?: R): EstimateResul
     informational.push({
       kind: "history_cutoff",
       id: "history_cutoff",
-      message: `This estimate counts income up to ${untilRaw}, the oldest of your accounts' last syncs, so every account's history is complete up to then. Income after that is not counted yet.${later}`,
+      message: nothingProven
+        ? `This estimate counts no income yet: at least one of your accounts was last synced before ${input.taxYear} began. Sync it to include this year's income.${later}`
+        : `This estimate counts income up to ${untilRaw}, the oldest of your accounts' last syncs, so every account's history is complete up to then. Income after that is not counted yet.${later}`,
     });
   }
 

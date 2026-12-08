@@ -251,3 +251,25 @@ describe("instants stay exact", () => {
     expect(why(estimate(input([], { accounts: [{ ...acct, gaps }] })))).toContain("more than 1000 gaps");
   });
 });
+
+describe("tax r2 pass 3 follow-ups", () => {
+  it("a refusal lists at most 50 reasons and says how many more", () => {
+    const bad = Array.from({ length: 120 }, (_, i) => inc(`e${i}`, { asset: "" }));
+    const r = estimate(input(bad));
+    if (r.status !== "refused") throw new Error("expected a refusal");
+    expect(r.reasons).toHaveLength(51);
+    expect(r.reasons[50]).toBe("And 70 more problems like these.");
+  });
+  it("a tax year whose end cannot be compared exactly is refused, even with rules supplied", () => {
+    const rules = structuredClone(getRules("NG", 2026)) as unknown as Rules;
+    expect(why(estimate(input([], { taxYear: 2199, asOf: "2199-06-01T00:00:00Z" }), { ...rules, year: 2199 }))).toContain("outside the years");
+  });
+  it("an account synced before the year began means no income is counted, and the note says why", () => {
+    const old = { ...acct, id: "a0", label: "Old", lastSyncedAt: "2025-12-31T23:00:00+01:00" };
+    const fresh = { ...acct, lastSyncedAt: "2026-01-01T00:20:00+01:00" };
+    const e = inc("a", { occurredAt: "2026-01-01T00:10:00+01:00", fx: { statutory: cbn("1500", "2026-01-01", { retrievedAt: "2026-01-01T00:15:00+01:00" }), economic: null } });
+    const r = ok(estimate(input([e], { asOf: "2026-01-01T00:30:00+01:00", accounts: [old, fresh] })));
+    expect(r.grossIncomeNgn).toBe("0.00");
+    expect(r.informational.find((n) => n.kind === "history_cutoff")?.message).toContain("counts no income yet");
+  });
+});
