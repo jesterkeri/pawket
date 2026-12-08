@@ -378,10 +378,10 @@ function estimateChecked(input: EstimateInput, rulesOverride?: R): EstimateResul
   const shape = shapeReasons(input);
   if (shape.length > 0) return refuse(shape);
   if (typeof input.taxYear !== "number" || !Number.isInteger(input.taxYear)) {
-    return refuse([`taxYear must be a whole number, got ${JSON.stringify(input.taxYear)}.`]);
+    return refuse([`taxYear must be a whole number, got ${shown(input.taxYear)}.`]);
   }
   if (typeof input.country !== "string") {
-    return refuse([`country must be a string, got ${JSON.stringify(input.country)}.`]);
+    return refuse([`country must be a string, got ${shown(input.country)}.`]);
   }
   const rules = rulesOverride ?? getRules(input.country, input.taxYear);
   if (!rules) {
@@ -398,6 +398,27 @@ function estimateChecked(input: EstimateInput, rulesOverride?: R): EstimateResul
     const id = isObject(badSource) && nonEmpty(badSource.id) ? ` ${JSON.stringify(badSource.id)}` : "";
     return refuse([`The tax rules could not be used: the rule${id} has no https source link, citation or valid confidence.`]);
   }
+  // The numbers the estimate computes with, and each band's id (it names the band's source), checked up front so a
+  // bad copy is refused for that reason rather than as unreadable input.
+  const isDec = (v: unknown) => {
+    try {
+      parseDec(v as string);
+      return true;
+    } catch {
+      return false;
+    }
+  };
+  const pitBands: unknown = rules.pit.bands;
+  const badNumber = !Array.isArray(pitBands)
+    ? "the income tax bands"
+    : pitBands.some((b) => !isObject(b) || !nonEmpty(b.id) || !isDec(b.from) || (b.to !== null && !isDec(b.to)) || !isDec(b.rate))
+      ? "an income tax band"
+      : !isDec(rules.rentRelief.rate) || !isDec(rules.rentRelief.capNgn)
+        ? "rent relief"
+        : !isDec(rules.stampDuty.rate)
+          ? "stamp duty"
+          : null;
+  if (badNumber) return refuse([`The tax rules could not be used: ${badNumber} has a missing id or a number that is not a valid decimal.`]);
 
   const reasons: string[] = [];
   const asOfUs = us(input.asOf);
