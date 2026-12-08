@@ -1,5 +1,5 @@
 import { LATIN_MARKED } from "./latin-lookalikes";
-import { IDN_TLDS, WEB_TLDS } from "./tlds";
+import { CC_TLDS, IDN_TLDS, WEB_TLDS } from "./tlds";
 import type { TokenStatus } from "@/lib/mock";
 
 // The verdict rules for one token, as a pure function. No network, no clock.
@@ -114,7 +114,9 @@ const LOOKALIKE: Record<string, string> = {
 for (const start of [0x1f150, 0x1f170, 0x1f1e6]) {
   for (let i = 0; i < 26; i++) LOOKALIKE[String.fromCodePoint(start + i)] = String.fromCharCode(65 + i);
 }
-Object.assign(LOOKALIKE, { "¢": "C", "©": "C", "⊤": "T", "⟙": "T", "₵": "C", "₸": "T" });
+Object.assign(LOOKALIKE, { "¢": "C", "©": "C", "⊤": "T", "⟙": "T", "₵": "C", "₸": "T", "⋃": "U", "σ": "O", "ө": "O", "Ө": "O", "ո": "N", "ռ": "N" });
+// Canadian syllabics drawn like Latin capitals (ᑌᔕᗪᑕ reads USDC)
+Object.assign(LOOKALIKE, { "ᔕ": "S", "ᗪ": "D", "ᑕ": "C", "ᑎ": "N", "ᗩ": "A", "ᕼ": "H", "ᖇ": "R", "ᗷ": "B", "ᗰ": "M", "ᒪ": "L", "ᑭ": "P", "ᗯ": "W", "ᘔ": "Z", "ᓰ": "I" });
 // Latin letters with hooks, bars, strokes and tails (ɖ, ʂ, ʉ, ƈ), from their Unicode names; the table above wins.
 for (const [c, l] of LATIN_MARKED.match(/../gu)!.map((p) => [...p])) LOOKALIKE[c!] ??= l!;
 /** A non-ASCII character's Latin look-alike, also through its capital form (Cherokee small ꮯ is capital Ꮯ). */
@@ -182,8 +184,8 @@ const claims = (text: string, brands: string[]) => {
  *  such a letter is read with it as "?", and claims the brand if some stretch of it matches the brand with at
  *  most half its letters "?" ("սsdc" is ?SDC, "ɄSDƇ" is ?SD?). Only within one word, so other scripts' names
  *  are not misread across words. */
-const wildClaim = (text: string, brands: string[]) =>
-  plain(text)
+const wildClaim = (text: string, brands: string[]) => {
+  const skeletons = plain(text)
     .split(/\s+/)
     .map((word) =>
       [...word]
@@ -193,10 +195,17 @@ const wildClaim = (text: string, brands: string[]) =>
           return /\p{L}/u.test(c) ? "?" : "";
         })
         .join(""),
-    )
-    .filter((w) => w.includes("?"))
-    .some((w) =>
-      brands.map(IL).some((b) => {
+    );
+  // A full name (USDCOIN, TETHERUSD) is two words ("USD Cσin"), so for those the words are also read joined.
+  const joined = skeletons.join("");
+  const fullNames = brands.map(IL).filter((b) => b.length > 4);
+  return (
+    skeletons.filter((w) => w.includes("?")).some((w) => matchesWild(w, brands.map(IL))) || (joined.includes("?") && matchesWild(joined, fullNames))
+  );
+};
+/** Some stretch of `w` matches a brand, with at most half its letters "?". */
+const matchesWild = (w: string, brands: string[]) =>
+      brands.some((b) => {
         for (let i = 0; i + b.length <= w.length; i++) {
           let wild = 0;
           let k = 0;
@@ -208,18 +217,17 @@ const wildClaim = (text: string, brands: string[]) =>
           if (k === b.length && wild * 2 <= b.length) return true;
         }
         return false;
-      }),
-    );
+      });
 /** A claim or airdrop call starting at a word, even spelled across words ("Claim", "CLAIM_NOW", "Airdrops", "C L A I M"). */
 const bait = (text: string) =>
   [words(text), letterWords(text)].some((w) => w.some((_, i) => ["CLAIM", "AIRDROP"].map(IL).some((b) => joinFrom(w, i, b.length).startsWith(b))));
-/** Top-level domains: every two-letter one (country codes) and every real generic one (tlds.ts). A dotted name
+/** Top-level domains: every real one, country and generic, in any script (tlds.ts). A dotted name
  *  ending in anything else ("Mr.Pepe", "Dr.Doge") is a name, not an address, and gets no caution. */
-const TLDS = `[a-z]{2}|${WEB_TLDS.split(" ").join("|")}|${IDN_TLDS.split(" ").join("|")}`;
+const TLDS = [CC_TLDS, WEB_TLDS, IDN_TLDS].join(" ").split(" ").join("|");
 /** A domain label: letters of any script, digits, symbols such as emoji, and hyphens, starting where no such
  *  character comes before it (so a search tries each label once, keeping long names linear). A title before
  *  a name ("Mr.Dog", "Dr.Cat") is not a label, though .dog and .cat are real domains. */
-const LABEL = "(?<![\\p{L}\\p{N}\\p{So}-])(?!(?:mrs?|ms|dr|st|jr|sr|prof)\\.)[\\p{L}\\p{N}\\p{So}-]+";
+const LABEL = "(?<![\\p{L}\\p{N}\\p{So}-])(?!(?:mrs?|ms|mx|dr|st|jr|sr|prof|capt|rev|sgt|gen|col|lt|fr|hon|gov|pres|sen|rep|maj|adm|cmdr|det|sir|mme|mlle|herr|frau)\\.)[\\p{L}\\p{N}\\p{So}-]+";
 /** Anything shaped like a web address: a scheme, www, a path after a domain ("t.co/x", "bit.ly/x"),
  *  t.me, or a bare domain with a web top-level domain ("sol.fun"). */
 const LINK = new RegExp(`https?:|www\\.|(?<![\\p{L}\\p{N}])t\\.me(?![\\p{L}\\p{N}])|${LABEL}\\.[a-z]{2,}\\/|${LABEL}\\.(?:${TLDS})(?![\\p{L}\\p{N}])`, "u");

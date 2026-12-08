@@ -1,5 +1,6 @@
 // Generated from the ICANN section of the Public Suffix List (publicsuffix.org), 8 Dec 2026: every
-// ASCII top-level domain of three or more letters (two-letter ones, country codes, are matched as [a-z]{2}),
+// ASCII top-level domain of three or more letters, in CC_TLDS every two-letter one (country codes; "brk.bx"
+// is a stock ticker, since .bx does not exist),
 // and in IDN_TLDS every one written in another script (.рф, .中国), as a browser shows it.
 // To refresh: take the top-level entries (no dot) between "BEGIN ICANN DOMAINS" and "END ICANN DOMAINS".
 // Regex metacharacters never occur in them.
@@ -111,3 +112,14 @@ export const IDN_TLDS =
   "書籍 机构 淡马锡 游戏 澳門 澳门 点看 移动 组织机构 网址 网店 网站 " +
   "网络 联通 臺灣 谷歌 购物 通販 集团 電訊盈科 飞利浦 食品 餐厅 香格里拉 " +
   "香港 닷넷 닷컴 삼성 한국";
+
+/** Space-separated, lower case. */
+export const CC_TLDS =
+  "ac ad ae af ag ai al am ao aq ar as at au aw ax az ba bb be bf bg bh bi bj bm bn bo br bs " +
+  "bt bv bw by bz ca cc cd cf cg ch ci cl cm cn co cr cu cv cw cx cy cz de dj dk dm do dz ec " +
+  "ee eg es et eu fi fj fm fo fr ga gb gd ge gf gg gh gi gl gm gn gp gq gr gs gt gu gw gy hk " +
+  "hm hn hr ht hu id ie il im in io iq ir is it je jo jp ke kg ki km kn kp kr kw ky kz la lb " +
+  "lc li lk lr ls lt lu lv ly ma mc md me mg mh mk ml mn mo mp mq mr ms mt mu mv mw mx my mz " +
+  "na nc ne nf ng ni nl no nr nu nz om pa pe pf ph pk pl pm pn pr ps pt pw py qa re ro rs ru " +
+  "rw sa sb sc sd se sg sh si sj sk sl sm sn so sr ss st su sv sx sy sz tc td tf tg th tj tk " +
+  "tl tm tn to tr tt tv tw tz ua ug uk us uy uz va vc ve vg vi vn vu wf ws ye yt zm zw";

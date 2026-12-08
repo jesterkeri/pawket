@@ -131,6 +131,8 @@ async function readMintFacts(rpc: SolanaRpc, mints: string[]): Promise<Map<strin
         f.freezeAuthority = pick(info.freezeAuthority);
         // Token-2022 can carry its own name and symbol, in at most one tokenMetadata extension
         let metadataSeen = false;
+        // Extensions in any shape but a list cannot be read, so they count as one we can't check.
+        if (info.extensions !== undefined && info.extensions !== null && !Array.isArray(info.extensions)) f.extensions.push("unreadable");
         for (const ext of Array.isArray(info.extensions) ? info.extensions : []) {
           const e = obj(ext);
           // An extension the node names in a shape we can't read still counts, as one we can't check, and so
