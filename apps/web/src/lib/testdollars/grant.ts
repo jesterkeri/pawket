@@ -81,17 +81,20 @@ async function sweep(deps: Deps): Promise<void> {
     return;
   }
   const stop = performance.now() + SWEEP_MAX_MS;
+  const settle = async (g: (typeof stale)[number]) => {
+    const proof = await proveMarker(deps.chain, new PublicKey(g.marker), g.lastValid);
+    if (proof === "landed") await deps.store.confirm(g.grantId);
+    else if (proof === "expired") await deps.store.release(g.requestId);
+  };
   for (const g of stale) {
     const left = stop - performance.now();
     if (left <= 0) break;
     let timer: ReturnType<typeof setTimeout> | undefined;
     try {
-      // the chain's answer only within the time left: a late one settles nothing (the row comes round again)
+      // the chain's answer and the database's write only within the time left: a row not settled in time comes round
+      // again (a write still under way when time is up finishes or not on its own; either is a true state)
       const late = new Promise<"late">((r) => (timer = setTimeout(() => r("late"), left)));
-      const proof = await Promise.race([proveMarker(deps.chain, new PublicKey(g.marker), g.lastValid), late]);
-      if (proof === "late") break;
-      if (proof === "landed") await deps.store.confirm(g.grantId);
-      else if (proof === "expired") await deps.store.release(g.requestId);
+      if ((await Promise.race([settle(g), late])) === "late") break;
     } catch (e) {
       logFailure("could not settle an old reservation", e);
     } finally {
@@ -186,6 +189,7 @@ export async function grantSignup(deps: Deps, userId: string): Promise<GrantResu
   return mint(deps, owner, SIGNUP_GRANT, { kind: "signup", id: userId }, (sig, marker, request, lastValid) => deps.store.claimSignup(userId, address, SIGNUP_GRANT, sig, marker, request, lastValid), {
     already_granted: MESSAGES.alreadySignup,
     pending: MESSAGES.pending,
+    held: MESSAGES.held,
     no_wallet: MESSAGES.noWallet,
     wallet_changed: MESSAGES.walletChanged,
     no_email: MESSAGES.noEmail,

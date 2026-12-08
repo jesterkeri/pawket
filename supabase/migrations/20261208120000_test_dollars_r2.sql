@@ -52,8 +52,9 @@ drop function public.claim_pay_grant(uuid, text, bigint, text, bigint, bigint, u
 drop function public.stale_grants();
 
 -- Reserve the one sign-up grant.
--- outcome: ok | no_wallet | wallet_changed | no_email | already_granted | pending | bad_amount | released | signup_cap
--- (pending: the grant that blocks this one is not confirmed on chain yet, so it may still land or be given back)
+-- outcome: ok | no_wallet | wallet_changed | no_email | already_granted | pending | held | bad_amount | released | signup_cap
+-- (pending: this account's own grant is not confirmed on chain yet, so it may still land or be given back;
+--  held: another account's unconfirmed grant holds this wallet or email)
 -- (signup_cap: 300 sign-up grants already count in the last 24 hours; retry_seconds is when the count next drops
 --  below 300, or null when unconfirmed grants make that uncertain, since they may land or be given back)
 create function public.claim_signup_grant(p_user_id uuid, p_wallet text, p_amount bigint, p_signature text, p_marker text, p_request uuid,
@@ -82,9 +83,11 @@ begin
              and (user_key = p_user_id or wallet = p_wallet or email_key = v_email)) then
     return query select 'already_granted'::text, null::uuid, null::integer; return;
   end if;
-  if exists (select 1 from public.test_dollar_grants where kind = 'signup'
-             and (user_key = p_user_id or wallet = p_wallet or email_key = v_email)) then
+  if exists (select 1 from public.test_dollar_grants where kind = 'signup' and user_key = p_user_id) then
     return query select 'pending'::text, null::uuid, null::integer; return;
+  end if;
+  if exists (select 1 from public.test_dollar_grants where kind = 'signup' and (wallet = p_wallet or email_key = v_email)) then
+    return query select 'held'::text, null::uuid, null::integer; return;
   end if;
   -- unconfirmed sign-up grants count however old they are; confirmed ones by when they were confirmed
   select count(*) filter (where status = 'claimed'), count(*) filter (where status = 'confirmed' and confirmed_at > now() - interval '24 hours')
