@@ -12,3 +12,4 @@ out
 target/
 .anchor/
 test-ledger/
+supabase/.temp/
