@@ -1,7 +1,7 @@
 import { PublicKey } from "@solana/web3.js";
 import bs58 from "bs58";
 import { Reader, isBytes } from "./borsh";
-import { PROGRAM_ID } from "./constants";
+import { MAX_GOALS, PROGRAM_ID } from "./constants";
 import { eventAuthorityPda } from "./pda";
 import { discriminator } from "./sha256";
 import { byIndex, isList } from "./split";
@@ -41,6 +41,13 @@ const sameKey = (k: unknown, want: PublicKey): boolean => {
   }
 };
 
+/** The caller's program id read once, as this copy of web3.js's PublicKey (throws if it is not a 32-byte key). */
+const ownKey = (k: PublicKey): PublicKey => {
+  const b: unknown = k.toBytes();
+  if (!isBytes(b) || b.length !== 32) throw new Error("programId must be a 32-byte key");
+  return new PublicKey(Uint8Array.from(b));
+};
+
 /** The event authority, derived once per program id (a derivation costs about 0.25 ms, too much per instruction). */
 let lastAuthority: { program: string; authority: PublicKey } | null = null;
 const authorityOf = (programId: PublicKey): PublicKey => {
@@ -59,7 +66,7 @@ const readers: Record<string, (r: Reader) => PocketsEvent> = {
     const payer = r.pubkey();
     const [amount, bills, tax, goals, buffer, spend] = r.u64Array(6) as [bigint, bigint, bigint, bigint, bigint, bigint];
     const n = r.u32();
-    if (n > 1024) throw new Error("PaymentSplit: implausible goal count");
+    if (n > MAX_GOALS) throw new Error("PaymentSplit: more goals than a profile can have");
     const goalFills = Array.from({ length: n }, () => ({ goal: r.u32(), amount: r.u64() }));
     return { name: "PaymentSplit", profile, invoice, payer, amount, bills, tax, goals, buffer, spend, goalFills };
   },
@@ -96,7 +103,7 @@ export function decodeEventData(raw: Uint8Array | readonly number[]): PocketsEve
   // longer than a transaction can carry.
   let data: Uint8Array;
   if (isBytes(raw)) data = raw;
-  else if (isList(raw) && raw.length <= MAX_TX_BYTES && Array.from({ length: raw.length }, (_, i) => raw[i]).every((b) => Number.isInteger(b) && b! >= 0 && b! <= 0xff)) {
+  else if (isList(raw) && raw.length <= MAX_EVENT_BYTES && Array.from({ length: raw.length }, (_, i) => raw[i]).every((b) => Number.isInteger(b) && b! >= 0 && b! <= 0xff)) {
     data = Uint8Array.from(byIndex(raw as readonly number[]));
   } else throw new Error("event data must be bytes");
   if (data.length < 16) throw new Error("event data too short");
@@ -125,6 +132,7 @@ export interface InnerIx {
  * of successful transactions only.
  */
 export function eventFromInstruction(ix: InnerIx, programId = PROGRAM_ID): PocketsEvent | null {
+  programId = ownKey(programId);
   if (!sameKey(ix?.programId, programId)) return null;
   if (!isList(ix.accounts) || ix.accounts.length !== 1 || !sameKey(ix.accounts[0], authorityOf(programId))) return null;
   try {
@@ -140,8 +148,15 @@ export interface CompiledInner {
   instructions: { programIdIndex: number; accounts: number[]; data: string | Uint8Array | readonly number[] }[];
 }
 
-/** The largest a Solana transaction can be. */
-const MAX_TX_BYTES = 1232;
+/** The largest event this program emits: tag, discriminator and a PaymentSplit naming MAX_GOALS goals (341 bytes).
+ *  Anything longer is not one of its events, and is skipped before it costs any decoding. */
+const MAX_EVENT_BYTES = 16 + 32 + 17 + 32 + 6 * 8 + 4 + MAX_GOALS * 12;
+/** The longest base58 text MAX_EVENT_BYTES can be (each character carries log2(58) bits): 466 characters. */
+const MAX_EVENT_BASE58 = Math.ceil((MAX_EVENT_BYTES * 8) / Math.log2(58));
+
+/** The key at index `i`, or undefined: an index from RPC JSON can be anything ("length", "__proto__", -1, 1.5). */
+const keyAt = (keys: readonly PublicKey[], i: unknown): unknown =>
+  isList(keys) && typeof i === "number" && Number.isInteger(i) && i >= 0 && i < keys.length ? keys[i] : undefined;
 
 /**
  * All of this program's events in a transaction's inner instructions, in order. `accountKeys` is the
@@ -149,11 +164,8 @@ const MAX_TX_BYTES = 1232;
  * accountKeysFromLookups: meta.loadedAddresses }).keySegments().flat()`). `data` may be base58 (RPC
  * JSON) or bytes. Call only for successful transactions.
  */
-/** The key at index `i`, or undefined: an index from RPC JSON can be anything ("length", "__proto__", -1, 1.5). */
-const keyAt = (keys: readonly PublicKey[], i: unknown): unknown =>
-  isList(keys) && typeof i === "number" && Number.isInteger(i) && i >= 0 && i < keys.length ? keys[i] : undefined;
-
 export function eventsFromInnerInstructions(inner: readonly CompiledInner[] | null | undefined, accountKeys: readonly PublicKey[], programId = PROGRAM_ID): PocketsEvent[] {
+  programId = ownKey(programId);
   const out: PocketsEvent[] = [];
   const authority = authorityOf(programId);
   // RPC JSON can hold anything: a group, instruction or field of the wrong shape is skipped, never thrown on,
@@ -170,9 +182,9 @@ export function eventsFromInnerInstructions(inner: readonly CompiledInner[] | nu
       const account = keyAt(accountKeys, ix.accounts[0]);
       if (!sameKey(account, authority)) continue;
       if (typeof ix.data !== "string" && !isList(ix.data)) continue;
-      // A transaction is at most 1232 bytes, so longer data is not from one (base58 of 1232 bytes is under 1700
-      // characters); decoding it would cost time quadratic in its length. Undecodable data is skipped too.
-      if (ix.data.length > MAX_TX_BYTES * 2) continue;
+      // Longer data is not one of this program's events, and base58 decoding costs time quadratic in its length.
+      // Undecodable data is skipped too.
+      if (ix.data.length > (typeof ix.data === "string" ? MAX_EVENT_BASE58 : MAX_EVENT_BYTES)) continue;
       let data: Uint8Array | readonly number[];
       try {
         data = typeof ix.data === "string" ? bs58.decode(ix.data) : ix.data;
