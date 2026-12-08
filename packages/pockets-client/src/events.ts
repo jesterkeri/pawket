@@ -162,6 +162,9 @@ const MAX_EVENT_BYTES = 16 + 32 + 17 + 32 + 6 * 8 + 4 + MAX_GOALS * 12;
 /** The longest base58 text MAX_EVENT_BYTES can be (each character carries log2(58) bits): 466 characters. */
 const MAX_EVENT_BASE58 = Math.ceil((MAX_EVENT_BYTES * 8) / Math.log2(58));
 
+/** Far more instructions than any transaction holds (the runtime allows 64 in all, inner ones included). */
+const MAX_TRACE = 1024;
+
 /** The key at index `i`, or undefined: an index from RPC JSON can be anything ("length", "__proto__", -1, 1.5). */
 const keyAt = (keys: readonly PublicKey[], i: unknown): unknown =>
   isList(keys) && typeof i === "number" && Number.isInteger(i) && i >= 0 && i < lengthOf(keys) ? keys[i] : undefined;
@@ -178,10 +181,17 @@ export function eventsFromInnerInstructions(inner: readonly CompiledInner[] | nu
   const authority = authorityOf(programId);
   // RPC JSON can hold anything: a group, instruction or field of the wrong shape is skipped, never thrown on,
   // so one bad entry cannot hide a genuine event next to it. A transaction with no inner instructions may give null.
-  for (const group of Array.isArray(inner) ? inner : []) {
-    const ixs: unknown = (group as { instructions?: unknown } | null)?.instructions;
+  // Both lists read by readList, so a sparse or oversized one costs nothing: a transaction holds at most 64 instructions,
+  // inner ones included (the runtime's instruction trace limit), so a longer list is not a transaction's and is skipped.
+  for (const group of (Array.isArray(inner) ? readList(inner, MAX_TRACE) : null) ?? []) {
+    let ixs: unknown;
+    try {
+      ixs = (group as { instructions?: unknown } | null)?.instructions;
+    } catch {
+      continue;
+    }
     if (!Array.isArray(ixs)) continue;
-    for (const ix of ixs as CompiledInner["instructions"]) {
+    for (const ix of (readList(ixs, MAX_TRACE) ?? []) as CompiledInner["instructions"]) {
       if (typeof ix !== "object" || ix === null) continue;
       const pid = keyAt(accountKeys, ix.programIdIndex);
       // Skip everything but this program's event CPI (one account: the event authority) before decoding

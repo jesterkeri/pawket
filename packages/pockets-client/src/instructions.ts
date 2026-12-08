@@ -24,8 +24,9 @@ export type Shares = readonly [number, number, number, number];
 export type Order = readonly [number, number, number, number];
 
 type Meta = { pubkey: PublicKey; isSigner: boolean; isWritable: boolean };
-/** Only a key is a key: a PublicKey (from any copy of web3.js) whose bytes are exactly 32. new PublicKey alone
- *  would turn a number, an empty array or a short buffer into some other, valid-looking key. */
+/** Only a key is a key: something whose toBytes() gives exactly 32 bytes, as a PublicKey from any copy of web3.js does
+ *  (any such object is taken as the key those bytes spell). new PublicKey alone would turn a number, an empty array
+ *  or a short buffer into some other, valid-looking key. */
 function key(k: unknown): PublicKey {
   const bytes = typeof (k as PublicKey | null)?.toBytes === "function" ? (k as PublicKey).toBytes() : null;
   const b = key32(bytes);
