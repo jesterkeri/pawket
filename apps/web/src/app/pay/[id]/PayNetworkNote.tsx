@@ -1,4 +1,4 @@
-/** Shown beside the payment button on devnet, where the money is test dollars and any Solana wallet can pay. */
+/** Shown beside the payment button on devnet, where the money is test dollars and a compatible Solana wallet can pay. */
 export const DEVNET_PAY_NOTE = "Pay this invoice with test dollars using a compatible Solana wallet. You don’t need a Pawket account.";
 
 export function PayNetworkNote({ network }: { network: "devnet" | "mainnet" }) {
