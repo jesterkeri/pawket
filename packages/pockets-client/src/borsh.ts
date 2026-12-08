@@ -1,5 +1,5 @@
 import { PublicKey } from "@solana/web3.js";
-import { typedArrayKind } from "./kind";
+import { typedArrayKind, typedArrayLength } from "./kind";
 import { isList } from "./split";
 
 const U64_MAX = 0xffffffffffffffffn;
@@ -63,6 +63,8 @@ export class Writer {
 /** A Uint8Array (or Buffer) from any JS realm: instanceof fails for one made in an iframe or vm context, and a
  *  Uint16Array or other typed array must not pass, since its elements are not its bytes. */
 export const isBytes = (v: unknown): v is Uint8Array => typedArrayKind(v) === "Uint8Array";
+/** A copy of exactly 32 real bytes (counted by the engine, not an own `length`), or null. */
+export const key32 = (v: unknown): Uint8Array | null => (isBytes(v) && typedArrayLength(v) === 32 ? new Uint8Array(v) : null);
 
 export class Reader {
   private view: DataView;

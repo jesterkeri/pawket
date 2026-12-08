@@ -1,5 +1,5 @@
 import { PublicKey, SystemProgram, TransactionInstruction } from "@solana/web3.js";
-import { Writer, isBytes } from "./borsh";
+import { Writer, isBytes, key32 } from "./borsh";
 import { FUNDED, MAX_GOALS, PROGRAM_ID, mintFor, type Cluster } from "./constants";
 import { eventAuthorityPda, goalPda, invoicePda, profilePda, vaultPda } from "./pda";
 import { discriminator } from "./sha256";
@@ -28,8 +28,9 @@ type Meta = { pubkey: PublicKey; isSigner: boolean; isWritable: boolean };
  *  would turn a number, an empty array or a short buffer into some other, valid-looking key. */
 function key(k: unknown): PublicKey {
   const bytes = typeof (k as PublicKey | null)?.toBytes === "function" ? (k as PublicKey).toBytes() : null;
-  if (!isBytes(bytes) || bytes.length !== 32) throw new Error("expected a PublicKey");
-  return new PublicKey(Uint8Array.from(bytes));
+  const b = key32(bytes);
+  if (!b) throw new Error("expected a PublicKey");
+  return new PublicKey(b);
 }
 /** The longest list any builder takes (goal ids, MAX_GOALS); shares, order and an invoice id are shorter. */
 const MAX_LIST = 16;

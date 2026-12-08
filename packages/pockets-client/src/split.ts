@@ -1,4 +1,4 @@
-import { typedArrayKind } from "./kind";
+import { typedArrayKind, typedArrayLength } from "./kind";
 import { BPS, FUNDED, MAX_GOALS, U64_MAX } from "./constants";
 
 /** The Goals pocket's place among the funded pockets (Bills, Tax, Goals, Buffer). */
@@ -43,7 +43,7 @@ export function validSplit(shares: readonly number[], order: readonly number[]):
  *  by a getter. */
 export function readList(v: unknown, max: number): unknown[] | null {
   if (!isList(v)) return null;
-  const n = v.length;
+  const n = typedArrayKind(v) === undefined ? v.length : typedArrayLength(v as unknown as ArrayBufferView);
   if (!Number.isInteger(n) || n < 0 || n > max) return null;
   const out: unknown[] = new Array(n);
   for (let i = 0; i < n; i++) {

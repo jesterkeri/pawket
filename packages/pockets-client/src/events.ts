@@ -1,6 +1,6 @@
 import { PublicKey } from "@solana/web3.js";
 import bs58 from "bs58";
-import { Reader, isBytes } from "./borsh";
+import { Reader, isBytes, key32 } from "./borsh";
 import { MAX_GOALS, PROGRAM_ID } from "./constants";
 import { eventAuthorityPda } from "./pda";
 import { discriminator } from "./sha256";
@@ -35,9 +35,9 @@ const sameKey = (k: unknown, want: PublicKey): boolean => {
   // the common case of a missing or wrong-shaped key answered without a throw, which costs microseconds each
   if (typeof k !== "object" || k === null || typeof (k as PublicKey).toBytes !== "function") return false;
   try {
-    const b: unknown = (k as PublicKey).toBytes();
+    const b = key32((k as PublicKey).toBytes());
     const w = want.toBytes();
-    return isBytes(b) && b.length === 32 && b.every((x, i) => x === w[i]);
+    return b !== null && b.every((x, i) => x === w[i]);
   } catch {
     return false;
   }
@@ -45,9 +45,9 @@ const sameKey = (k: unknown, want: PublicKey): boolean => {
 
 /** The caller's program id read once, as this copy of web3.js's PublicKey (throws if it is not a 32-byte key). */
 const ownKey = (k: PublicKey): PublicKey => {
-  const b: unknown = k.toBytes();
-  if (!isBytes(b) || b.length !== 32) throw new Error("programId must be a 32-byte key");
-  return new PublicKey(Uint8Array.from(b));
+  const b = key32(k.toBytes());
+  if (!b) throw new Error("programId must be a 32-byte key");
+  return new PublicKey(b);
 };
 
 /** The event authority, derived once per program id (a derivation costs about 0.25 ms, too much per instruction). */
@@ -104,7 +104,8 @@ export function decodeEventData(raw: Uint8Array | readonly number[]): PocketsEve
   // Bytes may come as a plain list of numbers (as some RPC libraries give them): checked, then copied, never
   // longer than a transaction can carry.
   let data: Uint8Array;
-  const list = isBytes(raw) ? null : readList(raw, MAX_EVENT_BYTES);
+  // a plain list only: another typed array (Uint16Array) is not bytes, as the account decoders also say
+  const list = !isBytes(raw) && Array.isArray(raw) ? readList(raw, MAX_EVENT_BYTES) : null;
   // a copy from the engine's own length (an own `length` property can lie)
   if (isBytes(raw)) data = new Uint8Array(raw);
   else if (list && list.every((b) => Number.isInteger(b) && (b as number) >= 0 && (b as number) <= 0xff)) data = Uint8Array.from(list as number[]);

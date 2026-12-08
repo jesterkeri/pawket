@@ -19,7 +19,8 @@ the app. SHA-256 and base58 come from `@noble/hashes` and `bs58`, the versions w
 - Events: `eventFromInstruction` and `eventsFromInnerInstructions` read `emit_cpi!` events from a successful
   transaction's inner instructions, and accept only this program's self-CPI whose only account is the event
   authority. `decodeEventData` decodes event bytes alone, so it cannot check where they came from: use it only
-  on data those two have already accepted.
+  on data those two have already accepted. Event data is a `Uint8Array`, a `Buffer`, a plain list of byte values
+  or (in RPC JSON) base58 text; another typed array, such as a `Uint16Array`, is not bytes and is refused.
 - `deposit` with `useSplit: false` throws unless the payer is the profile owner (the program splits anyone
   else's deposit anyway).
 - `previewSplit(amount, shares, rooms)`, `fillGoals`, `validSplit`: pure mirrors of `allocate.rs` for the UI.
