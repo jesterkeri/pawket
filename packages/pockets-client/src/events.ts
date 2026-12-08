@@ -100,14 +100,18 @@ const byDiscriminator = new Map<string, { name: string; read: (r: Reader) => Poc
 );
 
 /** Decodes an instruction's data as an `emit_cpi!` event: tag, event discriminator, Borsh body. Throws if it is not one. */
-export function decodeEventData(raw: Uint8Array | readonly number[]): PocketsEvent {
-  // Bytes may come as a plain list of numbers (as some RPC libraries give them): checked, then copied, never
-  // longer than a transaction can carry.
+export function decodeEventData(raw: Uint8Array | readonly number[] | string): PocketsEvent {
+  // Bytes may come as a plain list of numbers (as some RPC libraries give them) or as base58 text (RPC JSON):
+  // checked, then copied, never longer than the longest event.
   let data: Uint8Array;
   // a plain list only: another typed array (Uint16Array) is not bytes, as the account decoders also say
   const list = !isBytes(raw) && Array.isArray(raw) ? readList(raw, MAX_EVENT_BYTES) : null;
   // a copy from the engine's own length (an own `length` property can lie)
-  if (isBytes(raw)) data = new Uint8Array(raw);
+  if (typeof raw === "string") {
+    // no longer than the longest event's base58, so decoding it costs little
+    if (raw.length > MAX_EVENT_BASE58) throw new Error("event data too long");
+    data = bs58.decode(raw);
+  } else if (isBytes(raw)) data = new Uint8Array(raw);
   else if (list && list.every((b) => Number.isInteger(b) && (b as number) >= 0 && (b as number) <= 0xff)) data = Uint8Array.from(list as number[]);
   else throw new Error("event data must be bytes");
   if (data.length < 16) throw new Error("event data too short");
@@ -125,7 +129,7 @@ export function decodeEventData(raw: Uint8Array | readonly number[]): PocketsEve
 export interface InnerIx {
   programId: PublicKey;
   accounts: PublicKey[];
-  data: Uint8Array | readonly number[];
+  data: Uint8Array | readonly number[] | string;
 }
 
 /**

@@ -41,18 +41,27 @@ const FIELDS = ["amount", "bills", "buffer", "cluster", "from", "goalId", "goalI
 const KEY_FIELDS = ["payer", "owner", "profileOwner", "payerToken", "rentPayer", "to", "programId"];
 /** The arguments with each key read once: an object whose toBytes answers differently on each call must not give an
  *  instruction a signer of one owner and a profile of another. */
+/** Not a key and not a list: every check a builder makes on a field refuses it. */
+const INVALID = Object.freeze(Object.create(null));
 function once<T extends object>(a: T): T {
   if (typeof a !== "object" || a === null) throw new Error("expected an arguments object");
   const out: Record<string, unknown> = {};
   for (const f of FIELDS) if (f in a) out[f] = (a as Record<string, unknown>)[f];
-  for (const f of KEY_FIELDS) if (out[f] !== undefined && typeof out[f] !== "number") out[f] = key(out[f]);
+  // A value that cannot be read as a key or a list becomes INVALID, which the builder refuses only if it uses that
+  // field: a field a builder does not take (payer: null on setTargets) must not refuse the call.
+  for (const f of KEY_FIELDS) {
+    if (out[f] === undefined || typeof out[f] === "number") continue;
+    try {
+      out[f] = key(out[f]);
+    } catch {
+      out[f] = INVALID;
+    }
+  }
   // Lists too (a Proxy passes Array.isArray, and a typed array's own `length` can lie): read once with readList into
   // a plain array. Every list a builder takes has at most 16 entries, so a longer one is refused before it is copied.
   for (const f of ["shares", "order", "goalIds", "id"]) {
     if (!isList(out[f])) continue;
-    const copy = readList(out[f], MAX_LIST);
-    if (!copy) throw new Error(`${f} must be a list of at most ${MAX_LIST} plain values`);
-    out[f] = copy;
+    out[f] = readList(out[f], MAX_LIST) ?? INVALID;
   }
   return out as T;
 }
