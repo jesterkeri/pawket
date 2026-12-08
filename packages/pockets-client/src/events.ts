@@ -125,6 +125,29 @@ export function decodeEventData(raw: Uint8Array | readonly number[] | string): P
   return ev;
 }
 
+/** A list's entries for the event readers, each read once through its descriptor. An entry defined by a getter, or
+ *  that cannot be read, is undefined, so only that entry is skipped and the genuine events next to it are kept. Null
+ *  when `v` is not a list, cannot be read at all, or has more than `max` entries (before anything is copied). */
+const entries = (v: unknown, max: number): unknown[] | null => {
+  try {
+    if (!isList(v)) return null;
+    const n = lengthOf(v);
+    if (!Number.isInteger(n) || n < 0 || n > max) return null;
+    const out: unknown[] = new Array(n);
+    for (let i = 0; i < n; i++) {
+      try {
+        const d = Object.getOwnPropertyDescriptor(v, i);
+        out[i] = d && "value" in d ? d.value : undefined;
+      } catch {
+        out[i] = undefined;
+      }
+    }
+    return out;
+  } catch {
+    return null;
+  }
+};
+
 /** A self-CPI as found in a transaction's inner instructions, with account keys already resolved. */
 export interface InnerIx {
   programId: PublicKey;
@@ -198,11 +221,12 @@ export function eventsFromInnerInstructions(inner: readonly CompiledInner[] | nu
   const authority = authorityOf(programId);
   // RPC JSON can hold anything: a group, instruction or field of the wrong shape is skipped, never thrown on,
   // so one bad entry cannot hide a genuine event next to it. A transaction with no inner instructions may give null.
-  // Both lists read by readList, so a sparse or oversized one costs nothing: a transaction holds at most 64 instructions,
-  // inner ones included (the runtime's instruction trace limit), so a longer list is not a transaction's and is skipped.
+  // Both lists read by entries(), so a sparse or oversized one costs nothing and a bad entry hides only itself: a
+  // transaction holds at most 64 instructions, inner ones included (the runtime's instruction trace limit), so a list
+  // longer than MAX_TRACE is not a transaction's and is skipped.
   let groups: readonly unknown[];
   try {
-    groups = (Array.isArray(inner) ? readList(inner, MAX_TRACE) : null) ?? [];
+    groups = (Array.isArray(inner) ? entries(inner, MAX_TRACE) : null) ?? [];
   } catch {
     return out;
   }
@@ -212,7 +236,7 @@ export function eventsFromInnerInstructions(inner: readonly CompiledInner[] | nu
     try {
       const ixs = (group as { instructions?: unknown } | null)?.instructions;
       if (!Array.isArray(ixs)) continue;
-      list = readList(ixs, MAX_TRACE) ?? [];
+      list = entries(ixs, MAX_TRACE) ?? [];
     } catch {
       continue;
     }

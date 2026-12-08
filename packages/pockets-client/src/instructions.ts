@@ -40,10 +40,10 @@ const MAX_LIST = 16;
 const FIELDS = ["amount", "bills", "buffer", "cluster", "from", "goalId", "goalIds", "id", "order", "owner", "payer", "payerToken", "pocket", "profileOwner", "programId", "rentPayer", "shares", "target", "to", "unlockAt", "useSplit"];
 /** Fields that hold keys ("to" is a pocket number in moveBetween, so numbers are left as they are). */
 const KEY_FIELDS = ["payer", "owner", "profileOwner", "payerToken", "rentPayer", "to", "programId"];
-/** The arguments with each key read once: an object whose toBytes answers differently on each call must not give an
- *  instruction a signer of one owner and a profile of another. */
 /** Not a key and not a list: every check a builder makes on a field refuses it. */
 const INVALID = Object.freeze(Object.create(null));
+/** The arguments with each key read once: an object whose toBytes answers differently on each call must not give an
+ *  instruction a signer of one owner and a profile of another. */
 function once<T extends object>(a: T): T {
   if (typeof a !== "object" || a === null) throw new Error("expected an arguments object");
   const out: Record<string, unknown> = {};
