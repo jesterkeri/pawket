@@ -12,3 +12,11 @@ describe("unknown look-alikes", () => {
   it.each(["ᎥUSDC", "UടDC", "USყC", "ԐSDT"])("%s claims a dollar", (n) => expect(status(n)).toBe("scam"));
   it.each(["日本円", "USD 日本", "Привет", "日本USD", "Ψ Coin", "東京 Tokyo"])("%s is not a claim", (n) => expect(status(n)).not.toBe("scam"));
 });
+
+const CAUTION = "This token’s name looks like a website. Verify the token and avoid visiting links you don’t trust.";
+const reasons = (name: string) => tokenVerdict({ ...base, claimedName: name }).reasons;
+
+describe("website endings from the public suffix list", () => {
+  it.each(["sol.ninja", "free.cloud", "jup.pizza", "sol.0rg", "s0l.c0m"])("%s gets the caution", (n) => expect(reasons(n)).toContain(CAUTION));
+  it.each(["Mr.Dog", "Dr.Cat", "Mrs.Doge", "Pepe 3x", "Pepe 1.5x", "Mr.Pepe"])("%s does not", (n) => expect(reasons(n)).not.toContain(CAUTION));
+});

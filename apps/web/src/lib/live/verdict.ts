@@ -1,3 +1,4 @@
+import { WEB_TLDS } from "./tlds";
 import type { TokenStatus } from "@/lib/mock";
 
 // The verdict rules for one token, as a pure function. No network, no clock.
@@ -123,9 +124,11 @@ const plain = (s: string) =>
 const foldLetters = (s: string) => [...plain(s)].map((c) => (c > "\x7f" ? look(c) ?? c : c)).join("");
 /** Look-alikes replaced by the Latin letter they imitate; punctuation kept. */
 const fold = (s: string) => [...plain(s)].map((c) => look(c) ?? c).join("");
-/** Like fold, but a run of digits with no letter in it stays digits ("1.50" is a price), while digits mixed
- *  with letters are read as the letters they imitate ("c0m"). */
-const foldMixed = (s: string) => plain(s).replace(/[\p{L}\p{N}$|!]+/gu, (run) => (/\p{L}/u.test(run) ? fold(run) : run));
+/** Like fold, but a run of digits with no letter in it stays digits ("1.50" is a price), and so does a number
+ *  with a one-letter unit ("1.5x", "2.5k", "v1.0a"), while other digits mixed with letters are read as the
+ *  letters they imitate ("c0m", "0rg"). */
+const foldMixed = (s: string) =>
+  plain(s).replace(/[\p{L}\p{N}$|!]+/gu, (run) => (/\p{L}/u.test(run) && !/^\p{N}+\p{L}$/u.test(run) ? fold(run) : run));
 /** Each word reduced to its Latin capitals, so separators and look-alikes cannot hide a claim.
  *  I and L are one letter here ("CIaim", "Alrdrop"); no brand or bait word needs them apart. */
 const words = (s: string) =>
@@ -167,7 +170,8 @@ const claims = (text: string, brands: string[]) => {
 };
 /** A look-alike the table does not know is still a letter standing where a Latin one should be. Each word with
  *  such a letter is read with it as "?", and claims the brand if some stretch of it matches the brand with at
- *  most one "?" ("սsdc" is ?SDC). Only within one word, so other scripts' names are not misread across words. */
+ *  most half its letters "?" ("սsdc" is ?SDC, "ɄSDƇ" is ?SD?). Only within one word, so other scripts' names
+ *  are not misread across words. */
 const wildClaim = (text: string, brands: string[]) =>
   plain(text)
     .split(/\s+/)
@@ -191,7 +195,7 @@ const wildClaim = (text: string, brands: string[]) =>
             if (c === "?") wild++;
             else if (c !== b[k]) break;
           }
-          if (k === b.length && wild <= 1) return true;
+          if (k === b.length && wild * 2 <= b.length) return true;
         }
         return false;
       }),
@@ -199,24 +203,26 @@ const wildClaim = (text: string, brands: string[]) =>
 /** A claim or airdrop call starting at a word, even spelled across words ("Claim", "CLAIM_NOW", "Airdrops", "C L A I M"). */
 const bait = (text: string) =>
   [words(text), letterWords(text)].some((w) => w.some((_, i) => ["CLAIM", "AIRDROP"].map(IL).some((b) => joinFrom(w, i, b.length).startsWith(b))));
-/** Top-level domains a bare web address in a token name uses: every two-letter one (country codes) and the
- *  common generic ones. A dotted name ending in anything else ("Mr.Pepe", "Dr.Doge") is a name, not an
- *  address, and gets no caution. */
-const TLDS = "[a-z]{2}|com|net|org|xyz|fun|app|site|top|live|info|club|pro|vip|online|store|world|lol|click|link|finance|money|network|cash|bet|win|gift|dev|tech|biz|icu|buzz|shop|space|website|fyi|life|fund|today|trade|exchange|wtf|page|zip|mov|art|bond|sbs|cfd|quest|ink|wiki|blog|news|lat|rest|monster|xin|fan|games|bot|wallet|claims|rewards|bonus";
+/** Top-level domains: every two-letter one (country codes) and every real generic one (tlds.ts). A dotted name
+ *  ending in anything else ("Mr.Pepe", "Dr.Doge") is a name, not an address, and gets no caution. */
+const TLDS = `[a-z]{2}|${WEB_TLDS.split(" ").join("|")}`;
 /** A domain label: letters of any script, digits, symbols such as emoji, and hyphens, starting where no such
- *  character comes before it (so a search tries each label once, keeping long names linear). */
-const LABEL = "(?<![\\p{L}\\p{N}\\p{So}-])[\\p{L}\\p{N}\\p{So}-]+";
+ *  character comes before it (so a search tries each label once, keeping long names linear). A title before
+ *  a name ("Mr.Dog", "Dr.Cat") is not a label, though .dog and .cat are real domains. */
+const LABEL = "(?<![\\p{L}\\p{N}\\p{So}-])(?!(?:mrs?|ms|dr|st|jr|sr|prof)\\.)[\\p{L}\\p{N}\\p{So}-]+";
 /** Anything shaped like a web address: a scheme, www, a path after a domain ("t.co/x", "bit.ly/x"),
  *  t.me, or a bare domain with a web top-level domain ("sol.fun"). */
 const LINK = new RegExp(`https?:|www\\.|(?<![\\p{L}\\p{N}])t\\.me(?![\\p{L}\\p{N}])|${LABEL}\\.[a-z]{2,}\\/|${LABEL}\\.(?:${TLDS})(?![\\p{L}\\p{N}])`, "u");
-/** Characters outside plain printable ASCII, once compatibility forms are folded. A line break
- *  is how wallet.ts joins the names different sources give, so it is not one. */
-const unusual = (text: string) => /[^\x20-\x7E\n]/.test(text.normalize("NFKC"));
+/** Characters outside plain printable ASCII, as written: fullwidth letters and ligatures count too. A line
+ *  break is how wallet.ts joins the names different sources give, so it is not one. */
+const unusual = (text: string) => /[^\x20-\x7E\n]/.test(text);
 /** A web address disguised with digits, or with spaces on both sides of the dot ("sol . c0m"), read after
  *  foldMixed. A dot followed by a space only ends a sentence or an abbreviation ("Pepe Inc. To Moon", "Dr. Me"). */
 const DOTTED = new RegExp(`${LABEL}\\.(?:${TLDS})(?![\\p{L}\\p{N}])`, "u");
 /** The longest stretch of a name the website checks read: far more than any address, and it keeps them fast. */
 const MAX_NAME_SCAN = 256;
+/** The longest name or symbol any check reads, so one token is judged in bounded time. */
+const MAX_NAME_CHECK = 1024;
 
 export function tokenVerdict(t: VerdictInput): Verdict {
   if (t.mint === USDC_MINT[t.network]) {
@@ -229,7 +235,11 @@ export function tokenVerdict(t: VerdictInput): Verdict {
     return { status: "verified", line: "Tether’s USDT, the verified mint.", reasons: [] };
   }
 
-  const text = `${t.claimedName ?? ""} ${t.claimedSymbol ?? ""}`;
+  // shortcut: only the first MAX_NAME_CHECK characters of each are judged; a longer one is never known (see below)
+  const name = (t.claimedName ?? "").slice(0, MAX_NAME_CHECK);
+  const symbol = (t.claimedSymbol ?? "").slice(0, MAX_NAME_CHECK);
+  const tooLong = (t.claimedName ?? "").length + 1 + (t.claimedSymbol ?? "").length > MAX_NAME_SCAN;
+  const text = `${name} ${symbol}`;
   // The line is the first reason's headline, in the wording approved for the Your wallet page.
   const scam: string[] = [];
   let line = "";
@@ -238,8 +248,6 @@ export function tokenVerdict(t: VerdictInput): Verdict {
     scam.push(reason);
   };
   // Name and symbol are checked apart, so a symbol cannot complete a word of the name.
-  const name = t.claimedName ?? "";
-  const symbol = t.claimedSymbol ?? "";
   // Each brand by its ticker and its full name ("USD Coin", "Tether USD"). "Tether" alone is not USDT ("Tether Gold").
   if (claims(name, ["USDC", "USDCOIN"]) || claims(symbol, ["USDC", "USDCOIN"])) {
     flag("Looks like USDC, but it isn’t Circle’s.", "Same name or symbol as USDC, but a different mint");
@@ -295,7 +303,7 @@ export function tokenVerdict(t: VerdictInput): Verdict {
   // "_" separates like a space ("free_rewards.xyz"); a name longer than the scan cannot look plain either.
   const scan = (f: (s: string) => string) => f(text.slice(0, MAX_NAME_SCAN * 2)).slice(0, MAX_NAME_SCAN).toLowerCase().replace(/_/g, " ");
   const websiteShaped = LINK.test(scan(foldLetters)) || DOTTED.test(scan(foldMixed).replace(/\s+\.\s+/g, "."));
-  if (text.length > MAX_NAME_SCAN) why.push("Its name is unusually long, so we couldn’t check all of it");
+  if (tooLong) why.push("Its name is unusually long, so we couldn’t check all of it");
   if (websiteShaped && !listed) why.push("This token’s name looks like a website. Verify the token and avoid visiting links you don’t trust.");
   if (cg.state === "data" && cg.isHoneypot !== false) why.push("CoinGecko couldn’t tell whether it can be sold");
 
