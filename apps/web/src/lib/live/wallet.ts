@@ -10,7 +10,7 @@ import {
 import { createCoinGecko, type CoinGecko } from "@pawket/coingecko";
 import type { CurrencyCode, WalletPage, WalletToken } from "@/lib/mock";
 import { getRates } from "./rates";
-import { LISTING_MAX_AGE_MS, TETHER_USDT_MINT, USDC_MINT, tokenVerdict, type CoinGeckoView, type ListingView, type Network } from "./verdict";
+import { LISTING_MAX_AGE_MS, USDC_MINT, tokenVerdict, type CoinGeckoView, type ListingView, type Network } from "./verdict";
 
 // checkWallet: every SPL token account the wallet holds (Token and Token-2022), each given a status.
 // Authorities and names come from the chain itself. CoinGecko adds listing, honeypot and liquidity,
@@ -245,16 +245,14 @@ export async function checkWallet(addr: string, opts: CheckWalletOptions): Promi
     let view: CoinGeckoView = { state: "no-data", why: "not-covered" };
     let cgFacts: Awaited<ReturnType<typeof coingeckoView>> | null = null;
     let listing: ListingView | undefined;
-    let skipped = false;
     if (!isUsdc && network === "mainnet") {
       if (lookups++ < MAX_COINGECKO_LOOKUPS && Date.now() < lookupsEnd) {
         cgFacts = await coingeckoView(cg, h.mint);
         view = cgFacts.view;
         if (view.state === "data") listing = await listingView(cg, h.mint, view.coinId !== null, now());
       } else {
-        // Tether's mint is verified by its address alone, so it is never reported as skipped.
-        skipped = h.mint !== TETHER_USDT_MINT[network];
-        view = { state: "no-data", why: "error" };
+        // never asked; the verdict says so (Tether's mint is verified by its address alone, with no reasons)
+        view = { state: "no-data", why: "skipped" };
       }
     }
     const cgName = clean(cgFacts?.name);
@@ -280,7 +278,6 @@ export async function checkWallet(addr: string, opts: CheckWalletOptions): Promi
       extensions: f?.extensions,
     });
     const reasons = [...v.reasons];
-    if (skipped) reasons.push("Too many tokens to check them all, so this one was skipped");
     tokens.push({
       id: h.mint,
       symbol: symbol ?? shortMint(h.mint),

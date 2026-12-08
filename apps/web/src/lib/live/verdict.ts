@@ -38,7 +38,8 @@ export const TETHER_USDT_MINT: Partial<Record<Network, string>> = {
 export const MIN_LIQUIDITY_USD = 10_000;
 
 export type CoinGeckoView =
-  | { state: "no-data"; why: "not-covered" | "not-found" | "error" }
+  /** skipped: never asked, because the wallet had more tokens than one check can look up */
+  | { state: "no-data"; why: "not-covered" | "not-found" | "error" | "skipped" }
   | {
       state: "data";
       coinId: string | null;
@@ -365,9 +366,11 @@ const readings = perVerdict((s: string): string[] =>
     ? [...new Set([s, [...s].reverse().join(""), s.replace(/[\u202e\u2067]([^\u202c\u2069\n]*)/g, (_, run: string) => [...run].reverse().join("")), drawn(s)])]
     : [s]);
 /** Each line in the order the Unicode bidi algorithm draws it in a left-to-right paragraph, from its explicit marks
- *  (X1 to X8: nested overrides, embeddings and isolates, at most 125 deep), the strong direction of each letter (W and
- *  I rules, with neutrals and numbers left at their embedding level) and L2 reordering. "\u202eCD\u202dUS" draws
- *  USDC. An approximation for neutrals, exact for letters, which are what a claim is made of. */
+ *  (X1 to X8: nested overrides, embeddings and isolates, at most 125 deep), the direction of each letter and number
+ *  (W2, W3 and W7 for European and Arabic digits, N1 and N2 for neutrals, I1 and I2) and L2 reordering.
+ *  "\u202eCD\u202dUS" draws USDC, and "\u202bM\u200f41\u200fCL\u202c" draws CL41M. An approximation for separators
+ *  between digits (read as neutrals) and for runs across isolates, exact for letters and digits, which are what a
+ *  claim is made of. */
 const drawn = (s: string) =>
   s
     .split("\n")
@@ -375,7 +378,7 @@ const drawn = (s: string) =>
       const stack: { level: number; dir: "L" | "R" | null; isolate: boolean }[] = [{ level: 0, dir: null, isolate: false }];
       const chars: string[] = [];
       const base: number[] = [];
-      const types: ("L" | "R" | null)[] = [];
+      const types: ("L" | "R" | "AL" | "EN" | "AN" | null)[] = [];
       for (const c of ln) {
         const top = stack[stack.length - 1]!;
         const odd = top.level % 2 === 0 ? top.level + 1 : top.level + 2;
@@ -393,16 +396,39 @@ const drawn = (s: string) =>
           const at = stack.findLastIndex((e, i) => i > 0 && e.isolate);
           if (at > 0) stack.length = at;
         } else {
-          const type = top.dir ?? (c === "\u200e" || /\p{Script=Latin}/u.test(c) ? "L" : c === "\u200f" || c === "\u061c" || /[\p{Script=Hebrew}\p{Script=Arabic}\p{Script=Syriac}\p{Script=Thaana}\p{Script=Nko}]/u.test(c) ? "R" : null);
+          const type =
+            top.dir ??
+            (c === "\u200e" || /\p{Script=Latin}/u.test(c)
+              ? "L"
+              : c === "\u200f" || /\p{Script=Hebrew}/u.test(c)
+                ? "R"
+                : /[0-9\u06f0-\u06f9\uff10-\uff19\u2070-\u2079\u2080-\u2089\u00b2\u00b3\u00b9]/.test(c)
+                  ? "EN"
+                  : /[\u0660-\u0669\u066b\u066c]/.test(c)
+                    ? "AN"
+                    : c === "\u061c" || /[\p{Script=Arabic}\p{Script=Syriac}\p{Script=Thaana}\p{Script=Nko}]/u.test(c)
+                      ? "AL"
+                      : null);
           chars.push(c);
           base.push(top.level);
           types.push(type);
         }
       }
-      // N1 and N2: a run of neutrals takes the direction of the strong letters on both sides when they agree (at the
-      // same embedding level, the level's own direction at its ends), else the direction of its embedding level.
-      // Numbers are read as neutrals, an approximation that leaves a claim's letters exact.
       const own = (level: number) => (level % 2 === 0 ? "L" : "R");
+      // W2, W7 and W3: a European digit after an Arabic letter is an Arabic number, after a Latin one (or at the start of
+      // a left-to-right level) it is drawn as Latin; then Arabic letters are right-to-left letters.
+      let strong: string = "L";
+      for (let i = 0; i < chars.length; i++) {
+        if (i === 0 || base[i] !== base[i - 1]) strong = own(base[i]!);
+        const t = types[i];
+        if (t === "L" || t === "R" || t === "AL") strong = t;
+        else if (t === "EN") types[i] = strong === "AL" ? "AN" : strong === "L" ? "L" : "EN";
+      }
+      for (let i = 0; i < chars.length; i++) if (types[i] === "AL") types[i] = "R";
+      // N1 and N2: a run of neutrals takes the direction of the strong letters on both sides when they agree (at the
+      // same embedding level, the level's own direction at its ends; numbers count as right-to-left), else the
+      // direction of its embedding level.
+      const side = (t: (typeof types)[number]) => (t === "L" ? "L" : "R");
       for (let i = 0; i < chars.length; ) {
         if (types[i] !== null) {
           i++;
@@ -410,12 +436,18 @@ const drawn = (s: string) =>
         }
         let j = i;
         while (j < chars.length && types[j] === null && base[j] === base[i]) j++;
-        const before = i > 0 && base[i - 1] === base[i] ? types[i - 1]! : own(base[i]!);
-        const after = j < chars.length && base[j] === base[i] && types[j] !== null ? types[j]! : own(base[i]!);
+        const before = i > 0 && base[i - 1] === base[i] ? side(types[i - 1]) : own(base[i]!);
+        const after = j < chars.length && base[j] === base[i] && types[j] !== null ? side(types[j]) : own(base[i]!);
         for (let k = i; k < j; k++) types[k] = before === after ? before : own(base[i]!);
         i = j;
       }
-      const levels = base.map((l, i) => l + ((types[i] === "R" && l % 2 === 0) || (types[i] === "L" && l % 2 === 1) ? 1 : 0));
+      // I1 and I2: at an even level right-to-left letters go up one and numbers two; at an odd level Latin letters and
+      // numbers go up one.
+      const levels = base.map((l, i) => {
+        const t = types[i];
+        if (l % 2 === 0) return l + (t === "R" ? 1 : t === "EN" || t === "AN" ? 2 : 0);
+        return l + (t === "L" || t === "EN" || t === "AN" ? 1 : 0);
+      });
       const max = Math.max(0, ...levels);
       const lowestOdd = Math.min(max + 1, ...levels.filter((l) => l % 2 === 1));
       // L2: from the highest level down to the lowest odd one, reverse every run at that level or higher
@@ -500,6 +532,8 @@ export function tokenVerdict(t: VerdictInput): Verdict {
         ? "CoinGecko only covers mainnet tokens, so it has nothing on this one"
         : cg.why === "error"
           ? "We couldn’t reach CoinGecko, so this token is unchecked"
+          : cg.why === "skipped"
+            ? "Too many tokens to check them all, so this one was skipped"
           : "No CoinGecko listing",
     );
   } else if (cg.liquidityUsd === "unread") {
@@ -519,7 +553,7 @@ export function tokenVerdict(t: VerdictInput): Verdict {
   }
   for (const x of t.extensions ?? []) {
     if (HARMLESS_EXTENSIONS.has(x)) continue;
-    const r = EXTENSION_REASON[x] ?? "It has extra built-in rules we can’t check";
+    const r = (Object.hasOwn(EXTENSION_REASON, x) ? EXTENSION_REASON[x] : undefined) ?? "It has extra built-in rules we can’t check";
     if (!why.includes(r)) why.push(r);
   }
   if (active(t.freezeAuthority)) why.push("Its issuer can freeze your tokens at any time");
