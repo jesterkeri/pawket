@@ -33,7 +33,7 @@ function key(k: unknown): PublicKey {
   if (!b) throw new Error("expected a PublicKey");
   return new PublicKey(b);
 }
-/** The longest list any builder takes (goal ids, MAX_GOALS); shares, order and an invoice id are shorter. */
+/** The longest list any builder takes (goal ids, MAX_GOALS, and an invoice id, 16 bytes); shares and order are shorter. */
 const MAX_LIST = 16;
 /** Every field a builder reads. Each is read once here, inherited ones too, so a value on the prototype is used
  *  rather than silently replaced by a default (a programId there must not become PROGRAM_ID). */

@@ -134,7 +134,7 @@ export interface InnerIx {
 
 /**
  * Returns the event if `ix` is this program's own event CPI (program id matches, the only account is
- * the event authority) and decodes; otherwise null. A payer can put any bytes in logs or call this
+ * the event authority) and decodes; otherwise null. Throws only if the caller's own `programId` is not a key. A payer can put any bytes in logs or call this
  * program with fake data from another program, but only this program can sign with the event authority.
  * The signature itself is not visible in compiled instructions, so callers must use inner instructions
  * of successful transactions only.
