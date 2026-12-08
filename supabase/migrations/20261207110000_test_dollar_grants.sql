@@ -52,6 +52,10 @@ revoke all on public.test_dollar_released from anon, authenticated, public;
 -- dots dropped and googlemail.com read as gmail.com. Null when there is no usable address.
 create function public.test_dollar_inbox(p_email text) returns text
 language plpgsql immutable set search_path = '' as $$
+-- Folded providers: Gmail, Apple iCloud, Proton and Yandex, the large ones that deliver several written forms
+-- to one inbox. shortcut: another provider's alias domains (Fastmail, Mail.ru, Zoho) each still earn one grant;
+-- these are devnet test dollars with no value, so the residual is bounded by a provider's alias count. Add a
+-- provider here if abuse shows up.
 -- Only the characters a real (Google) address uses are kept, so whitespace, quotes, control or invisible
 -- characters cannot make one inbox look like two. Dropping more only ever merges addresses, never splits one.
 declare v text := regexp_replace(lower(coalesce(p_email, '')), '[^a-z0-9@._+-]', '', 'g'); v_local text; v_domain text;
@@ -72,6 +76,10 @@ begin
   elsif v_domain in ('proton.me', 'protonmail.com', 'protonmail.ch', 'pm.me') then
     v_local := regexp_replace(v_local, '[._-]', '', 'g');
     v_domain := 'proton.me';
+  -- Yandex delivers these to one mailbox, and reads a dot and a hyphen in the login as the same
+  elsif v_domain in ('yandex.ru', 'yandex.com', 'ya.ru', 'yandex.by', 'yandex.kz', 'yandex.ua', 'yandex.com.tr') then
+    v_local := replace(v_local, '.', '-');
+    v_domain := 'yandex.ru';
   end if;
   if v_local = '' then return null; end if;
   return v_local || '@' || v_domain;
