@@ -141,15 +141,16 @@ export interface InnerIx {
  */
 export function eventFromInstruction(ix: InnerIx, programId = PROGRAM_ID): PocketsEvent | null {
   programId = ownKey(programId);
-  // each field read once, and one that throws when read makes this not an event
-  const f = fieldsOf(ix, ["programId", "accounts", "data"]);
-  if (!f) return null;
-  const [pid, accounts, data] = f as [unknown, unknown, InnerIx["data"]];
-  if (!sameKey(pid, programId)) return null;
-  // read by readList (one entry, no getter), so the account checked is the one read
-  const acc = readList(accounts, 1);
-  if (!acc || acc.length !== 1 || !sameKey(acc[0], authorityOf(programId))) return null;
+  // anything in `ix` that throws when read (a key, a list entry, a getter) makes this not an event, never a throw
   try {
+    // each field read once, and one that throws when read makes this not an event
+    const f = fieldsOf(ix, ["programId", "accounts", "data"]);
+    if (!f) return null;
+    const [pid, accounts, data] = f as [unknown, unknown, InnerIx["data"]];
+    if (!sameKey(pid, programId)) return null;
+    // read by readList (one entry, no getter), so the account checked is the one read
+    const acc = readList(accounts, 1);
+    if (!acc || acc.length !== 1 || !sameKey(acc[0], authorityOf(programId))) return null;
     return decodeEventData(data);
   } catch {
     return null;
@@ -199,7 +200,13 @@ export function eventsFromInnerInstructions(inner: readonly CompiledInner[] | nu
   // so one bad entry cannot hide a genuine event next to it. A transaction with no inner instructions may give null.
   // Both lists read by readList, so a sparse or oversized one costs nothing: a transaction holds at most 64 instructions,
   // inner ones included (the runtime's instruction trace limit), so a longer list is not a transaction's and is skipped.
-  for (const group of (Array.isArray(inner) ? readList(inner, MAX_TRACE) : null) ?? []) {
+  let groups: readonly unknown[];
+  try {
+    groups = (Array.isArray(inner) ? readList(inner, MAX_TRACE) : null) ?? [];
+  } catch {
+    return out;
+  }
+  for (const group of groups) {
     let ixs: unknown;
     try {
       ixs = (group as { instructions?: unknown } | null)?.instructions;
@@ -208,30 +215,35 @@ export function eventsFromInnerInstructions(inner: readonly CompiledInner[] | nu
     }
     if (!Array.isArray(ixs)) continue;
     for (const ix of (readList(ixs, MAX_TRACE) ?? []) as CompiledInner["instructions"]) {
-      // each field read once; an instruction whose field throws when read is skipped, never thrown on
-      const f = fieldsOf(ix, ["programIdIndex", "accounts", "data"]);
-      if (!f) continue;
-      const [index, accounts, raw] = f as [unknown, unknown, unknown];
-      const pid = keyAt(accountKeys, index);
-      // Skip everything but this program's event CPI (one account: the event authority) before decoding
-      // anything: other instructions' data can be large and is not ours to read.
-      // lists by readList and lengthOf: a typed array's own `length` can lie
-      const acc = readList(accounts, 1);
-      if (!sameKey(pid, programId) || !acc || acc.length !== 1) continue;
-      const account = keyAt(accountKeys, acc[0]);
-      if (!sameKey(account, authority)) continue;
-      if (typeof raw !== "string" && !isList(raw)) continue;
-      // Longer data is not one of this program's events, and base58 decoding costs time quadratic in its length.
-      // Undecodable data is skipped too.
-      if (typeof raw === "string" ? raw.length > MAX_EVENT_BASE58 : lengthOf(raw) > MAX_EVENT_BYTES) continue;
-      let data: Uint8Array | readonly number[];
+      // anything that throws when read (a key, an account list entry, a getter) skips this instruction only
       try {
-        data = typeof raw === "string" ? bs58.decode(raw) : (raw as readonly number[]);
+        // each field read once; an instruction whose field throws when read is skipped, never thrown on
+        const f = fieldsOf(ix, ["programIdIndex", "accounts", "data"]);
+        if (!f) continue;
+        const [index, accounts, raw] = f as [unknown, unknown, unknown];
+        const pid = keyAt(accountKeys, index);
+        // Skip everything but this program's event CPI (one account: the event authority) before decoding
+        // anything: other instructions' data can be large and is not ours to read.
+        // lists by readList and lengthOf: a typed array's own `length` can lie
+        const acc = readList(accounts, 1);
+        if (!sameKey(pid, programId) || !acc || acc.length !== 1) continue;
+        const account = keyAt(accountKeys, acc[0]);
+        if (!sameKey(account, authority)) continue;
+        if (typeof raw !== "string" && !isList(raw)) continue;
+        // Longer data is not one of this program's events, and base58 decoding costs time quadratic in its length.
+        // Undecodable data is skipped too.
+        if (typeof raw === "string" ? raw.length > MAX_EVENT_BASE58 : lengthOf(raw) > MAX_EVENT_BYTES) continue;
+        let data: Uint8Array | readonly number[];
+        try {
+          data = typeof raw === "string" ? bs58.decode(raw) : (raw as readonly number[]);
+        } catch {
+          continue;
+        }
+        const ev = eventFromInstruction({ programId: pid as PublicKey, accounts: [account as PublicKey], data }, programId);
+        if (ev) out.push(ev);
       } catch {
         continue;
       }
-      const ev = eventFromInstruction({ programId: pid as PublicKey, accounts: [account as PublicKey], data }, programId);
-      if (ev) out.push(ev);
     }
   }
   return out;

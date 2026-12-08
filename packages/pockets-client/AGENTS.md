@@ -14,8 +14,9 @@ truth; `README.md` in this directory is the client's specification, together wit
   caller names. No mint, program id or address comes from untrusted data.
 - Decoders read the program's account layouts exactly, and refuse (throw) on a wrong discriminator, short data, or
   data that is not bytes, as the README says. A decoded field that differs from what the program stored is P1.
-- The event readers accept only this program's self-CPI whose only account is the event authority, from a
-  successful transaction, and never throw on hostile transaction data. An event accepted from anywhere else, or a
+- The event readers accept only this program's self-CPI whose only account is the event authority, and never throw
+  on hostile transaction data. They cannot see whether a transaction succeeded: the README makes passing only a
+  successful transaction's inner instructions the caller's duty. An event accepted from anywhere else, or a
   decoded event field the program did not emit, is P0 if the app could show money that did not move.
 - `previewSplit`, `fillGoals` and `validSplit` agree with the program's `allocate.rs` for every input the program
   accepts; a preview that differs from what the program does with the same payment is P1.
