@@ -33,8 +33,8 @@ export type PocketsEvent =
  *  `equals` always says yes is not a key. Never throws. */
 const sameKey = (k: unknown, want: PublicKey): boolean => {
   // the common case of a missing or wrong-shaped key answered without a throw, which costs microseconds each
-  if (typeof k !== "object" || k === null || typeof (k as PublicKey).toBytes !== "function") return false;
   try {
+    if (typeof k !== "object" || k === null || typeof (k as PublicKey).toBytes !== "function") return false;
     const b = key32((k as PublicKey).toBytes());
     const w = want.toBytes();
     return b !== null && b.every((x, i) => x === w[i]);
@@ -102,7 +102,7 @@ const byDiscriminator = new Map<string, { name: string; read: (r: Reader) => Poc
 /** Decodes an instruction's data as an `emit_cpi!` event: tag, event discriminator, Borsh body. Throws if it is not one. */
 export function decodeEventData(raw: Uint8Array | readonly number[] | string): PocketsEvent {
   // Bytes may come as a plain list of numbers (as some RPC libraries give them) or as base58 text (RPC JSON):
-  // checked, then copied, never longer than the longest event.
+  // a list or text is checked against the longest event before it is copied; bytes are copied whole (linear work).
   let data: Uint8Array;
   // a plain list only: another typed array (Uint16Array) is not bytes, as the account decoders also say
   const list = !isBytes(raw) && Array.isArray(raw) ? readList(raw, MAX_EVENT_BYTES) : null;
