@@ -120,7 +120,19 @@ Object.assign(LOOKALIKE, { "ᔕ": "S", "ᗪ": "D", "ᑕ": "C", "ᑎ": "N", "ᗩ"
 // Latin letters with hooks, bars, strokes and tails (ɖ, ʂ, ʉ, ƈ), from their Unicode names; the table above wins.
 for (const [c, l] of LATIN_MARKED.match(/../gu)!.map((p) => [...p])) LOOKALIKE[c!] ??= l!;
 /** A non-ASCII character's Latin look-alike, also through its capital form (Cherokee small ꮯ is capital Ꮯ). */
-const look = (c: string): string | undefined => LOOKALIKE[c] ?? (c > "\x7f" ? LOOKALIKE[c.toUpperCase()] : undefined);
+const look = (c: string): string | undefined => {
+  if (lookSeen.has(c)) return lookSeen.get(c);
+  const l = LOOKALIKE[c] ?? (c > "\x7f" ? LOOKALIKE[c.toUpperCase()] : undefined);
+  return remember(lookSeen, c, l);
+};
+/** Per-character answers kept across verdicts: a name reads each character many times. At most 4096 kept, so a
+ *  stream of names in every script cannot grow them without bound. */
+const lookSeen = new Map<string, string | undefined>();
+const remember = <V>(m: Map<string, V>, k: string, v: V): V => {
+  if (m.size >= 4096) m.clear();
+  m.set(k, v);
+  return v;
+};
 /** Look-alikes that NFKD would turn into something else first (the lunate sigmas Ϲ and ϲ become Σ and σ),
  *  so they are mapped before normalising. */
 const EARLY: Record<string, string> = Object.fromEntries(Object.entries(LOOKALIKE).filter(([k]) => k.normalize("NFKD") !== k));
@@ -128,8 +140,28 @@ const EARLY: Record<string, string> = Object.fromEntries(Object.entries(LOOKALIK
 const BLANK_LETTERS = /[\u115f\u1160\u3164\uffa0\u2800]/g;
 /** Compatibility forms folded (fullwidth, ligatures), accents and invisible characters removed, and the
  *  ideographic full stops a browser's address bar reads as a dot (U+3002, U+FF61) made one. */
-const plain = (s: string) =>
-  [...s].map((c) => EARLY[c] ?? c).join("").normalize("NFKD").replace(/[\p{M}\p{Cf}]/gu, "").replace(BLANK_LETTERS, "").replace(/[\u3002\uff61]/g, ".");
+const plain = (s: string) => {
+  let p = plainSeen.get(s);
+  if (p === undefined) {
+    p = [...s].map((c) => EARLY[c] ?? c).join("").normalize("NFKD").replace(/[\p{M}\p{Cf}]/gu, "").replace(BLANK_LETTERS, "").replace(/[\u3002\uff61]/g, ".");
+    plainSeen.set(s, p);
+  }
+  return p;
+};
+/** plain() of each text one verdict reads, since every check reads every reading; emptied at each verdict. */
+const plainSeen = new Map<string, string>();
+/** Caches emptied at the start of each verdict, so a name's word lists are built once however many checks read them. */
+const verdictCaches: Map<string, unknown>[] = [plainSeen];
+const perVerdict = <V>(f: (s: string) => V): ((s: string) => V) => {
+  const m = new Map<string, V>();
+  verdictCaches.push(m as Map<string, unknown>);
+  return (s) => {
+    if (m.has(s)) return m.get(s)!;
+    const v = f(s);
+    m.set(s, v);
+    return v;
+  };
+};
 /** Compatibility forms folded but letters kept whole (the й of .онлайн), for endings in other scripts. */
 const composed = (s: string) => s.normalize("NFKC").replace(/\p{Cf}/gu, "").replace(BLANK_LETTERS, "").replace(/[\u3002\uff61]/g, ".");
 /** Only non-ASCII look-alikes replaced, so digits stay digits: "Pepe 1.50" is a price, not a web address. */
@@ -143,12 +175,12 @@ const foldMixed = (s: string) =>
   plain(s).replace(/[\p{L}\p{N}$|!]+/gu, (run) => (/\p{L}/u.test(run) && !/^\p{N}+\p{L}$/u.test(run) ? fold(run) : run));
 /** Each word reduced to its Latin capitals, so separators and look-alikes cannot hide a claim.
  *  I and L are one letter here ("CIaim", "Alrdrop"); no brand or bait word needs them apart. */
-const words = (s: string) =>
-  plain(s).split(/\s+/).map((w) => fold(w).toUpperCase().replace(/[^A-Z]/g, "").replace(/L/g, "I")).filter(Boolean);
+const words = perVerdict((s: string) =>
+  plain(s).split(/\s+/).map((w) => fold(w).toUpperCase().replace(/[^A-Z]/g, "").replace(/L/g, "I")).filter(Boolean));
 const IL = (b: string) => b.replace(/L/g, "I");
 /** Only letters, digits and symbols as separators ("$CLAIM", "100Claim", "FREE-AIRDROP" read as their words). */
-const letterWords = (s: string) =>
-  foldLetters(s).toUpperCase().split(/[^A-Z]+/).map((w) => w.replace(/L/g, "I")).filter(Boolean);
+const letterWords = perVerdict((s: string) =>
+  foldLetters(s).toUpperCase().split(/[^A-Z]+/).map((w) => w.replace(/L/g, "I")).filter(Boolean));
 /** Whole words from i on, joined until at least n letters long. Bounded by n, so a long name costs linear time. */
 const joinFrom = (w: string[], i: number, n: number) => {
   let s = "";
@@ -161,12 +193,13 @@ const claims = (text: string, brands: string[]) =>
   // Read twice: with "|", "!", "$" and digits as the letters they imitate ("U$DC"), and as separators ("U|S|D|C").
   [words(text), letterWords(text)].some((w) => claimsIn(w, brands)) || wildClaim(text, brands);
 const claimsIn = (w: string[], brands: string[]) => {
-  // A word followed by short fragments reads as one ("xU S D C", "TheUSD C"); a whole second word does not ("MUSD Token").
-  // Only as many fragments as the brand is long can matter, which keeps this linear.
+  // A word followed by single letters reads as one ("xU S D C", "TheUSD C"); a word of two letters or more does not
+  // ("MUSD Token", "Focus DT", "Bonus DC", "USD to the Moon"). Only as many letters as the brand is long can matter, which
+  // keeps this linear.
   const glued = (i: number, b: string) => {
     let s = w[i]!;
     let added = 0;
-    for (let j = i + 1; j < w.length && w[j]!.length <= 2 && added < b.length; j++) {
+    for (let j = i + 1; j < w.length && w[j]!.length === 1 && added < b.length; j++) {
       s += w[j];
       added += w[j]!.length;
     }
@@ -206,8 +239,10 @@ const skeletonOf = (word: string) => {
   // letters from two or more scripts in one word is itself a disguise (ՍЅԀⲦ), even with no Latin letter
   return { skeleton, scripts, mixed: scripts.size > 1 };
 };
+const wordSkeletons = perVerdict((text: string) => plain(text).split(/\s+/).map(skeletonOf));
+const stretchSkeletons = perVerdict((text: string) => plain(text).split(/[^\p{L}\p{N}]+|[0-9]+/u).map(skeletonOf));
 const wildClaim = (text: string, brands: string[]) => {
-  const words = plain(text).split(/\s+/).map(skeletonOf);
+  const words = wordSkeletons(text);
   // A full name (USDCOIN, TETHERUSD) is two words ("USD Cσin"), so for those the words are also read joined.
   const joined = words.map((w) => w.skeleton).join("");
   const joinedMixed = new Set(words.flatMap((w) => [...w.scripts])).size > 1;
@@ -222,7 +257,8 @@ const wildClaim = (text: string, brands: string[]) => {
 const LOOKALIKE_SCRIPTS = ["Latin", "Greek", "Cyrillic", "Armenian", "Coptic", "Cherokee", "Lisu", "Canadian_Aboriginal", "Georgian", "Tifinagh"].map(
   (n) => new RegExp(`\\p{Script=${n}}`, "u"),
 );
-const scriptOf = (c: string) => LOOKALIKE_SCRIPTS.findIndex((r) => r.test(c));
+const scriptOf = (c: string) => scriptSeen.get(c) ?? remember(scriptSeen, c, LOOKALIKE_SCRIPTS.findIndex((r) => r.test(c)));
+const scriptSeen = new Map<string, number>();
 /** Some stretch of skeleton `w` matches a brand, with at most a quarter of its letters "?" and either one a
  *  Latin-script capital or the word mixing scripts. */
 const matchesWild = (w: string, brands: string[], mixed: boolean, atStart = false) =>
@@ -243,17 +279,17 @@ const matchesWild = (w: string, brands: string[], mixed: boolean, atStart = fals
         return false;
       });
 /** A claim or airdrop call starting at a word, even spelled across words ("Claim", "CLAIM_NOW", "Airdrops", "C L A I M"). */
-const bait = (text: string) =>
+/** A capital after a small letter starts a word, as people read "FreeClaim" ("Free Claim"); "Reclaim" stays one word. */
+const camel = (s: string) => s.replace(/(\p{Ll})(\p{Lu})/gu, "$1 $2");
+const bait = (text: string) => baitIn(text) || (camel(text) !== text && baitIn(camel(text)));
+const baitIn = (text: string) =>
   [words(text), letterWords(text)].some((w) =>
     // An airdrop anywhere inside one word ("FreeAirdrop"); a claim only at a word's start ("Reclaim" is a word).
     w.some((x, i) => x.includes(IL("AIRDROP")) || ["CLAIM", "AIRDROP"].map(IL).some((b) => joinFrom(w, i, b.length).startsWith(b))),
   ) ||
   // A look-alike the table does not know ("ΛIRDROP", "ClΛim"), read as in wildClaim, in each stretch between
   // separators and ASCII digits (as letterWords splits it).
-  plain(text)
-    .split(/[^\p{L}\p{N}]+|[0-9]+/u)
-    .map(skeletonOf)
-    .some((w) => w.skeleton.includes("?") && (matchesWild(w.skeleton, [IL("AIRDROP")], w.mixed) || matchesWild(w.skeleton, [IL("CLAIM")], w.mixed, true)));
+  stretchSkeletons(text).some((w) => w.skeleton.includes("?") && (matchesWild(w.skeleton, [IL("AIRDROP")], w.mixed) || matchesWild(w.skeleton, [IL("CLAIM")], w.mixed, true)));
 /** Top-level domains: every real one, country and generic, in any script (tlds.ts). A dotted name
  *  ending in anything else ("Mr.Pepe", "Dr.Doge") is a name, not an address, and gets no caution. */
 const TLDS = [CC_TLDS, WEB_TLDS, IDN_TLDS, IDN_ASCII_TLDS].join(" ").split(" ").join("|");
@@ -295,10 +331,10 @@ const clipName = (raw: string) => shrink(raw.length > 2 * MAX_NAME_CHECK ? `${ra
 /** A name as stored, and when it holds a direction mark (overrides, embeddings, isolates), also reversed whole, with each
  *  stretch after \u202e or \u2067 reversed in place ("\u202eCDSU" and "US\u202eCD" both show USDC), and in the order a
  *  screen draws it (drawn). Every check reads every reading. */
-const readings = (s: string): string[] =>
+const readings = perVerdict((s: string): string[] =>
   /[\u202a-\u202e\u2066-\u2069]/.test(s)
-    ? [s, [...s].reverse().join(""), s.replace(/[\u202e\u2067]([^\u202c\u2069\n]*)/g, (_, run: string) => [...run].reverse().join("")), drawn(s)]
-    : [s];
+    ? [...new Set([s, [...s].reverse().join(""), s.replace(/[\u202e\u2067]([^\u202c\u2069\n]*)/g, (_, run: string) => [...run].reverse().join("")), drawn(s)])]
+    : [s]);
 /** Each line in the order the Unicode bidi algorithm draws it in a left-to-right paragraph, from its explicit marks
  *  (X1 to X8: nested overrides, embeddings and isolates, at most 125 deep), the strong direction of each letter (W and
  *  I rules, with neutrals and numbers left at their embedding level) and L2 reordering. "\u202eCD\u202dUS" draws
@@ -345,8 +381,12 @@ const drawn = (s: string) =>
           while (j < chars.length && levels[j]! >= level) j++;
           // in place, so each level costs one pass over the line
           for (let x = i, y = j - 1; x < y; x++, y--) {
-            [chars[x], chars[y]] = [chars[y]!, chars[x]!];
-            [levels[x], levels[y]] = [levels[y]!, levels[x]!];
+            const c = chars[x]!;
+            chars[x] = chars[y]!;
+            chars[y] = c;
+            const l = levels[x]!;
+            levels[x] = levels[y]!;
+            levels[y] = l;
           }
           i = j;
         }
@@ -366,6 +406,7 @@ export function tokenVerdict(t: VerdictInput): Verdict {
     return { status: "verified", line: "Tether’s USDT, the verified mint.", reasons: [] };
   }
 
+  for (const m of verdictCaches) m.clear();
   // shortcut: of a name longer than a few thousand characters (any number of lines), only the first and last
   // MAX_NAME_CHECK characters are judged; such a name is never known (see below)
   const clip = clipName;
