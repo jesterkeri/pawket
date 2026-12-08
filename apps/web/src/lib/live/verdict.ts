@@ -211,6 +211,13 @@ const trimWords = perVerdict((s: string) =>
     .split(/\s+/)
     .map((w) => fold(w.replace(/[!?.,;:]+$/, "").replace(/^[^\p{L}]+(?=\p{L})/u, "")).toUpperCase().replace(/[^A-Z]/g, "").replace(/L/g, "I"))
     .filter(Boolean));
+/** The word lists every claim and bait check reads. The letter and sign readings read a right-to-left letter apart from
+ *  what touches it, as it is drawn ("اUS$DC" shows US$DC beside the alef); the first keeps it joined, for a letter of
+ *  those scripts standing in for a Latin one. */
+const wordLists = (t: string) => {
+  const apart = t.replace(RTL_BESIDE, "$1$2 ");
+  return [words(t), letterWords(apart), signWords(apart), trimWords(t)];
+};
 /** Whole words from i on, joined until at least n letters long. Bounded by n, so a long name costs linear time. */
 const joinFrom = (w: string[], i: number, n: number) => {
   let s = "";
@@ -237,7 +244,7 @@ const endsInto = (w: string[], i: number, b: string) => {
 const claims = (text: string, brands: string[]) =>
   // Read four ways: with signs and digits as the letters they imitate ("U$DC", "Cl@im"), with ASCII ones as separators
   // ("U|S|D|C"), with every sign as a separator ("U§S§D§C"), and with each word's leading signs dropped (trimWords).
-  [words(text), letterWords(text), signWords(text), trimWords(text)].some((w) => claimsIn(w, brands)) || wildClaim(text, brands);
+  wordLists(text).some((w) => claimsIn(w, brands)) || wildClaim(text, brands);
 const claimsIn = (w: string[], brands: string[]) => {
   // A word followed by single letters reads as one ("xU S D C", "TheUSD C"); a word of two letters or more does not
   // ("MUSD Token", "Focus DT", "Bonus DC", "USD to the Moon"). Only as many letters as the brand is long can matter, which
@@ -344,7 +351,7 @@ const matchesWild = ({ skeleton: w, soft, mixed }: Skeleton, brands: string[], a
 const camel = (s: string) => s.replace(/(\p{Ll})(\p{Lu})/gu, "$1 $2");
 const bait = (text: string) => baitIn(text) || (camel(text) !== text && baitIn(camel(text)));
 const baitIn = (text: string) =>
-  [words(text), letterWords(text), signWords(text), trimWords(text)].some((w) =>
+  wordLists(text).some((w) =>
     // An airdrop anywhere inside one word ("FreeAirdrop") or ending one ("freeair drop"); a claim only at a word's start
     // ("Reclaim" is a word).
     w.some((x, i) => x.includes(IL("AIRDROP")) || endsInto(w, i, IL("AIRDROP")) || ["CLAIM", "AIRDROP"].map(IL).some((b) => joinFrom(w, i, b.length).startsWith(b))),
@@ -376,8 +383,8 @@ const unusual = (text: string) => /[^\x20-\x7E\n]/.test(text);
 /** A web address disguised with digits, or with spaces on both sides of the dot ("sol . c0m"), read after
  *  foldMixed. A dot followed by a space only ends a sentence or an abbreviation ("Pepe Inc. To Moon", "Dr. Me"). */
 const DOTTED = new RegExp(`${LABEL}\\.${TLD_END}`, "u");
-/** The longest stretch of a name the website checks read: far more than any address, and it keeps them fast. */
-const MAX_NAME_SCAN = 256;
+/** Longer than any real token's name and symbol together: a longer pair is never known, and is told why. */
+const MAX_NAME_PLAIN = 256;
 /** The longest name or symbol any check reads, so one token is judged in bounded time. */
 const MAX_NAME_CHECK = 2048;
 /** wallet.ts joins at most three sources' names, one per line; more lines than this make a name never known. */
@@ -393,8 +400,8 @@ const shrink = (l: string) =>
     const n = c.normalize("NFKD");
     return n.length > 4 && !/[A-Za-z0-9]/.test(n) ? [...n][0]! : c;
   });
-/** A name cut to its first and last MAX_NAME_CHECK characters, every line in them kept (a longer one is never
- *  known, see tooLong). */
+/** A name cut to its first and last MAX_NAME_CHECK characters, every line in them kept (a longer one is
+ *  a scam, as tokenVerdict flags it). */
 const clipName = (raw: string) => shrink(raw.length > 2 * MAX_NAME_CHECK ? `${raw.slice(0, MAX_NAME_CHECK)} ${raw.slice(-MAX_NAME_CHECK)}` : raw);
 
 /** A name as stored, and when it holds a direction mark (overrides, embeddings, isolates), also reversed whole, with each
@@ -705,8 +712,8 @@ export function tokenVerdict(t: VerdictInput): Verdict {
   const name = clip(t.claimedName ?? "");
   const symbol = clip(t.claimedSymbol ?? "");
   const lines = (s: string | null | undefined) => (s ?? "").split("\n").length;
-  const tooLong =
-    (t.claimedName ?? "").length + 1 + (t.claimedSymbol ?? "").length > MAX_NAME_SCAN || lines(t.claimedName) > MAX_SOURCES || lines(t.claimedSymbol) > MAX_SOURCES;
+  const tooLong = (t.claimedName ?? "").length + 1 + (t.claimedSymbol ?? "").length > MAX_NAME_PLAIN;
+  const tooManyLines = lines(t.claimedName) > MAX_SOURCES || lines(t.claimedSymbol) > MAX_SOURCES;
   const text = `${name} ${symbol}`;
   // The line is the first reason's headline, in the wording approved for the Your wallet page.
   const scam: string[] = [];
@@ -792,7 +799,8 @@ export function tokenVerdict(t: VerdictInput): Verdict {
   // name and symbol apart, so an override running to the name's end does not swallow the symbol (an address only
   // ever lies within one of them); never read for a listed token, which never gets the caution
   const websiteShaped = !listed && [name, symbol].some((x) => readings(x).some(shaped));
-  if (tooLong) why.push("Its name is unusually long, so we couldn’t check all of it");
+  if (tooLong) why.push("Its name is unusually long for a token");
+  if (tooManyLines) why.push("Its name runs over more lines than a token’s name should");
   if (websiteShaped && !listed) why.push("This token’s name looks like a website. Verify the token and avoid visiting links you don’t trust.");
   if (cg.state === "data" && cg.isHoneypot !== false) why.push("CoinGecko couldn’t tell whether it can be sold");
 
