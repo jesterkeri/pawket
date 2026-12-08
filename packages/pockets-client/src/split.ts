@@ -1,4 +1,7 @@
-import { BPS, FUNDED, U64_MAX } from "./constants";
+import { BPS, FUNDED, MAX_GOALS, U64_MAX } from "./constants";
+
+/** The Goals pocket's place among the funded pockets (Bills, Tax, Goals, Buffer). */
+const GOALS_INDEX = 2;
 
 export interface SplitPreview {
   /** Bills, Tax, Goals, Buffer. */
@@ -40,25 +43,28 @@ const isU64 = (v: unknown): v is bigint => typeof v === "bigint" && v >= 0n && v
  * Mirrors allocate.rs `split`: each funded pocket takes floor(amount * share / 10000), at most its
  * room (U64_MAX: no limit); what is left, rounding included, is Spend's. `rooms` is what each pocket can
  * still take: Bills and Buffer from their targets minus balances (0, never negative, once over target), Tax unlimited, Goals the sum of the
- * goals' rooms. For display only: the program is authoritative.
+ * goals' rooms (any size: above U64_MAX it is taken as U64_MAX, as the program saturates it). For display only: the program is authoritative.
  */
 export function previewSplit(amount: bigint, shares: readonly number[], rooms: readonly bigint[]): SplitPreview {
   if (typeof amount !== "bigint" || amount < 0n || amount > U64_MAX) throw new Error("amount must be a u64");
   if (!validShares(shares)) throw new Error("shares must be four basis-point values adding up to at most 10000");
-  if (!isList(rooms) || rooms.length !== FUNDED || !Array.from(rooms).every(isU64)) throw new Error("rooms needs four u64 entries (a room is never negative)");
+  if (!isList(rooms) || rooms.length !== FUNDED) throw new Error("rooms needs four u64 entries (a room is never negative)");
+  // Goals (index 2) is a sum of goal rooms, which the program saturates at U64_MAX; the others are single u64 values.
+  const capped = Array.from(rooms, (r, i) => (i === GOALS_INDEX && typeof r === "bigint" && r > U64_MAX ? U64_MAX : r));
+  if (!capped.every(isU64)) throw new Error("rooms needs four u64 entries (a room is never negative)");
   // Array.from, not shares.map: a typed array's map would keep its own element type
   const parts = Array.from(shares, (s, i) => {
     const share = (amount * BigInt(s)) / BigInt(BPS);
-    const room = rooms[i]!;
+    const room = capped[i]!;
     return share < room ? share : room;
   }) as SplitPreview["parts"];
   const given = parts.reduce((a, b) => a + b, 0n);
   return { parts, spend: amount - given };
 }
 
-/** Mirrors allocate.rs `fill_goals`: goals fill in the order given, each up to its room. */
+/** Mirrors allocate.rs `fill_goals`: goals fill in the order given, each up to its room. At most MAX_GOALS rooms. */
 export function fillGoals(amount: bigint, rooms: readonly bigint[]): bigint[] {
-  if (!isU64(amount) || !isList(rooms) || !Array.from(rooms).every(isU64)) throw new Error("amount and rooms must be u64 values (a room is never negative)");
+  if (!isU64(amount) || !isList(rooms) || rooms.length > MAX_GOALS || !Array.from(rooms).every(isU64)) throw new Error("amount and rooms must be u64 values (a room is never negative)");
   let left = amount;
   return Array.from(rooms, (r) => {
     const take = left < r ? left : r;

@@ -1,6 +1,6 @@
 import { PublicKey, SystemProgram, TransactionInstruction } from "@solana/web3.js";
 import { Writer } from "./borsh";
-import { FUNDED, PROGRAM_ID, mintFor, type Cluster } from "./constants";
+import { FUNDED, MAX_GOALS, PROGRAM_ID, mintFor, type Cluster } from "./constants";
 import { eventAuthorityPda, goalPda, invoicePda, profilePda, vaultPda } from "./pda";
 import { discriminator } from "./sha256";
 import { isList } from "./split";
@@ -74,6 +74,8 @@ function payInKeys(payer: PublicKey, payerToken: PublicKey, profileOwner: Public
 function goalMetas(profile: PublicKey, goalIds: readonly number[], programId: PublicKey): Meta[] {
   // an array or a typed array: a Set or another iterable would skip the hole and order checks below
   if (!isList(goalIds)) throw new Error("goalIds must be an array");
+  // The program holds at most MAX_GOALS goals, so a longer list is refused before any work.
+  if (goalIds.length > MAX_GOALS) throw new Error(`goalIds can name at most ${MAX_GOALS} goals`);
   for (let i = 0; i < goalIds.length; i++) {
     if (!(i in goalIds)) throw new Error("goalIds must not have holes");
   }
