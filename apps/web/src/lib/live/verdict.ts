@@ -115,7 +115,7 @@ const LOOKALIKE: Record<string, string> = {
 for (const start of [0x1f150, 0x1f170, 0x1f1e6]) {
   for (let i = 0; i < 26; i++) LOOKALIKE[String.fromCodePoint(start + i)] = String.fromCharCode(65 + i);
 }
-Object.assign(LOOKALIKE, { "Ⲧ": "T", "ⲧ": "T", "Դ": "D", "ᗞ": "D", "Ҫ": "C", "ҫ": "C", "⊂": "C", "§": "S", "¢": "C", "©": "C", "⊤": "T", "⟙": "T", "₵": "C", "₸": "T", "⋃": "U", "σ": "O", "ө": "O", "Ө": "O", "ո": "N", "ռ": "N" });
+Object.assign(LOOKALIKE, { "Ⲧ": "T", "ⲧ": "T", "Դ": "D", "ᗞ": "D", "Ҫ": "C", "ҫ": "C", "⊂": "C", "§": "S", "¢": "C", "©": "C", "⊤": "T", "⟙": "T", "₵": "C", "₸": "T", "⋃": "U", "σ": "O", "ө": "O", "Ө": "O", "ո": "N", "ռ": "N", "Ɖ": "D", "𐐕": "C", "𐐽": "C" });
 // Canadian syllabics drawn like Latin capitals (ᑌᔕᗪᑕ reads USDC)
 Object.assign(LOOKALIKE, { "ᔕ": "S", "ᗪ": "D", "ᑕ": "C", "ᑎ": "N", "ᗩ": "A", "ᕼ": "H", "ᖇ": "R", "ᗷ": "B", "ᗰ": "M", "ᒪ": "L", "ᑭ": "P", "ᗯ": "W", "ᘔ": "Z", "ᓰ": "I" });
 // Latin letters with hooks, bars, strokes and tails (ɖ, ʂ, ʉ, ƈ), from their Unicode names; the table above wins.
@@ -298,8 +298,11 @@ const baitIn = (text: string) =>
   // separators and ASCII digits (as letterWords splits it).
   stretchSkeletons(text).some((w) => w.skeleton.includes("?") && (matchesWild(w.skeleton, [IL("AIRDROP")], w.mixed) || matchesWild(w.skeleton, [IL("CLAIM")], w.mixed, true)));
 /** Top-level domains: every real one, country and generic, in any script (tlds.ts). A dotted name
- *  ending in anything else ("Mr.Pepe", "Dr.Doge") is a name, not an address, and gets no caution. */
-const TLDS = [CC_TLDS, WEB_TLDS, IDN_TLDS, IDN_ASCII_TLDS].join(" ").split(" ").join("|");
+ *  ending in anything else ("Mr.Pepe", "Dr.Doge") is a name, not an address, and gets no caution.
+ *  A top-level domain where the address ends: an ASCII one may run straight into text of another script ("pepe.com免费",
+ *  as Chinese, Japanese, Thai and Korean are written without spaces), but not into a Latin letter or a number; one in
+ *  another script ends at any letter or number. */
+const TLD_END = `(?:(?:${[CC_TLDS, WEB_TLDS, IDN_ASCII_TLDS].join(" ").split(" ").join("|")})(?![\\p{N}\\p{Script=Latin}])|(?:${IDN_TLDS.split(" ").join("|")})(?![\\p{L}\\p{N}]))`;
 /** A domain label: letters of any script, digits, symbols such as emoji, and hyphens, starting where no such
  *  character comes before it (so a search tries each label once, keeping long names linear). A title before
  *  a name ("Mr.Dog", "Dr.Cat") is not a label, though .dog and .cat are real domains. The titles are a fixed list of
@@ -307,13 +310,13 @@ const TLDS = [CC_TLDS, WEB_TLDS, IDN_TLDS, IDN_ASCII_TLDS].join(" ").split(" ").
 const LABEL = "(?<![\\p{L}\\p{N}\\p{So}-])(?!(?:mrs?|ms|mx|dr|st|jr|sr|prof|capt|rev|sgt|gen|col|lt|fr|hon|gov|pres|sen|rep|maj|adm|cmdr|det|sir|mme|mlle|herr|frau|pvt|pfc|cpl|cpt|spc|ens|insp|supt|mstr|esq|rt|ft|mt|bro|sis|mgr|dir|ceo)\\.)[\\p{L}\\p{N}\\p{So}-]+";
 /** Anything shaped like a web address: a scheme (http:, or any "name://", such as ipfs:// or wss://), www, a path after a domain ("t.co/x", "bit.ly/x"),
  *  t.me, or a bare domain with a web top-level domain ("sol.fun"). */
-const LINK = new RegExp(`https?:|(?<![\\p{L}\\p{N}])[a-z][a-z0-9+.-]*:\\/\\/|www\\.|(?<![\\p{L}\\p{N}])t\\.me(?![\\p{L}\\p{N}])|${LABEL}\\.[a-z]{2,}\\/|${LABEL}\\.(?:${TLDS})(?![\\p{L}\\p{N}])`, "u");
+const LINK = new RegExp(`https?:|(?<![\\p{L}\\p{N}])[a-z][a-z0-9+.-]*:\\/\\/|www\\.|(?<![\\p{L}\\p{N}])t\\.me(?![\\p{L}\\p{N}])|${LABEL}\\.[a-z]{2,}\\/|${LABEL}\\.${TLD_END}`, "u");
 /** Characters outside plain printable ASCII, as written: fullwidth letters and ligatures count too. A line
  *  break is how wallet.ts joins the names different sources give, so it is not one. */
 const unusual = (text: string) => /[^\x20-\x7E\n]/.test(text);
 /** A web address disguised with digits, or with spaces on both sides of the dot ("sol . c0m"), read after
  *  foldMixed. A dot followed by a space only ends a sentence or an abbreviation ("Pepe Inc. To Moon", "Dr. Me"). */
-const DOTTED = new RegExp(`${LABEL}\\.(?:${TLDS})(?![\\p{L}\\p{N}])`, "u");
+const DOTTED = new RegExp(`${LABEL}\\.${TLD_END}`, "u");
 /** The longest stretch of a name the website checks read: far more than any address, and it keeps them fast. */
 const MAX_NAME_SCAN = 256;
 /** The longest name or symbol any check reads, so one token is judged in bounded time. */
@@ -352,7 +355,8 @@ const drawn = (s: string) =>
     .map((ln) => {
       const stack: { level: number; dir: "L" | "R" | null; isolate: boolean }[] = [{ level: 0, dir: null, isolate: false }];
       const chars: string[] = [];
-      const levels: number[] = [];
+      const base: number[] = [];
+      const types: ("L" | "R" | null)[] = [];
       for (const c of ln) {
         const top = stack[stack.length - 1]!;
         const odd = top.level % 2 === 0 ? top.level + 1 : top.level + 2;
@@ -370,11 +374,29 @@ const drawn = (s: string) =>
           const at = stack.findLastIndex((e, i) => i > 0 && e.isolate);
           if (at > 0) stack.length = at;
         } else {
-          const type = top.dir ?? (/\p{Script=Latin}/u.test(c) ? "L" : /[\p{Script=Hebrew}\p{Script=Arabic}\p{Script=Syriac}\p{Script=Thaana}\p{Script=Nko}]/u.test(c) ? "R" : null);
+          const type = top.dir ?? (c === "\u200e" || /\p{Script=Latin}/u.test(c) ? "L" : c === "\u200f" || c === "\u061c" || /[\p{Script=Hebrew}\p{Script=Arabic}\p{Script=Syriac}\p{Script=Thaana}\p{Script=Nko}]/u.test(c) ? "R" : null);
           chars.push(c);
-          levels.push(top.level + ((type === "R" && top.level % 2 === 0) || (type === "L" && top.level % 2 === 1) ? 1 : 0));
+          base.push(top.level);
+          types.push(type);
         }
       }
+      // N1 and N2: a run of neutrals takes the direction of the strong letters on both sides when they agree (at the
+      // same embedding level, the level's own direction at its ends), else the direction of its embedding level.
+      // Numbers are read as neutrals, an approximation that leaves a claim's letters exact.
+      const own = (level: number) => (level % 2 === 0 ? "L" : "R");
+      for (let i = 0; i < chars.length; ) {
+        if (types[i] !== null) {
+          i++;
+          continue;
+        }
+        let j = i;
+        while (j < chars.length && types[j] === null && base[j] === base[i]) j++;
+        const before = i > 0 && base[i - 1] === base[i] ? types[i - 1]! : own(base[i]!);
+        const after = j < chars.length && base[j] === base[i] && types[j] !== null ? types[j]! : own(base[i]!);
+        for (let k = i; k < j; k++) types[k] = before === after ? before : own(base[i]!);
+        i = j;
+      }
+      const levels = base.map((l, i) => l + ((types[i] === "R" && l % 2 === 0) || (types[i] === "L" && l % 2 === 1) ? 1 : 0));
       const max = Math.max(0, ...levels);
       const lowestOdd = Math.min(max + 1, ...levels.filter((l) => l % 2 === 1));
       // L2: from the highest level down to the lowest odd one, reverse every run at that level or higher

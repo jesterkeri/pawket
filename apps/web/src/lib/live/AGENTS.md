@@ -1,0 +1,28 @@
+# Wallet check
+
+`tokenVerdict` gives each token in a Solana wallet a status (verified, known, unknown or scam) and plain-language
+reasons; `checkWallet` in `wallet.ts` reads the chain and CoinGecko and calls it. These rules cover `verdict.ts`,
+`wallet.ts` and the generated `tlds.ts` and `latin-lookalikes.ts`.
+
+## Code Review Rules
+
+- "known" requires all of: an exact chain and mint match to a trusted CoinGecko listing, renounced mint and freeze
+  authorities, no Token-2022 extension that gives the issuer power over holders, no honeypot flag, and enough
+  liquidity. Names, symbols, logos and token metadata never establish the
+  match; a missing, stale or unavailable listing is unknown. "Known" means passed these checks, not safe or endorsed.
+  Any disguised token shown as known is P0.
+- Scam: a name or symbol that claims to be USDC or USDT (by ticker or full name, through look-alike letters from any
+  script, accents, invisible characters, fullwidth forms, separators, spacing or right-to-left tricks), or that tells
+  the holder to claim something or announces an airdrop, whatever the listing says. A disguise that keeps such a
+  token from being a scam is P0.
+- Ordinary real Solana token names, in any language, are not flagged as scams.
+- A name shaped like a web address (a real top-level domain, a scheme, www, t.me, a path) gets exactly one neutral
+  caution, "This token’s name looks like a website. Verify the token and avoid visiting links you don’t trust.",
+  never a scam flag, never on a listed token, and never on a plain name ("Mr.Pepe", "Pepe 1.50", "Dr. Me"). The
+  name is never made a link.
+- Reasons are plain English, true for the token, never echo hostile text unsafely, and never carry a secret (an RPC
+  error can hold the node's key).
+- `tokenVerdict` and `checkWallet` never throw on hostile data, and a warm verdict takes under 100 ms per token for
+  names up to a few thousand characters.
+- A code comment the code contradicts is a finding.
+- Out of scope: the Wallet page UI, CoinGecko's own data quality, and the RPC provider.
