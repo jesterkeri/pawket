@@ -16,12 +16,12 @@ describe("sign-up grants per inbox", () => {
     for (const email of ["jane.doe@proton.me", "janedoe@pm.me", "jane-doe@protonmail.ch", "jane_doe@protonmail.com"]) {
       await grantSignup(rig.deps(), await addUser(db, newWallet(), email));
     }
-    expect(rig.supply()).toBe(50_000_000n);
+    expect(rig.supply()).toBe(BigInt(50_000_000));
   });
 
   it("two people on Apple's domains each get theirs", async () => {
     await grantSignup(rig.deps(), await addUser(db, newWallet(), "alice@icloud.com"));
     await grantSignup(rig.deps(), await addUser(db, newWallet(), "bob@me.com"));
-    expect(rig.supply()).toBe(100_000_000n);
+    expect(rig.supply()).toBe(BigInt(100_000_000));
   });
 });
