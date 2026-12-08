@@ -114,7 +114,7 @@ const LOOKALIKE: Record<string, string> = {
 for (const start of [0x1f150, 0x1f170, 0x1f1e6]) {
   for (let i = 0; i < 26; i++) LOOKALIKE[String.fromCodePoint(start + i)] = String.fromCharCode(65 + i);
 }
-Object.assign(LOOKALIKE, { "⊂": "C", "§": "S", "¢": "C", "©": "C", "⊤": "T", "⟙": "T", "₵": "C", "₸": "T", "⋃": "U", "σ": "O", "ө": "O", "Ө": "O", "ո": "N", "ռ": "N" });
+Object.assign(LOOKALIKE, { "Ⲧ": "T", "ⲧ": "T", "Դ": "D", "ᗞ": "D", "Ҫ": "C", "ҫ": "C", "⊂": "C", "§": "S", "¢": "C", "©": "C", "⊤": "T", "⟙": "T", "₵": "C", "₸": "T", "⋃": "U", "σ": "O", "ө": "O", "Ө": "O", "ո": "N", "ռ": "N" });
 // Canadian syllabics drawn like Latin capitals (ᑌᔕᗪᑕ reads USDC)
 Object.assign(LOOKALIKE, { "ᔕ": "S", "ᗪ": "D", "ᑕ": "C", "ᑎ": "N", "ᗩ": "A", "ᕼ": "H", "ᖇ": "R", "ᗷ": "B", "ᗰ": "M", "ᒪ": "L", "ᑭ": "P", "ᗯ": "W", "ᘔ": "Z", "ᓰ": "I" });
 // Latin letters with hooks, bars, strokes and tails (ɖ, ʂ, ʉ, ƈ), from their Unicode names; the table above wins.
@@ -183,33 +183,49 @@ const claimsIn = (w: string[], brands: string[]) => {
   return brands.map(IL).some((b) => w.some((x, i) => x.includes(b) || spelled(i, b) || glued(i, b).includes(b)));
 };
 /** A look-alike the table does not know is still a letter standing where a Latin one should be. Each word with
- *  such a letter is read with it as "?", and claims the brand if some stretch of it matches the brand with at
- *  most half its letters "?" and at least one letter of the Latin script ("սsdc" is uSDC, "ɄSDƇ" is ?SD?, "ʉʂɖⲦ" is USD?). Only within
- *  one word, so other scripts' names are not misread across words, and a word written wholly in another script
- *  ("Հայաստան", Armenia) is that script's word, not a disguise. Skeletons: Latin-script letters as capitals,
- *  other scripts' look-alikes as small letters, unknown letters as "?". */
+ *  such a letter is read with it as "?", and claims the brand if some stretch of it matches the brand with at most a
+ *  quarter of its letters "?" (one of USDC's four), and the word has a Latin-script letter or mixes scripts
+ *  ("UടDC" is U?DC, "ʉʂɖ?" is USD?). Only within one word, so other scripts' names are not misread across words. A
+ *  word wholly in one other script ("Հայաստան", Armenia) is that script's word, and two wildcards are too many
+ *  (迷你SD卡 and 서울DC are names, not claims). Skeletons: Latin-script letters as capitals, other scripts'
+ *  look-alikes as small letters, unknown letters as "?". */
 const wildClaim = (text: string, brands: string[]) => {
-  const skeletons = plain(text)
+  const words = plain(text)
     .split(/\s+/)
-    .map((word) =>
-      [...word]
+    .map((word) => {
+      const scripts = new Set<number>();
+      const skeleton = [...word]
         .map((c) => {
           if (/^[A-Za-z]$/.test(c)) return c.toUpperCase().replace("L", "I");
+          const letter = /\p{L}/u.test(c);
+          const s = scriptOf(c);
+          if (letter || s >= 0) scripts.add(s);
           const f = look(c);
-          if (f && /^[A-Za-z]$/.test(f)) return /\p{Script=Latin}/u.test(c) ? f.toUpperCase().replace("L", "I") : f.toLowerCase().replace("l", "i");
-          return /\p{L}/u.test(c) ? "?" : "";
+          if (f && /^[A-Za-z]$/.test(f)) return s === 0 ? f.toUpperCase().replace("L", "I") : f.toLowerCase().replace("l", "i");
+          return letter ? "?" : "";
         })
-        .join(""),
-    );
+        .join("");
+      // letters from two or more scripts in one word is itself a disguise (ՍЅԀⲦ), even with no Latin letter
+      return { skeleton, scripts, mixed: scripts.size > 1 };
+    });
   // A full name (USDCOIN, TETHERUSD) is two words ("USD Cσin"), so for those the words are also read joined.
-  const joined = skeletons.join("");
+  const joined = words.map((w) => w.skeleton).join("");
+  const joinedMixed = new Set(words.flatMap((w) => [...w.scripts])).size > 1;
   const fullNames = brands.map(IL).filter((b) => b.length > 4);
   return (
-    skeletons.filter((w) => w.includes("?")).some((w) => matchesWild(w, brands.map(IL))) || (joined.includes("?") && matchesWild(joined, fullNames))
+    words.filter((w) => w.skeleton.includes("?")).some((w) => matchesWild(w.skeleton, brands.map(IL), w.mixed)) ||
+    (joined.includes("?") && matchesWild(joined, fullNames, joinedMixed))
   );
 };
-/** Some stretch of skeleton `w` matches a brand, with at most half its letters "?" and one a Latin-script capital. */
-const matchesWild = (w: string, brands: string[]) =>
+/** Scripts that have letters drawn like Latin ones, by index (0 is Latin itself); -1 for any other (a letter of
+ *  another script still counts as one more script when telling whether a word mixes scripts). */
+const LOOKALIKE_SCRIPTS = ["Latin", "Greek", "Cyrillic", "Armenian", "Coptic", "Cherokee", "Lisu", "Canadian_Aboriginal", "Georgian", "Tifinagh"].map(
+  (n) => new RegExp(`\\p{Script=${n}}`, "u"),
+);
+const scriptOf = (c: string) => LOOKALIKE_SCRIPTS.findIndex((r) => r.test(c));
+/** Some stretch of skeleton `w` matches a brand, with at most a quarter of its letters "?" and either one a
+ *  Latin-script capital or the word mixing scripts. */
+const matchesWild = (w: string, brands: string[], mixed: boolean) =>
       brands.some((b) => {
         for (let i = 0; i + b.length <= w.length; i++) {
           let wild = 0;
@@ -221,7 +237,8 @@ const matchesWild = (w: string, brands: string[]) =>
             else if (c.toUpperCase() !== b[k]) break;
             else if (c === b[k]) latin++;
           }
-          if (k === b.length && wild * 2 <= b.length && latin > 0) return true;
+          // at most a quarter wild (one of USDC's four): 迷你SD卡 or 서울DC would need two, and are names, not claims
+          if (k === b.length && wild * 4 <= b.length && (latin > 0 || mixed)) return true;
         }
         return false;
       });
@@ -251,7 +268,7 @@ const DOTTED = new RegExp(`${LABEL}\\.(?:${TLDS})(?![\\p{L}\\p{N}])`, "u");
 /** The longest stretch of a name the website checks read: far more than any address, and it keeps them fast. */
 const MAX_NAME_SCAN = 256;
 /** The longest name or symbol any check reads, so one token is judged in bounded time. */
-const MAX_NAME_CHECK = 512;
+const MAX_NAME_CHECK = 2048;
 /** wallet.ts joins at most three sources' names, one per line; more lines than this make a name never known. */
 const MAX_SOURCES = 4;
 
@@ -265,8 +282,9 @@ const shrink = (l: string) =>
     const n = c.normalize("NFKD");
     return n.length > 4 && !/[A-Za-z0-9]/.test(n) ? [...n][0]! : c;
   });
-/** A line cut to its first and last MAX_NAME_CHECK characters (a longer one is never known, see tooLong). */
-const clipLine = (raw: string) => shrink(raw.length > 2 * MAX_NAME_CHECK ? `${raw.slice(0, MAX_NAME_CHECK)} ${raw.slice(-MAX_NAME_CHECK)}` : raw);
+/** A name cut to its first and last MAX_NAME_CHECK characters, every line in them kept (a longer one is never
+ *  known, see tooLong). */
+const clipName = (raw: string) => shrink(raw.length > 2 * MAX_NAME_CHECK ? `${raw.slice(0, MAX_NAME_CHECK)} ${raw.slice(-MAX_NAME_CHECK)}` : raw);
 
 /** A name as stored, and when it holds a right-to-left override (\u202e, or the isolate \u2067), also reversed whole and
  *  as a screen draws it: each overridden stretch, up to its closing mark or the line's end, reversed in place
@@ -287,9 +305,9 @@ export function tokenVerdict(t: VerdictInput): Verdict {
     return { status: "verified", line: "Tether’s USDT, the verified mint.", reasons: [] };
   }
 
-  // shortcut: of each source's name (one per line), only the first and last MAX_NAME_CHECK characters are judged,
-  // and only the first MAX_SOURCES lines; a longer one is never known (see below)
-  const clip = (s: string) => s.split("\n").slice(0, MAX_SOURCES).map(clipLine).join("\n");
+  // shortcut: of a name longer than a few thousand characters (any number of lines), only the first and last
+  // MAX_NAME_CHECK characters are judged; such a name is never known (see below)
+  const clip = clipName;
   const name = clip(t.claimedName ?? "");
   const symbol = clip(t.claimedSymbol ?? "");
   const lines = (s: string | null | undefined) => (s ?? "").split("\n").length;
