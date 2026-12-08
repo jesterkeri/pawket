@@ -52,14 +52,15 @@ const isU64 = (v: unknown): v is bigint => typeof v === "bigint" && v >= 0n && v
  */
 export function previewSplit(amount: bigint, shares: readonly number[], rooms: readonly bigint[]): SplitPreview {
   if (typeof amount !== "bigint" || amount < 0n || amount > U64_MAX) throw new Error("amount must be a u64");
-  if (!isList(shares)) throw new Error("shares must be four basis-point values adding up to at most 10000");
+  // the length first, so a huge list is refused before it is copied
+  if (!isList(shares) || shares.length !== FUNDED) throw new Error("shares must be four basis-point values adding up to at most 10000");
   shares = byIndex(shares);
   if (!validShares(shares)) throw new Error("shares must be four basis-point values adding up to at most 10000");
   if (!isList(rooms) || rooms.length !== FUNDED) throw new Error("rooms needs four u64 entries (a room is never negative)");
   // Goals (index 2) is a sum of goal rooms, which the program saturates at U64_MAX; the others are single u64 values.
   const capped = byIndex(rooms).map((r, i) => (i === GOALS_INDEX && typeof r === "bigint" && r > U64_MAX ? U64_MAX : r));
   if (!capped.every(isU64)) throw new Error("rooms needs four u64 entries (a room is never negative)");
-  // Array.from, not shares.map: a typed array's map would keep its own element type
+  // shares is a plain array here (byIndex), so map gives bigints even when a typed array came in
   const parts = shares.map((s, i) => {
     const share = (amount * BigInt(s)) / BigInt(BPS);
     const room = capped[i]!;

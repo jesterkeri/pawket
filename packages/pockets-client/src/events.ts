@@ -133,7 +133,7 @@ const MAX_TX_BYTES = 1232;
  */
 /** The key at index `i`, or undefined: an index from RPC JSON can be anything ("length", "__proto__", -1, 1.5). */
 const keyAt = (keys: readonly PublicKey[], i: unknown): PublicKey | undefined => {
-  const k = typeof i === "number" && Number.isInteger(i) && i >= 0 && i < keys.length ? keys[i] : undefined;
+  const k = isList(keys) && typeof i === "number" && Number.isInteger(i) && i >= 0 && i < keys.length ? keys[i] : undefined;
   return typeof k?.equals === "function" ? k : undefined;
 };
 
