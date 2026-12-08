@@ -105,6 +105,10 @@ begin
   on conflict do nothing
   returning id into v_id;
   if v_id is null then
+    -- the same transaction recorded twice is a real error (see the signature index), never "pending"
+    if exists (select 1 from public.test_dollar_grants where signature = p_signature) then
+      raise exception 'test dollar grant: signature already recorded' using errcode = 'unique_violation';
+    end if;
     return query select 'pending'::text, null::uuid, null::integer; return;
   end if;
   return query select 'ok'::text, v_id, null::integer;

@@ -60,7 +60,7 @@ export async function onDevnet(chain: Chain): Promise<boolean> {
   }
 }
 
-/** The most reservations one request settles (the database hands out this many at most, see stale_grants()). */
+/** The longest one request spends settling old reservations (the database hands out at most 5, see stale_grants()). */
 const SWEEP_MAX_MS = 8_000;
 
 /**

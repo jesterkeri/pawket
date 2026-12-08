@@ -10,8 +10,8 @@ export type Claim = { outcome: string; grantId: string | null; retrySeconds: num
 
 export type Store = {
   walletOf(userId: string): Promise<string | null>;
-  /** `request` is this request's own random id; only it can release the reservation later. */
-  /** `lastValid` is the last block height the signed blockhash is valid at; left out, the sweep never gives it back. */
+  /** `request` is this request's own random id; only it can release the reservation later. `lastValid` is the last block
+   *  height the signed blockhash is valid at; left out, the sweep never gives it back. */
   claimSignup(userId: string, wallet: string, amount: bigint, signature: string, marker: string, request?: string, lastValid?: number): Promise<Claim>;
   payAmount(invoiceId: string, cap: bigint): Promise<{ outcome: string; amount: bigint | null }>;
   claimPay(invoiceId: string, wallet: string, amount: bigint, signature: string, marker: string, cap: bigint, globalCap: bigint, request?: string, lastValid?: number): Promise<Claim>;
@@ -67,11 +67,11 @@ export function storeOver(rpc: Rpc): Store {
   };
 }
 
-/** The server's own database client. Needs SUPABASE_SERVICE_ROLE_KEY (server only, never NEXT_PUBLIC_). Null when not set. */
 /** All of one request's database calls end within this of the store being made (see deps.ts). */
 export const STORE_BUDGET_MS = 50_000;
 
-/** `end` (a performance.now() time) bounds all of one request's database calls together. */
+/** The server's own database client. Needs SUPABASE_SERVICE_ROLE_KEY (server only, never NEXT_PUBLIC_). Null when not set.
+ *  `end` (a performance.now() time) bounds all of one request's database calls together. */
 export function serviceStore(end = performance.now() + STORE_BUDGET_MS): Store | null {
   const env = supabaseEnvOrNull();
   const key = process.env.SUPABASE_SERVICE_ROLE_KEY?.trim();
