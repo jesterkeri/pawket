@@ -154,10 +154,10 @@ async function countAttempt(deps: PayDeps, kind: Kind, client: string | null, pr
 
 /** GET: what a wallet shows before it asks for a transaction. */
 export async function handleInfo(kind: Kind, id: string, origin: string, deps: PayDeps = defaultDeps, client: string | null = null): Promise<Response> {
-  if (!UUID.test(id)) return json(404, errorBody(kind, REASONS.missing));
-  // Counted before the database or the chain is read, so a client's reads are limited whatever they ask for.
+  // Counted first, before the database or the chain is read, so a client's reads are limited whatever they ask for.
   const busy = await countAttempt(deps, kind, client, "info", INFO_LIMIT);
   if (busy) return busy;
+  if (!UUID.test(id)) return json(404, errorBody(kind, REASONS.missing));
   const end = performance.now() + REQUEST_BUDGET_MS;
   let found: Awaited<ReturnType<PayDeps["lookup"]>>;
   try {
@@ -252,15 +252,6 @@ async function readAccount(request: Request): Promise<string | null> {
 
 /** POST: the signed-by-sponsor transaction for the payer's `account`. */
 export async function handleBuild(kind: Kind, id: string, request: Request, deps: PayDeps = defaultDeps): Promise<Response> {
-  if (!UUID.test(id)) return json(404, errorBody(kind, REASONS.missing));
-  const account = await readAccount(request);
-  if (account === null) return json(400, errorBody(kind, "Send the wallet address as {\"account\": \"...\"}."));
-  try {
-    new PublicKey(account);
-  } catch {
-    return json(400, errorBody(kind, REASONS.badWallet));
-  }
-
   let cfg: PayConfig;
   try {
     cfg = deps.config();
@@ -270,14 +261,22 @@ export async function handleBuild(kind: Kind, id: string, request: Request, deps
     return json(503, errorBody(kind, REASONS.notOn));
   }
 
-  const payer = payerKey(account, cfg.sponsor);
-  if (!(payer instanceof PublicKey)) return json(payer.status, errorBody(kind, payer.reason));
-
-  // Counted before any database or RPC read and before anything is signed. Bad input above (a made-up id, a body that
-  // is not an address) needs no read at all, so it is not counted.
+  // Every POST is counted first, before its body is read and before any database or RPC read or signing, whatever
+  // its outcome: a client sending bad requests uses up its own limit too.
   const client = clientOf(request);
   const busy = await countAttempt(deps, kind, client, "client", CLIENT_LIMIT);
   if (busy) return busy;
+
+  if (!UUID.test(id)) return json(404, errorBody(kind, REASONS.missing));
+  const account = await readAccount(request);
+  if (account === null) return json(400, errorBody(kind, "Send the wallet address as {\"account\": \"...\"}."));
+  try {
+    new PublicKey(account);
+  } catch {
+    return json(400, errorBody(kind, REASONS.badWallet));
+  }
+  const payer = payerKey(account, cfg.sponsor);
+  if (!(payer instanceof PublicKey)) return json(payer.status, errorBody(kind, payer.reason));
   const invoiceKey = id.toLowerCase();
   const who = client ?? UNKNOWN_CLIENT;
 

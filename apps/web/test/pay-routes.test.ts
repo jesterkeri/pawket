@@ -596,9 +596,13 @@ describe("rate limits hold", () => {
     expect((await from("198.51.100.7")).status).toBe(409);
   });
 
-  it("bad input costs nothing and is never counted against anyone's limit", async () => {
-    for (let i = 0; i < 30; i++) expect((await call(payPost, "nope", { account: "x" })).status).toBe(404);
-    for (let i = 0; i < 30; i++) expect((await call(payPost, crypto.randomUUID(), "{")).status).toBe(400);
+  // changed with the owner's decision that every request is counted at the start: bad input now uses up its own
+  // client's limit, and still never anyone else's.
+  it("bad input is never counted against anyone else's limit", async () => {
+    const bad = (id: string, body: string) =>
+      payPost(new Request(`https://pawket.test/api/x/${id}`, { method: "POST", body, headers: { "x-real-ip": "198.51.100.7" } }), { params: Promise.resolve({ id }) });
+    for (let i = 0; i < 30; i++) expect((await bad("nope", JSON.stringify({ account: "x" }))).status).toBe(404);
+    for (let i = 0; i < 30; i++) expect((await bad(crypto.randomUUID(), "{")).status).toBe(400);
     const uuid = dbInvoice();
     openOnChain(uuid);
     const s = Keypair.generate();

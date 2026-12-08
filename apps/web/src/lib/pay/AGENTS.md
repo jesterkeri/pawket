@@ -5,14 +5,14 @@
 What `/api/pay/[id]`, `/api/actions/pay/[id]` and `/actions.json` must guarantee. Every bullet has a test in `apps/web/test/pay-*.test.ts` or `adversary-pay-r*.test.ts`.
 
 - Limits are counted in the database (`pay_limit_counters`, functions granted to `service_role` only, RLS on, no policies), never in server memory. Two instances, and a restart, share them.
-- The first step of every request that reads anything is one atomic attempt count. A full global attempt limit refuses at once and writes nothing; otherwise the per-client limit is counted first, then, only if that fits, the global attempt limit. An attempt is never released, whatever the outcome.
+- The first step of every request, after the configuration check (which reads no database or network), is one atomic attempt count, before the body is read: bad input counts too. A full global attempt limit refuses at once and writes nothing; otherwise the per-client limit is counted first, then, only if that fits, the global attempt limit. An attempt is never released, whatever the outcome.
 - A request for an invoice the database marks cancelled still reads the chain: if the invoice is paid there, the answer is "already been paid", otherwise "cancelled".
 - A display name that draws nothing visible (only invisible, filler or blank characters) counts as no name.
 - A transaction is handed out only after a second atomic call counts it against the shared sponsor budget. If that call fails or the budget is reached, no transaction is returned.
 - If the database cannot answer, the answer is "Payments are temporarily unavailable. Please try again in a few minutes." and there is no transaction.
 - Expired windows are deleted by the same functions, so the counter table stays bounded.
 - The client is the host-reported address (`x-real-ip`, then `x-forwarded-for`): an IPv6 client by its /64, an IPv4-mapped address as the IPv4 client. A request with no address counts against one shared "unknown" client, never exempt.
-- Before any RPC data is used, the RPC's genesis hash must equal the configured cluster's. A mismatch answers "unavailable" and never shows the RPC URL.
+- Before any RPC data is used, the RPC's genesis hash must equal the configured cluster's (checked once per server process for each RPC address; the address is Pawket's own setting). A mismatch answers "unavailable" and never shows the RPC URL.
 - Refusal order: the invoice and its on-chain amount, then the payer's funds, then the goal scan.
 - For a USD invoice the stored total in base units (6 decimals, exact) must equal the on-chain amount, otherwise "being updated, try again shortly". Non-USD invoices are not compared.
 - The routes read the chain at "confirmed": a payer is refused as soon as a cancellation is confirmed. A transaction handed out earlier fails on chain once the cancellation lands.
