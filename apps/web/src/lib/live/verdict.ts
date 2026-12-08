@@ -1,5 +1,6 @@
 import { CONFUSABLES } from "./confusables";
 import { LATIN_MARKED } from "./latin-lookalikes";
+import { MIRRORS } from "./mirrors";
 import { CC_TLDS, IDN_ASCII_TLDS, IDN_TLDS, WEB_TLDS } from "./tlds";
 import type { TokenStatus } from "@/lib/mock";
 
@@ -326,8 +327,9 @@ const TLD_END = `(?:(?:${[CC_TLDS, WEB_TLDS, IDN_ASCII_TLDS].join(" ").split(" "
  *  character comes before it (so a search tries each label once, keeping long names linear). A title before
  *  a name ("Mr.Dog", "Dr.Cat") is not a label, though .dog and .cat are real domains. The titles are a fixed list of
  *  common ones (people, ranks, places such as Mt. and Ft.): a rarer one still gets the neutral website caution. A title
- *  before a common web domain (ft.com, rt.com) is an address, not a title. Emoji skin tones count as part of a label. */
-const LABEL = "(?<![\\p{L}\\p{N}\\p{So}-])(?!(?:mrs?|ms|mx|dr|st|jr|sr|prof|capt|rev|sgt|gen|col|lt|fr|hon|gov|pres|sen|rep|maj|adm|cmdr|det|sir|mme|mlle|herr|frau|pvt|pfc|cpl|cpt|spc|ens|insp|supt|mstr|esq|rt|ft|mt|bro|sis|mgr|dir|ceo)\\.(?!(?:com|net|org|io|co|xyz|app|gg|fun|info|tv|us|uk|ru|cn|de|fr)(?![\\p{L}\\p{N}])))[\\p{L}\\p{N}\\p{So}\\u{1F3FB}-\\u{1F3FF}-]+";
+ *  before a common web domain (ft.com, rt.com) is an address, not a title. Emoji skin tones count as part of a label,
+ *  and a label may end in signs a browser accepts in a host name (pepe_.com, pepe+.com). */
+const LABEL = "(?<![\\p{L}\\p{N}\\p{So}-])(?!(?:mrs?|ms|mx|dr|st|jr|sr|prof|capt|rev|sgt|gen|col|lt|fr|hon|gov|pres|sen|rep|maj|adm|cmdr|det|sir|mme|mlle|herr|frau|pvt|pfc|cpl|cpt|spc|ens|insp|supt|mstr|esq|rt|ft|mt|bro|sis|mgr|dir|ceo)\\.(?!(?:com|net|org|io|co|xyz|app|gg|fun|info|tv|us|uk|ru|cn|de|fr)(?![\\p{L}\\p{N}])))[\\p{L}\\p{N}\\p{So}\\u{1F3FB}-\\u{1F3FF}-]+[!$&'()*+,;=_~]*";
 /** Anything shaped like a web address: a scheme (http:, or any "name://", such as ipfs:// or wss://), www, a path after a domain ("t.co/x", "bit.ly/x"),
  *  t.me, or a bare domain with a web top-level domain ("sol.fun"). */
 const LINK = new RegExp(`https?:|(?<![\\p{L}\\p{N}])[a-z][a-z0-9+.-]*:\\/\\/|www\\.|(?<![\\p{L}\\p{N}])t\\.me(?![\\p{L}\\p{N}])|${LABEL}\\.[a-z]{2,}\\/|${LABEL}\\.${TLD_END}`, "u");
@@ -360,17 +362,25 @@ const clipName = (raw: string) => shrink(raw.length > 2 * MAX_NAME_CHECK ? `${ra
 
 /** A name as stored, and when it holds a direction mark (overrides, embeddings, isolates), also reversed whole, with each
  *  stretch after \u202e or \u2067 reversed in place ("\u202eCDSU" and "US\u202eCD" both show USDC), and in the order a
- *  screen draws it (drawn). Every check reads every reading. */
+ *  screen draws it (drawn). A name with right-to-left letters but no mark is also read as drawn, since those letters
+ *  reorder the digits and signs next to them ("FREE ا4RDROP" shows 4ا). Every check reads every reading. */
 const readings = perVerdict((s: string): string[] =>
-  /[\u202a-\u202e\u2066-\u2069]/.test(s)
+  MARK.test(s)
     ? [...new Set([s, [...s].reverse().join(""), s.replace(/[\u202e\u2067]([^\u202c\u2069\n]*)/g, (_, run: string) => [...run].reverse().join("")), drawn(s)])]
-    : [s]);
+    : RTL.test(s)
+      ? [...new Set([s, drawn(s)])]
+      : [s]);
+const MARK = /[\u202a-\u202e\u2066-\u2069]/;
+const RTL = /[\u200f\u061c\p{Script=Hebrew}\p{Script=Arabic}\p{Script=Syriac}\p{Script=Thaana}\p{Script=Nko}]/u;
+/** Each character and the one a screen draws in its place in right-to-left text (mirrors.ts). */
+const MIRROR = new Map(MIRRORS.match(/../gu)!.map((p) => [...p] as [string, string]));
 /** Each line in the order the Unicode bidi algorithm draws it in a left-to-right paragraph, from its explicit marks
  *  (X1 to X8: nested overrides, embeddings and isolates, at most 125 deep), the direction of each letter and number
  *  (W2, W3 and W7 for European and Arabic digits, N1 and N2 for neutrals, I1 and I2) and L2 reordering.
  *  Isolate marks stay as neutrals (X5a, X6a), a first-strong isolate takes its first letter's direction (X5c), neutrals
  *  are resolved across an isolate to its closing mark and take the higher level at a run's ends (BD13, X10), paragraph
- *  separators end every override (P1), and trailing spaces and tabs return to the paragraph's level (L1).
+ *  separators end every override (P1), trailing spaces and tabs return to the paragraph's level (L1), and mirrored
+ *  characters in right-to-left text are drawn as their mirrors (L4).
  *  "\u202eCD\u202dUS" draws USDC, and "\u202bM\u200f41\u200fCL\u202c" draws CL41M. Approximations: separators between
  *  digits are read as neutrals, paired brackets (N0) are not paired, and a digit's W rules do not look past an isolate. */
 const drawn = (s: string) =>
@@ -509,6 +519,8 @@ const drawn = (s: string) =>
         } else if (reset && /[\p{Zs}\u2028\f\u2066-\u2069]/u.test(c)) levels[i] = 0;
         else reset = false;
       }
+      // L4: a mirrored character in right-to-left text is drawn as its mirror (")" as "(")
+      for (let i = 0; i < chars.length; i++) if (levels[i]! % 2 === 1) chars[i] = MIRROR.get(chars[i]!) ?? chars[i]!;
       const max = Math.max(0, ...levels);
       const lowestOdd = Math.min(max + 1, ...levels.filter((l) => l % 2 === 1));
       // L2: from the highest level down to the lowest odd one, reverse every run at that level or higher
@@ -626,8 +638,9 @@ export function tokenVerdict(t: VerdictInput): Verdict {
   // "_" separates like a space ("free_rewards.xyz"); a name longer than the scan cannot look plain either.
   // Cut before folding, never after: a name within the limit is read whole however long its folded form ("ﬃ").
   const shaped = (r: string) => {
-    const scan = (f: (s: string) => string) => f(r.slice(0, MAX_NAME_SCAN + 1)).toLowerCase().replace(/_/g, " ");
-    return LINK.test(scan(foldLetters)) || LINK.test(scan(composed)) || DOTTED.test(scan(foldMixed).replace(/\s+\.\s+/g, "."));
+    const scan = (f: (s: string) => string) => f(r.slice(0, MAX_NAME_SCAN + 1)).toLowerCase();
+    const words = (x: string) => x.replace(/_/g, " ");
+    return LINK.test(words(scan(foldLetters))) || LINK.test(words(scan(composed))) || DOTTED.test(scan(foldMixed).replace(/\s+\.\s+/g, "."));
   };
   // name and symbol also apart, so an override running to the name's end does not swallow the symbol
   const websiteShaped = [text, name, symbol].some((x) => readings(x).some(shaped));
