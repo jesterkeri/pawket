@@ -98,6 +98,23 @@ function ipv6Prefix(ip: string): string {
   return groups.slice(0, 4).map((g) => g.replace(/^0+(?=.)/, "").slice(0, 4)).join(":");
 }
 
+/** Longest a pay request may spend on the database and the chain together, inside a 60 s serverless limit. */
+export const REQUEST_BUDGET_MS = 45_000;
+
+class OutOfTime extends Error {
+  override name = "OutOfTime";
+}
+
+/** `work`, or OutOfTime once `end` (a performance.now() time) passes. Late work is dropped unused. */
+function within<T>(work: Promise<T>, end: number): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new OutOfTime()), Math.max(0, end - performance.now()));
+  });
+  work.catch(() => {}); // a late failure is not an unhandled rejection
+  return Promise.race([work, late]).finally(() => clearTimeout(timer));
+}
+
 /** Counts a read against the client's own limit; null when it fits (or the client is not named). */
 function clientLimited(deps: PayDeps, kind: Kind, client: string | null, prefix: string, limit: Limit): Response | null {
   if (client === null) return null;
@@ -111,7 +128,13 @@ export async function handleInfo(kind: Kind, id: string, origin: string, deps: P
   // Counted before the database or the chain is read, so a client's reads are limited whatever they ask for.
   const busy = clientLimited(deps, kind, client, "info", INFO_LIMIT);
   if (busy) return busy;
-  const found = await deps.lookup(id.toLowerCase());
+  const end = performance.now() + REQUEST_BUDGET_MS;
+  let found: Awaited<ReturnType<PayDeps["lookup"]>>;
+  try {
+    found = await within(deps.lookup(id.toLowerCase()), end);
+  } catch {
+    return json(503, errorBody(kind, REASONS.network));
+  }
   if (!found.ok) return json(503, errorBody(kind, found.reason));
   const rec = found.data;
   if (rec.state === "missing") return json(404, errorBody(kind, REASONS.missing));
@@ -129,7 +152,7 @@ export async function handleInfo(kind: Kind, id: string, origin: string, deps: P
   const where = invoiceAddresses(rec, cfg.cluster);
   if ("ok" in where) return json(where.status, errorBody(kind, where.reason));
   try {
-    const [profileAcct, invoiceAcct, vaultAcct] = await deps.reader(cfg).getAccounts([where.profileAddr, where.invoiceAddr, where.vaultAddr]);
+    const [profileAcct, invoiceAcct, vaultAcct] = await within(deps.reader(cfg).getAccounts([where.profileAddr, where.invoiceAddr, where.vaultAddr]), end);
     const open = checkInvoice(where.owner, where.mint, where.profileAddr, profileAcct ?? null, invoiceAcct ?? null, vaultAcct ?? null);
     if ("ok" in open) return json(open.status, errorBody(kind, open.reason));
     amount = open.invoice.amount;
@@ -239,10 +262,12 @@ export async function handleBuild(kind: Kind, id: string, request: Request, deps
   const room = deps.limiter.check(fees);
   if (!room.ok) return tooBusy(room.retryAfterSec);
 
+  // One budget over the database and the chain together; a transaction built too late is dropped unused.
+  const end = performance.now() + REQUEST_BUDGET_MS;
   try {
-    const found = await deps.lookup(invoiceKey);
+    const found = await within(deps.lookup(invoiceKey), end);
     if (!found.ok) return json(503, errorBody(kind, found.reason));
-    const built = await buildPayTransaction({ record: found.data, account, cluster: cfg.cluster, sponsor: cfg.sponsor, chain: deps.reader(cfg) });
+    const built = await within(buildPayTransaction({ record: found.data, account, cluster: cfg.cluster, sponsor: cfg.sponsor, chain: deps.reader(cfg) }), end);
     if (!built.ok) return json(built.status, errorBody(kind, built.reason));
     // The signed transaction is only handed out if it fits, the owner's own limit included; otherwise it is dropped unused.
     const taken = deps.limiter.take([...fees, [`owner:${client ?? ""}:${built.ownerProfile}`, OWNER_LIMIT]]);

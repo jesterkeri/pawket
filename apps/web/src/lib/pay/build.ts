@@ -30,6 +30,8 @@ export const COMPUTE_UNIT_LIMIT = 400_000;
  * past this the request answers "network" rather than keep the payer waiting.
  */
 export const GOAL_SCAN_DEADLINE_MS = 20_000;
+/** And at most this many reads (20,000 goal ids), so one request's RPC calls are bounded by count too. */
+export const MAX_GOAL_SCAN_CALLS = 200;
 /** Ids per getAccounts call (the RPC maximum), and calls sent at once. */
 const GOAL_BATCH = 100;
 const GOAL_WAVE = 5;
@@ -146,7 +148,7 @@ export function checkInvoice(
  * marks of any kind (so it cannot close the quotes around it), at most 40 characters.
  */
 export const shownName = (name: string): string =>
-  [...name.normalize("NFKC").replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}\p{Pi}\p{Pf}"'`\u2018-\u201f\u2039\u203a\u00ab\u00bb\u300c-\u300f\uff02\uff07]/gu, "").replace(/\s+/g, " ").trim()].slice(0, 40).join("");
+  [...name.normalize("NFKC").replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}\p{Pi}\p{Pf}"'`\u2018-\u201f\u2032-\u2037\u2039\u203a\u00ab\u00bb\u275b-\u2760\u276e\u276f\u2e42\u3003\u300c-\u300f\u301d-\u301f\uff02\uff07\u{1f676}-\u{1f678}]/gu, "").replace(/\s+/g, " ").trim()].slice(0, 40).join("");
 
 /**
  * Builds the sponsor-signed pay_invoice transaction for `account` to pay `record`, or says why not.
@@ -178,19 +180,30 @@ export async function buildPayTransaction(a: {
   if ("ok" in open) return open;
   const { profile, invoice } = open;
 
+  // The payer's dollars before the owner's goals: a payer who cannot pay costs one read, whatever the owner's history.
+  if (!tokenAcct || !tokenAcct.owner.equals(TOKEN_PROGRAM_ID)) return refuse(409, REASONS.noDollars);
+  const token = readTokenAccount(tokenAcct.data);
+  if (!token || !token.mint.equals(mint) || !token.owner.equals(payer) || token.state === 0) return refuse(409, REASONS.noDollars);
+  if (token.state === 2) return refuse(409, REASONS.frozen);
+  if (token.amount < invoice.amount) {
+    return refuse(409, `Your wallet doesn't hold enough dollars to pay this invoice. It needs ${dollars(invoice.amount)} and has ${dollars(token.amount)}.`);
+  }
+
   // Every live goal: ids below nextGoalId, minus the closed ones, which no longer exist. Newest first, and only
   // until all goalCount are found, so a long history of closed goals costs nothing once they are behind.
   const goalIds: number[] = [];
   const scanEnd = performance.now() + GOAL_SCAN_DEADLINE_MS;
+  let calls = 0;
   let next = profile.nextGoalId - 1;
   while (goalIds.length < profile.goalCount && next >= 0) {
-    if (performance.now() > scanEnd) return refuse(503, REASONS.network);
+    if (performance.now() > scanEnd || calls >= MAX_GOAL_SCAN_CALLS) return refuse(503, REASONS.network);
     const chunks: number[][] = [];
     for (let c = 0; c < GOAL_WAVE && next >= 0; c++) {
       const ids: number[] = [];
       for (; ids.length < GOAL_BATCH && next >= 0; next--) ids.push(next);
       chunks.push(ids);
     }
+    calls += chunks.length;
     const answers = await Promise.all(chunks.map((ids) => chain.getAccounts(ids.map((id) => goalPda(profileAddr, id)[0]))));
     for (let c = 0; c < chunks.length; c++) {
       for (let i = 0; i < chunks[c]!.length; i++) {
@@ -213,14 +226,6 @@ export async function buildPayTransaction(a: {
   if (goalIds.length !== profile.goalCount) {
     // The chain read and the profile disagree (a read that lagged): never send a payment that would fail.
     return refuse(503, REASONS.network);
-  }
-
-  if (!tokenAcct || !tokenAcct.owner.equals(TOKEN_PROGRAM_ID)) return refuse(409, REASONS.noDollars);
-  const token = readTokenAccount(tokenAcct.data);
-  if (!token || !token.mint.equals(mint) || !token.owner.equals(payer) || token.state === 0) return refuse(409, REASONS.noDollars);
-  if (token.state === 2) return refuse(409, REASONS.frozen);
-  if (token.amount < invoice.amount) {
-    return refuse(409, `Your wallet doesn't hold enough dollars to pay this invoice. It needs ${dollars(invoice.amount)} and has ${dollars(token.amount)}.`);
   }
 
   const tx = new Transaction({ feePayer: sponsor.publicKey, recentBlockhash: await chain.latestBlockhash() });
