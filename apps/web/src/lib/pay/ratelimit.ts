@@ -1,40 +1,17 @@
 /**
- * Limits on building pay transactions, so repeated requests cannot drain the sponsor (every
- * transaction the payer signs and sends costs the sponsor a network fee, even if it then fails).
+ * The limits themselves are in config.ts and are counted in the database (limits.ts), so every server
+ * instance shares them. They are re-exported here under their old names.
  *
- * Only a transaction actually built and signed counts against these limits: a request that is refused (no
- * such invoice, no dollars, a made-up wallet) costs the sponsor nothing, so it can never use up a limit a real
- * payer needs. To be built, the named wallet must hold at least the invoice's amount, but any public wallet that
- * does can be named, so the payer, invoice and owner limits count per client: one client cannot use up another's.
- * GLOBAL_LIMIT is shared and is the ceiling on everything. Residual: a stranger with many client addresses can
- * use up that ceiling and stop every payment on this instance until the window passes; closing it needs shared
- * storage with a per-sponsor budget (shortcut: in memory for the beta, revisit before mainnet).
- * Reads (database and RPC) are limited per client address (CLIENT_LIMIT, INFO_LIMIT) where the host names the
- * client, in a separate limiter that forgets its oldest client when full, so made-up addresses can never fill
- * the memory the fee limits use.
- *
- * In memory, so each server instance counts separately. On a host that runs many instances, the
- * real ceiling is these numbers times the instance count; move the store to shared storage
- * before mainnet.
+ * RateLimiter below is the old in-memory counter. The routes no longer use it; it stays only because
+ * the tests written against it still run. Delete it, with those tests, when they are retired.
  */
-export type Limit = { max: number; windowMs: number };
+import type { Limit } from "./config";
+export { CLIENT_LIMIT, INFO_LIMIT, INVOICE_LIMIT, OWNER_LIMIT, PAYER_LIMIT, SPONSOR_BUDGET as GLOBAL_LIMIT, type Limit } from "./config";
+import { CLIENT_LIMIT, INFO_LIMIT, INVOICE_LIMIT, OWNER_LIMIT, PAYER_LIMIT, SPONSOR_BUDGET } from "./config";
 
-const TEN_MINUTES = 10 * 60 * 1000;
-/** Per payer wallet address, from one client (an address is public: keyed by it alone, anyone could use it up). */
-export const PAYER_LIMIT: Limit = { max: 5, windowMs: TEN_MINUTES };
-/** Per invoice, from one client. */
-export const INVOICE_LIMIT: Limit = { max: 20, windowMs: TEN_MINUTES };
-/** Per invoice owner (their profile), across all their invoices, from one client. */
-export const OWNER_LIMIT: Limit = { max: 60, windowMs: TEN_MINUTES };
-/** Across everything this instance builds. */
-export const GLOBAL_LIMIT: Limit = { max: 300, windowMs: TEN_MINUTES };
-/** Page views (GET) per client address: each one reads the database and the chain. */
-export const INFO_LIMIT: Limit = { max: 120, windowMs: TEN_MINUTES };
-/** Payment requests (POST) per client address, whatever their outcome: each one reads the database and the chain. */
-export const CLIENT_LIMIT: Limit = { max: 60, windowMs: TEN_MINUTES };
 /** Most distinct keys remembered. Past this, new keys are refused rather than the memory growing. */
 export const MAX_KEYS = 10_000;
-const LONGEST_WINDOW = Math.max(PAYER_LIMIT.windowMs, INVOICE_LIMIT.windowMs, OWNER_LIMIT.windowMs, GLOBAL_LIMIT.windowMs, INFO_LIMIT.windowMs, CLIENT_LIMIT.windowMs);
+const LONGEST_WINDOW = Math.max(PAYER_LIMIT.windowMs, INVOICE_LIMIT.windowMs, OWNER_LIMIT.windowMs, SPONSOR_BUDGET.windowMs, INFO_LIMIT.windowMs, CLIENT_LIMIT.windowMs);
 
 export type Take = { ok: true } | { ok: false; retryAfterSec: number };
 

@@ -14,7 +14,8 @@ import type { ChainReader } from "../src/lib/pay/chain";
 import { loadPayConfig } from "../src/lib/pay/config";
 import { handleBuild, handleInfo, type PayDeps } from "../src/lib/pay/handlers";
 import { onchainInvoiceId } from "../src/lib/pay/invoice-id";
-import { MAX_KEYS, RateLimiter } from "../src/lib/pay/ratelimit";
+import { MAX_KEYS } from "../src/lib/pay/ratelimit";
+import { testLimits } from "./pay-limits-env";
 
 const sponsor = Keypair.generate();
 
@@ -63,7 +64,7 @@ const baseDeps = (over: Partial<PayDeps>): PayDeps => ({
   lookup: async () => ({ ok: true, data: { state: "missing" } }),
   config: () => loadPayConfig(env),
   reader: () => ({ getAccounts: async () => [], latestBlockhash: async () => "" }),
-  limiter: new RateLimiter(),
+  limits: testLimits(), // setup change: limits are counted in the database now, shared by every deps
   ...over,
 });
 

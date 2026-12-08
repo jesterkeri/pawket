@@ -13,7 +13,8 @@ import type { ChainReader } from "../src/lib/pay/chain";
 import { loadPayConfig } from "../src/lib/pay/config";
 import { handleBuild, type PayDeps } from "../src/lib/pay/handlers";
 import { onchainInvoiceId } from "../src/lib/pay/invoice-id";
-import { INVOICE_LIMIT, PAYER_LIMIT, RateLimiter } from "../src/lib/pay/ratelimit";
+import { INVOICE_LIMIT, PAYER_LIMIT } from "../src/lib/pay/ratelimit";
+import { testLimits } from "./pay-limits-env";
 
 const sponsor = Keypair.generate();
 const UUID = "0b1c2d3e-4f50-4a6b-8c7d-9e0f1a2b3c4d";
@@ -61,8 +62,7 @@ const deps = (over: Partial<PayDeps>): PayDeps => ({
   lookup: async () => ({ ok: true, data: record(Keypair.generate().publicKey.toBase58()) }),
   config: () => loadPayConfig(env),
   reader: () => ({ getAccounts: async () => [], latestBlockhash: async () => "" }),
-  limiter: new RateLimiter(),
-  clients: new RateLimiter(Date.now, "evict"),
+  limits: testLimits(), // setup change: limits are counted in the database now, shared by every deps
   ...over,
 });
 

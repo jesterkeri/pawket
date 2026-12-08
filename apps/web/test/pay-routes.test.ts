@@ -53,6 +53,9 @@ vi.mock("../src/lib/supabase/server", () => ({
 
 vi.mock("../src/lib/pay/chain", () => ({
   rpcReader: () => ({
+    // setup change: the routes now confirm the node's network before reading, so the fake node reports devnet's genesis hash
+    // (it follows the configured cluster, since one test serves a mainnet server from this devnet world)
+    genesisHash: async () => (process.env.PAWKET_SOLANA_CLUSTER === "mainnet" ? "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d" : "EtWTRABZaYq6iMfeYKouRu166VU2xqa1wcaWoxPkrZBG"),
     async getAccounts(keys: PublicKey[]) {
       if (h.readerThrows) throw h.readerThrows;
       const svm = h.chain!.svm as import("litesvm").LiteSVM;
@@ -83,6 +86,7 @@ import { GET as actionsJson } from "../src/app/actions.json/route";
 import { COMPUTE_UNIT_LIMIT } from "../src/lib/pay/build";
 import { loadPayConfig, PayConfigError } from "../src/lib/pay/config";
 import { clientOf, defaultDeps } from "../src/lib/pay/handlers";
+import { testLimits } from "./pay-limits-env";
 import { onchainInvoiceId } from "../src/lib/pay/invoice-id";
 import { CLIENT_LIMIT, GLOBAL_LIMIT, INVOICE_LIMIT, MAX_KEYS, PAYER_LIMIT, RateLimiter } from "../src/lib/pay/ratelimit";
 import { assertSponsorSafe, signAsSponsor, UnsafeToSponsor } from "../src/lib/pay/sponsor";
@@ -178,7 +182,7 @@ beforeEach(() => {
   process.env.PAWKET_SOLANA_CLUSTER = "devnet";
   process.env.SOLANA_RPC_URL = "https://rpc.example.test/?api-key=SECRET-RPC-KEY";
   process.env.PAWKET_SPONSOR_SECRET_KEY = JSON.stringify(Array.from(sponsor.secretKey));
-  defaultDeps.limiter.reset();
+  defaultDeps.limits = testLimits(); // setup change: limits are counted in the database now (emptied before each test by pay-limits-env)
   h.readerThrows = null;
   h.tokens = [];
   logged = [];

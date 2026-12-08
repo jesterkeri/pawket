@@ -13,7 +13,7 @@ import type { ChainReader } from "../src/lib/pay/chain";
 import { loadPayConfig } from "../src/lib/pay/config";
 import { handleBuild, handleInfo, type PayDeps } from "../src/lib/pay/handlers";
 import { onchainInvoiceId } from "../src/lib/pay/invoice-id";
-import { RateLimiter } from "../src/lib/pay/ratelimit";
+import { testLimits } from "./pay-limits-env";
 
 const sponsor = Keypair.generate();
 const UUID = "0b1c2d3e-4f50-4a6b-8c7d-9e0f1a2b3c4d";
@@ -73,8 +73,7 @@ const deps = (w: ReturnType<typeof world>, rec: PublicInvoiceRecord): PayDeps =>
   lookup: async () => ({ ok: true, data: rec }),
   config: () => loadPayConfig(env),
   reader: () => w.reader,
-  limiter: new RateLimiter(),
-  clients: new RateLimiter(Date.now, "evict"),
+  limits: testLimits(), // setup change: limits are counted in the database now, shared by every deps
 });
 
 describe("adversary round 8", () => {
