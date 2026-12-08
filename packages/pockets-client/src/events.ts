@@ -22,7 +22,11 @@ export type PocketsEvent =
   | { name: "Moved"; profile: PublicKey; from: number; to: number; amount: bigint }
   | { name: "GoalMoved"; profile: PublicKey; goal: number; pocket: number; amount: bigint; intoGoal: boolean }
   | { name: "GoalClosed"; profile: PublicKey; goal: number }
-  | { name: "Reconciled"; profile: PublicKey; amount: bigint };
+  | { name: "Reconciled"; profile: PublicKey; amount: bigint }
+  | { name: "ProfileCreated"; profile: PublicKey; owner: PublicKey; mint: PublicKey; sharesBps: Four; order: Four }
+  | { name: "TargetsChanged"; profile: PublicKey; bills: bigint; buffer: bigint }
+  | { name: "GoalCreated"; profile: PublicKey; goal: number; target: bigint; unlockAt: bigint }
+  | { name: "GoalUpdated"; profile: PublicKey; goal: number; target: bigint; unlockAt: bigint };
 
 /** Anchor's EVENT_IX_TAG_LE: 0x1d9acb512ea545e4 as little-endian bytes. */
 export const EVENT_IX_TAG = Uint8Array.from([0xe4, 0x45, 0xa5, 0x2e, 0x51, 0xcb, 0x9a, 0x1d]);
@@ -53,6 +57,10 @@ const readers: Record<string, (r: Reader) => PocketsEvent> = {
   GoalMoved: (r) => ({ name: "GoalMoved", profile: r.pubkey(), goal: r.u32(), pocket: r.u8(), amount: r.u64(), intoGoal: r.bool() }),
   GoalClosed: (r) => ({ name: "GoalClosed", profile: r.pubkey(), goal: r.u32() }),
   Reconciled: (r) => ({ name: "Reconciled", profile: r.pubkey(), amount: r.u64() }),
+  ProfileCreated: (r) => ({ name: "ProfileCreated", profile: r.pubkey(), owner: r.pubkey(), mint: r.pubkey(), sharesBps: r.u16Array4(), order: r.u8Array4() }),
+  TargetsChanged: (r) => ({ name: "TargetsChanged", profile: r.pubkey(), bills: r.u64(), buffer: r.u64() }),
+  GoalCreated: (r) => ({ name: "GoalCreated", profile: r.pubkey(), goal: r.u32(), target: r.u64(), unlockAt: r.i64() }),
+  GoalUpdated: (r) => ({ name: "GoalUpdated", profile: r.pubkey(), goal: r.u32(), target: r.u64(), unlockAt: r.i64() }),
 };
 
 const hex = (b: Uint8Array) => Array.from(b, (x) => x.toString(16).padStart(2, "0")).join("");
