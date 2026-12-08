@@ -1,5 +1,5 @@
 // POST: the signed-in user's one-time 50 test dollars. Devnet only. No body.
-import { session } from "@/lib/data/shared";
+import { UNREACHABLE, session } from "@/lib/data/shared";
 import { grantSignup } from "@/lib/testdollars/grant";
 import { defaultDeps } from "@/lib/testdollars/deps";
 import { MESSAGES } from "@/lib/testdollars/messages";
@@ -13,6 +13,7 @@ export async function POST(): Promise<Response> {
   const late = new Promise<"late">((r) => (timer = setTimeout(() => r("late"), SESSION_DEADLINE_MS)));
   const s = await Promise.race([session(), late]).finally(() => clearTimeout(timer));
   if (s === "late") return Response.json({ ok: false, message: MESSAGES.busy }, { status: 503 });
+  if (!s.ok && s.reason === UNREACHABLE) return Response.json({ ok: false, message: MESSAGES.unreachable }, { status: 503 });
   if (!s.ok) return Response.json({ ok: false, message: MESSAGES.signedOut }, { status: 401 });
   const deps = defaultDeps(start);
   if (!deps) return Response.json({ ok: false, message: MESSAGES.unavailable }, { status: 503 });

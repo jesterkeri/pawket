@@ -16,6 +16,8 @@ import { DECIMALS, HISTORY_CANARY, TEST_DOLLAR_MINT } from "./config";
 const RPC_TIMEOUT_MS = 15_000;
 /** Every RPC call one request makes, together, ends within this of the chain being made (see deps.ts). */
 export const CHAIN_BUDGET_MS = 40_000;
+/** Least time left on the chain budget for a send to start. */
+const SEND_MIN_MS = 2_000;
 /** Longest wait for a sent transaction to confirm or show it expired. Past it the outcome is unknown:
  *  the reservation is kept, and the sweep in grant.ts settles it from the chain's history after 5 minutes.
  *  One RPC request may overrun it. */
@@ -97,6 +99,8 @@ export function rpcChain(rpcUrl: string, end = performance.now() + CHAIN_BUDGET_
     async sendAndConfirm(tx, lastValidBlockHeight) {
       // Our own signature, not whatever the node answers: only it names the transaction we signed.
       const signature = bs58.encode(tx.signature as Uint8Array);
+      // Too little time left to send and hear back: certainly not sent, so the reservation can be given back.
+      if (end - performance.now() < SEND_MIN_MS) throw new NotSentError("out of time before sending");
       try {
         // Preflight on: a transaction the network rejects never lands.
         await connection.sendRawTransaction(tx.serialize(), { skipPreflight: false });

@@ -132,7 +132,7 @@ async function mint(
     }
     // It may still land, so the reservation stays and nothing is sent twice.
     logFailure("could not confirm a grant", e);
-    return refuse(502, "We sent your test dollars but couldn't confirm them yet. Check your balance in a minute. Please don't ask again.");
+    return refuse(502, MESSAGES.unconfirmed);
   }
   try {
     await deps.store.confirm(claim.grantId);

@@ -14,12 +14,16 @@ export async function session(): Promise<Result<{ db: Db; userId: string }>> {
   try {
     const db = await supabaseServer();
     const { data, error } = await db.auth.getUser();
+    // An auth service that could not be reached is not a signed-out user.
+    if (error && (error.name === "AuthRetryableFetchError" || !error.status || error.status >= 500)) return fail(UNREACHABLE);
     if (error || !data.user) return fail("You're signed out. Sign in again to continue.");
     return ok({ db, userId: data.user.id });
   } catch {
-    return fail("Pawket can't reach its data service right now. Try again in a moment.");
+    return fail(UNREACHABLE);
   }
 }
+/** session()'s reason when the auth or data service could not be reached, so callers can tell it from signed out. */
+export const UNREACHABLE = "Pawket can't reach its data service right now. Try again in a moment.";
 
 /** A database error in words a person can act on. `doing` is "saved" or "loaded". */
 export function dbReason(error: { code?: string; message?: string } | null | undefined, doing: "saved" | "loaded"): string {

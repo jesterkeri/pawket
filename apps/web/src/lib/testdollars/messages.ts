@@ -3,6 +3,9 @@ export const MESSAGES = {
   signedOut: "You're signed out. Sign in again to get your test dollars.",
   unavailable: "Test dollars aren't available right now. Try again later.",
   busy: "We couldn't send your test dollars just now. Try again in a moment.",
+  // the send may or may not have reached the network: true either way, and asking again cannot mint twice
+  unconfirmed: "We couldn't confirm your test dollars yet. Check your balance in a minute before asking again.",
+  unreachable: "We can't check your sign-in right now. Try again in a moment.",
   badRequest: "That request didn't look right. Reload the page and try again.",
   badWallet: "That wallet address doesn't look right.",
   noWallet: "Finish setting up your wallet first, then you can get your test dollars.",

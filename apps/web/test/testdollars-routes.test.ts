@@ -3,7 +3,8 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import type { Rig } from "./testdollars-env";
 
 const session = vi.fn();
-vi.mock("@/lib/data/shared", () => ({ session: () => session() }));
+// setup change (test dollars r16 fix): the route also reads UNREACHABLE, so the mock exports it
+vi.mock("@/lib/data/shared", () => ({ session: () => session(), UNREACHABLE: "Pawket can't reach its data service right now. Try again in a moment." }));
 let injected: unknown = null;
 vi.mock("@/lib/testdollars/deps", () => ({ defaultDeps: () => injected }));
 
