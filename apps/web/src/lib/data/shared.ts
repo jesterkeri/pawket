@@ -14,8 +14,8 @@ export async function session(): Promise<Result<{ db: Db; userId: string }>> {
   try {
     const db = await supabaseServer();
     const { data, error } = await db.auth.getUser();
-    // An auth service that could not be reached is not a signed-out user.
-    if (error && (error.name === "AuthRetryableFetchError" || !error.status || error.status >= 500)) return fail(UNREACHABLE);
+    // An auth service that could not be reached, timed out or is rate-limiting (408, 429) is not a signed-out user.
+    if (error && (error.name === "AuthRetryableFetchError" || !error.status || error.status === 408 || error.status === 429 || error.status >= 500)) return fail(UNREACHABLE);
     if (error || !data.user) return fail("You're signed out. Sign in again to continue.");
     return ok({ db, userId: data.user.id });
   } catch {
