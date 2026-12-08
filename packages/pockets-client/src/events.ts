@@ -1,6 +1,6 @@
 import { PublicKey } from "@solana/web3.js";
 import bs58 from "bs58";
-import { Reader } from "./borsh";
+import { Reader, isBytes } from "./borsh";
 import { PROGRAM_ID } from "./constants";
 import { eventAuthorityPda } from "./pda";
 import { discriminator } from "./sha256";
@@ -75,7 +75,7 @@ export function decodeEventData(raw: Uint8Array | readonly number[]): PocketsEve
   // Bytes may come as a plain list of numbers (as some RPC libraries give them): checked, then copied, never
   // longer than a transaction can carry.
   let data: Uint8Array;
-  if (raw instanceof Uint8Array) data = raw;
+  if (isBytes(raw)) data = raw;
   else if (isList(raw) && raw.length <= MAX_TX_BYTES && Array.from({ length: raw.length }, (_, i) => raw[i]).every((b) => Number.isInteger(b) && b! >= 0 && b! <= 0xff)) {
     data = Uint8Array.from(raw as number[]);
   } else throw new Error("event data must be bytes");

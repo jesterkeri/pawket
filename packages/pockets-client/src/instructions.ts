@@ -1,5 +1,5 @@
 import { PublicKey, SystemProgram, TransactionInstruction } from "@solana/web3.js";
-import { Writer } from "./borsh";
+import { Writer, isBytes } from "./borsh";
 import { FUNDED, MAX_GOALS, PROGRAM_ID, mintFor, type Cluster } from "./constants";
 import { eventAuthorityPda, goalPda, invoicePda, profilePda, vaultPda } from "./pda";
 import { discriminator } from "./sha256";
@@ -27,8 +27,8 @@ type Meta = { pubkey: PublicKey; isSigner: boolean; isWritable: boolean };
  *  would turn a number, an empty array or a short buffer into some other, valid-looking key. */
 function key(k: unknown): PublicKey {
   const bytes = typeof (k as PublicKey | null)?.toBytes === "function" ? (k as PublicKey).toBytes() : null;
-  if (!(bytes instanceof Uint8Array) || bytes.length !== 32) throw new Error("expected a PublicKey");
-  return new PublicKey(bytes);
+  if (!isBytes(bytes) || bytes.length !== 32) throw new Error("expected a PublicKey");
+  return new PublicKey(Uint8Array.from(bytes));
 }
 const m = (pubkey: PublicKey, isSigner: boolean, isWritable: boolean): Meta => ({ pubkey: key(pubkey), isSigner, isWritable });
 

@@ -59,10 +59,15 @@ export class Writer {
   }
 }
 
+/** A Uint8Array (or Buffer) from any JS realm: instanceof fails for one made in an iframe or vm context, and a
+ *  Uint16Array or other typed array must not pass, since its elements are not its bytes. */
+export const isBytes = (v: unknown): v is Uint8Array => Object.prototype.toString.call(v) === "[object Uint8Array]";
+
 export class Reader {
   private view: DataView;
   pos = 0;
   constructor(private data: Uint8Array) {
+    if (!isBytes(data)) throw new Error("data must be a Uint8Array of bytes");
     this.view = new DataView(data.buffer, data.byteOffset, data.byteLength);
   }
   private need(n: number) {

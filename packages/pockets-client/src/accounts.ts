@@ -52,7 +52,7 @@ function open(data: Uint8Array, disc: Uint8Array, name: string): Reader {
   return r;
 }
 
-/** Decoders take the account's raw data. They refuse a wrong discriminator and short data. Extra bytes are ignored, as Anchor does. */
+/** Decoders take the account's raw data. They refuse data that is not a Uint8Array, a wrong discriminator and short data. Extra bytes are ignored, as Anchor does. */
 export function decodeProfile(data: Uint8Array): Profile {
   const r = open(data, PROFILE_DISCRIMINATOR, "Profile");
   return {

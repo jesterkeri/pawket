@@ -1,4 +1,5 @@
 import { PublicKey } from "@solana/web3.js";
+import { isBytes } from "./borsh";
 import { isList } from "./split";
 import { GOAL_SEED, INVOICE_SEED, PROFILE_SEED, PROGRAM_ID, VAULT_SEED } from "./constants";
 
@@ -7,8 +8,8 @@ const enc = new TextEncoder();
 /** A key's 32 bytes, or a throw: a shorter or longer buffer must never become some other, valid-looking address. */
 function keyBytes(k: PublicKey, what: string): Uint8Array {
   const b = typeof (k as PublicKey | null)?.toBytes === "function" ? k.toBytes() : null;
-  if (!(b instanceof Uint8Array) || b.length !== 32) throw new Error(`${what} must be a 32-byte key`);
-  return b;
+  if (!isBytes(b) || b.length !== 32) throw new Error(`${what} must be a 32-byte key`);
+  return Uint8Array.from(b);
 }
 /** The program id as this copy of web3.js's PublicKey, checked the same way. */
 const pid = (programId: PublicKey) => new PublicKey(keyBytes(programId, "programId"));
