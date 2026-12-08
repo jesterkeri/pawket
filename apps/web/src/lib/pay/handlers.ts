@@ -1,10 +1,11 @@
 import { PublicKey } from "@solana/web3.js";
 import { getPublicInvoiceRecord, type PublicInvoiceRecord } from "@/lib/data/invoices";
 import type { Result } from "@/lib/data/shared";
-import { buildPayTransaction, checkInvoice, dollars, invoiceAddresses, invoiceTitle, payerKey, REASONS, shownName } from "./build";
+import { amountsAgree, buildPayTransaction, checkInvoice, dollars, invoiceAddresses, invoiceTitle, payerKey, REASONS, recipientOf } from "./build";
 import { rpcReader, type ChainReader } from "./chain";
-import { loadPayConfig, PayConfigError, type PayConfig } from "./config";
-import { CLIENT_LIMIT, GLOBAL_LIMIT, INFO_LIMIT, INVOICE_LIMIT, OWNER_LIMIT, PAYER_LIMIT, RateLimiter, type Limit } from "./ratelimit";
+import { NetworkMismatch, onCluster } from "./network";
+import { ATTEMPT_LIMIT, CLIENT_LIMIT, INFO_LIMIT, INVOICE_LIMIT, LIMIT_CALL_MS, loadPayConfig, OWNER_LIMIT, PAYER_LIMIT, PayConfigError, SPONSOR_BUDGET, WINDOW_S, type Limit, type PayConfig } from "./config";
+import { defaultLimits, type LimitStore } from "./limits";
 
 /**
  * Both public endpoints for paying an invoice share this file:
@@ -18,19 +19,16 @@ export type PayDeps = {
   lookup: (id: string) => Promise<Result<PublicInvoiceRecord>>;
   config: () => PayConfig;
   reader: (cfg: PayConfig) => ChainReader;
-  limiter: RateLimiter;
-  /** Per-client read limits; defaults to the module's own, which forgets its oldest client when full. */
-  clients?: RateLimiter;
+  /** Limits shared by every instance, counted in the database (see limits.ts). */
+  limits: LimitStore;
 };
 
-const limiter = new RateLimiter();
-const clientLimiter = new RateLimiter(Date.now, "evict");
 export const defaultDeps: PayDeps = {
   lookup: getPublicInvoiceRecord,
   config: () => loadPayConfig(),
-  reader: (cfg) => rpcReader(cfg.rpcUrl),
-  limiter,
-  clients: clientLimiter,
+  // Nothing the node says is used until it reports the configured cluster's genesis hash (see onCluster).
+  reader: (cfg) => onCluster(rpcReader(cfg.rpcUrl), cfg.cluster, cfg.rpcUrl),
+  limits: defaultLimits,
 };
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -39,7 +37,7 @@ const SOLANA_DEVNET = "solana:EtWTRABZaYq6iMfeYKouRu166VU2xqa1";
 const SOLANA_MAINNET = "solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp";
 const MAX_BODY_BYTES = 2048;
 /** A wallet's POST body is a few dozen bytes: one that has not arrived by then is not coming. */
-const BODY_DEADLINE_MS = 1_500;
+export const BODY_DEADLINE_MS = 1_500;
 
 export function corsHeaders(chain?: string): Record<string, string> {
   return {
@@ -71,8 +69,8 @@ const errorBody = (_kind: Kind, message: string) => ({ message });
 
 /**
  * The client's address as the host reports it (Vercel sets x-real-ip and overwrites x-forwarded-for), or
- * null when there is none. shortcut: without a host-reported address there is no per-client read limit,
- * only the fee limits; fine on Vercel, revisit on any other host.
+ * null when there is none. A request with no address is counted against one shared "unknown" client (see
+ * UNKNOWN_CLIENT), never exempt.
  */
 export function clientOf(request: Request): string | null {
   const ip = request.headers.get("x-real-ip")?.trim() || request.headers.get("x-forwarded-for")?.split(",")[0]?.trim();
@@ -107,8 +105,15 @@ function ipv6Groups(ip: string): number[] | null {
   return all.map((x) => parseInt(x, 16));
 }
 
-/** Longest a pay request may spend on the database and the chain together, inside a 60 s serverless limit. */
-export const REQUEST_BUDGET_MS = 45_000;
+/** The client every request without a host-reported address is counted as. */
+export const UNKNOWN_CLIENT = "unknown";
+
+/**
+ * Longest a pay request may spend on the database and the chain together. Both routes declare maxDuration = 60;
+ * a whole request is the body wait, the attempt call, this, and the sponsor call, and stays under 55 s
+ * (BODY_DEADLINE_MS + 2 * LIMIT_CALL_MS + this = 51.5 s).
+ */
+export const REQUEST_BUDGET_MS = 40_000;
 
 class OutOfTime extends Error {
   override name = "OutOfTime";
@@ -124,18 +129,33 @@ function within<T>(work: Promise<T>, end: number): Promise<T> {
   return Promise.race([work, late]).finally(() => clearTimeout(timer));
 }
 
-/** Counts a read against the client's own limit; null when it fits (or the client is not named). */
-function clientLimited(deps: PayDeps, kind: Kind, client: string | null, prefix: string, limit: Limit): Response | null {
-  if (client === null) return null;
-  const taken = (deps.clients ?? clientLimiter).take([[`${prefix}:${client}`, limit]]);
-  return taken.ok ? null : json(429, errorBody(kind, REASONS.tooBusy), { "Retry-After": String(taken.retryAfterSec) });
+/** Whether a failure means the RPC is on the wrong network: answered as "unavailable", without naming the node. */
+const isUnavailable = (e: unknown): boolean => e instanceof NetworkMismatch;
+
+const tooBusy = (kind: Kind, retryAfterSec: number) => json(429, errorBody(kind, REASONS.tooBusy), { "Retry-After": String(retryAfterSec) });
+const unavailable = (kind: Kind) => json(503, errorBody(kind, REASONS.unavailable));
+
+/**
+ * The first thing every request does, before any database or RPC read and before anything is signed: one atomic
+ * call counts the attempt against the client's own limit and, only if that fits, against the global attempt limit.
+ * An attempt is never given back, so a request that fails later still used it. A request with no address counts
+ * against the one shared UNKNOWN_CLIENT. If the database cannot answer, the request is refused as unavailable.
+ */
+async function countAttempt(deps: PayDeps, kind: Kind, client: string | null, prefix: string, limit: Limit): Promise<Response | null> {
+  try {
+    const taken = await within(deps.limits.attempt(`${prefix}:${client ?? UNKNOWN_CLIENT}`, limit.max, ATTEMPT_LIMIT.max, WINDOW_S), performance.now() + LIMIT_CALL_MS);
+    return taken.ok ? null : tooBusy(kind, taken.retryAfterSec);
+  } catch (e) {
+    console.error("counting a pay attempt failed:", e instanceof Error ? e.name : "unknown error");
+    return unavailable(kind);
+  }
 }
 
 /** GET: what a wallet shows before it asks for a transaction. */
 export async function handleInfo(kind: Kind, id: string, origin: string, deps: PayDeps = defaultDeps, client: string | null = null): Promise<Response> {
   if (!UUID.test(id)) return json(404, errorBody(kind, REASONS.missing));
   // Counted before the database or the chain is read, so a client's reads are limited whatever they ask for.
-  const busy = clientLimited(deps, kind, client, "info", INFO_LIMIT);
+  const busy = await countAttempt(deps, kind, client, "info", INFO_LIMIT);
   if (busy) return busy;
   const end = performance.now() + REQUEST_BUDGET_MS;
   let found: Awaited<ReturnType<PayDeps["lookup"]>>;
@@ -164,22 +184,24 @@ export async function handleInfo(kind: Kind, id: string, origin: string, deps: P
     const [profileAcct, invoiceAcct, vaultAcct] = await within(deps.reader(cfg).getAccounts([where.profileAddr, where.invoiceAddr, where.vaultAddr]), end);
     const open = checkInvoice(where.owner, where.mint, where.profileAddr, profileAcct ?? null, invoiceAcct ?? null, vaultAcct ?? null);
     if ("ok" in open) return json(open.status, errorBody(kind, open.reason));
+    const stale = amountsAgree(rec, open.invoice.amount);
+    if (stale) return json(stale.status, errorBody(kind, stale.reason));
     amount = open.invoice.amount;
   } catch (e) {
     console.error("reading an invoice failed:", e instanceof Error ? e.name : "unknown error");
-    return json(503, errorBody(kind, REASONS.network));
+    return json(503, errorBody(kind, isUnavailable(e) ? REASONS.unavailable : REASONS.network));
   }
 
   const icon = `${origin}/icon.svg`;
-  const name = rec.from.name ? shownName(rec.from.name) : "";
-  const from = name || "Pawket";
-  if (kind === "pay") return json(200, { label: `Pawket: ${from}`, icon });
+  // The recipient is always named: by their display name, or by their shortened wallet address when there is none.
+  const who = recipientOf(rec);
+  if (kind === "pay") return json(200, { label: `Pawket: ${who.replace(/[“”]/g, "")}`, icon });
   return json(200, {
     type: "action",
     icon,
     title: invoiceTitle(rec.number),
     // The amount comes first and the name is quoted, as in the wallet's message, so a name cannot read as part of it.
-    description: `${invoiceTitle(rec.number).replace("Pay invoice", "Invoice")}: ${dollars(amount)} dollars${name ? `, to “${name}”` : ""}. You pay in dollars, Pawket covers the network fee, and the money goes straight into their pockets.`,
+    description: `${invoiceTitle(rec.number).replace("Pay invoice", "Invoice")}: ${dollars(amount)} dollars, to ${who}. You pay in dollars, Pawket covers the network fee, and the money goes straight into their pockets.`,
     label: "Pay invoice",
   });
 }
@@ -251,25 +273,13 @@ export async function handleBuild(kind: Kind, id: string, request: Request, deps
   const payer = payerKey(account, cfg.sponsor);
   if (!(payer instanceof PublicKey)) return json(payer.status, errorBody(kind, payer.reason));
 
+  // Counted before any database or RPC read and before anything is signed. Bad input above (a made-up id, a body that
+  // is not an address) needs no read at all, so it is not counted.
   const client = clientOf(request);
-  const busy = clientLimited(deps, kind, client, "client", CLIENT_LIMIT);
+  const busy = await countAttempt(deps, kind, client, "client", CLIENT_LIMIT);
   if (busy) return busy;
-
-  // Only a built transaction costs the sponsor, so only a built one counts against these limits; a refused
-  // request (no such invoice, no dollars) can never use up a limit a real payer needs. Checked first, so an
-  // exhausted limit costs no work, and taken again after building, so concurrent requests cannot overshoot.
   const invoiceKey = id.toLowerCase();
-  const fees: [string, Limit][] = [
-    ["global", GLOBAL_LIMIT],
-    // Payer, invoice and owner limits are per client: wallet addresses are public and anyone holding the amount
-    // can be named, so a limit shared across clients could be used up by a stranger who spends nothing, locking
-    // the real payer out. Only the global ceiling is shared (see ratelimit.ts).
-    [`invoice:${client ?? ""}:${invoiceKey}`, INVOICE_LIMIT],
-    [`payer:${client ?? ""}:${account}`, PAYER_LIMIT],
-  ];
-  const tooBusy = (retryAfterSec: number) => json(429, errorBody(kind, REASONS.tooBusy), { "Retry-After": String(retryAfterSec) });
-  const room = deps.limiter.check(fees);
-  if (!room.ok) return tooBusy(room.retryAfterSec);
+  const who = client ?? UNKNOWN_CLIENT;
 
   // One budget over the database and the chain together; a transaction built too late is dropped unused.
   const end = performance.now() + REQUEST_BUDGET_MS;
@@ -278,13 +288,28 @@ export async function handleBuild(kind: Kind, id: string, request: Request, deps
     if (!found.ok) return json(503, errorBody(kind, found.reason));
     const built = await within(buildPayTransaction({ record: found.data, account, cluster: cfg.cluster, sponsor: cfg.sponsor, chain: deps.reader(cfg) }), end);
     if (!built.ok) return json(built.status, errorBody(kind, built.reason));
-    // The signed transaction is only handed out if it fits, the owner's own limit included; otherwise it is dropped unused.
-    const taken = deps.limiter.take([...fees, [`owner:${client ?? ""}:${built.ownerProfile}`, OWNER_LIMIT]]);
-    if (!taken.ok) return tooBusy(taken.retryAfterSec);
+    // The signed transaction is only handed out if the shared sponsor budget has room for it. Payer, invoice and owner
+    // limits are per client: wallet addresses are public and anyone holding the amount can be named, so a limit shared
+    // across clients could be used up by a stranger who spends nothing. If the database cannot answer, nothing is handed out.
+    let taken;
+    try {
+      taken = await within(
+        deps.limits.sponsor(SPONSOR_BUDGET.max, WINDOW_S, [
+          [`invoice:${who}:${invoiceKey}`, INVOICE_LIMIT.max],
+          [`payer:${who}:${account}`, PAYER_LIMIT.max],
+          [`owner:${who}:${built.ownerProfile}`, OWNER_LIMIT.max],
+        ]),
+        performance.now() + LIMIT_CALL_MS,
+      );
+    } catch (e) {
+      console.error("counting against the sponsor budget failed:", e instanceof Error ? e.name : "unknown error");
+      return unavailable(kind);
+    }
+    if (!taken.ok) return tooBusy(kind, taken.retryAfterSec);
     return json(200, kind === "action" ? { type: "transaction", transaction: built.transaction, message: built.message } : { transaction: built.transaction, message: built.message });
   } catch (e) {
     // Only the error's name: an RPC error's text can carry the RPC url, which may hold an API key.
     console.error("building a pay transaction failed:", e instanceof Error ? e.name : "unknown error");
-    return json(503, errorBody(kind, REASONS.network));
+    return json(503, errorBody(kind, isUnavailable(e) ? REASONS.unavailable : REASONS.network));
   }
 }

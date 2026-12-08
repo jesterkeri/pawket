@@ -16,6 +16,7 @@ import { loadPayConfig } from "../src/lib/pay/config";
 import { handleInfo, type PayDeps } from "../src/lib/pay/handlers";
 import { onchainInvoiceId } from "../src/lib/pay/invoice-id";
 import { GLOBAL_LIMIT, INVOICE_LIMIT, MAX_KEYS, PAYER_LIMIT, RateLimiter } from "../src/lib/pay/ratelimit";
+import { testLimits } from "./pay-limits-env";
 
 const sponsor = Keypair.generate();
 const UUID = "0b1c2d3e-4f50-4a6b-8c7d-9e0f1a2b3c4d";
@@ -76,7 +77,7 @@ describe("adversary round 2", () => {
     expect(again).toMatchObject({ ok: false, reason: "This invoice has already been paid." });
 
     const env = { PAWKET_SOLANA_CLUSTER: "devnet", SOLANA_RPC_URL: "https://rpc.example.test/", PAWKET_SPONSOR_SECRET_KEY: JSON.stringify(Array.from(sponsor.secretKey)) };
-    const deps: PayDeps = { lookup: async () => ({ ok: true, data: rec }), config: () => loadPayConfig(env), reader: () => w.reader, limiter: new RateLimiter() };
+    const deps: PayDeps = { lookup: async () => ({ ok: true, data: rec }), config: () => loadPayConfig(env), reader: () => w.reader, limits: testLimits() }; // setup change: limits are counted in the database now
     for (const kind of ["pay", "action"] as const) {
       const res = await handleInfo(kind, UUID, "https://pawket.test", deps);
       expect(res.status).not.toBe(200);

@@ -14,7 +14,7 @@ import type { ChainReader } from "../src/lib/pay/chain";
 import { loadPayConfig } from "../src/lib/pay/config";
 import { handleBuild, type PayDeps } from "../src/lib/pay/handlers";
 import { onchainInvoiceId } from "../src/lib/pay/invoice-id";
-import { RateLimiter } from "../src/lib/pay/ratelimit";
+import { testLimits } from "./pay-limits-env";
 
 const sponsor = Keypair.generate();
 const UUID = "0b1c2d3e-4f50-4a6b-8c7d-9e0f1a2b3c4d";
@@ -63,12 +63,14 @@ function submit(chain: Chain, base64: string, payerKey: Keypair) {
 }
 
 const env = { PAWKET_SOLANA_CLUSTER: "devnet", SOLANA_RPC_URL: "https://rpc.example.test/", PAWKET_SPONSOR_SECRET_KEY: JSON.stringify(Array.from(sponsor.secretKey)) };
-const post = (id: string, account: string) => new Request(`https://pawket.test/api/pay/${id}`, { method: "POST", body: JSON.stringify({ account }) });
+// setup change (pay r2): an optional client address, so an attacker and a real payer can be different clients.
+const post = (id: string, account: string, ip?: string) =>
+  new Request(`https://pawket.test/api/pay/${id}`, { method: "POST", headers: ip ? { "x-real-ip": ip } : {}, body: JSON.stringify({ account }) });
 const deps = (over: Partial<PayDeps>): PayDeps => ({
   lookup: async () => ({ ok: true, data: record(Keypair.generate().publicKey.toBase58()) }),
   config: () => loadPayConfig(env),
   reader: () => ({ getAccounts: async () => [], latestBlockhash: async () => "" }),
-  limiter: new RateLimiter(),
+  limits: testLimits(), // setup change: limits are counted in the database now, shared by every deps
   ...over,
 });
 
@@ -78,15 +80,15 @@ describe("adversary round 3", () => {
   // use up the shared GLOBAL_LIMIT (300 per 10 minutes) and every real payer then gets "too many people".
   it("requests for invoices that do not exist cannot lock out a real payer", async () => {
     const w = world();
-    const limiter = new RateLimiter();
     const d = deps({
-      limiter,
+      limits: testLimits(), // setup change: as above
       reader: () => w.reader,
       lookup: async (id) => (id === UUID ? { ok: true, data: record(w.owner.publicKey.toBase58()) } : { ok: true, data: { state: "missing" } }),
     });
     for (let i = 0; i < 300; i++) {
-      const r = await handleBuild("pay", crypto.randomUUID(), post("x", Keypair.generate().publicKey.toBase58()), d);
-      expect(r.status).toBe(404);
+      // setup change (pay r2): the attacker is its own client; one client's own attempts are now limited by design.
+      const r = await handleBuild("pay", crypto.randomUUID(), post("x", Keypair.generate().publicKey.toBase58(), "198.51.100.7"), d);
+      expect([404, 429]).toContain(r.status);
     }
     const payer = Keypair.generate();
     fund(w.chain, payer.publicKey, 500n * USDC);

@@ -4,6 +4,7 @@ import { useSearchParams } from "next/navigation";
 import { useEffect, useState, type ReactNode } from "react";
 import { Peek } from "@/components/brand/Peek";
 import { LinkView } from "./LinkView";
+import { PayNetworkNote } from "./PayNetworkNote";
 import { Wordmark } from "@/components/brand/TuxedoCat";
 import { NightSky } from "@/components/shell/NightSky";
 import { WeatherSky } from "@/components/shell/WeatherSky";
@@ -27,6 +28,8 @@ import { CCTP_CHAINS, getPublicInvoice, mockPayInvoice, type CctpChain, type Pay
 type Option = PayToken | "CCTP";
 type Stage = { kind: "choose" } | { kind: "paying" } | { kind: "paid"; txUrl: string; paidAt: string; paidWith: string };
 
+/** The network this page pays on: Pawket runs on devnet for now. */
+const NETWORK: "devnet" | "mainnet" = "devnet";
 const SOL_WALLETS = ["Phantom", "Solflare", "Backpack"];
 const EVM_WALLETS = ["MetaMask", "Coinbase Wallet", "Rabby"];
 const fmtToken = (q: PayQuote) => (q.token === "SOL" ? `${q.payAmount.toFixed(4)} SOL` : `${q.payAmount.toFixed(2)} ${q.token}`);
@@ -404,6 +407,7 @@ export function PayPanel({
       <Button className="mt-5" block disabled={!walletOk || !canPay} onClick={pay}>
         {canPay ? `Pay ${payText}` : "Pay"}
       </Button>
+      <PayNetworkNote network={NETWORK} />
 
       <ul className="mt-4 grid gap-1.5 text-[12.5px] text-muted">
         <li className="flex items-center gap-2">

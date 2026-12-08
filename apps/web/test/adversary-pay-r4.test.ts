@@ -14,7 +14,8 @@ import type { ChainReader } from "../src/lib/pay/chain";
 import { loadPayConfig } from "../src/lib/pay/config";
 import { handleBuild, handleInfo, type PayDeps } from "../src/lib/pay/handlers";
 import { onchainInvoiceId } from "../src/lib/pay/invoice-id";
-import { MAX_KEYS, RateLimiter } from "../src/lib/pay/ratelimit";
+import { MAX_KEYS } from "../src/lib/pay/ratelimit";
+import { testLimits } from "./pay-limits-env";
 
 const sponsor = Keypair.generate();
 
@@ -63,7 +64,7 @@ const baseDeps = (over: Partial<PayDeps>): PayDeps => ({
   lookup: async () => ({ ok: true, data: { state: "missing" } }),
   config: () => loadPayConfig(env),
   reader: () => ({ getAccounts: async () => [], latestBlockhash: async () => "" }),
-  limiter: new RateLimiter(),
+  limits: testLimits(), // setup change: limits are counted in the database now, shared by every deps
   ...over,
 });
 
@@ -114,7 +115,8 @@ describe("adversary round 4", () => {
     const wallets = Array.from({ length: 60 }, () => Keypair.generate());
     for (const k of wallets) fund(w.chain, k.publicKey, 1n);
     for (let n = 0; n < 300; n++) {
-      const r = await handleBuild("pay", invoices[n % 15]!, post("x", wallets[Math.floor(n / 5)]!.publicKey.toBase58()), d);
+      // setup change (pay r2): the attacker is its own client, apart from the real payer below.
+      const r = await handleBuild("pay", invoices[n % 15]!, post("x", wallets[Math.floor(n / 5)]!.publicKey.toBase58(), "198.51.100.7"), d);
       // (setup, changed with the round-4 fix: the attacker is now stopped at the per-owner limit, which is the point)
       expect([200, 429]).toContain(r.status);
     }
