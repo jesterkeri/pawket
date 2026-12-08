@@ -20,3 +20,9 @@ describe("website endings from the public suffix list", () => {
   it.each(["sol.ninja", "free.cloud", "jup.pizza", "sol.0rg", "s0l.c0m"])("%s gets the caution", (n) => expect(reasons(n)).toContain(CAUTION));
   it.each(["Mr.Dog", "Dr.Cat", "Mrs.Doge", "Pepe 3x", "Pepe 1.5x", "Mr.Pepe"])("%s does not", (n) => expect(reasons(n)).not.toContain(CAUTION));
 });
+
+describe("enclosed letters and other scripts", () => {
+  it.each(["🅤🅢🅓🅒", "🇺🇸🇩🇨", "USD¢", "USD⊤"])("%s claims a dollar", (n) => expect(status(n)).toBe("scam"));
+  it.each(["🇺🇸 Dollar Coin", "🇳🇬 Naira", "Пепе Монета", "Кот.Мур"])("%s is not a claim", (n) => expect(status(n)).not.toBe("scam"));
+  it.each(["Кот.Мур", "Пепе Монета"])("%s gets no website caution", (n) => expect(reasons(n)).not.toContain(CAUTION));
+});

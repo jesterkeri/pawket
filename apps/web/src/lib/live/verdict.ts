@@ -1,4 +1,4 @@
-import { WEB_TLDS } from "./tlds";
+import { IDN_TLDS, WEB_TLDS } from "./tlds";
 import type { TokenStatus } from "@/lib/mock";
 
 // The verdict rules for one token, as a pure function. No network, no clock.
@@ -109,6 +109,11 @@ const LOOKALIKE: Record<string, string> = {
   "ꓡ": "L", "ꓟ": "M", "ꓠ": "N", "ꓳ": "O", "ꓑ": "P", "ꓣ": "R", "ꓢ": "S", "ꓔ": "T", "ꓴ": "U", "ꓦ": "V",
   "ꓪ": "W", "ꓫ": "X", "ꓬ": "Y", "ꓜ": "Z",
 };
+// Enclosed capitals with no NFKD form: negative circled (🅐), negative squared (🅰) and regional indicators (🇦).
+for (const start of [0x1f150, 0x1f170, 0x1f1e6]) {
+  for (let i = 0; i < 26; i++) LOOKALIKE[String.fromCodePoint(start + i)] = String.fromCharCode(65 + i);
+}
+Object.assign(LOOKALIKE, { "¢": "C", "©": "C", "⊤": "T", "⟙": "T" });
 /** A non-ASCII character's Latin look-alike, also through its capital form (Cherokee small ꮯ is capital Ꮯ). */
 const look = (c: string): string | undefined => LOOKALIKE[c] ?? (c > "\x7f" ? LOOKALIKE[c.toUpperCase()] : undefined);
 /** Look-alikes that NFKD would turn into something else first (the lunate sigmas Ϲ and ϲ become Σ and σ),
@@ -120,6 +125,8 @@ const BLANK_LETTERS = /[\u115f\u1160\u3164\uffa0\u2800]/g;
  *  ideographic full stops a browser's address bar reads as a dot (U+3002, U+FF61) made one. */
 const plain = (s: string) =>
   [...s].map((c) => EARLY[c] ?? c).join("").normalize("NFKD").replace(/[\p{M}\p{Cf}]/gu, "").replace(BLANK_LETTERS, "").replace(/[\u3002\uff61]/g, ".");
+/** Compatibility forms folded but letters kept whole (the й of .онлайн), for endings in other scripts. */
+const composed = (s: string) => s.normalize("NFKC").replace(/\p{Cf}/gu, "").replace(BLANK_LETTERS, "").replace(/[\u3002\uff61]/g, ".");
 /** Only non-ASCII look-alikes replaced, so digits stay digits: "Pepe 1.50" is a price, not a web address. */
 const foldLetters = (s: string) => [...plain(s)].map((c) => (c > "\x7f" ? look(c) ?? c : c)).join("");
 /** Look-alikes replaced by the Latin letter they imitate; punctuation kept. */
@@ -205,7 +212,7 @@ const bait = (text: string) =>
   [words(text), letterWords(text)].some((w) => w.some((_, i) => ["CLAIM", "AIRDROP"].map(IL).some((b) => joinFrom(w, i, b.length).startsWith(b))));
 /** Top-level domains: every two-letter one (country codes) and every real generic one (tlds.ts). A dotted name
  *  ending in anything else ("Mr.Pepe", "Dr.Doge") is a name, not an address, and gets no caution. */
-const TLDS = `[a-z]{2}|${WEB_TLDS.split(" ").join("|")}`;
+const TLDS = `[a-z]{2}|${WEB_TLDS.split(" ").join("|")}|${IDN_TLDS.split(" ").join("|")}`;
 /** A domain label: letters of any script, digits, symbols such as emoji, and hyphens, starting where no such
  *  character comes before it (so a search tries each label once, keeping long names linear). A title before
  *  a name ("Mr.Dog", "Dr.Cat") is not a label, though .dog and .cat are real domains. */
@@ -222,7 +229,9 @@ const DOTTED = new RegExp(`${LABEL}\\.(?:${TLDS})(?![\\p{L}\\p{N}])`, "u");
 /** The longest stretch of a name the website checks read: far more than any address, and it keeps them fast. */
 const MAX_NAME_SCAN = 256;
 /** The longest name or symbol any check reads, so one token is judged in bounded time. */
-const MAX_NAME_CHECK = 1024;
+const MAX_NAME_CHECK = 512;
+/** wallet.ts joins at most three sources' names, one per line. */
+const MAX_SOURCES = 4;
 
 export function tokenVerdict(t: VerdictInput): Verdict {
   if (t.mint === USDC_MINT[t.network]) {
@@ -235,9 +244,12 @@ export function tokenVerdict(t: VerdictInput): Verdict {
     return { status: "verified", line: "Tether’s USDT, the verified mint.", reasons: [] };
   }
 
-  // shortcut: only the first MAX_NAME_CHECK characters of each are judged; a longer one is never known (see below)
-  const name = (t.claimedName ?? "").slice(0, MAX_NAME_CHECK);
-  const symbol = (t.claimedSymbol ?? "").slice(0, MAX_NAME_CHECK);
+  // shortcut: of each source's name (one per line), only the first and last MAX_NAME_CHECK characters are judged,
+  // and only the first MAX_SOURCES lines; a longer one is never known (see below)
+  const clip = (s: string) =>
+    s.split("\n").slice(0, MAX_SOURCES).map((l) => (l.length > 2 * MAX_NAME_CHECK ? `${l.slice(0, MAX_NAME_CHECK)} ${l.slice(-MAX_NAME_CHECK)}` : l)).join("\n");
+  const name = clip(t.claimedName ?? "");
+  const symbol = clip(t.claimedSymbol ?? "");
   const tooLong = (t.claimedName ?? "").length + 1 + (t.claimedSymbol ?? "").length > MAX_NAME_SCAN;
   const text = `${name} ${symbol}`;
   // The line is the first reason's headline, in the wording approved for the Your wallet page.
@@ -302,7 +314,7 @@ export function tokenVerdict(t: VerdictInput): Verdict {
   // The name is only ever shown as text, never as a link.
   // "_" separates like a space ("free_rewards.xyz"); a name longer than the scan cannot look plain either.
   const scan = (f: (s: string) => string) => f(text.slice(0, MAX_NAME_SCAN * 2)).slice(0, MAX_NAME_SCAN).toLowerCase().replace(/_/g, " ");
-  const websiteShaped = LINK.test(scan(foldLetters)) || DOTTED.test(scan(foldMixed).replace(/\s+\.\s+/g, "."));
+  const websiteShaped = LINK.test(scan(foldLetters)) || LINK.test(scan(composed)) || DOTTED.test(scan(foldMixed).replace(/\s+\.\s+/g, "."));
   if (tooLong) why.push("Its name is unusually long, so we couldn’t check all of it");
   if (websiteShaped && !listed) why.push("This token’s name looks like a website. Verify the token and avoid visiting links you don’t trust.");
   if (cg.state === "data" && cg.isHoneypot !== false) why.push("CoinGecko couldn’t tell whether it can be sold");

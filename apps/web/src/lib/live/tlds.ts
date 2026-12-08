@@ -1,6 +1,8 @@
 // Generated from the ICANN section of the Public Suffix List (publicsuffix.org), 8 Dec 2026: every
-// ASCII top-level domain of three or more letters. Two-letter ones (country codes) are matched as [a-z]{2}.
+// ASCII top-level domain of three or more letters (two-letter ones, country codes, are matched as [a-z]{2}),
+// and in IDN_TLDS every one written in another script (.рф, .中国), as a browser shows it.
 // To refresh: take the top-level entries (no dot) between "BEGIN ICANN DOMAINS" and "END ICANN DOMAINS".
+// Regex metacharacters never occur in them.
 /** Space-separated, lower case. */
 export const WEB_TLDS =
   "aaa aarp abb abbott abbvie abc able abogado abudhabi academy accenture accountant " +
@@ -92,3 +94,20 @@ export const WEB_TLDS =
   "wme wolterskluwer woodside work works world wow wtc wtf xbox xerox xfinity " +
   "xihuan xin xxx xyz yachts yahoo yamaxun yandex yodobashi yoga yokohama you " +
   "youtube yun zappos zara zero zip zone zuerich";
+
+/** Space-separated, as written in their own scripts. */
+export const IDN_TLDS =
+  "vermögensberater vermögensberatung ελ ευ бг бел дети ею католик ком мкд мон " +
+  "москва онлайн орг рус рф сайт срб укр қаз հայ ישראל קום " +
+  "ابوظبي اتصالات ارامكو الاردن البحرين الجزائر السعودية السعوديه السعودیة السعودیۃ العليان المغرب " +
+  "اليمن امارات ايران ایران بارت بازار بيتك بھارت تونس سودان سوريا سورية " +
+  "شبكة عراق عرب عمان فلسطين قطر كاثوليك كوم مصر مليسيا موريتانيا موقع " +
+  "همراه پاكستان پاکستان ڀارت कॉम नेट भारत भारतम् भारोत संगठन বাংলা ভারত " +
+  "ভাৰত ਭਾਰਤ ભારત ଭାରତ இந்தியா இலங்கை சிங்கப்பூர் భారత్ ಭಾರತ ഭാരതം ලංකා คอม " +
+  "ไทย ລາວ გე みんな アマゾン クラウド グーグル コム ストア セール ファッション ポイント " +
+  "世界 中信 中国 中國 中文网 亚马逊 企业 佛山 信息 健康 八卦 公司 " +
+  "公益 台湾 台灣 商城 商店 商标 嘉里 嘉里大酒店 在线 大拿 天主教 娱乐 " +
+  "家電 广东 微博 慈善 我爱你 手机 招聘 政务 政府 新加坡 新闻 时尚 " +
+  "書籍 机构 淡马锡 游戏 澳門 澳门 点看 移动 组织机构 网址 网店 网站 " +
+  "网络 联通 臺灣 谷歌 购物 通販 集团 電訊盈科 飞利浦 食品 餐厅 香格里拉 " +
+  "香港 닷넷 닷컴 삼성 한국";
