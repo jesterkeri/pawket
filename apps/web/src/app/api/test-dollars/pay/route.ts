@@ -8,6 +8,9 @@ const MAX_BODY = 2048;
 /** The body is a few dozen bytes: one that has not arrived by then is not coming. */
 const BODY_DEADLINE_MS = 1_500;
 
+/** The platform limit every budget here assumes. */
+export const maxDuration = 60;
+
 export async function POST(request: Request): Promise<Response> {
   const start = performance.now();
   const bad = () => Response.json({ ok: false, message: MESSAGES.badRequest }, { status: 400 });

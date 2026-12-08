@@ -9,7 +9,8 @@ export const MESSAGES = {
   badRequest: "That request didn't look right. Reload the page and try again.",
   badWallet: "That wallet address doesn't look right.",
   noWallet: "Finish setting up your wallet first, then you can get your test dollars.",
-  walletChanged: "Your wallet changed while we were sending. Try again.",
+  // the wallet changed between reading it and reserving the grant: nothing was sent
+  walletChanged: "Your wallet changed just now. Try again.",
   alreadySignup: "You've already received your test dollars.",
   // an earlier send is not confirmed yet: it may still arrive, or be given back if it never can
   pending: "Your earlier test dollars aren't confirmed yet. Check your balance in a minute.",
@@ -21,7 +22,8 @@ export const MESSAGES = {
   invoiceChanged: "This invoice just changed. Reload the page and try again.",
   alreadyInvoice: "Test dollars were already sent for this invoice.",
   walletLimit: "This wallet already got test dollars today. Try again tomorrow.",
-  globalCap: "We've sent out all the test dollars for today. Try again tomorrow.",
+  // true also when what is left today is less than this invoice
+  globalCap: "We've reached today's limit for test dollars. Try again tomorrow.",
   // today's limit is held by sends not confirmed yet: some may be given back
   capPending: "Test dollars are busy right now. Try again in a few minutes.",
 } as const;
