@@ -36,9 +36,24 @@ export function validSplit(shares: readonly number[], order: readonly number[]):
   return validShares(shares);
 }
 
-/** A list's elements read by index, as every check reads them: Array.from(v) would read its iterator, which
- *  can be made to disagree with the elements. Call only on an isList value, whose length is checked. */
-export const byIndex = <T>(v: ArrayLike<T>): T[] => Array.from({ length: v.length }, (_, i) => v[i]!);
+/** A list's length and elements read exactly once, by index, into a plain array that every check and every use then
+ *  reads: a getter or Proxy cannot answer the check one way and the use another, Array.from(v) would read an
+ *  iterator that can disagree with the elements, and a hole reads as undefined (so it is refused, never skipped).
+ *  Null when `v` is not a list, has more than `max` entries (before anything is copied), or has an element defined
+ *  by a getter. */
+export function readList(v: unknown, max: number): unknown[] | null {
+  if (!isList(v)) return null;
+  const n = v.length;
+  if (!Number.isInteger(n) || n < 0 || n > max) return null;
+  const out: unknown[] = new Array(n);
+  for (let i = 0; i < n; i++) {
+    // through its descriptor: an element defined by a getter runs code on every read, so it is not data
+    const d = Object.getOwnPropertyDescriptor(v, i);
+    if (d && !("value" in d)) return null;
+    out[i] = d?.value;
+  }
+  return out;
+}
 
 /** A real list: an array or a typed array (not a DataView, a Set or a plain object, which have no usable entries). */
 export const isList = (v: unknown): v is ArrayLike<unknown> => Array.isArray(v) || typedArrayKind(v) !== undefined; // any realm
@@ -52,16 +67,15 @@ const isU64 = (v: unknown): v is bigint => typeof v === "bigint" && v >= 0n && v
  */
 export function previewSplit(amount: bigint, shares: readonly number[], rooms: readonly bigint[]): SplitPreview {
   if (typeof amount !== "bigint" || amount < 0n || amount > U64_MAX) throw new Error("amount must be a u64");
-  // the length first, so a huge list is refused before it is copied
-  if (!isList(shares) || shares.length !== FUNDED) throw new Error("shares must be four basis-point values adding up to at most 10000");
-  shares = byIndex(shares);
-  if (!validShares(shares)) throw new Error("shares must be four basis-point values adding up to at most 10000");
-  if (!isList(rooms) || rooms.length !== FUNDED) throw new Error("rooms needs four u64 entries (a room is never negative)");
+  const s4 = readList(shares, FUNDED) as number[] | null;
+  if (!s4 || s4.length !== FUNDED || !validShares(s4)) throw new Error("shares must be four basis-point values adding up to at most 10000");
+  const r4 = readList(rooms, FUNDED);
+  if (!r4 || r4.length !== FUNDED) throw new Error("rooms needs four u64 entries (a room is never negative)");
   // Goals (index 2) is a sum of goal rooms, which the program saturates at U64_MAX; the others are single u64 values.
-  const capped = byIndex(rooms).map((r, i) => (i === GOALS_INDEX && typeof r === "bigint" && r > U64_MAX ? U64_MAX : r));
+  const capped = r4.map((r, i) => (i === GOALS_INDEX && typeof r === "bigint" && r > U64_MAX ? U64_MAX : r));
   if (!capped.every(isU64)) throw new Error("rooms needs four u64 entries (a room is never negative)");
-  // shares is a plain array here (byIndex), so map gives bigints even when a typed array came in
-  const parts = shares.map((s, i) => {
+  // a plain array (readList), so map gives bigints even when a typed array came in
+  const parts = s4.map((s, i) => {
     const share = (amount * BigInt(s)) / BigInt(BPS);
     const room = capped[i]!;
     return share < room ? share : room;
@@ -72,9 +86,10 @@ export function previewSplit(amount: bigint, shares: readonly number[], rooms: r
 
 /** Mirrors allocate.rs `fill_goals`: goals fill in the order given, each up to its room. At most MAX_GOALS rooms. */
 export function fillGoals(amount: bigint, rooms: readonly bigint[]): bigint[] {
-  if (!isU64(amount) || !isList(rooms) || rooms.length > MAX_GOALS || !byIndex(rooms).every(isU64)) throw new Error("amount and rooms must be u64 values (a room is never negative)");
+  const rs = readList(rooms, MAX_GOALS);
+  if (!isU64(amount) || !rs || !rs.every(isU64)) throw new Error("amount and rooms must be u64 values (a room is never negative)");
   let left = amount;
-  return byIndex(rooms).map((r) => {
+  return (rs as bigint[]).map((r) => {
     const take = left < r ? left : r;
     left -= take;
     return take;

@@ -1,6 +1,6 @@
 import { PublicKey } from "@solana/web3.js";
 import { isBytes } from "./borsh";
-import { isList } from "./split";
+import { readList } from "./split";
 import { GOAL_SEED, INVOICE_SEED, PROFILE_SEED, PROGRAM_ID, VAULT_SEED } from "./constants";
 
 const enc = new TextEncoder();
@@ -38,10 +38,9 @@ export function goalPda(profile: PublicKey, goalId: number, programId = PROGRAM_
 
 /** seeds [b"invoice", profile, 16 id bytes] */
 export function invoicePda(profile: PublicKey, id: Uint8Array, programId = PROGRAM_ID): [PublicKey, number] {
-  // The length first, so an id of the wrong size is refused without copying it.
-  if (!isList(id) || id.length !== 16) throw new Error("invoice id must be 16 bytes");
-  const bytes = Array.from({ length: 16 }, (_, i) => id[i]);
-  if (!bytes.every((b) => Number.isInteger(b) && b! >= 0 && b! <= 0xff)) {
+  // read once (readList refuses a longer list before copying it), then checked and used as that copy
+  const bytes = readList(id, 16);
+  if (!bytes || bytes.length !== 16 || !bytes.every((b) => Number.isInteger(b) && (b as number) >= 0 && (b as number) <= 0xff)) {
     throw new Error("invoice id must be 16 bytes");
   }
   return PublicKey.findProgramAddressSync([enc.encode(INVOICE_SEED), keyBytes(profile, "profile"), Uint8Array.from(bytes as number[])], pid(programId));

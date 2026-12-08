@@ -4,7 +4,7 @@ import { Reader, isBytes } from "./borsh";
 import { MAX_GOALS, PROGRAM_ID } from "./constants";
 import { eventAuthorityPda } from "./pda";
 import { discriminator } from "./sha256";
-import { byIndex, isList } from "./split";
+import { isList, readList } from "./split";
 
 type Four = [number, number, number, number];
 
@@ -104,10 +104,10 @@ export function decodeEventData(raw: Uint8Array | readonly number[]): PocketsEve
   // Bytes may come as a plain list of numbers (as some RPC libraries give them): checked, then copied, never
   // longer than a transaction can carry.
   let data: Uint8Array;
+  const list = isBytes(raw) ? null : readList(raw, MAX_EVENT_BYTES);
   if (isBytes(raw)) data = raw;
-  else if (isList(raw) && raw.length <= MAX_EVENT_BYTES && Array.from({ length: raw.length }, (_, i) => raw[i]).every((b) => Number.isInteger(b) && b! >= 0 && b! <= 0xff)) {
-    data = Uint8Array.from(byIndex(raw as readonly number[]));
-  } else throw new Error("event data must be bytes");
+  else if (list && list.every((b) => Number.isInteger(b) && (b as number) >= 0 && (b as number) <= 0xff)) data = Uint8Array.from(list as number[]);
+  else throw new Error("event data must be bytes");
   if (data.length < 16) throw new Error("event data too short");
   for (let i = 0; i < 8; i++) if (data[i] !== EVENT_IX_TAG[i]) throw new Error("not an event-CPI instruction");
   const entry = byDiscriminator.get(hex(data.subarray(8, 16)));

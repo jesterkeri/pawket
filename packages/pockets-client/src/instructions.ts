@@ -3,7 +3,7 @@ import { Writer, isBytes } from "./borsh";
 import { FUNDED, MAX_GOALS, PROGRAM_ID, mintFor, type Cluster } from "./constants";
 import { eventAuthorityPda, goalPda, invoicePda, profilePda, vaultPda } from "./pda";
 import { discriminator } from "./sha256";
-import { byIndex, isList } from "./split";
+import { readList } from "./split";
 
 export const TOKEN_PROGRAM_ID = new PublicKey("TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA");
 export const ASSOCIATED_TOKEN_PROGRAM_ID = new PublicKey("ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL");
@@ -94,18 +94,17 @@ function payInKeys(payer: PublicKey, payerToken: PublicKey, profileOwner: Public
 
 /** Goals as writable remaining accounts, in goal id order. Required by split payments. */
 function goalMetas(profile: PublicKey, goalIds: readonly number[], programId: PublicKey): Meta[] {
-  // an array or a typed array: a Set or another iterable would skip the hole and order checks below
-  if (!isList(goalIds)) throw new Error("goalIds must be an array");
-  // The program holds at most MAX_GOALS goals, so a longer list is refused before any work.
-  if (goalIds.length > MAX_GOALS) throw new Error(`goalIds can name at most ${MAX_GOALS} goals`);
-  for (let i = 0; i < goalIds.length; i++) {
-    if (!(i in goalIds)) throw new Error("goalIds must not have holes");
+  // an array or a typed array (a Set or another iterable would skip the checks below), read once; the program holds
+  // at most MAX_GOALS goals, so a longer list is refused before any work
+  const ids = readList(goalIds, MAX_GOALS);
+  if (!ids) throw new Error(`goalIds must be an array of at most ${MAX_GOALS} goal ids`);
+  // a hole reads as undefined, so it is refused here rather than skipped
+  if (!ids.every((id) => Number.isInteger(id) && (id as number) >= 0 && (id as number) <= 0xffffffff)) throw new Error("goalIds must be whole goal ids, with no holes");
+  for (let i = 1; i < ids.length; i++) {
+    if ((ids[i] as number) <= (ids[i - 1] as number)) throw new Error("goalIds must be strictly increasing");
   }
-  for (let i = 1; i < goalIds.length; i++) {
-    if (goalIds[i]! <= goalIds[i - 1]!) throw new Error("goalIds must be strictly increasing");
-  }
-  // by index, as checked above (not goalIds.map: a typed array's map would keep its own element type)
-  return byIndex(goalIds).map((id) => m(goalPda(profile, id, programId)[0], false, true));
+  // a plain array (not goalIds.map: a typed array's map would keep its own element type)
+  return (ids as number[]).map((id) => m(goalPda(profile, id, programId)[0], false, true));
 }
 
 export function initProfile(a: Common & { payer: PublicKey; owner: PublicKey; cluster: Cluster; shares: Shares; order: Order }): TransactionInstruction {
