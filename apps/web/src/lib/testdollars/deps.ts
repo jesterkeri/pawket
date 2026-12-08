@@ -6,12 +6,12 @@ import { STORE_BUDGET_MS, serviceStore } from "./store";
 
 /**
  * Null unless the cluster is devnet and the authority key, RPC and database settings are all usable. Made per
- * request: RPC calls together end within CHAIN_BUDGET_MS and database calls within STORE_BUDGET_MS of this call,
+ * request: RPC calls together end within CHAIN_BUDGET_MS and database calls within STORE_BUDGET_MS of `start`
+ * (when the request began, a performance.now() time, so the route's own earlier work counts too),
  * so a grant answers inside a serverless limit (60 s) however slow the node or database. Cutting a request short
  * is safe: a reservation is only given back on proof (see grant.ts), and the sweep settles the rest.
  */
-export function defaultDeps(): Deps | null {
-  const start = performance.now();
+export function defaultDeps(start = performance.now()): Deps | null {
   const settings = readSettings();
   if (!settings) return null;
   const authority = parseAuthority(settings.authoritySecret);

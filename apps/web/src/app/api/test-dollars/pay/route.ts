@@ -9,6 +9,7 @@ const MAX_BODY = 2048;
 const BODY_DEADLINE_MS = 1_500;
 
 export async function POST(request: Request): Promise<Response> {
+  const start = performance.now();
   const bad = () => Response.json({ ok: false, message: MESSAGES.badRequest }, { status: 400 });
   let body: unknown;
   try {
@@ -20,7 +21,7 @@ export async function POST(request: Request): Promise<Response> {
   }
   if (typeof body !== "object" || body === null) return bad();
   const { invoiceId, wallet } = body as Record<string, unknown>;
-  const deps = defaultDeps();
+  const deps = defaultDeps(start);
   if (!deps) return Response.json({ ok: false, message: MESSAGES.unavailable }, { status: 503 });
   const r = await grantForInvoice(deps, invoiceId, wallet);
   return r.ok ? Response.json(r) : Response.json({ ok: false, message: r.message }, { status: r.status });
