@@ -925,7 +925,7 @@ function estimateChecked(input: EstimateInput, rulesOverride?: R): EstimateResul
       id: "history_cutoff",
       message: nothingProven
         ? `This estimate counts ${otherKobo === null ? "no income" : "only the income you declared and none from your accounts"} yet: at least one of your accounts was last synced before ${input.taxYear} began. Sync it to include this year's income.${later}`
-        : `This estimate counts income up to ${untilRaw}, the oldest of your accounts' last syncs, so every account's history is complete up to then. Income after that is not counted yet.${later}`,
+        : `This estimate counts income from your accounts up to ${untilRaw}, the oldest of your accounts' last syncs, so every account's history is complete up to then. Income after that is not counted yet${otherKobo === null ? "" : "; the income you declared is counted in full"}.${later}`,
     });
   }
 
