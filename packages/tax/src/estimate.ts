@@ -385,7 +385,14 @@ export function estimate(input: EstimateInput, rulesOverride?: R): EstimateResul
   try {
     return estimateChecked(input, rulesOverride);
   } catch (err) {
-    return refuse([`The input could not be read (${err instanceof Error ? err.name : "error"}). Check that it matches the documented structure.`]);
+    // Nothing from the error is trusted: a hostile one can throw again from its own name.
+    let kind = "error";
+    try {
+      if (err instanceof Error && typeof err.name === "string" && /^[A-Za-z]{1,32}$/.test(err.name)) kind = err.name;
+    } catch {
+      // keep "error"
+    }
+    return refuse([`The input could not be read (${kind}). Check that it matches the documented structure.`]);
   }
 }
 
@@ -436,6 +443,9 @@ function estimateChecked(input: EstimateInput, rulesOverride?: R): EstimateResul
           ? "stamp duty"
           : null;
   if (badNumber) return refuse([`The tax rules could not be used: ${badNumber} has a missing id or a number that is not a valid decimal.`]);
+  // the stamp duty note names who bears the duty, as stampDutyNotice also checks
+  const borne: unknown = rules.stampDuty.borneBy;
+  if (borne !== "transferee" && borne !== "transferor") return refuse(["The tax rules could not be used: the stamp duty rule does not say who bears the duty."]);
 
   const reasons: string[] = [];
   const asOfUs = us(input.asOf);

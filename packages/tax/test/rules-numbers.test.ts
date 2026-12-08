@@ -16,6 +16,7 @@ it.each([
   ["bands that are not a list", (r: any) => (r.pit.bands = {}), "the income tax bands"],
   ["a rent relief cap that is not a decimal", (r: any) => (r.rentRelief.capNgn = "lots"), "rent relief"],
   ["a stamp duty rate that is not a decimal", (r: any) => (r.stampDuty.rate = null), "stamp duty"],
+  ["a stamp duty rule that does not say who bears it", (r: any) => (r.stampDuty.borneBy = "someone"), "who bears the duty"],
 ])("%s is refused by name", (_, spoil, what) => {
   const r = copy();
   spoil(r);
