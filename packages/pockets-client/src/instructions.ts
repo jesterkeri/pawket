@@ -10,7 +10,8 @@ export const ASSOCIATED_TOKEN_PROGRAM_ID = new PublicKey("ATokenGPvbdGVxr1b2hvZb
 
 /** The associated token account address of `owner` for `mint` (owner may be a PDA). */
 export function associatedTokenAddress(owner: PublicKey, mint: PublicKey): PublicKey {
-  return PublicKey.findProgramAddressSync([owner.toBytes(), TOKEN_PROGRAM_ID.toBytes(), mint.toBytes()], ASSOCIATED_TOKEN_PROGRAM_ID)[0];
+  // through key(): a 31- or 33-byte "key" would give some other, valid-looking address
+  return PublicKey.findProgramAddressSync([key(owner).toBytes(), TOKEN_PROGRAM_ID.toBytes(), key(mint).toBytes()], ASSOCIATED_TOKEN_PROGRAM_ID)[0];
 }
 
 /** Anchor's instruction discriminator: sha256("global:<name>")[..8]. */

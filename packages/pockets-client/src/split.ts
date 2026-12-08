@@ -36,7 +36,8 @@ export function validSplit(shares: readonly number[], order: readonly number[]):
 }
 
 /** A real list: an array or a typed array (not a DataView, a Set or a plain object, which have no usable entries). */
-export const isList = (v: unknown): v is ArrayLike<unknown> => Array.isArray(v) || (ArrayBuffer.isView(v) && !(v instanceof DataView));
+export const isList = (v: unknown): v is ArrayLike<unknown> =>
+  Array.isArray(v) || (ArrayBuffer.isView(v) && Object.prototype.toString.call(v) !== "[object DataView]"); // any realm's DataView
 const isU64 = (v: unknown): v is bigint => typeof v === "bigint" && v >= 0n && v <= U64_MAX;
 
 /**

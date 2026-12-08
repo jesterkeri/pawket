@@ -129,18 +129,24 @@ const MAX_TX_BYTES = 1232;
  * accountKeysFromLookups: meta.loadedAddresses }).keySegments().flat()`). `data` may be base58 (RPC
  * JSON) or bytes. Call only for successful transactions.
  */
+/** The key at index `i`, or undefined: an index from RPC JSON can be anything ("length", "__proto__", -1, 1.5). */
+const keyAt = (keys: readonly PublicKey[], i: unknown): PublicKey | undefined => {
+  const k = typeof i === "number" && Number.isInteger(i) && i >= 0 && i < keys.length ? keys[i] : undefined;
+  return typeof k?.equals === "function" ? k : undefined;
+};
+
 export function eventsFromInnerInstructions(inner: readonly CompiledInner[] | null | undefined, accountKeys: readonly PublicKey[], programId = PROGRAM_ID): PocketsEvent[] {
   const out: PocketsEvent[] = [];
   const authority = eventAuthorityPda(programId)[0];
   // A transaction with no inner instructions may give null here.
   for (const group of inner ?? []) {
     for (const ix of group.instructions) {
-      const pid = accountKeys[ix.programIdIndex];
+      const pid = keyAt(accountKeys, ix.programIdIndex);
       // Skip everything but this program's event CPI (one account: the event authority) before decoding
       // anything: other instructions' data can be large and is not ours to read.
-      if (!pid || !pid.equals(programId) || ix.accounts.length !== 1) continue;
-      const accounts = Array.from(ix.accounts, (i) => accountKeys[i]); // a typed array's map would turn keys into numbers
-      if (!accounts[0] || !accounts[0].equals(authority)) continue;
+      if (!pid || !pid.equals(programId) || ix.accounts?.length !== 1) continue;
+      const account = keyAt(accountKeys, ix.accounts[0]);
+      if (!account || !account.equals(authority)) continue;
       // A transaction is at most 1232 bytes, so longer data is not from one (base58 of 1232 bytes is under 1700
       // characters); decoding it would cost time quadratic in its length. Undecodable data is skipped too.
       if (ix.data.length > MAX_TX_BYTES * 2) continue;
@@ -150,7 +156,7 @@ export function eventsFromInnerInstructions(inner: readonly CompiledInner[] | nu
       } catch {
         continue;
       }
-      const ev = eventFromInstruction({ programId: pid, accounts: accounts as PublicKey[], data }, programId);
+      const ev = eventFromInstruction({ programId: pid, accounts: [account], data }, programId);
       if (ev) out.push(ev);
     }
   }
