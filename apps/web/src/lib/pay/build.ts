@@ -34,8 +34,6 @@ export const GOAL_SCAN_DEADLINE_MS = 20_000;
 export const MAX_GOAL_SCAN_CALLS = 200;
 /** Ids per getAccounts call (the RPC maximum), and calls sent at once. */
 const GOAL_BATCH = 100;
-/** The most of a payer's token accounts of the mint looked at, besides the associated one. */
-const MAX_PAYER_ACCOUNTS = 50;
 const GOAL_WAVE = 5;
 
 export type Built = { ok: true; transaction: string; message: string; /** the invoice owner's profile, for the per-owner limit */ ownerProfile: string };
@@ -199,7 +197,8 @@ export async function buildPayTransaction(a: {
   if (!first || first.state === 2 || first.amount < invoice.amount) {
     const held: { address: PublicKey; token: NonNullable<ReturnType<typeof usable>> }[] = first ? [{ address: ata, token: first }] : [];
     if (chain.tokenAccountsOf) {
-      for (const o of (await chain.tokenAccountsOf(payer, mint)).slice(0, MAX_PAYER_ACCOUNTS)) {
+      // All of them (the program takes any): one linear pass, inside the request's time budget.
+      for (const o of await chain.tokenAccountsOf(payer, mint)) {
         const t = o.address.equals(ata) ? null : usable(o.account);
         if (t) held.push({ address: o.address, token: t });
       }

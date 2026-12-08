@@ -46,7 +46,9 @@ export function assertSponsorSafe(tx: Transaction, sponsor: PublicKey, payer: Pu
   if (pays !== 1 || limits > 1) throw new UnsafeToSponsor("unexpected instructions");
   const m = tx.compileMessage();
   const keys = m.accountKeys;
-  if (m.header.numRequiredSignatures !== 2 || m.header.numReadonlySignedAccounts !== 1 || !keys[0]!.equals(sponsor) || !keys[1]!.equals(payer)) {
+  // The payer may be read-only or writable (writable when its own address is the token account it pays from);
+  // the sponsor, as fee payer, is always first and writable. Either way the payer is the only other signer.
+  if (m.header.numRequiredSignatures !== 2 || m.header.numReadonlySignedAccounts > 1 || !keys[0]!.equals(sponsor) || !keys[1]!.equals(payer)) {
     throw new UnsafeToSponsor("unexpected signers");
   }
 }
