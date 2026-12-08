@@ -1,9 +1,12 @@
-// Generated from the ICANN section of the Public Suffix List (publicsuffix.org), 8 Dec 2026: every
-// ASCII top-level domain of three or more letters, in CC_TLDS every two-letter one (country codes; "brk.bx"
-// is a stock ticker, since .bx does not exist),
-// and in IDN_TLDS every one written in another script (.рф, .中国), as a browser shows it; IDN_ASCII_TLDS is
-// IDN_TLDS in ASCII (xn--p1ai), generated from it with node:url domainToASCII.
-// To refresh: take the top-level entries (no dot) between "BEGIN ICANN DOMAINS" and "END ICANN DOMAINS".
+// Generated from the ICANN section of the Public Suffix List (publicsuffix.org), 8 Dec 2026, checked against IANA's
+// root zone list (data.iana.org/TLD/tlds-alpha-by-domain.txt, version 2026120800), which added the TLDs the PSL writes
+// only as wildcards ("*.bd") or leaves out (za, merck, web, wed). WEB_TLDS holds every ASCII top-level domain of three
+// or more letters, CC_TLDS every two-letter one (country codes; "brk.bx" is a stock ticker, since .bx does not exist),
+// and IDN_TLDS every one written in another script (.рф, .中国), as a browser shows it; IDN_ASCII_TLDS is IDN_TLDS in
+// ASCII (xn--p1ai), generated from it with node:url domainToASCII. A few retired ones the PSL still lists are kept:
+// a caution on a name ending in one costs nothing.
+// To refresh: take the top-level entries (no dot) and wildcard entries ("*.x") between "BEGIN ICANN DOMAINS" and
+// "END ICANN DOMAINS", and add any ASCII entry of IANA's list not yet in them.
 // Regex metacharacters never occur in them.
 /** Space-separated, lower case. */
 export const WEB_TLDS =
@@ -95,7 +98,9 @@ export const WEB_TLDS =
   "website wedding weibo weir whoswho wien wiki williamhill win windows wine winners " +
   "wme wolterskluwer woodside work works world wow wtc wtf xbox xerox xfinity " +
   "xihuan xin xxx xyz yachts yahoo yamaxun yandex yodobashi yoga yokohama you " +
-  "youtube yun zappos zara zero zip zone zuerich";
+  "youtube yun zappos zara zero zip zone zuerich " +
+  // in IANA's root zone list but not as a bare PSL entry
+  "merck web wed";
 
 /** Space-separated, as written in their own scripts. */
 export const IDN_TLDS =
@@ -149,4 +154,6 @@ export const CC_TLDS =
   "lc li lk lr ls lt lu lv ly ma mc md me mg mh mk ml mn mo mp mq mr ms mt mu mv mw mx my mz " +
   "na nc ne nf ng ni nl no nr nu nz om pa pe pf ph pk pl pm pn pr ps pt pw py qa re ro rs ru " +
   "rw sa sb sc sd se sg sh si sj sk sl sm sn so sr ss st su sv sx sy sz tc td tf tg th tj tk " +
-  "tl tm tn to tr tt tv tw tz ua ug uk us uy uz va vc ve vg vi vn vu wf ws ye yt zm zw";
+  "tl tm tn to tr tt tv tw tz ua ug uk us uy uz va vc ve vg vi vn vu wf ws ye yt zm zw " +
+  // the PSL writes these only as wildcards ("*.bd"), or not at all (za)
+  "bd ck er fk jm kh mm np pg za";
