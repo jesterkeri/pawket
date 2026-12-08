@@ -163,8 +163,39 @@ const claims = (text: string, brands: string[]) => {
     }
     return false;
   };
-  return brands.map(IL).some((b) => w.some((x, i) => x.includes(b) || spelled(i, b) || glued(i, b).includes(b)));
+  return brands.map(IL).some((b) => w.some((x, i) => x.includes(b) || spelled(i, b) || glued(i, b).includes(b))) || wildClaim(text, brands);
 };
+/** A look-alike the table does not know is still a letter standing where a Latin one should be. Each word with
+ *  such a letter is read with it as "?", and claims the brand if some stretch of it matches the brand with at
+ *  most one "?" ("սsdc" is ?SDC). Only within one word, so other scripts' names are not misread across words. */
+const wildClaim = (text: string, brands: string[]) =>
+  plain(text)
+    .split(/\s+/)
+    .map((word) =>
+      [...word]
+        .map((c) => {
+          const f = look(c) ?? c;
+          if (/^[A-Za-z]$/.test(f)) return f.toUpperCase().replace("L", "I");
+          return /\p{L}/u.test(c) ? "?" : "";
+        })
+        .join(""),
+    )
+    .filter((w) => w.includes("?"))
+    .some((w) =>
+      brands.map(IL).some((b) => {
+        for (let i = 0; i + b.length <= w.length; i++) {
+          let wild = 0;
+          let k = 0;
+          for (; k < b.length; k++) {
+            const c = w[i + k];
+            if (c === "?") wild++;
+            else if (c !== b[k]) break;
+          }
+          if (k === b.length && wild <= 1) return true;
+        }
+        return false;
+      }),
+    );
 /** A claim or airdrop call starting at a word, even spelled across words ("Claim", "CLAIM_NOW", "Airdrops", "C L A I M"). */
 const bait = (text: string) =>
   [words(text), letterWords(text)].some((w) => w.some((_, i) => ["CLAIM", "AIRDROP"].map(IL).some((b) => joinFrom(w, i, b.length).startsWith(b))));
