@@ -6,6 +6,7 @@ import {
   mulToKobo,
   MAX_DEC_LEN,
   parseDec,
+  pow10,
   toKobo,
 } from "./decimal";
 import { getRules } from "./rules";
@@ -387,24 +388,32 @@ function rulesFault(rules: R): string | null {
   const v = rules.valuation as unknown as Record<string, unknown>;
   if (!nonEmpty(v.basis) || !nonEmpty(v.note) || !nonEmpty(v.assetBaseNote)) return "the valuation rule lacks its basis, note or asset note";
   const providers: unknown = v.statutoryProviders;
-  if (!Array.isArray(providers) || providers.length === 0 || providers.some((p) => !isObject(p) || !nonEmpty(p.id) || !nonEmpty(p.name) || !isHttps(p.urlPrefix))) {
+  if (!Array.isArray(providers) || providers.length === 0 || Array.from(providers as unknown[]).some((p) => !isObject(p) || !nonEmpty(p.id) || !nonEmpty(p.name) || !isHttps(p.urlPrefix))) {
     return "the valuation rule does not name its official rate providers, each with an id, a name and an https address";
   }
   const base: unknown = v.assetBase;
   if (!isObject(base) || Object.keys(base).length === 0 || Object.values(base).some((b) => !nonEmpty(b))) return "the valuation rule does not say which assets it can value";
-  if ((rules.notModelled as unknown[]).some((n) => !isObject(n) || !nonEmpty(n.title) || !nonEmpty(n.reason))) return "something not modelled lacks its title or reason";
+  if (Array.from(rules.notModelled as unknown[]).some((n) => !isObject(n) || !nonEmpty(n.title) || !nonEmpty(n.reason))) return "something not modelled lacks its title or reason";
   // the bands are valid decimals here (checked before this)
   const bands = rules.pit.bands;
   let edge = 0n;
   for (const [i, b] of bands.entries()) {
-    const from = toKobo(parseDec(b.from));
-    const to = b.to === null ? null : toKobo(parseDec(b.to));
+    const from = wholeKobo(parseDec(b.from));
+    const to = b.to === null ? null : wholeKobo(parseDec(b.to));
+    if (from === null || (b.to !== null && to === null)) return "an income tax band boundary is not a whole kobo amount";
     const last = i === bands.length - 1;
     if (from !== edge || (to === null) !== last || (to !== null && to <= from)) return "the income tax bands do not run from 0 upwards without a gap or overlap, the last one open";
     edge = to ?? 0n;
   }
   if (bands.length === 0) return "the income tax bands are empty";
   return null;
+}
+
+/** A decimal as kobo, exactly, or null when it has a fraction of a kobo (so boundaries are compared without rounding). */
+function wholeKobo(x: Dec): bigint | null {
+  if (x.scale <= 2) return x.n * pow10(2 - x.scale);
+  const unit = pow10(x.scale - 2);
+  return x.n % unit === 0n ? x.n / unit : null;
 }
 
 /**
@@ -470,7 +479,7 @@ function estimateChecked(input: EstimateInput, rulesOverride?: R): EstimateResul
   const pitBands: unknown = rules.pit.bands;
   const badNumber = !Array.isArray(pitBands)
     ? "the income tax bands"
-    : pitBands.some((b) => !isObject(b) || !nonEmpty(b.id) || !isDec(b.from) || (b.to !== null && !isDec(b.to)) || !isDec(b.rate))
+    : Array.from(pitBands as unknown[]).some((b: unknown) => !isObject(b) || !nonEmpty(b.id) || !isDec(b.from) || (b.to !== null && !isDec(b.to)) || !isDec(b.rate))
       ? "an income tax band"
       : !isDec(rules.rentRelief.rate) || !isDec(rules.rentRelief.capNgn)
         ? "rent relief"
@@ -623,15 +632,19 @@ function estimateChecked(input: EstimateInput, rulesOverride?: R): EstimateResul
   /** Income-marked entries of a transfer that leaves and comes back to the same linked account: not counted. */
   const backToSelf = new Set<string>();
   if (reasons.length === 0) {
-    const transfers = new Map<string, { id: string; asset: string; amount: unknown; in?: string; out?: string; income?: string; inAt?: string; outAt?: string }>();
+    const transfers = new Map<string, { id: string; asset: string; amount: unknown; when: number; in?: string; out?: string; income?: string; inAt?: string; outAt?: string }>();
     for (const e of input.entries) {
       const k = JSON.stringify([e.txHash.trim(), e.transferIndex]);
       const amount = canonicalAmount(e.amount);
       const dir = e.direction as "in" | "out";
+      const when = us(e.occurredAt);
       const t = transfers.get(k);
-      if (!t) transfers.set(k, { id: e.id, asset: e.asset, amount, [dir]: e.id });
+      if (!t) transfers.set(k, { id: e.id, asset: e.asset, amount, when, [dir]: e.id });
       else if (t.asset !== e.asset || t.amount !== amount) {
         reasons.push(`Entries ${t.id} and ${e.id} name the same transfer (transaction ${e.txHash}, transfer ${e.transferIndex}) but disagree on its asset or amount.`);
+      } else if (!Number.isNaN(t.when) && !Number.isNaN(when) && t.when !== when) {
+        // One transfer happens at one instant; the same instant written with another offset is the same.
+        reasons.push(`Entries ${t.id} and ${e.id} name the same transfer (transaction ${e.txHash}, transfer ${e.transferIndex}) but disagree on when it happened.`);
       } else if (t[dir] !== undefined) {
         reasons.push(`Entries ${t[dir]} and ${e.id} are the same transfer (transaction ${e.txHash}, transfer ${e.transferIndex}) listed twice.`);
       } else t[dir] = e.id;
