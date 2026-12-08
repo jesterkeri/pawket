@@ -401,7 +401,7 @@ pub struct PayIn<'info> {
     pub payer: Signer<'info>,
     #[account(mut, token::mint = mint, token::authority = payer)]
     pub payer_token: Account<'info, TokenAccount>,
-    #[account(mut, seeds = [PROFILE_SEED, profile.owner.as_ref()], bump = profile.bump, has_one = mint, has_one = vault, constraint = profile.mint == USDC_MINT @ PocketsError::WrongMint)]
+    #[account(mut, seeds = [PROFILE_SEED, profile.owner.as_ref()], bump = profile.bump, has_one = mint @ PocketsError::WrongMint, has_one = vault, constraint = profile.mint == USDC_MINT @ PocketsError::WrongMint)]
     pub profile: Account<'info, Profile>,
     #[account(mut)]
     pub vault: Account<'info, TokenAccount>,
@@ -430,7 +430,7 @@ pub struct Deposit<'info> {
 #[derive(Accounts)]
 pub struct Withdraw<'info> {
     pub owner: Signer<'info>,
-    #[account(mut, has_one = owner, has_one = mint, has_one = vault, seeds = [PROFILE_SEED, owner.key().as_ref()], bump = profile.bump, constraint = profile.mint == USDC_MINT @ PocketsError::WrongMint)]
+    #[account(mut, has_one = owner, has_one = mint @ PocketsError::WrongMint, has_one = vault, seeds = [PROFILE_SEED, owner.key().as_ref()], bump = profile.bump, constraint = profile.mint == USDC_MINT @ PocketsError::WrongMint)]
     pub profile: Account<'info, Profile>,
     #[account(mut)]
     pub vault: Account<'info, TokenAccount>,
