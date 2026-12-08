@@ -368,12 +368,14 @@ const readings = perVerdict((s: string): string[] =>
 /** Each line in the order the Unicode bidi algorithm draws it in a left-to-right paragraph, from its explicit marks
  *  (X1 to X8: nested overrides, embeddings and isolates, at most 125 deep), the direction of each letter and number
  *  (W2, W3 and W7 for European and Arabic digits, N1 and N2 for neutrals, I1 and I2) and L2 reordering.
- *  "\u202eCD\u202dUS" draws USDC, and "\u202bM\u200f41\u200fCL\u202c" draws CL41M. An approximation for separators
- *  between digits (read as neutrals) and for runs across isolates, exact for letters and digits, which are what a
- *  claim is made of. */
+ *  Isolate marks stay as neutrals (X5a, X6a), paragraph separators end every override (P1), and trailing spaces and
+ *  tabs return to the paragraph's level (L1). "\u202eCD\u202dUS" draws USDC, and "\u202bM\u200f41\u200fCL\u202c"
+ *  draws CL41M. An approximation for separators between digits (read as neutrals) and for neutrals next to an isolate
+ *  (resolved within their own level run), exact for letters and digits, which are what a claim is made of. */
 const drawn = (s: string) =>
   s
-    .split("\n")
+    // P1: every paragraph separator ends a paragraph, and with it every override and embedding
+    .split(/[\n\r\u001c-\u001e\u0085\u2029]/)
     .map((ln) => {
       const stack: { level: number; dir: "L" | "R" | null; isolate: boolean }[] = [{ level: 0, dir: null, isolate: false }];
       const chars: string[] = [];
@@ -388,13 +390,23 @@ const drawn = (s: string) =>
         };
         if (c === "\u202b" || c === "\u202e") open(odd, c === "\u202e" ? "R" : null, false);
         else if (c === "\u202a" || c === "\u202d") open(even, c === "\u202d" ? "L" : null, false);
-        else if (c === "\u2067") open(odd, null, true);
-        else if (c === "\u2066" || c === "\u2068") open(even, null, true);
-        else if (c === "\u202c") {
+        else if (c === "\u2066" || c === "\u2067" || c === "\u2068") {
+          // X5a: an isolate's opening mark stays, as a neutral at the level outside it (or the override's direction)
+          chars.push(c);
+          base.push(top.level);
+          types.push(top.dir);
+          if (c === "\u2067") open(odd, null, true);
+          else open(even, null, true);
+        } else if (c === "\u202c") {
           if (stack.length > 1 && !top.isolate) stack.pop();
         } else if (c === "\u2069") {
           const at = stack.findLastIndex((e, i) => i > 0 && e.isolate);
           if (at > 0) stack.length = at;
+          // X6a: so does its closing mark, at the level outside it once closed
+          const out = stack[stack.length - 1]!;
+          chars.push(c);
+          base.push(out.level);
+          types.push(out.dir);
         } else {
           const type =
             top.dir ??
@@ -448,6 +460,16 @@ const drawn = (s: string) =>
         if (l % 2 === 0) return l + (t === "R" ? 1 : t === "EN" || t === "AN" ? 2 : 0);
         return l + (t === "L" || t === "EN" || t === "AN" ? 1 : 0);
       });
+      // L1: a segment separator (tab), and the spaces and isolate marks before it or at the line's end, are drawn at
+      // the paragraph's level, so trailing spaces never move into a reversed run
+      for (let i = chars.length - 1, reset = true; i >= 0; i--) {
+        const c = chars[i]!;
+        if (/[\t\u000b\u001f]/.test(c)) {
+          levels[i] = 0;
+          reset = true;
+        } else if (reset && /[\p{Zs}\u2028\f\u2066-\u2069]/u.test(c)) levels[i] = 0;
+        else reset = false;
+      }
       const max = Math.max(0, ...levels);
       const lowestOdd = Math.min(max + 1, ...levels.filter((l) => l % 2 === 1));
       // L2: from the highest level down to the lowest odd one, reverse every run at that level or higher
