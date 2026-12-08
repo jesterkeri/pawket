@@ -127,7 +127,7 @@ export function eventsFromInnerInstructions(inner: readonly CompiledInner[], acc
       // Skip everything but this program's event CPI (one account: the event authority) before decoding
       // anything: other instructions' data can be large and is not ours to read.
       if (!pid || !pid.equals(programId) || ix.accounts.length !== 1) continue;
-      const accounts = ix.accounts.map((i) => accountKeys[i]);
+      const accounts = Array.from(ix.accounts, (i) => accountKeys[i]); // a typed array's map would turn keys into numbers
       if (!accounts[0] || !accounts[0].equals(authority)) continue;
       const data = typeof ix.data === "string" ? bs58.decode(ix.data) : ix.data;
       const ev = eventFromInstruction({ programId: pid, accounts: accounts as PublicKey[], data }, programId);

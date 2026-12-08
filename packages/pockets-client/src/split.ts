@@ -8,7 +8,7 @@ export interface SplitPreview {
 
 /** allocate.rs `valid_shares`: at most 100% in all. */
 export function validShares(shares: readonly number[]): boolean {
-  if (shares.length !== FUNDED) return false;
+  if (!isList(shares) || shares.length !== FUNDED) return false;
   let sum = 0;
   // an index loop, so a hole in a sparse array is refused instead of skipped
   for (let i = 0; i < FUNDED; i++) {
@@ -30,6 +30,8 @@ export function validSplit(shares: readonly number[], order: readonly number[]):
   return validShares(shares);
 }
 
+/** A real list: an array or a typed array (not a DataView, a Set or a plain object, which have no usable entries). */
+export const isList = (v: unknown): v is ArrayLike<unknown> => Array.isArray(v) || (ArrayBuffer.isView(v) && !(v instanceof DataView));
 const isU64 = (v: unknown): v is bigint => typeof v === "bigint" && v >= 0n && v <= U64_MAX;
 
 /**
@@ -41,7 +43,7 @@ const isU64 = (v: unknown): v is bigint => typeof v === "bigint" && v >= 0n && v
 export function previewSplit(amount: bigint, shares: readonly number[], rooms: readonly bigint[]): SplitPreview {
   if (typeof amount !== "bigint" || amount < 0n || amount > U64_MAX) throw new Error("amount must be a u64");
   if (!validShares(shares)) throw new Error("shares must be four basis-point values adding up to at most 10000");
-  if (rooms.length !== FUNDED || !Array.from(rooms).every(isU64)) throw new Error("rooms needs four u64 entries (a room is never negative)");
+  if (!isList(rooms) || rooms.length !== FUNDED || !Array.from(rooms).every(isU64)) throw new Error("rooms needs four u64 entries (a room is never negative)");
   // Array.from, not shares.map: a typed array's map would keep its own element type
   const parts = Array.from(shares, (s, i) => {
     const share = (amount * BigInt(s)) / BigInt(BPS);
@@ -54,7 +56,7 @@ export function previewSplit(amount: bigint, shares: readonly number[], rooms: r
 
 /** Mirrors allocate.rs `fill_goals`: goals fill in the order given, each up to its room. */
 export function fillGoals(amount: bigint, rooms: readonly bigint[]): bigint[] {
-  if (!isU64(amount) || !Array.from(rooms).every(isU64)) throw new Error("amount and rooms must be u64 values (a room is never negative)");
+  if (!isU64(amount) || !isList(rooms) || !Array.from(rooms).every(isU64)) throw new Error("amount and rooms must be u64 values (a room is never negative)");
   let left = amount;
   return Array.from(rooms, (r) => {
     const take = left < r ? left : r;

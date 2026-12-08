@@ -1,4 +1,5 @@
 import { PublicKey } from "@solana/web3.js";
+import { isList } from "./split";
 
 const U64_MAX = 0xffffffffffffffffn;
 const I64_MIN = -(1n << 63n);
@@ -36,12 +37,14 @@ export class Writer {
   }
   /** Fixed-size arrays have no length prefix. */
   u16Array(a: readonly number[], len: number) {
+    if (!isList(a)) throw new Error("expected a list");
     if (a.length !== len) throw new Error(`expected ${len} entries, got ${a.length}`);
     // an index loop, so a hole in a sparse array is refused by u16() instead of skipped
     for (let i = 0; i < len; i++) this.u16(a[i]!);
     return this;
   }
   u8Array(a: ArrayLike<number>, len: number) {
+    if (!isList(a)) throw new Error("expected a list");
     if (a.length !== len) throw new Error(`expected ${len} entries, got ${a.length}`);
     for (let i = 0; i < a.length; i++) this.u8(a[i]!);
     return this;
