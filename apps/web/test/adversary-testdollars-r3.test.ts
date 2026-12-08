@@ -18,7 +18,7 @@ function gated(rig: Rig) {
   const gate = new Promise<void>((r) => { open = r; });
   let entered!: () => void;
   const inFlight = new Promise<void>((r) => { entered = r; });
-  const chain: Chain = { ...rig.chain, sendAndConfirm: async (tx, bh) => { entered(); await gate; return rig.chain.sendAndConfirm(tx, bh); } };
+  const chain: Chain = { ...rig.chain, sendAndConfirm: async (tx, bh, marker) => { entered(); await gate; return rig.chain.sendAndConfirm(tx, bh, marker); } }; // setup change (r2 marker): sendAndConfirm also takes the marker address
   return { chain, open, inFlight };
 }
 

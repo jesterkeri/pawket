@@ -1,14 +1,12 @@
 // Adversary round 5 against test dollars. Each test states the rule it holds the code to.
 import type { PGlite } from "@electric-sql/pglite";
-import { getTransactionDecoder } from "@solana/kit";
-import { Keypair, Transaction } from "@solana/web3.js";
+import { Keypair } from "@solana/web3.js";
 import bs58 from "bs58";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { rpcChain } from "../src/lib/testdollars/chain";
-import { DEVNET_GENESIS_HASH } from "../src/lib/testdollars/config";
 import { grantSignup } from "../src/lib/testdollars/grant";
 import { storeOver } from "../src/lib/testdollars/store";
-import { Rig, addUser, clearDb, freshDb, newWallet, pgRpc } from "./testdollars-env";
+import { Rig, addUser, clearDb, freshDb, newWallet, pgRpc, stubNode } from "./testdollars-env";
 
 const session = vi.fn();
 vi.mock("@/lib/data/shared", () => ({ session: () => session() }));
@@ -62,35 +60,9 @@ describe("a grant that may have minted is never paid twice", () => {
     const wallet = newWallet();
     const user = await addUser(db, wallet);
     const bogus = bs58.encode(new Uint8Array(64).fill(7));
+    // setup change (r2 marker): the node's finalized height keeps jumping (past every blockhash); only the marker decides
     let height = 10;
-    const landed = new Set<string>();
-    vi.stubGlobal("fetch", async (_u: unknown, init?: { body?: unknown }): Promise<Response> => {
-      const req = JSON.parse(String(init?.body));
-      const answer = (m: string, p: unknown[]): unknown => {
-        if (m === "getGenesisHash") return DEVNET_GENESIS_HASH;
-        if (m === "getLatestBlockhash") return { context: { slot: 1 }, value: { blockhash: rig.svm.latestBlockhash(), lastValidBlockHeight: 1000 } };
-        if (m === "sendTransaction") {
-          const raw = new Uint8Array(Buffer.from(p[0] as string, "base64"));
-          rig.svm.sendTransaction(getTransactionDecoder().decode(raw));
-          rig.svm.expireBlockhash();
-          landed.add(bs58.encode(Transaction.from(raw).signature as Uint8Array));
-          return bogus; // the node answers with a signature that is not the transaction's own
-        }
-        // (setup, added with the round-10 fix: the code reads height and slot together; same height, a current node)
-        if (m === "getEpochInfo") return { epoch: 0, slotIndex: 1, slotsInEpoch: 432000, absoluteSlot: 1, blockHeight: (height += 5000), transactionCount: null };
-        if (m === "getBlockHeight") return (height += 5000);
-        if (m === "getSignatureStatuses") {
-          const sigs = p[0] as string[];
-          return { context: { slot: 1 }, value: sigs.map((s) => (landed.has(s) ? { slot: 1, confirmations: null, err: null, confirmationStatus: "confirmed" } : null)) };
-        }
-        throw new Error(`unexpected ${m}`);
-      };
-      const one = (r: { id: number; method: string; params?: unknown[] }) => {
-        try { return { jsonrpc: "2.0", id: r.id, result: answer(r.method, r.params ?? []) }; }
-        catch { return { jsonrpc: "2.0", id: r.id, error: { code: -32000, message: "down" } }; }
-      };
-      return new Response(JSON.stringify(Array.isArray(req) ? req.map(one) : one(req)), { status: 200, headers: { "content-type": "application/json" } });
-    });
+    stubNode(rig, { height: () => (height += 5000), sendAnswer: bogus });
     const deps = { ...rig.deps(), chain: rpcChain("http://127.0.0.1:1") };
     await grantSignup(deps, user);
     await grantSignup(deps, user);

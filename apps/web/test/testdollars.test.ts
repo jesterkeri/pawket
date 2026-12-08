@@ -100,7 +100,8 @@ describe("sign-up grant", () => {
   it("the wallet changing between lookup and reserve is refused", async () => {
     const user = await addUser(db, newWallet());
     const store = rig.deps().store;
-    const claim = await store.claimSignup(user, newWallet(), SIGNUP_GRANT, "5".repeat(88));
+    // setup change (r2 marker): claims carry the marker address
+    const claim = await store.claimSignup(user, newWallet(), SIGNUP_GRANT, "5".repeat(88), newWallet());
     expect(claim.outcome).toBe("wallet_changed");
   });
 
@@ -149,8 +150,9 @@ describe("database rules", () => {
       await expect(db.query("select * from public.test_dollar_grants")).rejects.toThrow(/permission denied/);
       await expect(db.query("select * from public.test_dollar_released")).rejects.toThrow(/permission denied/);
       await expect(db.query("select public.test_dollar_inbox('a@b.c')")).rejects.toThrow(/permission denied/);
-      await expect(db.query("select * from public.claim_signup_grant(gen_random_uuid(), 'x', 50000000, 'y', gen_random_uuid())")).rejects.toThrow(/permission denied/);
-      await expect(db.query("select * from public.claim_pay_grant(gen_random_uuid(), 'x', 1, 'y', 1, 1, gen_random_uuid())")).rejects.toThrow(/permission denied/);
+      // setup change (r2 marker): the claim functions take a marker argument
+      await expect(db.query("select * from public.claim_signup_grant(gen_random_uuid(), 'x', 50000000, 'y', 'm', gen_random_uuid())")).rejects.toThrow(/permission denied/);
+      await expect(db.query("select * from public.claim_pay_grant(gen_random_uuid(), 'x', 1, 'y', 'm', 1, 1, gen_random_uuid())")).rejects.toThrow(/permission denied/);
       await expect(db.query("select * from public.confirm_grant(gen_random_uuid())")).rejects.toThrow(/permission denied/);
       await expect(db.query("select * from public.release_grant(gen_random_uuid())")).rejects.toThrow(/permission denied/);
       await db.exec("reset role");
@@ -234,9 +236,10 @@ describe("pay-page grant", () => {
     const [i1, i2, i3] = [await addInvoice(db), await addInvoice(db), await addInvoice(db)];
     ok(await grantForInvoice(rig.deps(), i1, wallet));
     expect(await grantForInvoice(rig.deps(), i2, wallet)).toMatchObject({ ok: false, message: MESSAGES.walletLimit });
-    await db.query("update public.test_dollar_grants set created_at = now() - interval '23 hours'");
+    // setup change (r2 marker): confirmed grants count by confirmed_at, so the age is set on it
+    await db.query("update public.test_dollar_grants set created_at = now() - interval '23 hours', confirmed_at = now() - interval '23 hours'");
     expect(await grantForInvoice(rig.deps(), i2, wallet)).toMatchObject({ ok: false, message: MESSAGES.walletLimit });
-    await db.query("update public.test_dollar_grants set created_at = now() - interval '25 hours'");
+    await db.query("update public.test_dollar_grants set created_at = now() - interval '25 hours', confirmed_at = now() - interval '25 hours'");
     ok(await grantForInvoice(rig.deps(), i2, wallet));
     expect(await grantForInvoice(rig.deps(), i3, wallet)).toMatchObject({ ok: false, message: MESSAGES.walletLimit });
     expect(rig.balance(wallet)).toBe(BigInt(200_000_000));
@@ -258,7 +261,8 @@ describe("pay-page grant", () => {
     const inv = await addInvoice(db, { total: "1" });
     expect(await grantForInvoice(rig.deps(), inv, wallet)).toMatchObject({ ok: false, message: MESSAGES.globalCap });
     expect(rig.balance(wallet)).toBeNull();
-    await db.query("update public.test_dollar_grants set created_at = now() - interval '25 hours'");
+    // setup change (r2 marker): confirmed grants count by confirmed_at
+    await db.query("update public.test_dollar_grants set created_at = now() - interval '25 hours', confirmed_at = now() - interval '25 hours'");
     ok(await grantForInvoice(rig.deps(), inv, wallet));
   });
 
@@ -289,7 +293,8 @@ describe("pay-page grant", () => {
     const store = rig.deps().store;
     const q = await store.payAmount(inv, MAX_PAY_GRANT);
     await db.query("update public.invoices set total = 900 where id = $1", [inv]);
-    const c = await store.claimPay(inv, newWallet(), q.amount!, "6".repeat(88), MAX_PAY_GRANT, GLOBAL_DAILY_CAP);
+    // setup change (r2 marker): claims carry the marker address
+    const c = await store.claimPay(inv, newWallet(), q.amount!, "6".repeat(88), newWallet(), MAX_PAY_GRANT, GLOBAL_DAILY_CAP);
     expect(c.outcome).toBe("invoice_changed");
   });
 });
@@ -391,7 +396,9 @@ describe("the authority key", () => {
 
 describe("messages", () => {
   it("are plain English with no em dashes and no crypto jargon", () => {
-    for (const m of Object.values(MESSAGES)) {
+    // setup change (r2 marker): one message is a function of the wait, so it is checked in each of its forms
+    const all = Object.values(MESSAGES).flatMap((m) => (typeof m === "function" ? [m(null), m(1), m(3600), m(3601), m(86_400)] : [m]));
+    for (const m of all) {
       expect(m).not.toMatch(/—|–/);
       expect(m).not.toMatch(/\b(mint|devnet|spl|token account|lamports?|signature|rpc|solana|blockhash)\b/i);
     }
@@ -422,7 +429,9 @@ describe("the sweep settles old reservations from the chain", () => {
     rig.failNextSend = new Error("timeout"); // ambiguous: kept
     await grantSignup(rig.deps(), user);
     await db.query("update public.test_dollar_grants set created_at = now() - interval '6 minutes'");
-    const unclear = { ...rig.deps(), chain: { ...rig.chain, outcomes: async (s: string[]) => s.map(() => "unknown" as const) } };
+    // setup change (r2 marker): a node that cannot say is one whose finalized read fails
+    const unclear = { ...rig.deps(), chain: { ...rig.chain, finalizedHeight: async () => { throw new Error("node down"); } } };
+    vi.spyOn(console, "error").mockImplementation(() => {});
     expect((await grantSignup(unclear, user)).ok).toBe(false);
     const { rows } = await db.query("select 1 from public.test_dollar_grants where status = 'claimed'");
     expect(rows).toHaveLength(1);
@@ -434,8 +443,8 @@ describe("pay-page grants a day, by count", () => {
     const inv = await addInvoice(db, { total: "0.000001" });
     // setup change (test dollars r18 fix): the 500 are sent (confirmed) grants; unconfirmed ones now answer cap_pending
     await db.query(
-      `insert into public.test_dollar_grants (kind, invoice_id, wallet, amount, signature, request_id, last_valid_height, status)
-       select 'pay', gen_random_uuid(), 'w' || lpad(i::text, 40, '0'), 1, 's' || lpad(i::text, 70, '0'), gen_random_uuid(), 1, 'confirmed'
+      `insert into public.test_dollar_grants (kind, invoice_id, wallet, amount, signature, request_id, last_valid_height, status, confirmed_at)
+       select 'pay', gen_random_uuid(), 'w' || lpad(i::text, 40, '0'), 1, 's' || lpad(i::text, 70, '0'), gen_random_uuid(), 1, 'confirmed', now()
        from generate_series(1, 500) i`,
     );
     const r = await grantForInvoice(rig.deps(), inv, newWallet());

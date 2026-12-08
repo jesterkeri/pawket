@@ -1,14 +1,11 @@
 // Adversary round 6 against test dollars. Each test states the rule it holds the code to.
 import type { PGlite } from "@electric-sql/pglite";
 import { getTransactionDecoder } from "@solana/kit";
-import { Transaction } from "@solana/web3.js";
-import bs58 from "bs58";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { NotSentError, rpcChain } from "../src/lib/testdollars/chain";
-import { DEVNET_GENESIS_HASH } from "../src/lib/testdollars/config";
 import { grantForInvoice, grantSignup } from "../src/lib/testdollars/grant";
 import { storeOver } from "../src/lib/testdollars/store";
-import { Rig, addInvoice, addUser, clearDb, freshDb, newWallet, pgRpc } from "./testdollars-env";
+import { Rig, addInvoice, addUser, clearDb, freshDb, newWallet, pgRpc, stubNode } from "./testdollars-env";
 
 let db: PGlite;
 let rig: Rig;
@@ -21,44 +18,20 @@ describe("a grant that may have minted is never paid twice, whatever the node do
   it("a node that answers the second blockhash request from a lagging replica does not make a live transaction look expired", async () => {
     const wallet = newWallet();
     const user = await addUser(db, wallet);
-    let latestCalls = 0;
-    let pending: Uint8Array | null = null;
-    vi.stubGlobal("fetch", async (_u: unknown, init?: { body?: unknown }): Promise<Response> => {
-      const req = JSON.parse(String(init?.body));
-      const answer = (m: string, p: unknown[]): unknown => {
-        if (m === "getGenesisHash") return DEVNET_GENESIS_HASH;
-        if (m === "getLatestBlockhash") {
-          latestCalls++;
-          // the transaction is signed over the first answer (valid until height 1000);
-          // a lagging replica then answers the second with an older blockhash that expires at 400
-          return latestCalls === 1
-            ? { context: { slot: 1 }, value: { blockhash: rig.svm.latestBlockhash(), lastValidBlockHeight: 1000 } }
-            : { context: { slot: 1 }, value: { blockhash: bs58.encode(new Uint8Array(32).fill(9)), lastValidBlockHeight: 400 } };
-        }
-        if (m === "sendTransaction") {
-          pending = new Uint8Array(Buffer.from(p[0] as string, "base64")); // accepted, queued for the leader, not yet in a block
-          return bs58.encode(Transaction.from(pending).signature as Uint8Array);
-        }
-        // (setup, added with the round-10 fix: the code reads height and slot together; same height, a current node)
-        if (m === "getEpochInfo") return { epoch: 0, slotIndex: 1, slotsInEpoch: 432000, absoluteSlot: 1, blockHeight: 600, transactionCount: null };
-        if (m === "getBlockHeight") return 600; // well before 1000: the signed blockhash is still valid
-        if (m === "getSignatureStatuses") return { context: { slot: 1 }, value: (p[0] as string[]).map(() => null) };
-        throw new Error(`unexpected ${m}`);
-      };
-      const one = (r: { id: number; method: string; params?: unknown[] }) => {
-        try { return { jsonrpc: "2.0", id: r.id, result: answer(r.method, r.params ?? []) }; }
-        catch { return { jsonrpc: "2.0", id: r.id, error: { code: -32000, message: "down" } }; }
-      };
-      return new Response(JSON.stringify(Array.isArray(req) ? req.map(one) : one(req)), { status: 200, headers: { "content-type": "application/json" } });
-    });
-    await grantSignup({ ...rig.deps(), chain: rpcChain("http://127.0.0.1:1") }, user);
+    // The transaction is signed over the first blockhash answer (valid until height 1000); a lagging replica then answers a
+    // second blockhash request with an older one that expires at 400. The finalized height is 600: the signed one is still valid.
+    // setup change (r2 marker): the transaction is accepted but queued (not final), and the request's chain budget is 3 s
+    let latest = 0;
+    const node = stubNode(rig, { height: () => 600, hold: true, lastValid: () => (++latest === 1 ? 1000 : 400) });
+    await grantSignup({ ...rig.deps(), chain: rpcChain("http://127.0.0.1:1", performance.now() + 3_000) }, user);
     vi.unstubAllGlobals();
     // the queued transaction was still valid, so the leader lands it a moment later
-    rig.svm.sendTransaction(getTransactionDecoder().decode(pending as unknown as Uint8Array));
+    rig.svm.sendTransaction(getTransactionDecoder().decode(node.queued[0]));
     rig.svm.expireBlockhash();
     // the person asks again
     await grantSignup(rig.deps(), user);
     expect(rig.balance(wallet) ?? BigInt(0)).toBeLessThanOrEqual(BigInt(50_000_000));
+    expect(await db.query("select 1 from public.test_dollar_grants")).toMatchObject({ rows: [expect.anything()] });
   }, 30_000);
 });
 
