@@ -116,7 +116,7 @@ for (const start of [0x1f150, 0x1f170, 0x1f1e6]) {
 }
 Object.assign(LOOKALIKE, { "¢": "C", "©": "C", "⊤": "T", "⟙": "T", "₵": "C", "₸": "T" });
 // Latin letters with hooks, bars, strokes and tails (ɖ, ʂ, ʉ, ƈ), from their Unicode names; the table above wins.
-for (const [c, l] of LATIN_MARKED.match(/../gsu)!.map((p) => [...p])) LOOKALIKE[c!] ??= l!;
+for (const [c, l] of LATIN_MARKED.match(/../gu)!.map((p) => [...p])) LOOKALIKE[c!] ??= l!;
 /** A non-ASCII character's Latin look-alike, also through its capital form (Cherokee small ꮯ is capital Ꮯ). */
 const look = (c: string): string | undefined => LOOKALIKE[c] ?? (c > "\x7f" ? LOOKALIKE[c.toUpperCase()] : undefined);
 /** Look-alikes that NFKD would turn into something else first (the lunate sigmas Ϲ and ϲ become Σ and σ),
