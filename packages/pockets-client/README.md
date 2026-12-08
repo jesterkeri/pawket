@@ -14,7 +14,7 @@ the app. SHA-256 and base58 come from `@noble/hashes` and `bs58`, the versions w
   `setTargets`, `openInvoice`, `setInvoiceAmount`, `cancelInvoice`, `payInvoice`, `deposit`, `withdraw`,
   `moveBetween`, `createGoal`, `updateGoal`, `fundGoal`, `releaseGoal`, `closeGoal`, `reconcile`.
   `payInvoice` and `deposit` take `goalIds` (every goal the profile has, increasing) and pass them as
-  writable remaining accounts. `createGoal` takes the profile's current `nextGoalId`.
+  writable remaining accounts. `createGoal` takes the profile's current `nextGoalId` as its `goalId`.
 - Account decoders: `decodeProfile`, `decodeGoal`, `decodeInvoice` (wrong discriminator or short data throws).
 - Events: `decodeEventData`, `eventFromInstruction`, `eventsFromInnerInstructions` read `emit_cpi!` events
   from a successful transaction's inner instructions. They accept only this program's self-CPI whose only

@@ -1,4 +1,5 @@
 import { PublicKey } from "@solana/web3.js";
+import { isList } from "./split";
 import { GOAL_SEED, INVOICE_SEED, PROFILE_SEED, PROGRAM_ID, VAULT_SEED } from "./constants";
 
 const enc = new TextEncoder();
@@ -27,8 +28,10 @@ export function goalPda(profile: PublicKey, goalId: number, programId = PROGRAM_
 
 /** seeds [b"invoice", profile, 16 id bytes] */
 export function invoicePda(profile: PublicKey, id: Uint8Array, programId = PROGRAM_ID): [PublicKey, number] {
-  const bytes = Array.from({ length: id.length }, (_, i) => id[i]);
-  if (bytes.length !== 16 || !bytes.every((b) => Number.isInteger(b) && b! >= 0 && b! <= 0xff)) {
+  // The length first, so an id of the wrong size is refused without copying it.
+  if (!isList(id) || id.length !== 16) throw new Error("invoice id must be 16 bytes");
+  const bytes = Array.from({ length: 16 }, (_, i) => id[i]);
+  if (!bytes.every((b) => Number.isInteger(b) && b! >= 0 && b! <= 0xff)) {
     throw new Error("invoice id must be 16 bytes");
   }
   return PublicKey.findProgramAddressSync([enc.encode(INVOICE_SEED), profile.toBytes(), Uint8Array.from(bytes as number[])], programId);
