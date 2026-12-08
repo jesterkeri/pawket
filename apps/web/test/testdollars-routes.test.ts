@@ -80,6 +80,41 @@ describe("POST /api/test-dollars/pay", () => {
     expect(rig.sends).toBe(0);
   });
 
+  // item 8 (round 2, Codex finding 11): availability is decided before the body is even read
+  it("answers unavailable, not 'malformed', for any body when not configured or when the RPC is not devnet", async () => {
+    const { POST } = await import("../src/app/api/test-dollars/pay/route");
+    const bodies = ["not json", "null", "[]", JSON.stringify({}), JSON.stringify({ invoiceId: "x".repeat(5000) }), JSON.stringify({ invoiceId: "nope", wallet: "nope" })];
+    for (const body of bodies) {
+      injected = null;
+      const off = await POST(post(body));
+      expect([off.status, await off.json()]).toEqual([503, { ok: false, message: "Test dollars aren't available right now. Try again later." }]);
+      injected = rig.deps();
+      rig.genesis = "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d";
+      const wrong = await POST(post(body));
+      expect([wrong.status, await wrong.json()]).toEqual([503, { ok: false, message: "Test dollars aren't available right now. Try again later." }]);
+      rig.genesis = (await import("../src/lib/testdollars/config")).DEVNET_GENESIS_HASH;
+    }
+    // a body that never arrives does not delay the answer: the body is not read at all
+    injected = null;
+    const stalled = new Request("http://x/api/test-dollars/pay", { method: "POST", body: new ReadableStream({ start() {} }), duplex: "half" } as RequestInit);
+    const t = Date.now();
+    expect((await POST(stalled)).status).toBe(503);
+    expect(Date.now() - t).toBeLessThan(1_000);
+    expect(rig.sends).toBe(0);
+  });
+
+  it("still says 'malformed' for a bad body when it IS configured on devnet", async () => {
+    const { POST } = await import("../src/app/api/test-dollars/pay/route");
+    expect((await POST(post("not json"))).status).toBe(400);
+  });
+
+  it("the sign-up route answers unavailable before the sign-in check when the RPC is not devnet", async () => {
+    session.mockResolvedValue({ ok: false, reason: "You're signed out. Sign in again to continue." });
+    rig.genesis = "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d";
+    const { POST } = await import("../src/app/api/test-dollars/signup/route");
+    expect((await POST()).status).toBe(503);
+  });
+
   it("is unavailable when not configured, and when the RPC is not devnet", async () => {
     const inv = await env.addInvoice(rig.db);
     const { POST } = await import("../src/app/api/test-dollars/pay/route");
