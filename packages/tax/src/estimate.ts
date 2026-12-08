@@ -191,7 +191,7 @@ function checkStatutory(e: LedgerEntry, q: Quote, rules: R, asOfUs: number): str
   if (bad) return bad;
   const prov = rules.valuation.statutoryProviders.find((p) => p.id === q.provider);
   if (!prov) return `Entry ${e.id}: the official naira rate comes from provider "${q.provider}", which is not an accepted official source.`;
-  if (!isHttps(q.sourceUrl)) return `Entry ${e.id}: the official naira rate sourceUrl must be an https URL with no spaces.`;
+  if (!isHttps(q.sourceUrl)) return `Entry ${e.id}: the official naira rate sourceUrl must be an https URL in plain ASCII with no spaces.`;
   if (!q.sourceUrl.startsWith(prov.urlPrefix)) {
     return `Entry ${e.id}: the official naira rate sourceUrl must start with ${prov.urlPrefix} for provider ${prov.id}.`;
   }
@@ -201,7 +201,7 @@ function checkStatutory(e: LedgerEntry, q: Quote, rules: R, asOfUs: number): str
 function checkEconomic(e: LedgerEntry, q: Quote, rules: R, asOfUs: number): string | null {
   const bad = checkQuoteShape(e, q, "market rate", asOfUs, baseFor(rules, e.asset), rules.timezoneOffset, rules.currency);
   if (bad) return bad;
-  if (!isHttps(q.sourceUrl)) return `Entry ${e.id}: the market rate sourceUrl must be an https URL.`;
+  if (!isHttps(q.sourceUrl)) return `Entry ${e.id}: the market rate sourceUrl must be an https URL in plain ASCII with no spaces.`;
   try {
     if (parseDec(q.ngnPerUnit).n === 0n) return `Entry ${e.id}: the market rate is zero.`;
   } catch {
@@ -251,7 +251,9 @@ const few = (names: string[]) => (names.length <= 5 ? names.join(", ") : `${name
 
 /** An https link a browser can open: https://, no whitespace, and parsable ("https://[" is not). */
 const isHttps = (u: unknown): u is string => {
-  if (typeof u !== "string" || !/^https:\/\/\S+$/.test(u)) return false;
+  // Printable ASCII only (an internationalised host in its xn-- form): parsing a long Unicode host costs enough per
+  // entry to break the 1 second bound at the entry limit.
+  if (typeof u !== "string" || !/^https:\/\/[\x21-\x7e]+$/.test(u)) return false;
   try {
     return new URL(u).protocol === "https:";
   } catch {

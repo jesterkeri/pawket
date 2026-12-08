@@ -43,7 +43,7 @@ The statutory quote is checked against `valuation` in the rules: `provider` must
 
 USDC assumption: `assetBase` maps `USDC` to `USD`. USDC income is valued at the CBN official USD/NGN rate on the assumption that 1 USDC = 1 USD (Circle redeems USDC 1:1 for USD). That is an assumption Pawket makes, not a rule in the law (see `assetBaseNote`). Any other asset, such as SOL, refuses: only USDC can be valued today.
 
-The economic (market) quote has the same structure, except `provider` may be any non-empty id and `sourceUrl` any https URL. Its `base` must also match `assetBase[asset]`.
+The economic (market) quote has the same structure, except `provider` may be any non-empty id and `sourceUrl` any https URL. Every https URL or link the engine checks (quotes, rules sources, providers) must be written in printable ASCII with no spaces: an internationalised host is given in its `xn--` form. Its `base` must also match `assetBase[asset]`.
 
 ### Output (status "ok")
 
