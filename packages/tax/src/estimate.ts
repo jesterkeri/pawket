@@ -379,7 +379,10 @@ function shapeReasons(input: unknown): string[] {
  *  rate providers and valued assets, and income tax bands that run from 0 upwards with no gap or overlap, the last open. */
 function rulesFault(rules: R): string | null {
   // every date, figure and note uses these: a Lagos-style offset (+01:00) and a three-letter currency (NGN)
-  if (typeof rules.timezoneOffset !== "string" || !/^[+-](?:0\d|1[0-4]):[0-5]\d$/.test(rules.timezoneOffset)) return "the time zone offset is not of the form +01:00";
+  // checked by the same reader every date uses, so an offset it would refuse (+14:30) is a rules fault here, not a bad year
+  if (typeof rules.timezoneOffset !== "string" || !/^[+-]\d\d:\d\d$/.test(rules.timezoneOffset) || Number.isNaN(us(`2026-06-01T00:00:00${rules.timezoneOffset}`))) {
+    return "the time zone offset is not of the form +01:00";
+  }
   if (typeof rules.currency !== "string" || !/^[A-Z]{3}$/.test(rules.currency)) return "the currency is not a three-letter code";
   const v = rules.valuation as unknown as Record<string, unknown>;
   if (!nonEmpty(v.basis) || !nonEmpty(v.note) || !nonEmpty(v.assetBaseNote)) return "the valuation rule lacks its basis, note or asset note";
@@ -617,6 +620,8 @@ function estimateChecked(input: EstimateInput, rulesOverride?: R): EstimateResul
   // Distinct positions are distinct payments, even with equal amounts. The hash
   // is compared without surrounding spaces, the amount as a number (10 = 10.0).
   // Case counts: Solana signatures are case-sensitive.
+  /** Income-marked entries of a transfer that leaves and comes back to the same linked account: not counted. */
+  const backToSelf = new Set<string>();
   if (reasons.length === 0) {
     const transfers = new Map<string, { id: string; asset: string; amount: unknown; in?: string; out?: string; income?: string; inAt?: string; outAt?: string }>();
     for (const e of input.entries) {
@@ -635,10 +640,12 @@ function estimateChecked(input: EstimateInput, rulesOverride?: R): EstimateResul
       if (dir === "in") rec.inAt ??= e.accountId;
       else rec.outAt ??= e.accountId;
     }
-    // Both ends in two different linked accounts: the person's own money moving, which is never income. (An end on an
-    // account that is not linked is refused below for that reason, not called the person's own.)
+    // Both ends in linked accounts: the person's own money moving, which is never income. Between two accounts an entry
+    // marked income is refused (the ledger misread a move); back to the same account it is simply not counted. (An end on
+    // an account that is not linked is refused below for that reason, not called the person's own.)
     for (const t of transfers.values()) {
-      if (t.income !== undefined && t.out !== undefined && t.outAt !== t.inAt && accountIds.has(t.outAt!) && accountIds.has(t.inAt!)) {
+      if (t.income !== undefined && t.out !== undefined && t.outAt === t.inAt && accountIds.has(t.inAt!)) backToSelf.add(t.income);
+      else if (t.income !== undefined && t.out !== undefined && accountIds.has(t.outAt!) && accountIds.has(t.inAt!)) {
         reasons.push(`Entry ${t.income} is marked as income, but the same transfer leaves your linked account in entry ${t.out}. Money moved between your own accounts is not income: mark it as an own transfer.`);
       }
     }
@@ -674,7 +681,7 @@ function estimateChecked(input: EstimateInput, rulesOverride?: R): EstimateResul
       reasons.push(`Entry ${e.id} is not classified yet. Tell us whether it is income, a transfer between your own accounts, or a refund.`);
       continue;
     }
-    if (e.kind !== "income" || e.direction !== "in") continue;
+    if (e.kind !== "income" || e.direction !== "in" || backToSelf.has(e.id)) continue;
     if (!inYear) continue;
     if (occurred > asOfUs) {
       reasons.push(`Entry ${e.id} is dated ${e.occurredAt}, after ${input.asOf}.`);
@@ -917,7 +924,7 @@ function estimateChecked(input: EstimateInput, rulesOverride?: R): EstimateResul
       kind: "history_cutoff",
       id: "history_cutoff",
       message: nothingProven
-        ? `This estimate counts no income yet: at least one of your accounts was last synced before ${input.taxYear} began. Sync it to include this year's income.${later}`
+        ? `This estimate counts ${otherKobo === null ? "no income" : "only the income you declared and none from your accounts"} yet: at least one of your accounts was last synced before ${input.taxYear} began. Sync it to include this year's income.${later}`
         : `This estimate counts income up to ${untilRaw}, the oldest of your accounts' last syncs, so every account's history is complete up to then. Income after that is not counted yet.${later}`,
     });
   }
