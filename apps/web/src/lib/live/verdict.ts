@@ -102,6 +102,7 @@ const LOOKALIKE: Record<string, string> = {
   "Т": "T", "т": "T", "Τ": "T", "τ": "T", "ᴛ": "T", "Ŧ": "T", "ŧ": "T", "₮": "T", "7": "T",
   "Ս": "U", "υ": "U", "∪": "U", "ᴜ": "U",
   "Х": "X", "х": "X", "Χ": "X",
+  "@": "A", "(": "C",
   "У": "Y", "у": "Y", "Υ": "Y",
   "Տ": "S", "Ꭲ": "T", "Ⲥ": "C", "ⲥ": "C", "ᑌ": "U",
   "ɑ": "A", "Ɑ": "A", "ӏ": "I", "Ӏ": "I", "ս": "U", "օ": "O", "Օ": "O", "ꓲ": "I",
@@ -181,6 +182,11 @@ const IL = (b: string) => b.replace(/L/g, "I");
 /** Only letters, digits and symbols as separators ("$CLAIM", "100Claim", "FREE-AIRDROP" read as their words). */
 const letterWords = perVerdict((s: string) =>
   foldLetters(s).toUpperCase().split(/[^A-Z]+/).map((w) => w.replace(/L/g, "I")).filter(Boolean));
+/** Only letters as letters: every sign, digit and symbol separates, even one drawn like a letter ("U§S§D§C",
+ *  "C∪L∪A∪I∪M"), the third way a name is read, so no sign can be both a letter in one reading and hide the claim in the
+ *  others. */
+const signWords = perVerdict((s: string) =>
+  [...plain(s)].map((c) => (/\p{L}/u.test(c) ? fold(c) : " ")).join("").toUpperCase().split(/[^A-Z]+/).map((w) => w.replace(/L/g, "I")).filter(Boolean));
 /** Whole words from i on, joined until at least n letters long. Bounded by n, so a long name costs linear time. */
 const joinFrom = (w: string[], i: number, n: number) => {
   let s = "";
@@ -190,8 +196,9 @@ const joinFrom = (w: string[], i: number, n: number) => {
 /** True when a name claims `brand`: inside one word ("USDC_v2"), or spelled exactly by whole words ("Official U S D C",
  *  "USD Coin"). A word that only starts the same way does not count ("USD Treasury" is not USDT). */
 const claims = (text: string, brands: string[]) =>
-  // Read twice: with "|", "!", "$" and digits as the letters they imitate ("U$DC"), and as separators ("U|S|D|C").
-  [words(text), letterWords(text)].some((w) => claimsIn(w, brands)) || wildClaim(text, brands);
+  // Read three ways: with signs and digits as the letters they imitate ("U$DC", "Cl@im"), with ASCII ones as separators
+  // ("U|S|D|C"), and with every sign as a separator ("U§S§D§C").
+  [words(text), letterWords(text), signWords(text)].some((w) => claimsIn(w, brands)) || wildClaim(text, brands);
 const claimsIn = (w: string[], brands: string[]) => {
   // A word followed by single letters reads as one ("xU S D C", "TheUSD C"); a word of two letters or more does not
   // ("MUSD Token", "Focus DT", "Bonus DC", "USD to the Moon"). Only as many letters as the brand is long can matter, which
@@ -283,7 +290,7 @@ const matchesWild = (w: string, brands: string[], mixed: boolean, atStart = fals
 const camel = (s: string) => s.replace(/(\p{Ll})(\p{Lu})/gu, "$1 $2");
 const bait = (text: string) => baitIn(text) || (camel(text) !== text && baitIn(camel(text)));
 const baitIn = (text: string) =>
-  [words(text), letterWords(text)].some((w) =>
+  [words(text), letterWords(text), signWords(text)].some((w) =>
     // An airdrop anywhere inside one word ("FreeAirdrop"); a claim only at a word's start ("Reclaim" is a word).
     w.some((x, i) => x.includes(IL("AIRDROP")) || ["CLAIM", "AIRDROP"].map(IL).some((b) => joinFrom(w, i, b.length).startsWith(b))),
   ) ||
