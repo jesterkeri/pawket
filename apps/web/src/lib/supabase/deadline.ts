@@ -44,3 +44,15 @@ export function fetchWithDeadline(ms: number): typeof fetch {
 }
 
 export const fetchWithTimeout: typeof fetch = fetchWithDeadline(SUPABASE_REQUEST_TIMEOUT_MS);
+
+/**
+ * fetch whose calls each get at most `perCallMs`, and together end by `end` (a performance.now() time), so a
+ * request that makes many calls still finishes in bounded time. A call started after `end` fails at once.
+ */
+export function fetchWithin(end: number, perCallMs: number): typeof fetch {
+  return async (input, init) => {
+    const left = Math.min(perCallMs, end - performance.now());
+    if (left <= 0) throw new DOMException("out of time for this request", "TimeoutError");
+    return fetchWithDeadline(left)(input, init);
+  };
+}

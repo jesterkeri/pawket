@@ -1,0 +1,29 @@
+// What a person sees. Plain English, no crypto words, no em dashes.
+export const MESSAGES = {
+  signedOut: "You're signed out. Sign in again to get your test dollars.",
+  unavailable: "Test dollars aren't available right now. Try again later.",
+  busy: "We couldn't send your test dollars just now. Try again in a moment.",
+  // the send may or may not have reached the network: true either way, and asking again cannot mint twice
+  unconfirmed: "We couldn't confirm your test dollars yet. Check your balance in a minute before asking again.",
+  unreachable: "We can't check your sign-in right now. Try again in a moment.",
+  badRequest: "That request didn't look right. Reload the page and try again.",
+  badWallet: "That wallet address doesn't look right.",
+  noWallet: "Finish setting up your wallet first, then you can get your test dollars.",
+  // the wallet changed between reading it and reserving the grant: nothing was sent
+  walletChanged: "Your wallet changed just now. Try again.",
+  alreadySignup: "You've already received your test dollars.",
+  // an earlier send is not confirmed yet: it may still arrive, or be given back if it never can
+  pending: "Your earlier test dollars aren't confirmed yet. Check your balance in a minute.",
+  noEmail: "Sign in with your Google account to get your test dollars.",
+  invoiceNotOpen: "This invoice isn't open, so we can't send test dollars for it.",
+  invoiceNotDollars: "Test dollars only cover invoices priced in US dollars.",
+  invoiceAmount: "We can't work out a test dollar amount for this invoice.",
+  overCap: "This invoice is more than we can send in test dollars.",
+  invoiceChanged: "This invoice just changed. Reload the page and try again.",
+  alreadyInvoice: "Test dollars were already sent for this invoice.",
+  walletLimit: "This wallet already got test dollars today. Try again tomorrow.",
+  // true also when what is left today is less than this invoice
+  globalCap: "We've reached today's limit for test dollars. Try again tomorrow.",
+  // today's limit is held by sends not confirmed yet: some may be given back
+  capPending: "Test dollars are busy right now. Try again in a few minutes.",
+} as const;
