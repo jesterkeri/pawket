@@ -129,12 +129,16 @@ async function readMintFacts(rpc: SolanaRpc, mints: string[]): Promise<Map<strin
         const pick = (v: unknown) => (v === null ? null : typeof v === "string" ? v : undefined);
         f.mintAuthority = pick(info.mintAuthority);
         f.freezeAuthority = pick(info.freezeAuthority);
-        // Token-2022 can carry its own name and symbol
+        // Token-2022 can carry its own name and symbol, in at most one tokenMetadata extension
+        let metadataSeen = false;
         for (const ext of Array.isArray(info.extensions) ? info.extensions : []) {
           const e = obj(ext);
-          // An extension the node names in a shape we can't read still counts, as one we can't check.
-          f.extensions.push(typeof e?.extension === "string" ? e.extension : "unreadable");
-          const st = e?.extension === "tokenMetadata" ? obj(e.state) : null;
+          // An extension the node names in a shape we can't read still counts, as one we can't check, and so
+          // does a second tokenMetadata, which a real mint cannot have: its names are not read.
+          const second = e?.extension === "tokenMetadata" && metadataSeen;
+          f.extensions.push(typeof e?.extension === "string" && !second ? e.extension : "unreadable");
+          const st = e?.extension === "tokenMetadata" && !second ? obj(e.state) : null;
+          if (e?.extension === "tokenMetadata") metadataSeen = true;
           if (st) {
             f.name = clean(typeof st.name === "string" ? st.name : null);
             f.symbol = clean(typeof st.symbol === "string" ? st.symbol : null);
@@ -253,7 +257,8 @@ export async function checkWallet(addr: string, opts: CheckWalletOptions): Promi
     const name = isUsdc ? (network === "mainnet" ? "USD Coin" : "Pawket test dollars") : cap(f?.name ?? cgName, 60);
     const symbol = isUsdc ? "USDC" : cap(f?.symbol ?? cgSymbol, 12);
     // The verdict reads every name and symbol from every source, one per line, so none can hide behind another.
-    const all = (xs: (string | null | undefined)[]) => xs.filter((x): x is string => !!x).join("\n") || null;
+    // At most three lines (Token-2022, Metaplex, CoinGecko), each name once.
+    const all = (xs: (string | null | undefined)[]) => [...new Set(xs.filter((x): x is string => !!x))].join("\n") || null;
     const claimedName = all([...(f?.names ?? []), cgName]);
     const claimedSymbol = all([...(f?.symbols ?? []), cgSymbol]);
     // Who controls a token comes from the chain alone: without the chain's answer it stays unknown,

@@ -1,0 +1,4 @@
+// Generated from Unicode 15.0.0 character names, 8 Dec 2026: every Latin letter named
+// "LATIN ... LETTER X WITH ...", "X BAR", "X STROKE", a small capital X, or a dotless I or J, that NFKD does not
+// already turn into X. Each pair is the letter, then the plain capital it is drawn from ("ɖD" is d with tail).
+export const LATIN_MARKED = 'ØOøOĐDđDĦHħHĿLŀLŁLłLŦTŧTƀBƁBƂBƃBƇCƈCƊDƋDƌDƑFƒFƓGƗIƘKƙKƚLƝNƞNƟOƤPƥPƫTƬTƭTƮTƲVƳYƴYƵZƶZǤGǥGǾOǿOȠNȡDȤZȥZȴLȵNȶTȷJȺAȻCȼCȽLȾTȿSɀZɃBɄUɆEɇEɈJɉJɋQɌRɍRɎYɏYɓBɕCɖDɗDɠGɢGɦHɨIɪIɫLɬLɭLɱMɲNɳNɴNɼRɽRɾRʀRʂSʈTʉUʋVʏYʐZʑZʙBʛGʜHʝJʟLʠQᴀAᴄCᴅDᴇEᴊJᴋKᴌLᴍMᴏOᴘPᴛTᴜUᴠVᴡWᴢZᵬBᵭDᵮFᵯMᵰNᵱPᵲRᵳRᵴSᵵTᵶZᵽPᶀBᶁDᶂFᶃGᶄKᶅLᶆMᶇNᶈPᶉRᶊSᶌVᶍXᶎZᶏAᶑDᶒEᶖIᶙUẚAỾYỿYⱠLⱡLⱢLⱣPⱤRⱥAⱦTⱧHⱨHⱩKⱪKⱫZⱬZⱮMⱱVⱲWⱳWⱴVⱸEⱺOⱾSⱿZꜰFꜱSꝀKꝁKꝂKꝃKꝄKꝅKꝈLꝉLꝊOꝋOꝌOꝍOꝐPꝑPꝒPꝓPꝔPꝕPꝖQꝗQꝘQꝙQꝞVꝟVꞎLꞐNꞑNꞒCꞓCꞔCꞕHꞖBꞗBꞘFꞙFꞠGꞡGꞢKꞣKꞤNꞥNꞦRꞧRꞨSꞩSꞪHꞭLꞯQꞲJꞸUꞹUꟄCꟅSꟆZꟇDꟈDꟉSꟊSꬴEꬷLꬸLꬹLꬺMꬻNꭆRꭉRꭎUꭒUꭖXꭗXꭘXꭙXꭚY𝼄L𝼉T𝼑L𝼓L𝼖R𝼚I𝼛O𝼝C𝼞S𝼥D𝼦L𝼧N𝼨R𝼩S𝼪T';

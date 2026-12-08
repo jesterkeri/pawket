@@ -26,3 +26,8 @@ describe("enclosed letters and other scripts", () => {
   it.each(["🇺🇸 Dollar Coin", "🇳🇬 Naira", "Пепе Монета", "Кот.Мур"])("%s is not a claim", (n) => expect(status(n)).not.toBe("scam"));
   it.each(["Кот.Мур", "Пепе Монета"])("%s gets no website caution", (n) => expect(reasons(n)).not.toContain(CAUTION));
 });
+
+describe("marked Latin letters and reversed text", () => {
+  it.each(["ʉʂɖƈ", "USĐC", "U̶SDC", "‮CDSU", "⁧TDSU"])("%s claims a dollar", (n) => expect(status(n)).toBe("scam"));
+  it.each(["Đồng Việt", "Łódź Coin", "‮olleh"])("%s is not a claim", (n) => expect(status(n)).not.toBe("scam"));
+});

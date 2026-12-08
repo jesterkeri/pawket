@@ -1,3 +1,4 @@
+import { LATIN_MARKED } from "./latin-lookalikes";
 import { IDN_TLDS, WEB_TLDS } from "./tlds";
 import type { TokenStatus } from "@/lib/mock";
 
@@ -113,7 +114,9 @@ const LOOKALIKE: Record<string, string> = {
 for (const start of [0x1f150, 0x1f170, 0x1f1e6]) {
   for (let i = 0; i < 26; i++) LOOKALIKE[String.fromCodePoint(start + i)] = String.fromCharCode(65 + i);
 }
-Object.assign(LOOKALIKE, { "¢": "C", "©": "C", "⊤": "T", "⟙": "T" });
+Object.assign(LOOKALIKE, { "¢": "C", "©": "C", "⊤": "T", "⟙": "T", "₵": "C", "₸": "T" });
+// Latin letters with hooks, bars, strokes and tails (ɖ, ʂ, ʉ, ƈ), from their Unicode names; the table above wins.
+for (const [c, l] of LATIN_MARKED.match(/../gsu)!.map((p) => [...p])) LOOKALIKE[c!] ??= l!;
 /** A non-ASCII character's Latin look-alike, also through its capital form (Cherokee small ꮯ is capital Ꮯ). */
 const look = (c: string): string | undefined => LOOKALIKE[c] ?? (c > "\x7f" ? LOOKALIKE[c.toUpperCase()] : undefined);
 /** Look-alikes that NFKD would turn into something else first (the lunate sigmas Ϲ and ϲ become Σ and σ),
@@ -230,7 +233,7 @@ const DOTTED = new RegExp(`${LABEL}\\.(?:${TLDS})(?![\\p{L}\\p{N}])`, "u");
 const MAX_NAME_SCAN = 256;
 /** The longest name or symbol any check reads, so one token is judged in bounded time. */
 const MAX_NAME_CHECK = 512;
-/** wallet.ts joins at most three sources' names, one per line. */
+/** wallet.ts joins at most three sources' names, one per line; more lines than this make a name never known. */
 const MAX_SOURCES = 4;
 
 export function tokenVerdict(t: VerdictInput): Verdict {
@@ -250,7 +253,9 @@ export function tokenVerdict(t: VerdictInput): Verdict {
     s.split("\n").slice(0, MAX_SOURCES).map((l) => (l.length > 2 * MAX_NAME_CHECK ? `${l.slice(0, MAX_NAME_CHECK)} ${l.slice(-MAX_NAME_CHECK)}` : l)).join("\n");
   const name = clip(t.claimedName ?? "");
   const symbol = clip(t.claimedSymbol ?? "");
-  const tooLong = (t.claimedName ?? "").length + 1 + (t.claimedSymbol ?? "").length > MAX_NAME_SCAN;
+  const lines = (s: string | null | undefined) => (s ?? "").split("\n").length;
+  const tooLong =
+    (t.claimedName ?? "").length + 1 + (t.claimedSymbol ?? "").length > MAX_NAME_SCAN || lines(t.claimedName) > MAX_SOURCES || lines(t.claimedSymbol) > MAX_SOURCES;
   const text = `${name} ${symbol}`;
   // The line is the first reason's headline, in the wording approved for the Your wallet page.
   const scam: string[] = [];
@@ -261,10 +266,12 @@ export function tokenVerdict(t: VerdictInput): Verdict {
   };
   // Name and symbol are checked apart, so a symbol cannot complete a word of the name.
   // Each brand by its ticker and its full name ("USD Coin", "Tether USD"). "Tether" alone is not USDT ("Tether Gold").
-  if (claims(name, ["USDC", "USDCOIN"]) || claims(symbol, ["USDC", "USDCOIN"])) {
+  // A right-to-left override ("\u202eCDSU" shows as USDC) is read both ways.
+  const either = (s: string, b: string[]) => claims(s, b) || (/[\u202e\u2067]/.test(s) && claims([...s].reverse().join(""), b));
+  if (either(name, ["USDC", "USDCOIN"]) || either(symbol, ["USDC", "USDCOIN"])) {
     flag("Looks like USDC, but it isn’t Circle’s.", "Same name or symbol as USDC, but a different mint");
   }
-  if (claims(name, ["USDT", "TETHERUSD"]) || claims(symbol, ["USDT", "TETHERUSD"])) {
+  if (either(name, ["USDT", "TETHERUSD"]) || either(symbol, ["USDT", "TETHERUSD"])) {
     flag("Looks like USDT, but it isn’t Tether’s.", "Same name or symbol as USDT, but a different mint");
   }
   if (bait(name) || bait(symbol)) {
@@ -313,7 +320,8 @@ export function tokenVerdict(t: VerdictInput): Verdict {
   // Website-shaped names: a caution for an unlisted token, nothing for one CoinGecko lists under this exact mint.
   // The name is only ever shown as text, never as a link.
   // "_" separates like a space ("free_rewards.xyz"); a name longer than the scan cannot look plain either.
-  const scan = (f: (s: string) => string) => f(text.slice(0, MAX_NAME_SCAN * 2)).slice(0, MAX_NAME_SCAN).toLowerCase().replace(/_/g, " ");
+  // Cut before folding, never after: a name within the limit is read whole however long its folded form ("ﬃ").
+  const scan = (f: (s: string) => string) => f(text.slice(0, MAX_NAME_SCAN + 1)).toLowerCase().replace(/_/g, " ");
   const websiteShaped = LINK.test(scan(foldLetters)) || LINK.test(scan(composed)) || DOTTED.test(scan(foldMixed).replace(/\s+\.\s+/g, "."));
   if (tooLong) why.push("Its name is unusually long, so we couldn’t check all of it");
   if (websiteShaped && !listed) why.push("This token’s name looks like a website. Verify the token and avoid visiting links you don’t trust.");
