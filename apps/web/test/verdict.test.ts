@@ -10,6 +10,8 @@ const base: VerdictInput = {
   mintAuthority: null,
   freezeAuthority: null,
   coingecko: liquid,
+  // (setup, changed with the 8 Dec decision: "known" needs CoinGecko's listing for this exact mint)
+  listing: { state: "match", coinId: "x" },
 };
 
 describe("tokenVerdict", () => {

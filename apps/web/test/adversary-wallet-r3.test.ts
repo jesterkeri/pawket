@@ -42,12 +42,22 @@ describe("link and claim bait is flagged however it is disguised", () => {
     ["claim joined with underscore", "CLAIM_NOW"],
     ["Cyrillic a in airdrop", "Free аirdrop"],
     ["Cyrillic a in claim", "Please clаim"],
-    ["bit.ly link", "bit.ly/freesol"],
-    ["discord.gg link", "discord.gg/freesol"],
-    ["sol.fun link", "visit sol.fun"],
     ["claiming", "Claiming open now"],
   ])("%s", (_l, name) => {
     expect(statusFor(name, "FREE")).toBe("scam");
+  });
+});
+
+// Changed by Joshua's 8 Dec decision: a website-shaped name gets a neutral caution, not a scam flag; the token stays unknown.
+describe("links get the website caution", () => {
+  it.each([
+    ["bit.ly link", "bit.ly/freesol"],
+    ["discord.gg link", "discord.gg/freesol"],
+    ["sol.fun link", "visit sol.fun"],
+  ])("%s", (_l, name) => {
+    const v = tokenVerdict({ ...base, claimedName: name, claimedSymbol: "FREE" });
+    expect(v.status).toBe("unknown");
+    expect(v.reasons.join(" ")).toMatch(/name looks like a website/);
   });
 });
 

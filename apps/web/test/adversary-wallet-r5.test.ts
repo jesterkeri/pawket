@@ -50,7 +50,9 @@ const simplePrice = { "usd-coin": { ngn: 1364.74, usd: 0.9997 }, tether: { ngn: 
 function cgFor(name: string, symbol: string) {
   const f: FetchLike = async (url) => {
     if (url.includes("/simple/price")) return reply(200, simplePrice);
-    if (url.includes("/info")) return reply(200, { data: { attributes: { address: JUP, name, symbol, decimals: 6, mint_authority: null, freeze_authority: null, is_honeypot: false, gt_verified: true } } });
+    if (url.includes("/info")) return reply(200, { data: { attributes: { address: JUP, name, symbol, decimals: 6, mint_authority: null, freeze_authority: null, is_honeypot: false, gt_verified: true, coingecko_coin_id: "jupiter-exchange-solana" } } });
+    // (setup, changed with the 8 Dec decision: "known" needs CoinGecko's listing for this exact mint)
+    if (url.includes("/coins/solana/contract/")) return reply(200, { id: "jupiter-exchange-solana", platforms: { solana: JUP } });
     return reply(200, { data: [{ attributes: { address: "p", name: "p", volume_usd: { h24: "1" }, reserve_in_usd: "250000" } }] });
   };
   return createCoinGecko({ fetch: f, env: { COINGECKO_API_KEY: "k", COINGECKO_PLAN: "demo" }, now: () => 1_800_000_000_000 });
@@ -89,7 +91,7 @@ function rpc(metaName: string, metaSymbol: string): SolanaRpc {
 
 describe("end to end: a plain name from both Metaplex and CoinGecko", () => {
   it("Jupiter / JUP on both sources is not reported as having unusual characters", async () => {
-    const r = await checkWallet(OWNER, { currency: "NGN", network: "mainnet", rpc: rpc("Jupiter", "JUP"), cg: cgFor("Jupiter", "JUP") });
+    const r = await checkWallet(OWNER, { currency: "NGN", network: "mainnet", rpc: rpc("Jupiter", "JUP"), cg: cgFor("Jupiter", "JUP"), now: () => 1_800_000_000_000 });
     expect(r.ok).toBe(true);
     if (!r.ok) return;
     const t = r.data.tokens[0]!;

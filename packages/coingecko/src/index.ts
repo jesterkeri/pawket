@@ -54,6 +54,7 @@ export const TTL = {
   history: 24 * 3_600_000,
   tokenInfo: 3_600_000,
   pools: 300_000,
+  listing: 3_600_000,
 } as const;
 
 interface CallOpts {
@@ -129,6 +130,13 @@ export interface TokenInfo {
   isHoneypot: boolean | string | null;
   gtScore: number | null;
   gtVerified: boolean | null;
+}
+
+/** A CoinGecko coin page found by a token address. */
+export interface Listing {
+  coinId: string;
+  /** The Solana mint CoinGecko records for that coin, exactly as CoinGecko writes it; null if none. */
+  solanaAddress: string | null;
 }
 
 export interface Pool {
@@ -214,6 +222,13 @@ export function parseTokenInfo(json: unknown): TokenInfo {
     gtScore: (gt ?? null) as number | null,
     gtVerified: (ver ?? null) as boolean | null,
   };
+}
+
+export function parseListing(json: unknown): Listing {
+  const o = obj(json, "listing");
+  const p = o.platforms == null ? {} : obj(o.platforms, "listing.platforms");
+  const sol = Object.prototype.hasOwnProperty.call(p, "solana") ? p.solana : undefined;
+  return { coinId: str(o.id, "listing.id"), solanaAddress: typeof sol === "string" && sol !== "" ? sol : null };
 }
 
 export function parsePools(json: unknown): Pool[] {
@@ -407,6 +422,12 @@ export function createCoinGecko(options: ClientOptions = {}) {
         if (info.address !== address) throw new ParseError("data.attributes.address: not the token asked for");
         return info;
       });
+    },
+
+    /** GET /coins/solana/contract/{address}: the CoinGecko coin listed under this Solana mint, if any (404 when none). */
+    async solanaListing(address: string, o: CallOpts = {}) {
+      if (!SOLANA_ADDRESS.test(address)) return badInput("Solana address");
+      return call(`/coins/solana/contract/${address}`, o.ttlMs ?? TTL.listing, parseListing);
     },
 
     /** GET /onchain/networks/solana/tokens/{address}/pools (up to 20, ranked by CoinGecko). */

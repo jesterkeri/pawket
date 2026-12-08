@@ -37,10 +37,20 @@ describe("link and claim bait is flagged however it is disguised", () => {
     ["zero-width space inside claim", "Cla​im your reward"],
     ["fullwidth claim", "ｃｌａｉｍ your reward"],
     ["soft hyphen inside airdrop", "air­drop live"],
+  ])("%s", (_l, name) => {
+    expect(tokenVerdict({ ...base, claimedName: name, claimedSymbol: "FREE" }).status).toBe("scam");
+  });
+});
+
+// Changed by Joshua's 8 Dec decision: a website-shaped name gets a neutral caution, not a scam flag; the token stays unknown.
+describe("a disguised web address gets the website caution", () => {
+  it.each([
     ["zero-width inside .com", "freesol.c​om"],
     ["telegram link", "t.me/solfree"],
   ])("%s", (_l, name) => {
-    expect(tokenVerdict({ ...base, claimedName: name, claimedSymbol: "FREE" }).status).toBe("scam");
+    const v = tokenVerdict({ ...base, claimedName: name, claimedSymbol: "FREE" });
+    expect(v.status).toBe("unknown");
+    expect(v.reasons.join(" ")).toMatch(/name looks like a website/);
   });
 });
 

@@ -36,13 +36,16 @@ describe("spacing and digit disguises of bait and brands never look known", () =
   });
 });
 
+// Changed by Joshua's 8 Dec decision: a website-shaped name gets a neutral caution, not a scam flag; the token stays unknown.
 describe("web addresses are flagged even with a one-letter first label", () => {
   it.each([
     ["t.co shortener", "t.co/Xk3Zq"],
     ["t.ly shortener", "t.ly/Xk3Zq"],
     ["j.mp shortener", "j.mp/Xk3Zq"],
   ])("%s", (_l, name) => {
-    expect(statusFor(name, "WEB")).toBe("scam");
+    const v = tokenVerdict({ ...base, claimedName: name, claimedSymbol: "WEB" });
+    expect(v.status).toBe("unknown");
+    expect(v.reasons.join(" ")).toMatch(/name looks like a website/);
   });
 });
 
@@ -64,12 +67,15 @@ describe("real Solana token names are not flagged as scams", () => {
   });
 });
 
-// Parked for Joshua: a name that is only a web address is flagged, so a real token named like its own
-// site is flagged too, and "io.net" looks exactly like "freesol.com" (adversary-wallet-r2, kept as scam).
-// Un-skip once he chooses between the two.
-describe.skip("decision pending: a real token named like a website", () => {
+// Decided by Joshua on 8 Dec: a website-shaped name is a caution, not a scam; a token listed under its exact mint gets no caution.
+describe("a real token named like a website", () => {
   it("io.net (IO) is not a scam", () => {
     expect(statusFor("io.net", "IO")).not.toBe("scam");
+  });
+  it("(added with the decision) listed under its exact mint, io.net is known and gets no caution", () => {
+    const v = tokenVerdict({ ...base, claimedName: "io.net", claimedSymbol: "IO", listing: { state: "match", coinId: "io" } });
+    expect(v.status).toBe("known");
+    expect(v.reasons).toEqual([]);
   });
 });
 

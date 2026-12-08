@@ -1,7 +1,21 @@
 import type { TokenStatus } from "@/lib/mock";
 
 // The verdict rules for one token, as a pure function. No network, no clock.
-// Never trusts a token's own name or symbol: only the mint decides what is verified.
+// Never trusts a token's own name or symbol: only the mint decides what is verified or known.
+//
+// Statuses:
+// - verified: one of the mints Pawket names below (USDC, USDT), or SOL itself (wallet.ts: SOL is the
+//   network's own coin, not a token, so it has no mint to match and is the one explicit exception).
+// - known: CoinGecko lists a coin whose Solana address is exactly this mint (chain and address match,
+//   case-sensitive), the listing was read within LISTING_MAX_AGE_MS, and the token passes every other check
+//   (nobody can mint more, freeze, pause or take it; it trades; its name raises nothing). Names, symbols,
+//   logos and anything the token says about itself never establish the match. "Known" means it passed these
+//   checks, not that it is safe or that Pawket endorses it.
+// - scam: a strong warning sign (claims to be USDC or USDT, bait in its name, a CoinGecko honeypot flag),
+//   whatever its listing says. A listing never overrides a warning.
+// - unknown: everything else, including a missing, mismatched, stale or unreadable listing.
+// Listings are refreshed by reading them again: a listing is cached for at most an hour, so a coin CoinGecko
+// removes, or whose Solana address it changes, stops being known within the hour. Devnet has no listings.
 
 /** The USDC Pawket's pockets hold: Circle's on mainnet; on devnet, Pawket's own test dollars
  *  (the stand-in the pockets program pins there), not Circle's devnet USDC. */
@@ -31,6 +45,21 @@ export type CoinGeckoView =
       liquidityUsd: number | null | "unread";
     };
 
+/** A CoinGecko listing is trusted for this long after it was read. */
+export const LISTING_MAX_AGE_MS = 3_600_000;
+
+/** CoinGecko's coin listing for this exact Solana mint: "match" only when its Solana address equals the mint. */
+export type ListingView =
+  | { state: "match"; coinId: string }
+  | { state: "none" | "mismatch" | "stale" | "error" };
+
+/** Token-2022 extensions that give the issuer no power over holders. Any other one keeps a token from "known". */
+const HARMLESS_EXTENSIONS = new Set(["metadataPointer", "tokenMetadata", "groupPointer", "groupMemberPointer", "tokenGroup", "tokenGroupMember"]);
+const EXTENSION_REASON: Record<string, string> = {
+  pausableConfig: "Its issuer can pause it, so you might not be able to send or sell it",
+  permanentDelegate: "Its issuer can move or burn the tokens in your wallet",
+};
+
 export type VerdictInput = {
   mint: string;
   network: Network;
@@ -41,6 +70,10 @@ export type VerdictInput = {
   mintAuthority: string | null | undefined;
   freezeAuthority: string | null | undefined;
   coingecko: CoinGeckoView;
+  /** CoinGecko's listing for this mint; absent means none was read. */
+  listing?: ListingView;
+  /** The mint's Token-2022 extensions by name; absent or empty for a classic token. */
+  extensions?: string[];
 };
 
 export type Verdict = { status: TokenStatus; line: string; reasons: string[] };
@@ -80,16 +113,23 @@ const fold = (s: string) => [...plain(s)].map((c) => LOOKALIKE[c] ?? c).join("")
 const words = (s: string) =>
   plain(s).split(/\s+/).map((w) => fold(w).toUpperCase().replace(/[^A-Z]/g, "").replace(/L/g, "I")).filter(Boolean);
 const IL = (b: string) => b.replace(/L/g, "I");
+/** Only letters, digits and symbols as separators ("$CLAIM", "100Claim", "FREE-AIRDROP" read as their words). */
+const letterWords = (s: string) =>
+  foldLetters(s).toUpperCase().split(/[^A-Z]+/).map((w) => w.replace(/L/g, "I")).filter(Boolean);
 /** True when a name claims `brand`: inside one word ("USDC_v2"), or spelled across words that start at a word ("Official U S D C", "USD Coin"). */
 const claims = (text: string, brands: string[]) => {
   const w = words(text);
-  return brands.map(IL).some((b) => w.some((x, i) => x.includes(b) || w.slice(i).join("").startsWith(b)));
+  // A word followed by short fragments reads as one ("xU S D C", "TheUSD C"); a whole second word does not ("MUSD Token").
+  const glued = (i: number) => {
+    let s = w[i]!;
+    for (let j = i + 1; j < w.length && w[j]!.length <= 2; j++) s += w[j];
+    return s;
+  };
+  return brands.map(IL).some((b) => w.some((x, i) => x.includes(b) || w.slice(i).join("").startsWith(b) || glued(i).includes(b)));
 };
 /** A claim or airdrop call starting at a word, even spelled across words ("Claim", "CLAIM_NOW", "Airdrops", "C L A I M"). */
-const bait = (text: string) => {
-  const w = words(text);
-  return w.some((_, i) => ["CLAIM", "AIRDROP"].map(IL).some((b) => w.slice(i).join("").startsWith(b)));
-};
+const bait = (text: string) =>
+  [words(text), letterWords(text)].some((w) => w.some((_, i) => ["CLAIM", "AIRDROP"].map(IL).some((b) => w.slice(i).join("").startsWith(b))));
 /** Top-level domains a bare web address in a token name uses. A dotted name ending in anything
  *  else ("Mr.Pepe") is a name, not an address. */
 const TLDS = "com|net|org|io|xyz|fun|app|gg|me|co|ly|to|cc|in|us|site|top|live|info|club|pro|vip|online|store|world|lol|click|link|finance|money|network|cash|bet|win|gift|ai|so|sh|dev|tech";
@@ -131,7 +171,7 @@ export function tokenVerdict(t: VerdictInput): Verdict {
   if (claims(name, ["USDT", "TETHER"]) || claims(symbol, ["USDT", "TETHER"])) {
     flag("Looks like USDT, but it isn’t Tether’s.", "Same name or symbol as USDT, but a different mint");
   }
-  if (LINK.test(foldLetters(text).toLowerCase()) || bait(name) || bait(symbol)) {
+  if (bait(name) || bait(symbol)) {
     flag("Its name is a link: a common trick to empty wallets.", "The name sends you to a website or tells you to claim something");
   }
   if (t.coingecko.state === "data" && t.coingecko.isHoneypot === true) {
@@ -140,6 +180,7 @@ export function tokenVerdict(t: VerdictInput): Verdict {
   if (scam.length > 0) return { status: "scam", line, reasons: scam };
 
   const cg = t.coingecko;
+  const listed = t.network === "mainnet" && t.listing?.state === "match";
   const why: string[] = [];
   if (cg.state === "no-data") {
     why.push(
@@ -154,22 +195,33 @@ export function tokenVerdict(t: VerdictInput): Verdict {
   } else if (cg.liquidityUsd === null || cg.liquidityUsd < MIN_LIQUIDITY_USD) {
     why.push("Little or no trading: no pool on CoinGecko holds enough to sell into");
   }
+  if (cg.state === "data" && !listed) {
+    const ls = t.listing?.state;
+    why.push(
+      ls === "stale" || ls === "error"
+        ? "We couldn’t check its CoinGecko listing just now, so this token is unchecked"
+        : ls === "mismatch"
+          ? "CoinGecko’s listing gives a different address, so this isn’t the listed token"
+          : "No CoinGecko listing for this exact token",
+    );
+  }
+  for (const x of t.extensions ?? []) {
+    if (HARMLESS_EXTENSIONS.has(x)) continue;
+    const r = EXTENSION_REASON[x] ?? "It has extra built-in rules we can’t check";
+    if (!why.includes(r)) why.push(r);
+  }
   if (active(t.freezeAuthority)) why.push("Its issuer can freeze your tokens at any time");
   if (active(t.mintAuthority)) why.push("Its issuer can create more of it whenever they like");
   if (t.freezeAuthority === undefined || t.mintAuthority === undefined) why.push("We couldn’t read who controls it");
   if (unusual(text)) why.push("Its name uses unusual characters, a common way to disguise a token");
-  if (DOTTED.test(fold(text).toLowerCase().replace(/\s*\.\s*/g, "."))) why.push("Its name looks like it could be a web address");
+  // Website-shaped names: a caution for an unlisted token, nothing for one CoinGecko lists under this exact mint.
+  // The name is only ever shown as text, never as a link.
+  const websiteShaped = LINK.test(foldLetters(text).toLowerCase()) || DOTTED.test(fold(text).toLowerCase().replace(/\s*\.\s*/g, "."));
+  if (websiteShaped && !listed) why.push("This token’s name looks like a website. Verify the token and avoid visiting links you don’t trust.");
   if (cg.state === "data" && cg.isHoneypot !== false) why.push("CoinGecko couldn’t tell whether it can be sold");
 
-  if (why.length === 0 && cg.state === "data" && renounced(t.mintAuthority) && renounced(t.freezeAuthority)) {
-    const listed = cg.coinId !== null || cg.gtVerified === true;
-    return {
-      status: "known",
-      line: listed
-        ? "A known Solana token, listed on CoinGecko. Pawket doesn’t use it, so it isn’t in your pockets."
-        : "Traded on Solana, and no one can freeze it or print more. Pawket doesn’t use it.",
-      reasons: [],
-    };
+  if (why.length === 0 && listed && cg.state === "data" && renounced(t.mintAuthority) && renounced(t.freezeAuthority)) {
+    return { status: "known", line: "A known Solana token, listed on CoinGecko. Pawket doesn’t use it, so it isn’t in your pockets.", reasons: [] };
   }
   return { status: "unknown", line: "Pawket doesn’t recognise this token, so it can’t vouch for it.", reasons: why };
 }

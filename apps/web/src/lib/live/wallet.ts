@@ -10,7 +10,7 @@ import {
 import { createCoinGecko, type CoinGecko } from "@pawket/coingecko";
 import type { CurrencyCode, WalletPage, WalletToken } from "@/lib/mock";
 import { getRates } from "./rates";
-import { USDC_MINT, tokenVerdict, type CoinGeckoView, type Network } from "./verdict";
+import { LISTING_MAX_AGE_MS, USDC_MINT, tokenVerdict, type CoinGeckoView, type ListingView, type Network } from "./verdict";
 
 // checkWallet: every SPL token account the wallet holds (Token and Token-2022), each given a status.
 // Authorities and names come from the chain itself. CoinGecko adds listing, honeypot and liquidity,
@@ -48,6 +48,8 @@ type MintFacts = {
   /** Every name and symbol the chain gives (Token-2022 and Metaplex), so a claim cannot hide in the second one. */
   names: string[];
   symbols: string[];
+  /** Token-2022 extension names on the mint; empty for a classic token. */
+  extensions: string[];
 };
 
 /** Longest wait for one RPC request: a node that never answers ends in a typed error. */
@@ -122,7 +124,7 @@ async function readMintFacts(rpc: SolanaRpc, mints: string[]): Promise<Map<strin
     const metaAccounts = (await timed(rpc.getMultipleAccounts(pdas, { encoding: "base64" }).send())).value;
     chunk.forEach((m, j) => {
       const info = obj(obj(obj(mintAccounts[j]?.data)?.parsed)?.info);
-      const f: MintFacts = { mintAuthority: undefined, freezeAuthority: undefined, name: null, symbol: null, names: [], symbols: [] };
+      const f: MintFacts = { mintAuthority: undefined, freezeAuthority: undefined, name: null, symbol: null, names: [], symbols: [], extensions: [] };
       if (info) {
         const pick = (v: unknown) => (v === null ? null : typeof v === "string" ? v : undefined);
         f.mintAuthority = pick(info.mintAuthority);
@@ -130,6 +132,8 @@ async function readMintFacts(rpc: SolanaRpc, mints: string[]): Promise<Map<strin
         // Token-2022 can carry its own name and symbol
         for (const ext of Array.isArray(info.extensions) ? info.extensions : []) {
           const e = obj(ext);
+          // An extension the node names in a shape we can't read still counts, as one we can't check.
+          f.extensions.push(typeof e?.extension === "string" ? e.extension : "unreadable");
           const st = e?.extension === "tokenMetadata" ? obj(e.state) : null;
           if (st) {
             f.name = clean(typeof st.name === "string" ? st.name : null);
@@ -151,6 +155,20 @@ async function readMintFacts(rpc: SolanaRpc, mints: string[]): Promise<Map<strin
     });
   }
   return facts;
+}
+
+/**
+ * CoinGecko's coin listing for exactly this Solana mint. Only asked when the token info links a coin, so
+ * junk tokens cost no extra call; the token info's coin id itself never establishes the match.
+ */
+async function listingView(cg: CoinGecko, mint: string, linked: boolean, now: number): Promise<ListingView> {
+  if (!linked) return { state: "none" };
+  const r = await cg.solanaListing(mint);
+  if (!r.ok) return r.error.kind === "http" && r.error.status === 404 ? { state: "none" } : { state: "error" };
+  const read = Date.parse(r.data.source.fetchedAt);
+  if (!Number.isFinite(read) || Math.abs(now - read) > LISTING_MAX_AGE_MS) return { state: "stale" };
+  // Exact, case-sensitive: base58 addresses differ by case.
+  return r.data.value.solanaAddress === mint ? { state: "match", coinId: r.data.value.coinId } : { state: "mismatch" };
 }
 
 async function coingeckoView(cg: CoinGecko, mint: string): Promise<{ view: CoinGeckoView; name?: string; symbol?: string; mintAuthority?: string | null; freezeAuthority?: string | null }> {
@@ -218,11 +236,13 @@ export async function checkWallet(addr: string, opts: CheckWalletOptions): Promi
     const isUsdc = h.mint === USDC_MINT[network];
     let view: CoinGeckoView = { state: "no-data", why: "not-covered" };
     let cgFacts: Awaited<ReturnType<typeof coingeckoView>> | null = null;
+    let listing: ListingView | undefined;
     let skipped = false;
     if (!isUsdc && network === "mainnet") {
       if (lookups++ < MAX_COINGECKO_LOOKUPS && Date.now() < lookupsEnd) {
         cgFacts = await coingeckoView(cg, h.mint);
         view = cgFacts.view;
+        if (view.state === "data") listing = await listingView(cg, h.mint, view.coinId !== null, now());
       } else {
         skipped = true;
         view = { state: "no-data", why: "error" };
@@ -246,6 +266,8 @@ export async function checkWallet(addr: string, opts: CheckWalletOptions): Promi
       mintAuthority: f?.mintAuthority,
       freezeAuthority: f?.freezeAuthority,
       coingecko: view,
+      listing,
+      extensions: f?.extensions,
     });
     const reasons = [...v.reasons];
     if (skipped) reasons.push("Too many tokens to check them all, so this one was skipped");
