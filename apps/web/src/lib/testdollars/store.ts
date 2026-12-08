@@ -10,14 +10,15 @@ export type Claim = { outcome: string; grantId: string | null };
 export type Store = {
   walletOf(userId: string): Promise<string | null>;
   /** `request` is this request's own random id; only it can release the reservation later. */
-  claimSignup(userId: string, wallet: string, amount: bigint, signature: string, request?: string): Promise<Claim>;
+  /** `lastValid` is the last block height the signed blockhash is valid at; left out, the sweep never gives it back. */
+  claimSignup(userId: string, wallet: string, amount: bigint, signature: string, request?: string, lastValid?: number): Promise<Claim>;
   payAmount(invoiceId: string, cap: bigint): Promise<{ outcome: string; amount: bigint | null }>;
-  claimPay(invoiceId: string, wallet: string, amount: bigint, signature: string, cap: bigint, globalCap: bigint, request?: string): Promise<Claim>;
+  claimPay(invoiceId: string, wallet: string, amount: bigint, signature: string, cap: bigint, globalCap: bigint, request?: string, lastValid?: number): Promise<Claim>;
   confirm(grantId: string): Promise<void>;
   /** Gives back the reservation made by this request (its random id), if still unconfirmed. */
   release(request: string): Promise<void>;
-  /** Reservations still unconfirmed 5 minutes to 24 hours after they were made, oldest first, at most 100. */
-  staleGrants(): Promise<{ grantId: string; requestId: string; signature: string }[]>;
+  /** Reservations still unconfirmed 5 minutes after they were made, oldest first, at most 20. */
+  staleGrants(): Promise<{ grantId: string; requestId: string; signature: string; lastValid: number }[]>;
 };
 
 /** One database function call. Throws on any database error. */
@@ -40,23 +41,25 @@ export function storeOver(rpc: Rpc): Store {
       const v = await rpc("test_dollar_wallet", { p_user_id: userId });
       return typeof v === "string" ? v : null;
     },
-    claimSignup: (userId, wallet, amount, signature, request = crypto.randomUUID()) =>
-      claim("claim_signup_grant", { p_user_id: userId, p_wallet: wallet, p_amount: amount.toString(), p_signature: signature, p_request: request }),
+    claimSignup: (userId, wallet, amount, signature, request = crypto.randomUUID(), lastValid = Number.MAX_SAFE_INTEGER) =>
+      claim("claim_signup_grant", {
+        p_user_id: userId, p_wallet: wallet, p_amount: amount.toString(), p_signature: signature, p_request: request, p_last_valid: lastValid,
+      }),
     async payAmount(invoiceId, cap) {
       const r = await first("pay_grant_amount", { p_invoice_id: invoiceId, p_cap: cap.toString() });
       // An exact integer, at most the cap (1000 dollars), so it fits a JSON number or string.
       return { outcome: r.outcome as string, amount: r.amount == null ? null : BigInt(r.amount as string | number) };
     },
-    claimPay: (invoiceId, wallet, amount, signature, cap, globalCap, request = crypto.randomUUID()) =>
+    claimPay: (invoiceId, wallet, amount, signature, cap, globalCap, request = crypto.randomUUID(), lastValid = Number.MAX_SAFE_INTEGER) =>
       claim("claim_pay_grant", {
         p_invoice_id: invoiceId, p_wallet: wallet, p_amount: amount.toString(), p_signature: signature,
-        p_cap: cap.toString(), p_global_cap: globalCap.toString(), p_request: request,
+        p_cap: cap.toString(), p_global_cap: globalCap.toString(), p_request: request, p_last_valid: lastValid,
       }),
     async confirm(grantId) { await rpc("confirm_grant", { p_id: grantId }); },
     async release(request) { await rpc("release_grant", { p_request: request }); },
     async staleGrants() {
       return rows(await rpc("stale_grants", {})).map((r) => ({
-        grantId: String(r.grant_id), requestId: String(r.request_id), signature: String(r.signature),
+        grantId: String(r.grant_id), requestId: String(r.request_id), signature: String(r.signature), lastValid: Number(r.last_valid_height),
       }));
     },
   };

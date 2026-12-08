@@ -74,6 +74,8 @@ export class Rig {
   readonly svm = new LiteSVM().withDefaultPrograms();
   readonly authority = Keypair.generate();
   genesis = DEVNET_GENESIS_HASH;
+  /** block height, as the rig's chain reports it */
+  height = 1;
   /** every call to sendAndConfirm, successful or not */
   sends = 0;
   /** make the next send fail this way */
@@ -99,7 +101,14 @@ export class Rig {
 
   chain: Chain = {
     genesisHash: async () => this.genesis,
-    latestBlockhash: async () => ({ blockhash: this.svm.latestBlockhash(), lastValidBlockHeight: Number.MAX_SAFE_INTEGER }),
+    // LiteSVM accepts only its latest blockhash, so asking for a new one expires every earlier one:
+    // the height moves past the earlier blockhash's last valid height.
+    latestBlockhash: async () => {
+      const lastValidBlockHeight = this.height + 150;
+      this.height += 151;
+      return { blockhash: this.svm.latestBlockhash(), lastValidBlockHeight };
+    },
+    blockHeight: async () => this.height,
     // what the SVM's own history says of each signature
     outcomes: async (signatures: string[]) =>
       signatures.map((sig) => {

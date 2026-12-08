@@ -33,6 +33,8 @@ export type Chain = {
   /** Submits and waits until confirmed. Throws NotSentError only if it certainly minted nothing.
    *  `lastValidBlockHeight` is the one that came with the blockhash the transaction was signed with. */
   sendAndConfirm(tx: Transaction, lastValidBlockHeight: number): Promise<void>;
+  /** The network's current block height (confirmed). */
+  blockHeight(): Promise<number>;
   /** What the network's history says of each signature: landed, failed (ran, changed nothing), none (no trace) or unknown. */
   outcomes(signatures: string[]): Promise<Outcome[]>;
 };
@@ -56,6 +58,7 @@ export function rpcChain(rpcUrl: string): Chain {
   return {
     genesisHash: () => connection.getGenesisHash(),
     latestBlockhash: () => connection.getLatestBlockhash("confirmed"),
+    blockHeight: () => connection.getBlockHeight("confirmed"),
     async outcomes(signatures) {
       if (signatures.length === 0) return [];
       const v = (await connection.getSignatureStatuses(signatures, { searchTransactionHistory: true })).value;

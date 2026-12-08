@@ -132,7 +132,7 @@ describe("database rules", () => {
     const user = await addUser(db, newWallet());
     const insert = (kind: string, userKey: string | null, invoice: string | null, amount: number, sig: string) =>
       db.query(
-        "insert into public.test_dollar_grants (kind, user_id, user_key, invoice_id, wallet, amount, signature, request_id) values ($1, $2, $2, $3, $4, $5, $6, gen_random_uuid())",
+        "insert into public.test_dollar_grants (kind, user_id, user_key, invoice_id, wallet, amount, signature, request_id, last_valid_height) values ($1, $2, $2, $3, $4, $5, $6, gen_random_uuid(), 1)",
         [kind, userKey, invoice, newWallet(), amount, sig.repeat(70).slice(0, 70)],
       );
     await insert("signup", user, null, 50_000_000, "a");
@@ -426,5 +426,18 @@ describe("the sweep settles old reservations from the chain", () => {
     expect((await grantSignup(unclear, user)).ok).toBe(false);
     const { rows } = await db.query("select 1 from public.test_dollar_grants where status = 'claimed'");
     expect(rows).toHaveLength(1);
+  });
+});
+
+describe("pay-page grants a day, by count", () => {
+  it("stops at 500 grants a day however small they are", async () => {
+    const inv = await addInvoice(db, { total: "0.000001" });
+    await db.query(
+      `insert into public.test_dollar_grants (kind, invoice_id, wallet, amount, signature, request_id, last_valid_height)
+       select 'pay', gen_random_uuid(), 'w' || lpad(i::text, 40, '0'), 1, 's' || lpad(i::text, 70, '0'), gen_random_uuid(), 1
+       from generate_series(1, 500) i`,
+    );
+    const r = await grantForInvoice(rig.deps(), inv, newWallet());
+    expect(r).toMatchObject({ ok: false, message: MESSAGES.globalCap });
   });
 });

@@ -60,18 +60,20 @@ async function onDevnet(chain: Chain): Promise<boolean> {
 
 /**
  * Settles reservations left unconfirmed for over 5 minutes (a confirm or release that never reached the
- * database), by what the network's history says of their signatures: landed is confirmed; failed or no
- * trace is given back, since a blockhash expires within about two minutes, so a transaction with no trace
- * after five can never land. Anything unclear stays reserved. Best effort: it never fails a request.
+ * database), from the network itself: a signature that landed is confirmed; one that ran and failed, or that
+ * has no trace once the chain is past the last block height its blockhash was valid for, is given back,
+ * since it can never land. Everything else stays reserved, however long, so a stalled or lagging network
+ * cannot cause a second mint. Best effort: it never fails a request.
  */
 async function sweep(deps: Deps): Promise<void> {
   try {
     const stale = await deps.store.staleGrants();
     if (stale.length === 0) return;
+    const height = await deps.chain.blockHeight();
     const seen = await deps.chain.outcomes(stale.map((g) => g.signature));
     for (const [i, g] of stale.entries()) {
       if (seen[i] === "landed") await deps.store.confirm(g.grantId);
-      else if (seen[i] === "failed" || seen[i] === "none") await deps.store.release(g.requestId);
+      else if (seen[i] === "failed" || (seen[i] === "none" && height > g.lastValid)) await deps.store.release(g.requestId);
     }
   } catch (e) {
     logFailure("could not settle old reservations", e);
@@ -82,7 +84,7 @@ async function mint(
   deps: Deps,
   owner: PublicKey,
   amount: bigint,
-  reserve: (signature: string, request: string) => Promise<Claim>,
+  reserve: (signature: string, request: string, lastValid: number) => Promise<Claim>,
   refusals: Record<string, string>,
 ): Promise<GrantResult> {
   let built: ReturnType<typeof buildMintTransaction>;
@@ -110,7 +112,7 @@ async function mint(
     return refuse(503, MESSAGES.busy);
   }
   try {
-    claim = await reserve(built.signature, request);
+    claim = await reserve(built.signature, request, lastValidBlockHeight);
   } catch (e) {
     // The reservation may have been written before the answer was lost; nothing was sent, so give it back.
     logFailure("could not reserve the grant", e);
@@ -152,7 +154,7 @@ export async function grantSignup(deps: Deps, userId: string): Promise<GrantResu
   if (!address) return refuse(409, MESSAGES.noWallet);
   const owner = canonicalWallet(address);
   if (!owner) return refuse(409, MESSAGES.badWallet);
-  return mint(deps, owner, SIGNUP_GRANT, (sig, request) => deps.store.claimSignup(userId, address, SIGNUP_GRANT, sig, request), {
+  return mint(deps, owner, SIGNUP_GRANT, (sig, request, lastValid) => deps.store.claimSignup(userId, address, SIGNUP_GRANT, sig, request, lastValid), {
     already_granted: MESSAGES.alreadySignup,
     no_wallet: MESSAGES.noWallet,
     wallet_changed: MESSAGES.walletChanged,
@@ -189,5 +191,5 @@ export async function grantForInvoice(deps: Deps, invoiceId: unknown, wallet: un
   if (quote.outcome !== "ok" || amount === null || amount <= BigInt(0) || amount > MAX_PAY_GRANT) {
     return refuse(409, refusals[quote.outcome] ?? MESSAGES.busy);
   }
-  return mint(deps, owner, amount, (sig, request) => deps.store.claimPay(id, address, amount, sig, MAX_PAY_GRANT, GLOBAL_DAILY_CAP, request), refusals);
+  return mint(deps, owner, amount, (sig, request, lastValid) => deps.store.claimPay(id, address, amount, sig, MAX_PAY_GRANT, GLOBAL_DAILY_CAP, request, lastValid), refusals);
 }

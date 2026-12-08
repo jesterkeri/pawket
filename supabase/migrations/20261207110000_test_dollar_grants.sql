@@ -21,6 +21,8 @@ create table public.test_dollar_grants (
   signature text not null check (char_length(signature) between 64 and 100),
   -- a random id per request: only the request that made a reservation can give it back
   request_id uuid not null,
+  -- the last block height the signed blockhash is valid at: past it, a transaction with no trace can never land
+  last_valid_height bigint not null,
   status text not null default 'claimed' check (status in ('claimed', 'confirmed')),
   created_at timestamptz not null default now(),
   check (kind <> 'signup' or (user_key is not null and invoice_id is null and amount = 50000000)),
@@ -74,7 +76,8 @@ language sql stable security definer set search_path = '' as $$
 $$;
 
 -- Reserve the one sign-up grant. outcome: ok | no_wallet | wallet_changed | no_email | already_granted | bad_amount | released
-create function public.claim_signup_grant(p_user_id uuid, p_wallet text, p_amount bigint, p_signature text, p_request uuid)
+create function public.claim_signup_grant(p_user_id uuid, p_wallet text, p_amount bigint, p_signature text, p_request uuid,
+  p_last_valid bigint default 9007199254740991)
 returns table (outcome text, grant_id uuid)
 language plpgsql security definer set search_path = '' as $$
 declare v_id uuid; v_email text;
@@ -95,8 +98,8 @@ begin
   -- once per email needs an email: an account without one (an anonymous sign-in) gets nothing
   if v_email is null then return query select 'no_email'::text, null::uuid; return; end if;
   -- once per account, per wallet and per email: any of the three unique indexes says no
-  insert into public.test_dollar_grants (kind, user_id, user_key, email_key, wallet, amount, signature, request_id)
-  values ('signup', p_user_id, p_user_id, v_email, p_wallet, p_amount, p_signature, p_request)
+  insert into public.test_dollar_grants (kind, user_id, user_key, email_key, wallet, amount, signature, request_id, last_valid_height)
+  values ('signup', p_user_id, p_user_id, v_email, p_wallet, p_amount, p_signature, p_request, p_last_valid)
   on conflict do nothing
   returning id into v_id;
   if v_id is null then return query select 'already_granted'::text, null::uuid; return; end if;
@@ -123,7 +126,8 @@ end $$;
 -- outcome: ok | invoice_not_open | invoice_not_dollars | invoice_amount_invalid | over_cap |
 --          invoice_changed | already_granted | wallet_limit | global_cap | released
 create function public.claim_pay_grant(
-  p_invoice_id uuid, p_wallet text, p_amount bigint, p_signature text, p_cap bigint, p_global_cap bigint, p_request uuid)
+  p_invoice_id uuid, p_wallet text, p_amount bigint, p_signature text, p_cap bigint, p_global_cap bigint, p_request uuid,
+  p_last_valid bigint default 9007199254740991)
 returns table (outcome text, grant_id uuid)
 language plpgsql security definer set search_path = '' as $$
 declare v_out text; v_amt bigint; v_id uuid; v_used numeric;
@@ -148,8 +152,12 @@ begin
   select coalesce(sum(amount), 0) into v_used from public.test_dollar_grants
     where kind = 'pay' and created_at > now() - interval '24 hours';
   if v_used + p_amount > p_global_cap then return query select 'global_cap'::text, null::uuid; return; end if;
-  insert into public.test_dollar_grants (kind, invoice_id, wallet, amount, signature, request_id)
-  values ('pay', p_invoice_id, p_wallet, p_amount, p_signature, p_request)
+  -- and at most 500 pay-page grants a day, however small: each new wallet costs the authority account rent
+  if (select count(*) from public.test_dollar_grants where kind = 'pay' and created_at > now() - interval '24 hours') >= 500 then
+    return query select 'global_cap'::text, null::uuid; return;
+  end if;
+  insert into public.test_dollar_grants (kind, invoice_id, wallet, amount, signature, request_id, last_valid_height)
+  values ('pay', p_invoice_id, p_wallet, p_amount, p_signature, p_request, p_last_valid)
   returning id into v_id;
   return query select 'ok'::text, v_id;
 end $$;
@@ -175,22 +183,21 @@ begin
 end $$;
 
 -- Reservations still unconfirmed 5 minutes after they were made: their confirm or release never
--- reached the database. The server settles each from the network's history of its signature. Only up
--- to a day back, while that history is surely kept; older ones stay reserved.
+-- reached the database. The server settles each from the network (see sweep in grant.ts).
 create function public.stale_grants()
-returns table (grant_id uuid, request_id uuid, signature text)
+returns table (grant_id uuid, request_id uuid, signature text, last_valid_height bigint)
 language sql stable security definer set search_path = '' as $$
-  select g.id, g.request_id, g.signature from public.test_dollar_grants g
-  where g.status = 'claimed' and g.created_at < now() - interval '5 minutes' and g.created_at > now() - interval '24 hours'
-  order by g.created_at limit 100
+  select g.id, g.request_id, g.signature, g.last_valid_height from public.test_dollar_grants g
+  where g.status = 'claimed' and g.created_at < now() - interval '5 minutes'
+  order by g.created_at limit 20
 $$;
 
 do $$
 declare f text;
 begin
   foreach f in array array[
-    'test_dollar_wallet(uuid)', 'claim_signup_grant(uuid,text,bigint,text,uuid)', 'pay_grant_amount(uuid,bigint)',
-    'claim_pay_grant(uuid,text,bigint,text,bigint,bigint,uuid)', 'confirm_grant(uuid)', 'release_grant(uuid)', 'stale_grants()']
+    'test_dollar_wallet(uuid)', 'claim_signup_grant(uuid,text,bigint,text,uuid,bigint)', 'pay_grant_amount(uuid,bigint)',
+    'claim_pay_grant(uuid,text,bigint,text,bigint,bigint,uuid,bigint)', 'confirm_grant(uuid)', 'release_grant(uuid)', 'stale_grants()']
   loop
     execute format('revoke all on function public.%s from public, anon, authenticated', f);
     execute format('grant execute on function public.%s to service_role', f);
