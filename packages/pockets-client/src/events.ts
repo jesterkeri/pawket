@@ -32,6 +32,8 @@ export type PocketsEvent =
 /** Whether `k` is the key `want`, by its 32 bytes: a key resolved from RPC JSON can be missing, and an object whose
  *  `equals` always says yes is not a key. Never throws. */
 const sameKey = (k: unknown, want: PublicKey): boolean => {
+  // the common case of a missing or wrong-shaped key answered without a throw, which costs microseconds each
+  if (typeof k !== "object" || k === null || typeof (k as PublicKey).toBytes !== "function") return false;
   try {
     const b: unknown = (k as PublicKey).toBytes();
     const w = want.toBytes();

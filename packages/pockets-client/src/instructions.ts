@@ -31,6 +31,8 @@ function key(k: unknown): PublicKey {
   if (!isBytes(bytes) || bytes.length !== 32) throw new Error("expected a PublicKey");
   return new PublicKey(Uint8Array.from(bytes));
 }
+/** The longest list any builder takes (goal ids, MAX_GOALS); shares, order and an invoice id are shorter. */
+const MAX_LIST = 16;
 /** Fields that hold keys ("to" is a pocket number in moveBetween, so numbers are left as they are). */
 const KEY_FIELDS = ["payer", "owner", "profileOwner", "payerToken", "rentPayer", "to", "programId"];
 /** The arguments with each key read once: an object whose toBytes answers differently on each call must not give an
@@ -39,6 +41,15 @@ function once<T extends object>(a: T): T {
   if (typeof a !== "object" || a === null) throw new Error("expected an arguments object");
   const out = { ...a } as Record<string, unknown>;
   for (const f of KEY_FIELDS) if (out[f] !== undefined && typeof out[f] !== "number") out[f] = key(out[f]);
+  // Lists too (a Proxy passes Array.isArray): copied once by index, so each element and the length are read once.
+  // Every list a builder takes has at most 16 entries, so a longer one is refused before it is copied.
+  for (const f of ["shares", "order", "goalIds", "id"]) {
+    const v = out[f];
+    if (!Array.isArray(v)) continue;
+    const n = v.length;
+    if (!Number.isInteger(n) || n > MAX_LIST) throw new Error(`${f} has too many entries`);
+    out[f] = Array.from({ length: n }, (_, i) => v[i]);
+  }
   return out as T;
 }
 const m = (pubkey: PublicKey, isSigner: boolean, isWritable: boolean): Meta => ({ pubkey: key(pubkey), isSigner, isWritable });
@@ -154,10 +165,12 @@ function ownerInvoice(name: string, args: Writer, owner: PublicKey, id: Uint8Arr
 }
 
 export function setInvoiceAmount(a: Common & { owner: PublicKey; id: Uint8Array; amount: bigint }): TransactionInstruction {
+  a = once(a);
   return ownerInvoice("set_invoice_amount", new Writer().u64(a.amount), a.owner, a.id, a.programId === undefined ? PROGRAM_ID : a.programId);
 }
 
 export function cancelInvoice(a: Common & { owner: PublicKey; id: Uint8Array }): TransactionInstruction {
+  a = once(a);
   return ownerInvoice("cancel_invoice", new Writer(), a.owner, a.id, a.programId === undefined ? PROGRAM_ID : a.programId);
 }
 
