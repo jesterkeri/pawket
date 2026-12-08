@@ -154,6 +154,15 @@ importers:
         specifier: ^2.1.9
         version: 2.1.9(@types/node@22.20.7)(lightningcss@1.33.0)
 
+  packages/tax:
+    devDependencies:
+      typescript:
+        specifier: ~5.6.3
+        version: 5.6.3
+      vitest:
+        specifier: ^2.1.9
+        version: 2.1.9(@types/node@22.20.7)(lightningcss@1.33.0)
+
 packages:
 
   '@alloc/quick-lru@5.3.0':
