@@ -22,4 +22,6 @@ export const MESSAGES = {
   alreadyInvoice: "Test dollars were already sent for this invoice.",
   walletLimit: "This wallet already got test dollars today. Try again tomorrow.",
   globalCap: "We've sent out all the test dollars for today. Try again tomorrow.",
+  // today's limit is held by sends not confirmed yet: some may be given back
+  capPending: "Test dollars are busy right now. Try again in a few minutes.",
 } as const;

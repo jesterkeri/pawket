@@ -182,6 +182,7 @@ export async function grantForInvoice(deps: Deps, invoiceId: unknown, wallet: un
     pending: MESSAGES.pending,
     wallet_limit: MESSAGES.walletLimit,
     global_cap: MESSAGES.globalCap,
+    cap_pending: MESSAGES.capPending,
   };
   let quote: { outcome: string; amount: bigint | null };
   try {

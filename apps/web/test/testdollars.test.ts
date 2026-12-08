@@ -432,9 +432,10 @@ describe("the sweep settles old reservations from the chain", () => {
 describe("pay-page grants a day, by count", () => {
   it("stops at 500 grants a day however small they are", async () => {
     const inv = await addInvoice(db, { total: "0.000001" });
+    // setup change (test dollars r18 fix): the 500 are sent (confirmed) grants; unconfirmed ones now answer cap_pending
     await db.query(
-      `insert into public.test_dollar_grants (kind, invoice_id, wallet, amount, signature, request_id, last_valid_height)
-       select 'pay', gen_random_uuid(), 'w' || lpad(i::text, 40, '0'), 1, 's' || lpad(i::text, 70, '0'), gen_random_uuid(), 1
+      `insert into public.test_dollar_grants (kind, invoice_id, wallet, amount, signature, request_id, last_valid_height, status)
+       select 'pay', gen_random_uuid(), 'w' || lpad(i::text, 40, '0'), 1, 's' || lpad(i::text, 70, '0'), gen_random_uuid(), 1, 'confirmed'
        from generate_series(1, 500) i`,
     );
     const r = await grantForInvoice(rig.deps(), inv, newWallet());

@@ -148,13 +148,13 @@ end $$;
 
 -- Reserve a pay-page grant. The amount is recomputed here and must equal p_amount.
 -- outcome: ok | invoice_not_open | invoice_not_dollars | invoice_amount_invalid | over_cap |
---          invoice_changed | already_granted | pending | wallet_limit | global_cap | released
+--          invoice_changed | already_granted | pending | wallet_limit | global_cap | cap_pending | released
 create function public.claim_pay_grant(
   p_invoice_id uuid, p_wallet text, p_amount bigint, p_signature text, p_cap bigint, p_global_cap bigint, p_request uuid,
   p_last_valid bigint default 9007199254740991)
 returns table (outcome text, grant_id uuid)
 language plpgsql security definer set search_path = '' as $$
-declare v_out text; v_amt bigint; v_id uuid; v_used numeric;
+declare v_out text; v_amt bigint; v_id uuid; v_used numeric; v_sent numeric; v_used_n bigint; v_sent_n bigint;
 begin
   -- one at a time per wallet and overall, so the day limits cannot be raced
   perform pg_advisory_xact_lock(hashtext('test-dollars-global'));
@@ -172,17 +172,23 @@ begin
   if exists (select 1 from public.test_dollar_grants where kind = 'pay' and invoice_id = p_invoice_id) then
     return query select 'pending'::text, null::uuid; return;
   end if;
+  -- Unconfirmed reservations count toward every limit (they may still land), but only confirmed grants are
+  -- reported as sent: a limit reached by reservations alone answers pending (this wallet) or cap_pending (overall).
   if exists (select 1 from public.test_dollar_grants
-             where kind = 'pay' and wallet = p_wallet and created_at > now() - interval '24 hours') then
+             where kind = 'pay' and wallet = p_wallet and created_at > now() - interval '24 hours' and status = 'confirmed') then
     return query select 'wallet_limit'::text, null::uuid; return;
   end if;
-  select coalesce(sum(amount), 0) into v_used from public.test_dollar_grants
-    where kind = 'pay' and created_at > now() - interval '24 hours';
-  if v_used + p_amount > p_global_cap then return query select 'global_cap'::text, null::uuid; return; end if;
-  -- and at most 500 pay-page grants a day, however small: each new wallet costs the authority account rent
-  if (select count(*) from public.test_dollar_grants where kind = 'pay' and created_at > now() - interval '24 hours') >= 500 then
-    return query select 'global_cap'::text, null::uuid; return;
+  if exists (select 1 from public.test_dollar_grants
+             where kind = 'pay' and wallet = p_wallet and created_at > now() - interval '24 hours') then
+    return query select 'pending'::text, null::uuid; return;
   end if;
+  -- and at most 500 pay-page grants a day, however small: each new wallet costs the authority account rent
+  select coalesce(sum(amount) filter (where status = 'confirmed'), 0), coalesce(sum(amount), 0),
+         count(*) filter (where status = 'confirmed'), count(*)
+    into v_sent, v_used, v_sent_n, v_used_n
+    from public.test_dollar_grants where kind = 'pay' and created_at > now() - interval '24 hours';
+  if v_sent + p_amount > p_global_cap or v_sent_n >= 500 then return query select 'global_cap'::text, null::uuid; return; end if;
+  if v_used + p_amount > p_global_cap or v_used_n >= 500 then return query select 'cap_pending'::text, null::uuid; return; end if;
   insert into public.test_dollar_grants (kind, invoice_id, wallet, amount, signature, request_id, last_valid_height)
   values ('pay', p_invoice_id, p_wallet, p_amount, p_signature, p_request, p_last_valid)
   returning id into v_id;
