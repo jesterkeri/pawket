@@ -16,9 +16,12 @@ the app. SHA-256 and base58 come from `@noble/hashes` and `bs58`, the versions w
   `payInvoice` and `deposit` take `goalIds` (every goal the profile has, increasing) and pass them as
   writable remaining accounts. `createGoal` takes the profile's current `nextGoalId` as its `goalId`.
 - Account decoders: `decodeProfile`, `decodeGoal`, `decodeInvoice` (wrong discriminator or short data throws).
-- Events: `decodeEventData`, `eventFromInstruction`, `eventsFromInnerInstructions` read `emit_cpi!` events
-  from a successful transaction's inner instructions. They accept only this program's self-CPI whose only
-  account is the event authority.
+- Events: `eventFromInstruction` and `eventsFromInnerInstructions` read `emit_cpi!` events from a successful
+  transaction's inner instructions, and accept only this program's self-CPI whose only account is the event
+  authority. `decodeEventData` decodes event bytes alone, so it cannot check where they came from: use it only
+  on data those two have already accepted.
+- `deposit` with `useSplit: false` throws unless the payer is the profile owner (the program splits anyone
+  else's deposit anyway).
 - `previewSplit(amount, shares, rooms)`, `fillGoals`, `validSplit`: pure mirrors of `allocate.rs` for the UI.
   The program stays authoritative.
 
@@ -30,4 +33,5 @@ The tests run the real program in LiteSVM (the `litesvm` npm package). Build it 
     pnpm -C packages/pockets-client test
     pnpm -C packages/pockets-client typecheck
 
-Expected values in the tests are worked out by hand, not read back from the program.
+Expected values in the tests are worked out by hand, except the differential tests (adversary-r3, -r9), which
+compare the client's preview against the program's own PaymentSplit events on random inputs.

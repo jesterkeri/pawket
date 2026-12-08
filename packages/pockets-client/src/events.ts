@@ -112,15 +112,15 @@ export interface CompiledInner {
   instructions: { programIdIndex: number; accounts: number[]; data: string | Uint8Array }[];
 }
 
+/** The largest a Solana transaction can be. */
+const MAX_TX_BYTES = 1232;
+
 /**
  * All of this program's events in a transaction's inner instructions, in order. `accountKeys` is the
  * full list of the transaction's accounts, loaded addresses included (`message.getAccountKeys({
  * accountKeysFromLookups: meta.loadedAddresses }).keySegments().flat()`). `data` may be base58 (RPC
  * JSON) or bytes. Call only for successful transactions.
  */
-/** The largest a Solana transaction can be. */
-const MAX_TX_BYTES = 1232;
-
 export function eventsFromInnerInstructions(inner: readonly CompiledInner[], accountKeys: readonly PublicKey[], programId = PROGRAM_ID): PocketsEvent[] {
   const out: PocketsEvent[] = [];
   const authority = eventAuthorityPda(programId)[0];

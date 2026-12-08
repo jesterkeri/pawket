@@ -175,7 +175,8 @@ export function payInvoice(a: PayArgs & { id: Uint8Array }): TransactionInstruct
  */
 export function deposit(a: PayArgs & { useSplit: boolean }): TransactionInstruction {
   const programId = a.programId ?? PROGRAM_ID;
-  if (a.useSplit === false && !(a.payer instanceof PublicKey && a.payer.equals(a.profileOwner))) {
+  // Compared as bytes (through key), so a PublicKey from any copy of web3.js counts, as in every other builder.
+  if (a.useSplit === false && !key(a.payer).equals(key(a.profileOwner))) {
     throw new Error("useSplit: false needs the profile owner as payer; the program splits anyone else's deposit");
   }
   const profile = profilePda(a.profileOwner, programId)[0];
