@@ -70,6 +70,8 @@ impl T {
                 vault: self.vault,
                 token_program: spl_token::ID,
                 system_program: system_program::ID,
+                event_authority: event_authority(),
+                program: pockets::ID,
             }
             .to_account_metas(None),
         );
@@ -156,7 +158,7 @@ impl T {
 
     fn create_goal(&mut self, target: u64, unlock_at: i64) -> R {
         let goal = self.goal_key(self.profile().next_goal_id);
-        let metas = acc::CreateGoal { payer: self.sponsor.pubkey(), owner: self.owner.pubkey(), profile: self.profile, goal, system_program: system_program::ID }.to_account_metas(None);
+        let metas = acc::CreateGoal { payer: self.sponsor.pubkey(), owner: self.owner.pubkey(), profile: self.profile, goal, system_program: system_program::ID, event_authority: event_authority(), program: pockets::ID }.to_account_metas(None);
         self.owner_ix(ix::CreateGoal { target, unlock_at }.data(), metas)
     }
 

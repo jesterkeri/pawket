@@ -66,7 +66,7 @@ impl T {
         let i = Instruction::new_with_bytes(
             pockets::ID,
             &ix::InitProfile { shares_bps: SHARES, order: ORDER }.data(),
-            acc::InitProfile { payer: t.sponsor.pubkey(), owner, profile, mint, vault, token_program: spl_token::ID, system_program: system_program::ID }.to_account_metas(None),
+            acc::InitProfile { payer: t.sponsor.pubkey(), owner, profile, mint, vault, token_program: spl_token::ID, system_program: system_program::ID, event_authority: event_authority(), program: pockets::ID }.to_account_metas(None),
         );
         t.via_wallet(i, &[]).expect("init_profile through the wallet");
         t
@@ -153,7 +153,7 @@ impl T {
 
     fn create_goal(&mut self, target: u64, unlock_at: i64) -> Pubkey {
         let goal = self.goal_key(self.profile().next_goal_id);
-        let metas = acc::CreateGoal { payer: self.sponsor.pubkey(), owner: self.owner, profile: self.profile, goal, system_program: system_program::ID }.to_account_metas(None);
+        let metas = acc::CreateGoal { payer: self.sponsor.pubkey(), owner: self.owner, profile: self.profile, goal, system_program: system_program::ID, event_authority: event_authority(), program: pockets::ID }.to_account_metas(None);
         let i = Instruction::new_with_bytes(pockets::ID, &ix::CreateGoal { target, unlock_at }.data(), metas);
         self.via_wallet(i, &[]).expect("create_goal");
         goal

@@ -51,6 +51,7 @@ pub mod pockets {
         p.goal_count = 0;
         p.bump = ctx.bumps.profile;
         p.vault_bump = ctx.bumps.vault;
+        emit_cpi!(ProfileCreated { profile: p.key(), owner: p.owner, mint: p.mint, shares_bps, order });
         Ok(())
     }
 
@@ -68,6 +69,7 @@ pub mod pockets {
         let p = &mut ctx.accounts.profile;
         p.targets[BILLS] = bills;
         p.targets[BUFFER] = buffer;
+        emit_cpi!(TargetsChanged { profile: p.key(), bills, buffer });
         Ok(())
     }
 
@@ -185,6 +187,7 @@ pub mod pockets {
         g.bump = ctx.bumps.goal;
         p.next_goal_id = p.next_goal_id.checked_add(1).ok_or(PocketsError::Overflow)?;
         p.goal_count += 1;
+        emit_cpi!(GoalCreated { profile: p.key(), goal: g.id, target, unlock_at });
         Ok(())
     }
 
@@ -195,6 +198,7 @@ pub mod pockets {
         require!(!g.locked(now) || unlock_at >= g.unlock_at, PocketsError::LockShortened);
         g.target = target;
         g.unlock_at = unlock_at;
+        emit_cpi!(GoalUpdated { profile: g.profile, goal: g.id, target, unlock_at });
         Ok(())
     }
 
@@ -341,6 +345,7 @@ fn receive<'info>(a: &mut PayIn<'info>, goal_infos: &'info [AccountInfo<'info>],
 
 /* ------------------------------------------------------------------ accounts */
 
+#[event_cpi]
 #[derive(Accounts)]
 pub struct InitProfile<'info> {
     /// Pays rent and fees only (Pawket's sponsor, or the user).
@@ -438,6 +443,7 @@ pub struct Withdraw<'info> {
     pub token_program: Program<'info, Token>,
 }
 
+#[event_cpi]
 #[derive(Accounts)]
 pub struct CreateGoal<'info> {
     #[account(mut)]
@@ -566,6 +572,42 @@ pub struct GoalMoved {
 pub struct GoalClosed {
     pub profile: Pubkey,
     pub goal: u32,
+}
+
+/// A new profile: the Activity history shows it as "Pockets set up".
+#[event]
+pub struct ProfileCreated {
+    pub profile: Pubkey,
+    pub owner: Pubkey,
+    pub mint: Pubkey,
+    pub shares_bps: [u16; FUNDED],
+    pub order: [u8; FUNDED],
+}
+
+/// Bills and Buffer targets as set (u64::MAX: no target).
+#[event]
+pub struct TargetsChanged {
+    pub profile: Pubkey,
+    pub bills: u64,
+    pub buffer: u64,
+}
+
+#[event]
+pub struct GoalCreated {
+    pub profile: Pubkey,
+    pub goal: u32,
+    pub target: u64,
+    /// 0: flexible; otherwise locked until this time.
+    pub unlock_at: i64,
+}
+
+/// A goal's target and unlock time as they now stand.
+#[event]
+pub struct GoalUpdated {
+    pub profile: Pubkey,
+    pub goal: u32,
+    pub target: u64,
+    pub unlock_at: i64,
 }
 
 #[event]
