@@ -151,9 +151,9 @@ function checkQuoteShape(e: LedgerEntry, q: Quote, label: string, asOfUs: number
   const who = `Entry ${e.id}: the ${label}`;
   if (q === null || typeof q !== "object" || Array.isArray(q)) return `${who} is malformed.`;
   if (!nonEmpty(q.provider)) return `${who} has no provider.`;
-  if (q.quote !== currency) return `${who} must be quoted in ${currency}, got "${String(q.quote)}".`;
+  if (q.quote !== currency) return `${who} must be quoted in ${currency}, got "${shown(q.quote)}".`;
   if (!nonEmpty(q.base) || q.base !== assetBase) {
-    return `${who} is for the pair ${String(q.base)}/${String(q.quote)}, but ${e.asset} must be valued with a ${String(assetBase)}/${currency} rate.`;
+    return `${who} is for the pair ${shown(q.base)}/${shown(q.quote)}, but ${e.asset} must be valued with a ${String(assetBase)}/${currency} rate.`;
   }
   if (!nonEmpty(q.sourceUrl)) return `${who} has no sourceUrl.`;
   if (!validDate(q.date)) return `${who} date is not a valid YYYY-MM-DD date.`;
@@ -183,7 +183,7 @@ function baseFor(rules: R, asset: string): string | undefined {
 function checkStatutory(e: LedgerEntry, q: Quote, rules: R, asOfUs: number): string | null {
   const base = baseFor(rules, e.asset);
   if (base === undefined) {
-    return `Entry ${e.id}: ${String(e.asset)} cannot be valued yet. Only ${Object.keys(rules.valuation.assetBase).join(", ")} can be valued today.`;
+    return `Entry ${e.id}: ${shown(e.asset)} cannot be valued yet. Only ${Object.keys(rules.valuation.assetBase).join(", ")} can be valued today.`;
   }
   const bad = checkQuoteShape(e, q, "official naira rate", asOfUs, base, rules.timezoneOffset, rules.currency);
   if (bad) return bad;
@@ -232,6 +232,11 @@ function canonicalAmount(v: unknown): unknown {
   }
 }
 
+/** An input value inside a reason: text as is (the limits keep it short), anything else by its kind only, so a
+ *  huge list or object is never turned into text. */
+const shown = (v: unknown): string =>
+  typeof v === "string" ? v : typeof v === "number" || typeof v === "boolean" || v === null || v === undefined ? String(v) : Array.isArray(v) ? "a list" : `a ${typeof v}`;
+
 /** At most five names, then how many more: a reason stays short however many fields the input has. */
 const few = (names: string[]) => (names.length <= 5 ? names.join(", ") : `${names.slice(0, 5).join(", ")} and ${names.length - 5} more`);
 
@@ -256,14 +261,14 @@ function limitsReason(input: object): string | null {
       if (v.length > MAX_STRING_LEN) return `${path} is longer than ${MAX_STRING_LEN} characters.`;
       continue;
     }
+    // A list counts by its length, filled or not, every time it appears (a shared list is still that many values).
+    if (Array.isArray(v) && (values += v.length) > MAX_VALUES) return `The input holds more than ${MAX_VALUES} values, which is too large.`;
     if (typeof v !== "object" || v === null || seen.has(v)) continue;
     seen.add(v);
     if (depth > MAX_DEPTH) return `${path} is nested more deeply than the documented structure allows.`;
     if (!Array.isArray(v) && (Object.hasOwn(v, "toString") || Object.hasOwn(v, "valueOf"))) {
       return `${path} has a "toString" or "valueOf" field, which is not part of the documented structure.`;
     }
-    // A list's length, not its filled slots: a sparse list would still be walked index by index later.
-    if (Array.isArray(v) && v.length > MAX_VALUES) return `The input holds more than ${MAX_VALUES} values, which is too large.`;
     // An object's fields counted with an early stop, before they are listed: a huge one costs one partial read.
     if (!Array.isArray(v)) {
       let n = 0;
@@ -308,7 +313,8 @@ function shapeReasons(input: unknown): string[] {
   if (!Array.isArray(input.accounts)) reasons.push("accounts must be a list.");
   else {
     const ids = new Set<string>();
-    input.accounts.forEach((a: unknown, i: number) => {
+    // Array.from turns holes into undefined, so a sparse list is refused by name, not by the backstop.
+    Array.from(input.accounts as unknown[]).forEach((a: unknown, i: number) => {
       if (!isObject(a)) {
         reasons.push(`Account ${i + 1} must be an object.`);
         return;
@@ -320,12 +326,12 @@ function shapeReasons(input: unknown): string[] {
       // Reasons name accounts by label, so it must be text.
       if (typeof a.label !== "string" || a.label.trim() === "") reasons.push(`Account ${i + 1} has no label (a non-empty string).`);
       if (!Array.isArray(a.gaps)) reasons.push(`Account ${i + 1}: gaps must be a list (empty if there are none).`);
-      else if (!a.gaps.every(isObject)) reasons.push(`Account ${i + 1}: every gap must be an object with from and to.`);
+      else if (!Array.from(a.gaps as unknown[]).every(isObject)) reasons.push(`Account ${i + 1}: every gap must be an object with from and to.`);
     });
   }
   if (!Array.isArray(input.entries)) reasons.push("entries must be a list.");
   else
-    input.entries.forEach((e: unknown, i: number) => {
+    Array.from(input.entries as unknown[]).forEach((e: unknown, i: number) => {
       if (!isObject(e)) {
         reasons.push(`Entry ${i + 1} must be an object.`);
         return;
@@ -394,7 +400,7 @@ function estimateChecked(input: EstimateInput, rulesOverride?: R): EstimateResul
   const reasons: string[] = [];
   const asOfUs = us(input.asOf);
   if (Number.isNaN(asOfUs)) {
-    return refuse([`asOf is not a valid date with a Z or +HH:MM offset: ${String(input.asOf)}`]);
+    return refuse([`asOf is not a valid date with a Z or +HH:MM offset: ${shown(input.asOf)}`]);
   }
   if (rules.valuation.rateDateRule !== "same_day") {
     return refuse([`Unsupported rate date rule "${String(rules.valuation.rateDateRule)}" in the ${rules.country} ${rules.year} rules.`]);
@@ -411,7 +417,7 @@ function estimateChecked(input: EstimateInput, rulesOverride?: R): EstimateResul
   // Only a missing value takes the default: null or any other non-number is refused.
   const staleHours = input.staleAfterHours === undefined ? DEFAULT_STALE_HOURS : input.staleAfterHours;
   if (typeof staleHours !== "number" || !Number.isFinite(staleHours) || staleHours <= 0 || staleHours > MAX_STALE_HOURS) {
-    return refuse([`staleAfterHours must be more than 0 and at most ${MAX_STALE_HOURS} hours, got ${String(input.staleAfterHours)}.`]);
+    return refuse([`staleAfterHours must be more than 0 and at most ${MAX_STALE_HOURS} hours, got ${shown(input.staleAfterHours)}.`]);
   }
   // Exact: the hours as the decimal they are written as (2.3, not 2.29999...), against whole microseconds.
   const stale = decimalOf(staleHours);
@@ -517,8 +523,8 @@ function estimateChecked(input: EstimateInput, rulesOverride?: R): EstimateResul
   // Every entry's kind and direction must be a known value, checked before any
   // filtering so an unknown value can never silently drop an entry.
   for (const e of input.entries) {
-    if (!KINDS.includes(e.kind)) reasons.push(`Entry ${String(e.id)} has an unknown kind "${String(e.kind)}".`);
-    if (!DIRECTIONS.includes(e.direction)) reasons.push(`Entry ${String(e.id)} has an unknown direction "${String(e.direction)}".`);
+    if (!KINDS.includes(e.kind)) reasons.push(`Entry ${shown(e.id)} has an unknown kind "${shown(e.kind)}".`);
+    if (!DIRECTIONS.includes(e.direction)) reasons.push(`Entry ${shown(e.id)} has an unknown direction "${shown(e.direction)}".`);
   }
   // A transfer is named by its transaction and its position in it
   // (txHash, transferIndex). It has one sender and one receiver, so it may
@@ -550,7 +556,7 @@ function estimateChecked(input: EstimateInput, rulesOverride?: R): EstimateResul
     }
     seenIds.add(e.id);
     if (!accountIds.has(e.accountId)) {
-      reasons.push(`Entry ${e.id} belongs to account "${String(e.accountId)}", which is not one of your linked accounts.`);
+      reasons.push(`Entry ${e.id} belongs to account "${shown(e.accountId)}", which is not one of your linked accounts.`);
       continue;
     }
     const occurred = us(e.occurredAt);
