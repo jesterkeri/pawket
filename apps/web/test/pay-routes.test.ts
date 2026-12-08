@@ -70,7 +70,7 @@ import { GET as payGet, POST as payPost } from "../src/app/api/pay/[id]/route";
 import { GET as actionsJson } from "../src/app/actions.json/route";
 import { COMPUTE_UNIT_LIMIT } from "../src/lib/pay/build";
 import { loadPayConfig, PayConfigError } from "../src/lib/pay/config";
-import { defaultDeps } from "../src/lib/pay/handlers";
+import { clientOf, defaultDeps } from "../src/lib/pay/handlers";
 import { onchainInvoiceId } from "../src/lib/pay/invoice-id";
 import { CLIENT_LIMIT, GLOBAL_LIMIT, INVOICE_LIMIT, MAX_KEYS, PAYER_LIMIT, RateLimiter } from "../src/lib/pay/ratelimit";
 import { assertSponsorSafe, signAsSponsor, UnsafeToSponsor } from "../src/lib/pay/sponsor";
@@ -560,6 +560,15 @@ describe("rate limits hold", () => {
     const s = Keypair.generate();
     fundAta(s.publicKey, 500n * U);
     expect((await call(payPost, uuid, { account: s.publicKey.toBase58() })).status).toBe(200);
+  });
+
+  it("(added with the round-4 fix) one IPv6 network is one client, and addresses outside it are others", () => {
+    const at = (ip: string) => clientOf(new Request("https://pawket.test/", { headers: { "x-real-ip": ip } }));
+    expect(at("2001:db8:1:2::1")).toBe(at("2001:0db8:0001:0002:ffff:ffff:ffff:fffe"));
+    expect(at("2001:db8:1:2::1")).not.toBe(at("2001:db8:1:3::1"));
+    expect(at("::1")).toBe("v6:0:0:0:0");
+    expect(at("203.0.113.9")).toBe("203.0.113.9");
+    expect(clientOf(new Request("https://pawket.test/"))).toBeNull();
   });
 
   it("globally: the ceiling applies across invoices and payers", () => {

@@ -14,6 +14,7 @@ import {
   mintFor,
   payInvoice,
   profilePda,
+  vaultPda,
   type Cluster,
 } from "@pawket/pockets-client";
 import type { PublicInvoiceRecord } from "@/lib/data/invoices";
@@ -26,7 +27,7 @@ export const COMPUTE_UNIT_LIMIT = 400_000;
 /** A profile's goal ids only go up. Past this many ids ever used, we refuse rather than read them all. */
 export const MAX_GOAL_IDS = 1000;
 
-export type Built = { ok: true; transaction: string; message: string };
+export type Built = { ok: true; transaction: string; message: string; /** the invoice owner's profile, for the per-owner limit */ ownerProfile: string };
 export type Refused = { ok: false; status: number; reason: string };
 
 const refuse = (status: number, reason: string): Refused => ({ ok: false, status, reason });
@@ -41,6 +42,7 @@ export const REASONS = {
   notReady: NOT_READY,
   notSetUp: "The person you're paying hasn't finished setting up to get paid. Ask them to open Pawket.",
   notYours: "That invoice doesn't belong to this account, so it can't be paid.",
+  cantReceive: "The person you're paying can't receive dollars right now. Ask them to check Pawket.",
   noDollars: "Your wallet doesn't hold any of the dollars this invoice is paid in.",
   frozen: "Your wallet's dollar account is locked, so it can't pay this invoice.",
   tooBusy: "Too many people are paying this invoice right now. Try again in a few minutes.",
@@ -87,11 +89,22 @@ export function invoiceAddresses(record: PublicInvoiceRecord, cluster: Cluster) 
     return refuse(409, REASONS.notReady);
   }
   const profileAddr = profilePda(owner)[0];
-  return { record, owner, mint: mintFor(cluster), profileAddr, invoiceAddr: invoicePda(profileAddr, onchainInvoiceId(record.id))[0] };
+  return {
+    record, owner, mint: mintFor(cluster), profileAddr,
+    invoiceAddr: invoicePda(profileAddr, onchainInvoiceId(record.id))[0],
+    vaultAddr: vaultPda(profileAddr)[0],
+  };
 }
 
-/** The recipient's profile and the invoice as the chain holds them, or why it cannot be paid now (paid, cancelled, not set up). */
-export function checkInvoice(owner: PublicKey, mint: PublicKey, profileAddr: PublicKey, profileAcct: RawAccount | null, invoiceAcct: RawAccount | null) {
+/** The recipient's profile, vault and invoice as the chain holds them, or why it cannot be paid now (paid, cancelled, not set up, vault frozen). */
+export function checkInvoice(
+  owner: PublicKey,
+  mint: PublicKey,
+  profileAddr: PublicKey,
+  profileAcct: RawAccount | null,
+  invoiceAcct: RawAccount | null,
+  vaultAcct: RawAccount | null,
+) {
   if (!profileAcct || !profileAcct.owner.equals(PROGRAM_ID)) return refuse(409, REASONS.notSetUp);
   let profile;
   try {
@@ -112,6 +125,12 @@ export function checkInvoice(owner: PublicKey, mint: PublicKey, profileAddr: Pub
   if (invoice.status === INVOICE_PAID) return refuse(409, REASONS.paid);
   if (invoice.status === INVOICE_CANCELLED) return refuse(409, REASONS.cancelled);
   if (invoice.status !== INVOICE_OPEN || invoice.amount <= 0n) return refuse(409, NOT_READY);
+
+  // The vault must take the money: the mint's issuer can freeze it (Circle can, on mainnet), and then the program refuses.
+  if (!vaultAcct || !vaultAcct.owner.equals(TOKEN_PROGRAM_ID)) return refuse(409, REASONS.notSetUp);
+  const vault = readTokenAccount(vaultAcct.data);
+  if (!vault || !vault.mint.equals(mint) || !vault.owner.equals(profileAddr) || vault.state === 0) return refuse(409, REASONS.notSetUp);
+  if (vault.state === 2) return refuse(409, REASONS.cantReceive);
   return { profile, invoice };
 }
 
@@ -144,11 +163,11 @@ export async function buildPayTransaction(a: {
 
   const where = invoiceAddresses(a.record, cluster);
   if ("ok" in where) return where;
-  const { record, owner, mint, profileAddr, invoiceAddr } = where;
+  const { record, owner, mint, profileAddr, invoiceAddr, vaultAddr } = where;
   const payerToken = associatedTokenAddress(payer, mint);
 
-  const [profileAcct, invoiceAcct, tokenAcct] = await chain.getAccounts([profileAddr, invoiceAddr, payerToken]);
-  const open = checkInvoice(owner, mint, profileAddr, profileAcct ?? null, invoiceAcct ?? null);
+  const [profileAcct, invoiceAcct, tokenAcct, vaultAcct] = await chain.getAccounts([profileAddr, invoiceAddr, payerToken, vaultAddr]);
+  const open = checkInvoice(owner, mint, profileAddr, profileAcct ?? null, invoiceAcct ?? null, vaultAcct ?? null);
   if ("ok" in open) return open;
   const { profile, invoice } = open;
 
@@ -191,5 +210,5 @@ export async function buildPayTransaction(a: {
   // The amount comes first and the name is quoted, so nothing in a name can read as part of the amount.
   const name = record.from.name ? shownName(record.from.name) : "";
   const who = name ? `, to “${name}”` : "";
-  return { ok: true, transaction, message: `Pay invoice ${record.number}: ${dollars(invoice.amount)} dollars${who}.` };
+  return { ok: true, transaction, message: `Pay invoice ${record.number}: ${dollars(invoice.amount)} dollars${who}.`, ownerProfile: profileAddr.toBase58() };
 }

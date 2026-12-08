@@ -1,10 +1,10 @@
 import { PublicKey } from "@solana/web3.js";
 import { getPublicInvoiceRecord, type PublicInvoiceRecord } from "@/lib/data/invoices";
 import type { Result } from "@/lib/data/shared";
-import { buildPayTransaction, checkInvoice, invoiceAddresses, payerKey, REASONS, shownName } from "./build";
+import { buildPayTransaction, checkInvoice, dollars, invoiceAddresses, payerKey, REASONS, shownName } from "./build";
 import { rpcReader, type ChainReader } from "./chain";
 import { loadPayConfig, PayConfigError, type PayConfig } from "./config";
-import { CLIENT_LIMIT, GLOBAL_LIMIT, INFO_LIMIT, INVOICE_LIMIT, PAYER_LIMIT, RateLimiter, type Limit } from "./ratelimit";
+import { CLIENT_LIMIT, GLOBAL_LIMIT, INFO_LIMIT, INVOICE_LIMIT, OWNER_LIMIT, PAYER_LIMIT, RateLimiter, type Limit } from "./ratelimit";
 
 /**
  * Both public endpoints for paying an invoice share this file:
@@ -19,14 +19,18 @@ export type PayDeps = {
   config: () => PayConfig;
   reader: (cfg: PayConfig) => ChainReader;
   limiter: RateLimiter;
+  /** Per-client read limits; defaults to the module's own, which forgets its oldest client when full. */
+  clients?: RateLimiter;
 };
 
 const limiter = new RateLimiter();
+const clientLimiter = new RateLimiter(Date.now, "evict");
 export const defaultDeps: PayDeps = {
   lookup: getPublicInvoiceRecord,
   config: () => loadPayConfig(),
   reader: (cfg) => rpcReader(cfg.rpcUrl),
   limiter,
+  clients: clientLimiter,
 };
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -72,13 +76,24 @@ const errorBody = (_kind: Kind, message: string) => ({ message });
  */
 export function clientOf(request: Request): string | null {
   const ip = request.headers.get("x-real-ip")?.trim() || request.headers.get("x-forwarded-for")?.split(",")[0]?.trim();
-  return ip ? ip.slice(0, 64) : null;
+  if (!ip) return null;
+  // One IPv6 network (/64) is one client: a single host is usually given a whole /64 to pick addresses from.
+  return ip.includes(":") ? `v6:${ipv6Prefix(ip)}` : ip.slice(0, 64);
+}
+
+/** The first four groups of an IPv6 address, with "::" expanded ("2001:db8::1" gives "2001:db8:0:0"). */
+function ipv6Prefix(ip: string): string {
+  const [head = "", tail] = ip.toLowerCase().split("%")[0]!.split("::");
+  const h = head ? head.split(":") : [];
+  const t = tail === undefined ? [] : tail ? tail.split(":") : [];
+  const groups = tail === undefined ? h : [...h, ...Array(Math.max(0, 8 - h.length - t.length)).fill("0"), ...t];
+  return groups.slice(0, 4).map((g) => g.replace(/^0+(?=.)/, "").slice(0, 4)).join(":");
 }
 
 /** Counts a read against the client's own limit; null when it fits (or the client is not named). */
 function clientLimited(deps: PayDeps, kind: Kind, client: string | null, prefix: string, limit: Limit): Response | null {
   if (client === null) return null;
-  const taken = deps.limiter.take([[`${prefix}:${client}`, limit]]);
+  const taken = (deps.clients ?? clientLimiter).take([[`${prefix}:${client}`, limit]]);
   return taken.ok ? null : json(429, errorBody(kind, REASONS.tooBusy), { "Retry-After": String(taken.retryAfterSec) });
 }
 
@@ -92,6 +107,7 @@ export async function handleInfo(kind: Kind, id: string, origin: string, deps: P
   if (rec.state === "cancelled") return json(409, errorBody(kind, REASONS.cancelled));
 
   // The chain, not the database, says whether the invoice can still be paid (it may be paid already).
+  let amount: bigint;
   let cfg: PayConfig;
   try {
     cfg = deps.config();
@@ -105,22 +121,25 @@ export async function handleInfo(kind: Kind, id: string, origin: string, deps: P
   const where = invoiceAddresses(rec, cfg.cluster);
   if ("ok" in where) return json(where.status, errorBody(kind, where.reason));
   try {
-    const [profileAcct, invoiceAcct] = await deps.reader(cfg).getAccounts([where.profileAddr, where.invoiceAddr]);
-    const open = checkInvoice(where.owner, where.mint, where.profileAddr, profileAcct ?? null, invoiceAcct ?? null);
+    const [profileAcct, invoiceAcct, vaultAcct] = await deps.reader(cfg).getAccounts([where.profileAddr, where.invoiceAddr, where.vaultAddr]);
+    const open = checkInvoice(where.owner, where.mint, where.profileAddr, profileAcct ?? null, invoiceAcct ?? null, vaultAcct ?? null);
     if ("ok" in open) return json(open.status, errorBody(kind, open.reason));
+    amount = open.invoice.amount;
   } catch (e) {
     console.error("reading an invoice failed:", e instanceof Error ? e.name : "unknown error");
     return json(503, errorBody(kind, REASONS.network));
   }
 
   const icon = `${origin}/icon.svg`;
-  const from = (rec.from.name && shownName(rec.from.name)) || "Pawket";
+  const name = rec.from.name ? shownName(rec.from.name) : "";
+  const from = name || "Pawket";
   if (kind === "pay") return json(200, { label: `Pawket: ${from}`, icon });
   return json(200, {
     type: "action",
     icon,
     title: `Pay invoice ${rec.number}`,
-    description: `Invoice ${rec.number} from ${from}. You pay in dollars, Pawket covers the network fee, and the money goes straight into ${from}'s pockets.`,
+    // The amount comes first and the name is quoted, as in the wallet's message, so a name cannot read as part of it.
+    description: `Invoice ${rec.number}: ${dollars(amount)} dollars${name ? `, to “${name}”` : ""}. You pay in dollars, Pawket covers the network fee, and the money goes straight into their pockets.`,
     label: "Pay invoice",
   });
 }
@@ -213,8 +232,8 @@ export async function handleBuild(kind: Kind, id: string, request: Request, deps
     if (!found.ok) return json(503, errorBody(kind, found.reason));
     const built = await buildPayTransaction({ record: found.data, account, cluster: cfg.cluster, sponsor: cfg.sponsor, chain: deps.reader(cfg) });
     if (!built.ok) return json(built.status, errorBody(kind, built.reason));
-    // The signed transaction is only handed out if it fits; otherwise it is dropped unused.
-    const taken = deps.limiter.take(fees);
+    // The signed transaction is only handed out if it fits, the owner's own limit included; otherwise it is dropped unused.
+    const taken = deps.limiter.take([...fees, [`owner:${built.ownerProfile}`, OWNER_LIMIT]]);
     if (!taken.ok) return tooBusy(taken.retryAfterSec);
     return json(200, kind === "action" ? { type: "transaction", transaction: built.transaction, message: built.message } : { transaction: built.transaction, message: built.message });
   } catch (e) {
