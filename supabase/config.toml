@@ -1,0 +1,8 @@
+# Pawket's Supabase settings that are kept in git. Only what is declared here is pushed
+# (`npx supabase@latest config push --yes`); everything else stays as set in the dashboard.
+project_id = "pawket"
+
+[auth]
+# Local staging for now; the staging vercel.app address is added when it is deployed.
+site_url = "http://localhost:3100"
+additional_redirect_urls = ["http://localhost:3100/auth/callback"]
