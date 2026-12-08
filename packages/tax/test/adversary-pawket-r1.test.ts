@@ -9,7 +9,7 @@ function entry(amount: string): LedgerEntry {
   return {
     id: "1",
     accountId: "a1",
-    txHash: "tx-1",
+    txHash: "tx-1", transferIndex: 0,
     occurredAt: "2026-05-10T10:00:00Z",
     direction: "in",
     kind: "income",

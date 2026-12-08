@@ -8,9 +8,10 @@ describe("adversary pawket r4", () => {
   // code contradicts.
   it("the duplicate-check comment does not claim the hash is compared ignoring case", () => {
     const src = readFileSync(new URL("../src/estimate.ts", import.meta.url), "utf8");
-    const idx = src.indexOf("paymentKeys.set(k, e.id)");
+    // Setup change (tax r2 revision): the check is now per transfer, in the `transfers` block.
+    const idx = src.indexOf("else t[dir] = e.id;");
     expect(idx).toBeGreaterThan(0);
-    const block = src.slice(src.lastIndexOf("const paymentKeys"), idx);
+    const block = src.slice(src.lastIndexOf("// A transfer is named by", idx), idx);
     expect(block).not.toMatch(/hex case|ignoring (hex )?case/i);
     expect(block).not.toMatch(/toLowerCase/);
   });

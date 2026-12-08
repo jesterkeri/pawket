@@ -15,7 +15,7 @@ const input = (entries: unknown[]) =>
     profile: { incomeScope: { allIncomeInLinkedAccounts: true } },
   }) as never;
 const income = (id: string) => ({
-  id, accountId: "a1", txHash: `tx-${id}`, occurredAt: "2026-05-10T10:00:00Z", direction: "in", kind: "income",
+  id, accountId: "a1", txHash: `tx-${id}`, transferIndex: 0, occurredAt: "2026-05-10T10:00:00Z", direction: "in", kind: "income",
   asset: "USDC", amount: "500", fx: { statutory: cbn("1500", "2026-05-10"), economic: null },
 });
 

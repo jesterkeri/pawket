@@ -14,7 +14,7 @@ const base = (over: Partial<EstimateInput> = {}, entries: LedgerEntry[] = []): E
   ...over,
 });
 const inc = (id: string, amount: string, rate: string, day = "2026-03-10", over: Partial<LedgerEntry> = {}): LedgerEntry => ({
-  id, accountId: "a", txHash: `hash-${id}`, occurredAt: `${day}T10:00:00+01:00`, direction: "in", kind: "income", asset: "USDC", amount,
+  id, accountId: "a", txHash: `hash-${id}`, transferIndex: 0, occurredAt: `${day}T10:00:00+01:00`, direction: "in", kind: "income", asset: "USDC", amount,
   fx: { statutory: cbn(rate, day, { retrievedAt: `${day}T12:00:00+01:00` }), economic: null }, ...over,
 });
 

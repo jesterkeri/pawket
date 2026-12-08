@@ -10,6 +10,7 @@ import {
 import { getRules } from "./rules";
 import type {
   BandResult,
+  DeepReadonly,
   EstimateInput,
   EstimateResult,
   DeclaredIncomeLine,
@@ -18,16 +19,35 @@ import type {
   LedgerEntry,
   Rules,
   SourceRef,
+  StampDutyNotice,
 } from "./types";
+
+type R = DeepReadonly<Rules>;
 
 export const DISCLAIMER = "This is an estimate, not tax advice.";
 const DEFAULT_STALE_HOURS = 24;
+/** Longest sync lag an app may allow. Past it an account's history is too old to stand for the year so far. */
+const MAX_STALE_HOURS = 72;
 /** USDC on Solana has 6 decimals, so a ledger amount with more cannot be a real transfer. */
 const MAX_AMOUNT_DP = 6;
-/** Most decimal places an exchange rate (statutory or economic) may carry. */
-const MAX_RATE_DP = 6;
+/**
+ * Most decimal places an exchange rate (statutory or economic) may carry. Rates
+ * are used exactly, whatever their precision; this only bounds the work.
+ */
+const MAX_RATE_DP = 18;
 /** Most decimal places a naira amount typed by a person may carry (kobo). */
 const MAX_NAIRA_INPUT_DP = 2;
+/** Size limits, checked before any other work, so oversized input is refused quickly. */
+const MAX_ENTRIES = 50_000;
+const MAX_ACCOUNTS = 50;
+/** Values (objects, lists, strings, numbers) in the whole input. */
+const MAX_VALUES = 2_000_000;
+/** Containers below the input: entries[i].fx.statutory is 4 deep. */
+const MAX_DEPTH = 5;
+const MAX_STRING_LEN = 2048;
+const MAX_KEY_LEN = 64;
+/** Longest note on income declared from elsewhere. */
+const MAX_NOTE_LEN = 200;
 const DIRECTIONS: readonly string[] = ["in", "out"];
 const KINDS: readonly string[] = ["income", "own_transfer", "cashout", "split_internal", "refund", "other"];
 
@@ -102,7 +122,8 @@ function decimalOf(n: number): { num: bigint; den: bigint } {
   return exp >= 0 ? { num: digits * BigInt(10) ** BigInt(exp), den: BigInt(1) } : { num: digits, den: BigInt(10) ** BigInt(-exp) };
 }
 
-const nonEmpty = (s: unknown): boolean => typeof s === "string" && s.trim() !== "";
+const nonEmpty = (s: unknown): s is string => typeof s === "string" && s.trim() !== "";
+const CONFIDENCES: readonly unknown[] = ["primary", "secondary", "single_secondary"];
 
 /** Local calendar date (YYYY-MM-DD) of an instant, in the rules' timezone. */
 function localDate(instantUs: number, offset: string): string {
@@ -133,7 +154,7 @@ function checkQuoteShape(e: LedgerEntry, q: Quote, label: string, asOfUs: number
   }
   try {
     if (parseDec(q.ngnPerUnit).scale > MAX_RATE_DP) {
-      return `${who} rate has more than ${MAX_RATE_DP} decimal places, which no real rate source gives.`;
+      return `${who} rate has more than ${MAX_RATE_DP} decimal places.`;
     }
   } catch {
     // An unparseable rate is reported by the caller.
@@ -143,12 +164,12 @@ function checkQuoteShape(e: LedgerEntry, q: Quote, label: string, asOfUs: number
 
 const asOfLabel = (t: number): string => new Date(Math.floor(t / 1000)).toISOString();
 
-function baseFor(rules: Rules, asset: string): string | undefined {
+function baseFor(rules: R, asset: string): string | undefined {
   const map = rules.valuation.assetBase;
   return typeof asset === "string" && Object.prototype.hasOwnProperty.call(map, asset) ? map[asset] : undefined;
 }
 
-function checkStatutory(e: LedgerEntry, q: Quote, rules: Rules, asOfUs: number): string | null {
+function checkStatutory(e: LedgerEntry, q: Quote, rules: R, asOfUs: number): string | null {
   const base = baseFor(rules, e.asset);
   if (base === undefined) {
     return `Entry ${e.id}: ${String(e.asset)} cannot be valued yet. Only ${Object.keys(rules.valuation.assetBase).join(", ")} can be valued today.`;
@@ -163,7 +184,7 @@ function checkStatutory(e: LedgerEntry, q: Quote, rules: Rules, asOfUs: number):
   return null;
 }
 
-function checkEconomic(e: LedgerEntry, q: Quote, rules: Rules, asOfUs: number): string | null {
+function checkEconomic(e: LedgerEntry, q: Quote, rules: R, asOfUs: number): string | null {
   const bad = checkQuoteShape(e, q, "market rate", asOfUs, baseFor(rules, e.asset), rules.timezoneOffset, rules.currency);
   if (bad) return bad;
   if (!/^https:\/\/\S+$/.test(q.sourceUrl)) return `Entry ${e.id}: the market rate sourceUrl must be an https URL.`;
@@ -203,19 +224,47 @@ function canonicalAmount(v: unknown): unknown {
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 
 /**
- * JSON can only make string conversion throw through an object that has its
- * own toString or valueOf field (e.g. {"toString": 1}). Reasons interpolate
- * input values, so refuse such objects anywhere in the input before reading it.
+ * One pass over the whole input, before anything reads it, with an explicit
+ * stack (no recursion) and hard limits on size, nesting and string length, so
+ * oversized or deeply nested input is refused with bounded work. It also refuses
+ * any object with its own toString or valueOf field (e.g. {"toString": 1}), the
+ * only way JSON can make string conversion throw, because reasons interpolate
+ * input values.
  */
-function convertibleKeyPath(v: unknown, path: string, seen: Set<object>): string | null {
-  if (typeof v !== "object" || v === null || seen.has(v)) return null;
-  seen.add(v);
-  if (!Array.isArray(v) && (Object.hasOwn(v, "toString") || Object.hasOwn(v, "valueOf"))) return path;
-  for (const [k, child] of Object.entries(v)) {
-    const found = convertibleKeyPath(child, Array.isArray(v) ? `${path}[${k}]` : `${path}.${k}`, seen);
-    if (found) return found;
+function limitsReason(input: object): string | null {
+  const stack: [unknown, string, number][] = [[input, "input", 0]];
+  const seen = new Set<object>();
+  let values = 0;
+  while (stack.length > 0) {
+    const [v, path, depth] = stack.pop()!;
+    if (++values > MAX_VALUES) return `The input holds more than ${MAX_VALUES} values, which is too large.`;
+    if (typeof v === "string") {
+      if (v.length > MAX_STRING_LEN) return `${path} is longer than ${MAX_STRING_LEN} characters.`;
+      continue;
+    }
+    if (typeof v !== "object" || v === null || seen.has(v)) continue;
+    seen.add(v);
+    if (depth > MAX_DEPTH) return `${path} is nested more deeply than the documented structure allows.`;
+    if (!Array.isArray(v) && (Object.hasOwn(v, "toString") || Object.hasOwn(v, "valueOf"))) {
+      return `${path} has a "toString" or "valueOf" field, which is not part of the documented structure.`;
+    }
+    const keys = Object.keys(v);
+    if (keys.length > MAX_VALUES) return `The input holds more than ${MAX_VALUES} values, which is too large.`;
+    for (const k of keys) {
+      if (k.length > MAX_KEY_LEN) return `${path} has a field name longer than ${MAX_KEY_LEN} characters.`;
+      stack.push([(v as Record<string, unknown>)[k], Array.isArray(v) ? `${path}[${k}]` : `${path}.${k}`, depth + 1]);
+    }
   }
   return null;
+}
+
+/** A ledger amount: a plain decimal with at most MAX_AMOUNT_DP places. */
+function validAmount(v: unknown): boolean {
+  try {
+    return parseDec(v as string).scale <= MAX_AMOUNT_DP;
+  } catch {
+    return false;
+  }
 }
 
 /**
@@ -224,8 +273,11 @@ function convertibleKeyPath(v: unknown, path: string, seen: Set<object>): string
  */
 function shapeReasons(input: unknown): string[] {
   if (!isObject(input)) return ["The estimate input must be an object."];
-  const hostile = convertibleKeyPath(input, "input", new Set());
-  if (hostile) return [`${hostile} has a "toString" or "valueOf" field, which is not part of the documented structure.`];
+  // Counts first: they are cheap, and they bound everything after them.
+  if (Array.isArray(input.entries) && input.entries.length > MAX_ENTRIES) return [`The ledger has more than ${MAX_ENTRIES} entries, which is more than one estimate takes.`];
+  if (Array.isArray(input.accounts) && input.accounts.length > MAX_ACCOUNTS) return [`There are more than ${MAX_ACCOUNTS} linked accounts, which is more than one estimate takes.`];
+  const limits = limitsReason(input);
+  if (limits) return [limits];
   const reasons: string[] = [];
   if (!Array.isArray(input.accounts)) reasons.push("accounts must be a list.");
   else {
@@ -239,6 +291,8 @@ function shapeReasons(input: unknown): string[] {
       if (typeof a.id !== "string" || a.id.trim() === "") reasons.push(`Account ${i + 1} has no id.`);
       else if (ids.has(a.id)) reasons.push(`Account id "${a.id}" appears more than once.`);
       else ids.add(a.id);
+      // Reasons name accounts by label, so it must be text.
+      if (typeof a.label !== "string" || a.label.trim() === "") reasons.push(`Account ${i + 1} has no label (a non-empty string).`);
       if (!Array.isArray(a.gaps)) reasons.push(`Account ${i + 1}: gaps must be a list (empty if there are none).`);
       else if (!a.gaps.every(isObject)) reasons.push(`Account ${i + 1}: every gap must be an object with from and to.`);
     });
@@ -246,12 +300,25 @@ function shapeReasons(input: unknown): string[] {
   if (!Array.isArray(input.entries)) reasons.push("entries must be a list.");
   else
     input.entries.forEach((e: unknown, i: number) => {
-      if (!isObject(e)) reasons.push(`Entry ${i + 1} must be an object.`);
+      if (!isObject(e)) {
+        reasons.push(`Entry ${i + 1} must be an object.`);
+        return;
+      }
       // Duplicates are found by id, so it must be a non-empty string: 1 and "1"
       // would otherwise count the same payment twice.
-      else if (typeof e.id !== "string" || e.id.trim() === "") reasons.push(`Entry ${i + 1} has no id (a non-empty string).`);
-      else if (typeof e.txHash !== "string" || e.txHash.trim() === "") reasons.push(`Entry ${e.id} has no txHash (a non-empty string).`);
-      else if (!isObject(e.fx)) reasons.push(`Entry ${String(e.id)}: fx must be an object with statutory and economic quotes.`);
+      if (typeof e.id !== "string" || e.id.trim() === "") {
+        reasons.push(`Entry ${i + 1} has no id (a non-empty string).`);
+        return;
+      }
+      // Every entry's fields are checked whether or not it counts as income, so
+      // a malformed entry is never silently passed over.
+      if (typeof e.txHash !== "string" || e.txHash.trim() === "") reasons.push(`Entry ${e.id} has no txHash (a non-empty string).`);
+      if (typeof e.transferIndex !== "number" || !Number.isSafeInteger(e.transferIndex) || e.transferIndex < 0) {
+        reasons.push(`Entry ${e.id} has no transferIndex (a whole number from 0: which transfer in the transaction it is).`);
+      }
+      if (typeof e.asset !== "string" || e.asset.trim() === "") reasons.push(`Entry ${e.id} has no asset (a non-empty string).`);
+      if (!validAmount(e.amount)) reasons.push(`Entry ${e.id}: amount is not a plain decimal with at most ${MAX_AMOUNT_DP} decimal places.`);
+      if (!isObject(e.fx)) reasons.push(`Entry ${e.id}: fx must be an object with statutory and economic quotes.`);
     });
   if (!isObject(input.profile)) reasons.push("profile must be an object.");
   return reasons;
@@ -261,7 +328,7 @@ function shapeReasons(input: unknown): string[] {
  * `rulesOverride` exists so tests can exercise a rules file the registry does
  * not hold. Production callers leave it out.
  */
-export function estimate(input: EstimateInput, rulesOverride?: Rules): EstimateResult {
+export function estimate(input: EstimateInput, rulesOverride?: R): EstimateResult {
   // Malformed JSON must be refused, never thrown. The checks below are meant to
   // catch it first; this is the backstop for anything they miss.
   try {
@@ -271,7 +338,7 @@ export function estimate(input: EstimateInput, rulesOverride?: Rules): EstimateR
   }
 }
 
-function estimateChecked(input: EstimateInput, rulesOverride?: Rules): EstimateResult {
+function estimateChecked(input: EstimateInput, rulesOverride?: R): EstimateResult {
   // Inputs often arrive as JSON from an untyped boundary: "2026" as a string
   // would still find the rules but break the period arithmetic, so check types.
   const shape = shapeReasons(input);
@@ -302,8 +369,8 @@ function estimateChecked(input: EstimateInput, rulesOverride?: Rules): EstimateR
     return refuse([`asOf (${input.asOf}) is before ${input.taxYear} begins, so the tax year has not started.`]);
   }
   const staleHours = input.staleAfterHours ?? DEFAULT_STALE_HOURS;
-  if (!Number.isFinite(staleHours) || staleHours <= 0) {
-    return refuse([`staleAfterHours must be a positive number of hours, got ${String(input.staleAfterHours)}.`]);
+  if (typeof staleHours !== "number" || !Number.isFinite(staleHours) || staleHours <= 0 || staleHours > MAX_STALE_HOURS) {
+    return refuse([`staleAfterHours must be more than 0 and at most ${MAX_STALE_HOURS} hours, got ${String(input.staleAfterHours)}.`]);
   }
   // Exact: the hours as the decimal they are written as (2.3, not 2.29999...), against whole microseconds.
   const stale = decimalOf(staleHours);
@@ -390,20 +457,27 @@ function estimateChecked(input: EstimateInput, rulesOverride?: Rules): EstimateR
     if (!KINDS.includes(e.kind)) reasons.push(`Entry ${String(e.id)} has an unknown kind "${String(e.kind)}".`);
     if (!DIRECTIONS.includes(e.direction)) reasons.push(`Entry ${String(e.id)} has an unknown direction "${String(e.direction)}".`);
   }
-  // The same on-chain payment listed under two entry ids would be counted
-  // twice. One transaction paying the same account the same amount of the same
-  // asset twice is rare, and refusing it is the safe failure.
-  const paymentKeys = new Map<string, string>();
-  for (const e of input.entries) {
-    // only entries that can count as income: an outgoing one never does
-    if (e.kind !== "income" || e.direction !== "in") continue;
-    // Compare the amount as a number (10000 = 10000.0) and the hash without its surrounding
-    // spaces, so formatting cannot hide a duplicate. Case counts: Solana signatures are case-sensitive.
-    const k = JSON.stringify([e.accountId, String(e.txHash).trim(), e.asset, canonicalAmount(e.amount)]);
-    const first = paymentKeys.get(k);
-    if (first !== undefined) {
-      reasons.push(`Entries ${first} and ${e.id} have the same transaction (${e.txHash}), account, asset and amount, so they look like the same payment listed twice.`);
-    } else paymentKeys.set(k, e.id);
+  // A transfer is named by its transaction and its position in it
+  // (txHash, transferIndex). It has one sender and one receiver, so it may
+  // appear at most once going out and once coming in (a transfer between two
+  // linked accounts is both), and every entry for it must agree on what moved.
+  // Distinct positions are distinct payments, even with equal amounts. The hash
+  // is compared without surrounding spaces, the amount as a number (10 = 10.0).
+  // Case counts: Solana signatures are case-sensitive.
+  if (reasons.length === 0) {
+    const transfers = new Map<string, { id: string; asset: string; amount: unknown; in?: string; out?: string }>();
+    for (const e of input.entries) {
+      const k = JSON.stringify([e.txHash.trim(), e.transferIndex]);
+      const amount = canonicalAmount(e.amount);
+      const dir = e.direction as "in" | "out";
+      const t = transfers.get(k);
+      if (!t) transfers.set(k, { id: e.id, asset: e.asset, amount, [dir]: e.id });
+      else if (t.asset !== e.asset || t.amount !== amount) {
+        reasons.push(`Entries ${t.id} and ${e.id} name the same transfer (transaction ${e.txHash}, transfer ${e.transferIndex}) but disagree on its asset or amount.`);
+      } else if (t[dir] !== undefined) {
+        reasons.push(`Entries ${t[dir]} and ${e.id} are the same transfer (transaction ${e.txHash}, transfer ${e.transferIndex}) listed twice.`);
+      } else t[dir] = e.id;
+    }
   }
   for (const e of input.entries) {
     if (!KINDS.includes(e.kind) || !DIRECTIONS.includes(e.direction)) continue;
@@ -442,7 +516,8 @@ function estimateChecked(input: EstimateInput, rulesOverride?: Rules): EstimateR
       reasons.push(`Entry ${e.id} is dated ${e.occurredAt}, after ${input.asOf}.`);
       continue;
     }
-    if (!e.fx.statutory) {
+    // Absent means null or missing. Any other value is a malformed quote, reported as such below.
+    if (e.fx.statutory === null || e.fx.statutory === undefined) {
       reasons.push(`Entry ${e.id} (${e.txHash}) has no official naira rate for its date.`);
       continue;
     }
@@ -466,15 +541,20 @@ function estimateChecked(input: EstimateInput, rulesOverride?: Rules): EstimateR
         continue;
       }
     }
+    // The amount was checked with the entry's other fields.
+    const amt = parseDec(e.amount);
+    let rate: Dec;
     try {
-      const amt = parseDec(e.amount);
-      if (amt.scale > MAX_AMOUNT_DP) throw new RangeError("too many decimal places");
-      const rate = parseDec(e.fx.statutory.ngnPerUnit);
-      if (rate.n === 0n) throw new RangeError("rate is zero");
-      parsed.push({ e, amt, rate });
+      rate = parseDec(e.fx.statutory.ngnPerUnit);
     } catch {
-      reasons.push(`Entry ${e.id} has an invalid amount or rate.`);
+      reasons.push(`Entry ${e.id}: the official naira rate is not a valid number.`);
+      continue;
     }
+    if (rate.n === 0n) {
+      reasons.push(`Entry ${e.id}: the official naira rate is zero.`);
+      continue;
+    }
+    parsed.push({ e, amt, rate });
   }
 
   let otherKobo: bigint | null = null;
@@ -490,6 +570,11 @@ function estimateChecked(input: EstimateInput, rulesOverride?: Rules): EstimateR
   } else {
     const extra = Object.keys(scope).filter((k) => !["allIncomeInLinkedAccounts", "otherIncomeNgn", "otherIncomeNote"].includes(k));
     if (extra.length > 0) reasons.push(`Income scope has unknown field(s): ${extra.join(", ")}.`);
+    // Optional; blank counts as no note. Anything else that is not text is refused, never replaced.
+    const note = scope.otherIncomeNote;
+    if (note !== undefined && (typeof note !== "string" || note.trim().length > MAX_NOTE_LEN)) {
+      reasons.push(`The note on income from elsewhere must be text of at most ${MAX_NOTE_LEN} characters.`);
+    }
     try {
       const d = parseTypedNaira(scope.otherIncomeNgn);
       if (d.scale > MAX_NAIRA_INPUT_DP) throw new RangeError("sub-kobo");
@@ -535,6 +620,7 @@ function estimateChecked(input: EstimateInput, rulesOverride?: Rules): EstimateR
     const line: IncomeLine = {
       entryId: e.id,
       txHash: e.txHash,
+      transferIndex: e.transferIndex,
       amount: e.amount,
       asset: e.asset,
       ngnPerUnit: q.ngnPerUnit,
@@ -558,7 +644,7 @@ function estimateChecked(input: EstimateInput, rulesOverride?: Rules): EstimateR
       try {
         const econ = mulToKobo(amt, parseDec(ecq.ngnPerUnit));
         line.economicNgnValue = formatKobo(econ);
-        line.economicQuote = { provider: ecq.provider, pair: `${ecq.base}/${ecq.quote}`, date: ecq.date, sourceUrl: ecq.sourceUrl };
+        line.economicQuote = { provider: ecq.provider, pair: `${ecq.base}/${ecq.quote}`, date: ecq.date, ngnPerUnit: ecq.ngnPerUnit, sourceUrl: ecq.sourceUrl };
         // The gap is a property of the two rates, not of the kobo-rounded line
         // values: on a tiny amount, rounding would distort it.
         const m = parseDec(ecq.ngnPerUnit);
@@ -580,9 +666,9 @@ function estimateChecked(input: EstimateInput, rulesOverride?: Rules): EstimateR
 
   const declaredIncomeLines: DeclaredIncomeLine[] = [];
   if (otherKobo !== null) {
-    const note = (scope as { otherIncomeNote?: unknown }).otherIncomeNote;
+    const note = (scope as { otherIncomeNote?: string }).otherIncomeNote?.trim();
     declaredIncomeLines.push({
-      label: typeof note === "string" && note.trim() !== "" ? note.trim() : "Other income declared by you",
+      label: note ? note : "Other income declared by you",
       amountNgn: formatKobo(otherKobo),
       source: "declared by you",
     });
@@ -639,7 +725,7 @@ function estimateChecked(input: EstimateInput, rulesOverride?: Rules): EstimateR
   informational.push({
     kind: "stamp_duty",
     id: rules.stampDuty.id,
-    message: `Converting tokens to naira, or naira to tokens, may attract stamp duty (borne by the transferee) at ${formatRatio(
+    message: `Converting tokens to naira, or naira to tokens, may attract stamp duty (borne by the ${rules.stampDuty.borneBy}) at ${formatRatio(
       parseDec(rules.stampDuty.rate).n * 100n,
       10n ** BigInt(parseDec(rules.stampDuty.rate).scale),
       pctDp(rules.stampDuty.rate),
@@ -648,6 +734,27 @@ function estimateChecked(input: EstimateInput, rulesOverride?: Rules): EstimateR
   usedSources.push(toSource(rules.stampDuty));
   for (const n of rules.notModelled) {
     informational.push({ kind: "not_modelled", id: n.id, message: `${n.title}: ${n.reason}` });
+    usedSources.push(toSource(n));
+  }
+
+  // What the history covers. In an open year that is up to the oldest sync, and the result says so.
+  const yearStartRaw = `${input.taxYear}-01-01T00:00:00${rules.timezoneOffset}`;
+  let until = periodEnd;
+  let untilRaw = `${input.taxYear + 1}-01-01T00:00:00${rules.timezoneOffset}`;
+  for (const a of input.accounts) {
+    const synced = us(a.lastSyncedAt);
+    if (synced < until) {
+      until = synced;
+      untilRaw = a.lastSyncedAt;
+    }
+  }
+  const wholeYear = until === periodEnd;
+  if (!wholeYear) {
+    informational.push({
+      kind: "history_cutoff",
+      id: "history_cutoff",
+      message: `This estimate counts income up to ${untilRaw}, when your accounts were last synced. Income after that is not included yet.`,
+    });
   }
 
   return {
@@ -660,6 +767,7 @@ function estimateChecked(input: EstimateInput, rulesOverride?: Rules): EstimateR
     bands,
     totalTaxNgn: formatKobo(totalTax),
     effectiveRate: gross === 0n ? "0.0000" : formatRatio(totalTax, gross, 4),
+    historyComplete: { from: yearStartRaw, until: untilRaw, wholeYear },
     incomeLines,
     declaredIncomeLines,
     informational,
@@ -675,27 +783,38 @@ function pctDp(rate: string): number {
 
 /**
  * Stamp duty notice for the cash-out screen. Information only: it never
- * computes an amount and never deducts anything from the user's payout,
- * because the rule says the transferee (the party receiving the tokens) bears
- * the duty, and on a cash-out that is the buyer, not the user. Decided by
- * Joshua on 2026-11-25 after review.
+ * computes an amount and never deducts anything from the user's payout. Who
+ * bears the duty and the notice's words come from the rule file, so correcting
+ * the rule there corrects the notice. Never throws: rules it cannot read give a
+ * refusal. Decided by Joshua on 2026-11-25 after review.
  */
-export function stampDutyNotice(rules: Rules): {
-  status: "requires_review";
-  ratePct: string;
-  borneBy: "transferee";
-  message: string;
-  ruleId: string;
-  source: SourceRef;
-} {
-  const r = parseDec(rules.stampDuty.rate);
-  const ratePct = formatRatio(r.n * 100n, 10n ** BigInt(r.scale), pctDp(rules.stampDuty.rate));
-  return {
-    status: "requires_review",
-    ratePct,
-    borneBy: "transferee",
-    message: `Stamp duty of ${ratePct}% may apply to this conversion. Under the rule cited, the party receiving the tokens bears it, so nothing is taken from your payout here. This needs review by a tax practitioner.`,
-    ruleId: rules.stampDuty.id,
-    source: toSource(rules.stampDuty),
-  };
+export function stampDutyNotice(rules: R): StampDutyNotice {
+  const refused = (why: string): StampDutyNotice => ({ status: "refused", reasons: [`The stamp duty notice cannot be shown: ${why}.`], disclaimer: DISCLAIMER });
+  try {
+    const sd = rules.stampDuty;
+    if (!isObject(sd)) return refused("the rule file has no stamp duty rule");
+    for (const f of ["id", "citation", "url", "notice"] as const) {
+      if (!nonEmpty(sd[f])) return refused(`the stamp duty rule has no ${f}`);
+    }
+    if (!CONFIDENCES.includes(sd.confidence)) return refused("the stamp duty rule has no valid confidence");
+    if (sd.borneBy !== "transferee" && sd.borneBy !== "transferor") return refused("the stamp duty rule does not say who bears the duty");
+    if (!sd.notice.includes("{ratePct}")) return refused("the stamp duty notice has no place for the rate");
+    let r: Dec;
+    try {
+      r = parseDec(sd.rate);
+    } catch {
+      return refused("the stamp duty rate is not a valid number");
+    }
+    const ratePct = formatRatio(r.n * 100n, 10n ** BigInt(r.scale), pctDp(sd.rate));
+    return {
+      status: "requires_review",
+      ratePct,
+      borneBy: sd.borneBy,
+      message: `${sd.notice.split("{ratePct}").join(ratePct)} This needs review by a tax practitioner.`,
+      ruleId: sd.id,
+      source: toSource(sd),
+    };
+  } catch {
+    return refused("the rule file could not be read");
+  }
 }

@@ -6,7 +6,7 @@ import type { Account, EstimateInput, LedgerEntry } from "../src";
 const ASOF = "2026-12-01T12:00:00Z";
 const acct: Account = { id: "a1", label: "Main", lastSyncedAt: "2026-12-01T06:00:00Z", coverageFrom: "2025-01-01T00:00:00Z", gaps: [] };
 function inc(over: Partial<LedgerEntry> = {}, fxdate = "2026-05-10"): LedgerEntry {
-  return { id: "1", accountId: "a1", txHash: "t", occurredAt: "2026-05-10T10:00:00Z", direction: "in", kind: "income", asset: "USDC", amount: "10",
+  return { id: "1", accountId: "a1", txHash: "t", transferIndex: 0, occurredAt: "2026-05-10T10:00:00Z", direction: "in", kind: "income", asset: "USDC", amount: "10",
     fx: { statutory: cbn("1500", fxdate), economic: null }, ...over };
 }
 function inp(entries: LedgerEntry[], over: Partial<EstimateInput> = {}, a: Account = acct): EstimateInput {

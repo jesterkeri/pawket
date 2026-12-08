@@ -3,12 +3,18 @@
 export type Dec = { n: bigint; scale: number }; // value = n / 10^scale
 
 const DEC_RE = /^\d+(\.\d+)?$/;
+/**
+ * Longest decimal string accepted. A u64 token amount with its decimal point is
+ * at most 21 characters and a rate with 18 places about 30, so this only stops
+ * hostile input before BigInt does work on it.
+ */
+export const MAX_DEC_LEN = 48;
 
 export function parseDec(s: string): Dec {
   // Strict: no surrounding whitespace. Results echo the input string, so the
   // string shown must be exactly the one parsed.
-  if (typeof s !== "string" || !DEC_RE.test(s)) {
-    throw new RangeError(`not a plain non-negative decimal: ${JSON.stringify(s)}`);
+  if (typeof s !== "string" || s.length > MAX_DEC_LEN || !DEC_RE.test(s)) {
+    throw new RangeError("not a plain non-negative decimal of at most 48 characters");
   }
   const t = s;
   const [i, f = ""] = t.split(".");

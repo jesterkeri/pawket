@@ -7,7 +7,7 @@ const ASOF = "2026-12-01T12:00:00Z";
 const acct: Account = { id: "a1", label: "Main", lastSyncedAt: "2026-12-01T06:00:00Z", coverageFrom: "2025-01-01T00:00:00Z", gaps: [] };
 function inc(id: string, over: Partial<LedgerEntry> = {}): LedgerEntry {
   return {
-    id, accountId: "a1", txHash: `tx-${id}`, occurredAt: "2026-05-10T10:00:00Z", direction: "in", kind: "income",
+    id, accountId: "a1", txHash: `tx-${id}`, transferIndex: 0, occurredAt: "2026-05-10T10:00:00Z", direction: "in", kind: "income",
     asset: "USDC", amount: "100",
     fx: { statutory: cbn("1500", "2026-05-10"), economic: null }, ...over,
   };

@@ -8,7 +8,7 @@ const base = (): any => ({
   asOf: "2026-12-01T12:00:00Z",
   entries: [
     {
-      id: "e1", accountId: "a1", txHash: "t1", occurredAt: "2026-05-10T10:00:00Z", direction: "in", kind: "income",
+      id: "e1", accountId: "a1", txHash: "t1", transferIndex: 0, occurredAt: "2026-05-10T10:00:00Z", direction: "in", kind: "income",
       asset: "USDC", amount: "100", fx: { statutory: cbn("1500", "2026-05-10"), economic: null },
     },
   ],

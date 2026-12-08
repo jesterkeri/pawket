@@ -4,7 +4,7 @@ import { estimate } from "../src";
 
 const acct = { id: "a1", label: "Main", lastSyncedAt: "2026-12-01T06:00:00Z", coverageFrom: "2025-01-01T00:00:00Z", gaps: [] as { from: string; to: string }[] };
 const inc = (over: Record<string, unknown> = {}) => ({
-  id: "1", accountId: "a1", txHash: "t", occurredAt: "2026-05-10T05:00:00Z", direction: "in", kind: "income", asset: "USDC", amount: "10000",
+  id: "1", accountId: "a1", txHash: "t", transferIndex: 0, occurredAt: "2026-05-10T05:00:00Z", direction: "in", kind: "income", asset: "USDC", amount: "10000",
   fx: { statutory: cbn("1500", "2026-05-10"), economic: null }, ...over });
 const inp = (entries: unknown[], accounts: unknown[] = [acct], extra: Record<string, unknown> = {}) =>
   ({ country: "NG", taxYear: 2026, asOf: "2026-12-01T12:00:00Z", entries, accounts, profile: { incomeScope: { allIncomeInLinkedAccounts: true } }, ...extra }) as never;

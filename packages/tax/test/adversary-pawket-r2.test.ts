@@ -18,7 +18,7 @@ function input(profile: EstimateInput["profile"]): EstimateInput {
       {
         id: "1",
         accountId: "a1",
-        txHash: "tx-1",
+        txHash: "tx-1", transferIndex: 0,
         occurredAt: "2026-05-10T10:00:00Z",
         direction: "in",
         kind: "income",
@@ -54,6 +54,8 @@ describe("adversary pawket r2", () => {
     const n = stampDutyNotice(rulesWith((r) => {
       r.stampDuty.rate = "0.00125";
     }));
+    // Setup change (tax r2 revision): the notice can now be a refusal, so narrow the type first.
+    if (n.status !== "requires_review") throw new Error(n.reasons.join(" "));
     expect(n.ratePct).not.toBe("0.13");
     expect(Number(n.ratePct)).toBe(0.125);
   });

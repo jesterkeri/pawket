@@ -8,7 +8,7 @@ const acct: Account = { id: "a1", label: "Main", lastSyncedAt: "2026-12-01T06:00
 
 function inc(id: string, over: Partial<LedgerEntry> = {}): LedgerEntry {
   return {
-    id, accountId: "a1", txHash: `tx-${id}`, occurredAt: "2026-05-10T10:00:00Z", direction: "in", kind: "income",
+    id, accountId: "a1", txHash: `tx-${id}`, transferIndex: 0, occurredAt: "2026-05-10T10:00:00Z", direction: "in", kind: "income",
     asset: "USDC", amount: "10000", fx: { statutory: cbn("1500", "2026-05-10"), economic: null }, ...over,
   };
 }

@@ -8,6 +8,7 @@ function inc(id: string, txHash: string, amount = "100"): LedgerEntry {
     id,
     accountId: "a1",
     txHash,
+    transferIndex: 0,
     occurredAt: "2026-05-10T10:00:00Z",
     direction: "in",
     kind: "income",

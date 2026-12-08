@@ -12,6 +12,13 @@ export type LedgerEntry = {
   id: string;
   accountId: string;
   txHash: string;
+  /**
+   * Which transfer inside the transaction this entry is: its position among the
+   * transaction's token transfers (outer and inner instructions, in execution
+   * order), as the ledger derives it. With txHash it names one transfer, so two
+   * transfers of the same amount in one transaction stay two payments.
+   */
+  transferIndex: number;
   occurredAt: string;
   direction: "in" | "out";
   kind: "income" | "own_transfer" | "cashout" | "split_internal" | "refund" | "other";
@@ -76,8 +83,17 @@ export type Rules = {
     assetBase: Record<string, string>;
     assetBaseNote: string;
   };
-  stampDuty: RuleSource & { rate: string; summary: string; additionalUrls: string[] };
-  notModelled: { id: string; title: string; reason: string }[];
+  stampDuty: RuleSource & {
+    rate: string;
+    summary: string;
+    additionalUrls: string[];
+    /** Who the cited rule says pays the duty. */
+    borneBy: "transferee" | "transferor";
+    /** The cash-out notice, with {ratePct} where the rate goes. */
+    notice: string;
+  };
+  /** Rules Pawket knows apply but does not compute. Each carries its own source. */
+  notModelled: (RuleSource & { title: string; reason: string })[];
 };
 
 export type SourceRef = {
@@ -96,6 +112,7 @@ export type Refused = {
 export type IncomeLine = {
   entryId: string;
   txHash: string;
+  transferIndex: number;
   amount: string;
   asset: string;
   ngnPerUnit: string;
@@ -110,7 +127,7 @@ export type IncomeLine = {
   /** Ids of the `informational` notes that qualify this line's naira value. */
   assumptionIds: string[];
   economicNgnValue?: string;
-  economicQuote?: { provider: string; pair: string; date: string; sourceUrl: string };
+  economicQuote?: { provider: string; pair: string; date: string; ngnPerUnit: string; sourceUrl: string };
   fxGapPct?: string;
 };
 
@@ -130,7 +147,7 @@ export type BandResult = {
 };
 
 export type Informational = {
-  kind: "stamp_duty" | "not_modelled" | "declared_income" | "fx_gap_omitted" | "valuation_basis" | "asset_assumption";
+  kind: "stamp_duty" | "not_modelled" | "declared_income" | "fx_gap_omitted" | "valuation_basis" | "asset_assumption" | "history_cutoff";
   id: string;
   message: string;
 };
@@ -145,6 +162,14 @@ export type Estimate = {
   bands: BandResult[];
   totalTaxNgn: string;
   effectiveRate: string;
+  /**
+   * The span of history the estimate is proven complete for. `from` is the start
+   * of the tax year. `until` is the end of the year (the first instant of the next
+   * one) when every account was synced after the year ended; otherwise it is the
+   * earliest account sync, and income after it is not counted yet. `wholeYear`
+   * says which.
+   */
+  historyComplete: { from: string; until: string; wholeYear: boolean };
   incomeLines: IncomeLine[];
   declaredIncomeLines: DeclaredIncomeLine[];
   informational: Informational[];
@@ -153,3 +178,17 @@ export type Estimate = {
 };
 
 export type EstimateResult = Estimate | Refused;
+
+/** A read-only view all the way down. The registry's rules are frozen, so writes fail at run time too. */
+export type DeepReadonly<T> = T extends (infer U)[] ? readonly DeepReadonly<U>[] : T extends object ? { readonly [K in keyof T]: DeepReadonly<T[K]> } : T;
+
+export type StampDutyNotice =
+  | {
+      status: "requires_review";
+      ratePct: string;
+      borneBy: "transferee" | "transferor";
+      message: string;
+      ruleId: string;
+      source: SourceRef;
+    }
+  | Refused;

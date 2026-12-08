@@ -11,7 +11,7 @@ function income(id: string, amount: string, rate: string | null, over: Partial<L
   return {
     id,
     accountId: "a1",
-    txHash: `tx-${id}`,
+    txHash: `tx-${id}`, transferIndex: 0,
     occurredAt: "2026-05-10T10:00:00Z",
     direction: "in",
     kind: "income",
@@ -184,6 +184,7 @@ describe("stamp duty", () => {
       source: { confidence: "secondary" },
     });
     expect(n).not.toHaveProperty("duty");
+    if (n.status !== "requires_review") throw new Error(n.reasons.join(" "));
     expect(n.message).toContain("nothing is taken from your payout");
   });
 });

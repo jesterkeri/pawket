@@ -48,6 +48,7 @@ describe("adv r3e: differential naira figure", () => {
           id: `e${t}-${i}`,
           accountId: "a1",
           txHash: `${t.toString(16).padStart(4, "0")}${i}`.padEnd(64, "0"),
+          transferIndex: 0, // setup change (tax r2 revision): every entry now names its transfer
           occurredAt: "2026-06-10T12:00:00+01:00",
           direction: "in" as const,
           kind: "income" as const,

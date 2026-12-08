@@ -8,7 +8,7 @@ The output is always an estimate: `disclaimer: "This is an estimate, not tax adv
 
 ## Design
 
-- Pure functions. No network, no database, no clock reads. `asOf` is an input.
+- No network, no database, no clock reads. `asOf` is an input. `estimate` reads its input and changes nothing. The rules `getRules` returns are deeply frozen: writing to them throws, so one caller cannot change the rules another caller's estimate uses. To test other figures, pass a copy (e.g. `structuredClone(getRules(...))`) as `estimate`'s second argument.
 - No runtime dependencies. Money is `bigint` in integer minor units, with exact decimal parsing. Ledger amounts and rates must be plain decimals with no surrounding whitespace; naira the user types (`otherIncomeNgn`, `annualRentNgn`) is trimmed first. USDC on Solana has 6 decimals, so an amount with more decimal places is refused as a misread. No floats.
 - Tax rules are data in `rules/<country>/<year>.json`, loaded by `getRules(country, year)`. Logic never hardcodes a rate or band. A new year is a new JSON file plus one line in `src/rules.ts`.
 - A later primary-source pass only edits the JSON: change `citation`, `url`, `confidence` and `verifiedOn`, and any number that turns out wrong.
@@ -16,7 +16,7 @@ The output is always an estimate: `disclaimer: "This is an estimate, not tax adv
 ## API
 
 - `estimate(input: EstimateInput): EstimateResult`
-- `stampDutyNotice(rules)` returns `{ status: "requires_review", ratePct, borneBy, message, ruleId, source }`. It never computes a naira amount.
+- `stampDutyNotice(rules)` returns `{ status: "requires_review", ratePct, borneBy, message, ruleId, source }`, or `{ status: "refused", reasons, disclaimer }` when the rules it is given cannot be read. It never throws and never computes a naira amount. `borneBy` and the notice's words come from the rule file (`stampDuty.borneBy` and `stampDuty.notice`, with `{ratePct}` where the rate goes), so correcting the rule there corrects the notice.
 - `getRules(country, year)` returns the rules or `null`
 
 Types are in `src/types.ts`.
@@ -25,9 +25,11 @@ Types are in `src/types.ts`.
 
 `{ country: "NG", taxYear, asOf, entries, accounts, profile: { annualRentNgn?, incomeScope }, staleAfterHours? }`
 
-- Entry: `id`, `accountId` (must be one of `accounts`), `txHash`, `occurredAt`, `direction`, `kind`, `asset`, `amount`, `fx: { statutory, economic }`, each quote an `FxQuote` (see below).
+- Entry: `id`, `accountId` (must be one of `accounts`), `txHash`, `transferIndex`, `occurredAt`, `direction`, `kind`, `asset`, `amount`, `fx: { statutory, economic }`, each quote an `FxQuote` (see below).
+- `txHash` and `transferIndex` together name one token transfer. `transferIndex` is a whole number from 0: the transfer's position among the transaction's token transfers (outer and inner instructions, in execution order), as the ledger derives it. Two transfers of the same amount in one transaction have different positions and are two payments. A transfer has one sender and one receiver, so it appears at most once as `out` and once as `in`: a transfer between two linked accounts is an `out` entry on the sender's account and an `in` entry on the receiver's, with the same `txHash`, `transferIndex`, asset and amount.
 - Account: `id`, `label`, `lastSyncedAt`, `coverageFrom` (the instant from which its history is complete), optional `openedAt` (when the account came into existence), `gaps`.
-- `incomeScope` is required: `{ allIncomeInLinkedAccounts: true }`, or `{ allIncomeInLinkedAccounts: false, otherIncomeNgn, otherIncomeNote? }`.
+- `incomeScope` is required: `{ allIncomeInLinkedAccounts: true }`, or `{ allIncomeInLinkedAccounts: false, otherIncomeNgn, otherIncomeNote? }`. `otherIncomeNote` is text of at most 200 characters; a blank note counts as none.
+- Size limits, checked before any other work: at most 50,000 entries, 50 accounts and 2,000,000 values in all; no string longer than 2,048 characters, no field name longer than 64, no object or list nested more than 5 levels below the input (`entries[i].fx.statutory` is 4); and no decimal string longer than 48 characters.
 - Every instant (`asOf`, `occurredAt`, `lastSyncedAt`, `coverageFrom`, `openedAt`, gap `from` and `to`) must end in `Z` or a numeric offset like `+01:00`. Without an offset, JavaScript reads the time in the host's timezone, so a New Year's Eve payment could land in a different tax year depending on where the code runs. Every instant is validated field by field (real month and day, leap years, hour 0-23, minute and second 0-59, offset `Z` or up to +/-14:00) and the epoch is computed from those parts, never with `Date.parse`, so `2026-02-30T12:00:00Z` is refused instead of becoming 2 March. Instants are compared exactly to the microsecond (the finest Postgres stores); a fraction of a second with a non-zero digit past the sixth is refused, and `staleAfterHours` is taken as the exact decimal it is written as. Quote dates are plain `YYYY-MM-DD`, checked the same way.
 - `estimate(input, rulesOverride?)`: the second argument is for tests only.
 
@@ -45,13 +47,15 @@ The economic (market) quote has the same structure, except `provider` may be any
 
 ### Output (status "ok")
 
-`grossIncomeNgn`, `reliefs`, `taxableIncomeNgn`, `bands` (each with `ruleId`), `totalTaxNgn`, `effectiveRate`, `incomeLines`, `declaredIncomeLines`, `informational`, `sources`, `disclaimer`.
+`grossIncomeNgn`, `reliefs`, `taxableIncomeNgn`, `bands` (each with `ruleId`), `totalTaxNgn`, `effectiveRate`, `historyComplete`, `incomeLines`, `declaredIncomeLines`, `informational`, `sources`, `disclaimer`.
 
-Every number traces to a rule: bands, reliefs and income lines carry a `ruleId`, and `sources` lists the citation, url and `confidence` of each rule used, so the UI can badge secondary sources. A relief is shown as applied: never more than the gross income it is taken from, so gross income less the reliefs is the taxable income.
+`historyComplete` is `{ from, until, wholeYear }`: the span of history the estimate is proven complete for. `from` is the start of the tax year. When every account was synced after the year ended, `until` is the end of the year (the first instant of the next one) and `wholeYear` is true. Otherwise (an open year) `until` is the earliest account's `lastSyncedAt` as written, `wholeYear` is false, and an `informational` note of kind `history_cutoff` says income after it is not counted yet. An entry dated after its own account's sync is refused, never silently left out. Freshness is bounded: `staleAfterHours` defaults to 24 and may be at most 72.
+
+Every number traces to a rule: bands, reliefs and income lines carry a `ruleId`, and `sources` lists the citation, url and `confidence` of each rule used, so the UI can badge secondary sources. Every legal note in `informational` (stamp duty and each not-modelled rule) has its id in `sources` too. A relief is shown as applied: never more than the gross income it is taken from, so gross income less the reliefs is the taxable income.
 
 Each income line carries the assumptions that qualify its naira value: `valuationBasis` (how the valuation rule applies, `analogy` for professional fees today) and `assumptionIds`, which point to `informational` notes of kind `valuation_basis` (the rules' valuation note) and `asset_assumption` (the asset's base, e.g. that 1 USDC is taken as 1 USD). Those notes appear once whenever there is at least one income line. A UI that shows a line's naira value must show these notes with it.
 
-Each income line has the statutory rate (`ngnPerUnit`) and where it came from: `rateProvider` (the provider's full name), `ratePair`, `rateDate` and `rateSourceUrl`, so the UI never has to invent the word "official". If an economic (market) quote is present and dated the same Lagos day as the payment, the line also has `economicNgnValue`, `fxGapPct` and `economicQuote` (`provider`, `pair`, `date`, `sourceUrl`). If the market quote is from another day, the estimate does not refuse (the market quote does not change tax); the line leaves out `economicNgnValue` and `fxGapPct`, and an `informational` note of kind `fx_gap_omitted`, with id `fx_gap:<entry id>`, names the entry and the quote date. The gap is (economic rate - statutory rate) / statutory rate, in percent, 2 dp, computed from the rates themselves so it does not depend on the amount. Positive means the market value is higher than the official value.
+Each income line has the statutory rate (`ngnPerUnit`) and where it came from: `rateProvider` (the provider's full name), `ratePair`, `rateDate` and `rateSourceUrl`, so the UI never has to invent the word "official". If an economic (market) quote is present and dated the same Lagos day as the payment, the line also has `economicNgnValue`, `fxGapPct` and `economicQuote` (`provider`, `pair`, `date`, `ngnPerUnit`, `sourceUrl`), so both figures can be recomputed from the result. If the market quote is from another day, the estimate does not refuse (the market quote does not change tax); the line leaves out `economicNgnValue` and `fxGapPct`, and an `informational` note of kind `fx_gap_omitted`, with id `fx_gap:<entry id>`, names the entry and the quote date. The gap is (economic rate - statutory rate) / statutory rate, in percent, 2 dp, computed from the rates themselves so it does not depend on the amount. Positive means the market value is higher than the official value.
 
 Income the user declares through `incomeScope` appears in `declaredIncomeLines` as `{ label, amountNgn, source: "declared by you" }`, is added to gross income, and an `informational` note says it was not verified on chain.
 
@@ -63,23 +67,25 @@ Naira values are decimal strings with 2 dp. Rounding is half up, to the kobo. Ea
 
 The result is `{ status: "refused", reasons: [...], disclaimer }` with no numbers when any of these hold:
 
-- The input is not the documented structure: it is not an object, `accounts` or `entries` is not a list, an account, gap or entry is not an object, an account has no non-empty `id` or shares its `id` with another account, an account has no `gaps` list, an entry has no non-empty string `id` or `txHash`, or no `fx` object, or `profile` is not an object. Malformed JSON is refused with a reason, never thrown. An object anywhere in the input with its own `toString` or `valueOf` field is refused, since it could make reading the input throw.
-- An in-year income entry has no statutory naira rate, or an invalid amount or rate.
+- The input is not the documented structure: it is not an object, `accounts` or `entries` is not a list, an account, gap or entry is not an object, an account has no non-empty `id` or shares its `id` with another account, an account has no non-empty string `label` or no `gaps` list, an entry has no non-empty string `id`, `txHash` or `asset`, no whole-number `transferIndex` from 0, an `amount` that is not a plain decimal with at most 6 places, or no `fx` object, or `profile` is not an object. Every entry's fields are checked, whether or not it counts as income (an outgoing entry or one from another year too), and each reason names the entry and the field. Malformed JSON is refused with a reason, never thrown. An object anywhere in the input with its own `toString` or `valueOf` field is refused, since it could make reading the input throw.
+- The input breaks a size limit (see Input).
+- `otherIncomeNote` is present but not text, or longer than 200 characters.
+- An in-year income entry has no statutory naira rate (`null` or missing), or its rate is not a valid number or is zero; each has its own reason. A statutory quote that is present but not an object is called malformed.
 - A statutory quote has a provider not in `statutoryProviders`, a `sourceUrl` outside that provider's `urlPrefix`, a quote currency other than NGN, a `base` that does not match the asset, a `retrievedAt` that is invalid or after `asOf`, a date that is not a real `YYYY-MM-DD`, or a date that fails the rate date rule (see below).
 - An in-year income entry's asset is not in `assetBase` (only USDC today).
 - `fx.economic` is present (anything other than `null` or missing, including `0`, `""` or `false`) but malformed, has a zero or invalid rate, an empty provider, a non-https `sourceUrl`, a wrong pair, a bad `retrievedAt` or a bad date. A well-formed market quote from another day is not a refusal (see Output). It is never silently dropped.
 - A quote's `retrievedAt` is before the start of its own `date` (Lagos calendar day, the rules' `timezoneOffset`). This applies to statutory and economic quotes.
-- A quote's `ngnPerUnit` has more than 6 decimal places (`MAX_RATE_DP`), statutory or economic.
+- A quote's `ngnPerUnit` has more than 18 decimal places (`MAX_RATE_DP`), statutory or economic. Rates are used exactly at any precision up to that; the bound only limits work.
 - `asOf` is at or after the end of the tax year but an account's `lastSyncedAt` is before the year end: income from the end of the year may be missing.
 - `asOf` is before the start of the tax year (the tax year has not started).
 - An entry is dated before its account's `openedAt`.
 - An entry's `kind` or `direction` is not one of the allowed values (`income`, `own_transfer`, `cashout`, `split_internal`, `refund`, `other`; `in`, `out`). This is checked for every entry before any filtering, and the reason names the entry.
 - The rules file names a `valuation.rateDateRule` other than `"same_day"`.
-- An account's `lastSyncedAt` is older than `staleAfterHours` (default 24) before `asOf`, or after `asOf`.
+- An account's `lastSyncedAt` is older than `staleAfterHours` (default 24) before `asOf`, or after `asOf`, or `staleAfterHours` is not a number more than 0 and at most 72.
 - An account's `coverageFrom` is later than the later of the tax year start and its `openedAt`. Being synced today proves nothing about last March.
 - An account's chronology is inconsistent: `openedAt` after `asOf`, `coverageFrom` after `asOf`, `lastSyncedAt` before `openedAt`, or `lastSyncedAt` before `coverageFrom`. Each reason names the account and the field.
 - An account has a gap that overlaps the tax year, or a gap whose `from` is after its `to`. A gap is `[from, to)`: `to` is the instant history resumes, the same meaning as `coverageFrom`, so a gap that only touches the year at one end, or an empty gap (`from` equal to `to`), does not overlap it.
-- Two income entries share the same account, `txHash` (ignoring surrounding spaces; Solana signatures are case-sensitive, so case is not ignored), asset and amount (compared as numbers, so `10000` and `10000.0` match): they look like the same payment listed twice.
+- Two entries name the same transfer (`txHash`, ignoring surrounding spaces but not case, since Solana signatures are case-sensitive, and `transferIndex`) but disagree on its asset or amount (compared as numbers, so `10000` and `10000.0` match), or both list it in the same direction: the same transfer listed twice.
 - There are no linked accounts.
 - An entry's `accountId` is not one of the linked accounts, or an entry id appears twice.
 - An in-year incoming entry has `kind: "other"` (not classified yet).
@@ -116,8 +122,10 @@ Stamp duty is information only. The cited rule says the transferee (the party re
 
 Listed in the rules as `notModelled` and surfaced in `informational`:
 
-- Withholding tax on professional fees paid in crypto. WHT applies to payments for services made in virtual assets (KPMG, PwC), but no source states the rate for professional fees. Not modelled until the circular text is read.
-- 1% WHT on disposal proceeds (Categories 1, 3, 5), circular para 8.0. KPMG says it lacks a basis in the NTA. Disposals are out of scope.
+Each carries its own citation, url and confidence in the rules, and its id appears in `sources`.
+
+- Withholding tax on professional fees paid in crypto (NG-2026-NM-WHT-PROFESSIONAL-FEES, secondary: KPMG, PwC). It applies to payments for services made in virtual assets, but neither source states the rate for professional fees, so it is not calculated.
+- Gains on selling or swapping tokens (NG-2026-NM-DISPOSAL-GAINS, secondary: KPMG, PwC). They are taxed separately; the estimate covers income received only.
 
 ## Tests
 

@@ -6,7 +6,7 @@ import type { Account, EstimateInput, FxQuote, LedgerEntry } from "../src";
 const ASOF = "2026-12-01T12:00:00Z";
 const acct: Account = { id: "a1", label: "Main", lastSyncedAt: "2026-12-01T06:00:00Z", coverageFrom: "2025-01-01T00:00:00Z", gaps: [] };
 const inc = (over: Partial<LedgerEntry> = {}): LedgerEntry => ({
-  id: "1", accountId: "a1", txHash: "t", occurredAt: "2026-05-10T10:00:00Z", direction: "in", kind: "income", asset: "USDC", amount: "10",
+  id: "1", accountId: "a1", txHash: "t", transferIndex: 0, occurredAt: "2026-05-10T10:00:00Z", direction: "in", kind: "income", asset: "USDC", amount: "10",
   fx: { statutory: cbn("1500", "2026-05-10"), economic: null }, ...over,
 });
 const withFx = (statutory: FxQuote | null, economic: FxQuote | null = null) => inc({ fx: { statutory, economic } });
@@ -30,14 +30,15 @@ describe("F3 account chronology", () => {
   it("coverageFrom after asOf", () => {
     expect(reasons(inp([], {}, { ...acct, coverageFrom: "2026-12-02T00:00:00Z" }))).toContain('Account "Main": coverageFrom');
   });
+  // Setup change (tax r2 revision): staleAfterHours is capped at 72, so these no longer raise it; the stale reason is extra.
   it("lastSyncedAt before openedAt", () => {
     const a = { ...acct, openedAt: "2026-06-01T00:00:00Z", coverageFrom: "2026-06-01T00:00:00Z", lastSyncedAt: "2026-05-01T00:00:00Z" };
-    expect(reasons(inp([], { staleAfterHours: 100000 }, a))).toContain('Account "Main": lastSyncedAt');
-    expect(reasons(inp([], { staleAfterHours: 100000 }, a))).toContain("before openedAt");
+    expect(reasons(inp([], {}, a))).toContain('Account "Main": lastSyncedAt');
+    expect(reasons(inp([], {}, a))).toContain("before openedAt");
   });
   it("lastSyncedAt before coverageFrom", () => {
     const a = { ...acct, coverageFrom: "2026-01-01T00:00:00+01:00", lastSyncedAt: "2025-06-01T00:00:00Z" };
-    expect(reasons(inp([], { staleAfterHours: 100000 }, a))).toContain("before coverageFrom");
+    expect(reasons(inp([], {}, a))).toContain("before coverageFrom");
   });
 });
 
@@ -86,14 +87,16 @@ describe("F5 strict instants", () => {
   }
   it("accepts a leap day and rejects a non-leap one", () => {
     // The year is closed at this asOf, so the account must be synced up to it.
-    const at = (d: string) => estimate(inp([], { asOf: d, staleAfterHours: 1e7 }, { ...acct, lastSyncedAt: d })).status;
+    // Setup change (tax r2 revision): no staleAfterHours (capped at 72); the sync is at asOf, so it is fresh anyway.
+    const at = (d: string) => estimate(inp([], { asOf: d }, { ...acct, lastSyncedAt: d })).status;
     expect(at("2028-02-29T12:00:00Z")).toBe("ok");
     for (const d of ["2026-02-29T12:00:00Z", "1900-02-29T12:00:00Z"]) {
       expect(reasons(inp([], { asOf: d }))).toContain("asOf is not a valid date");
     }
   });
   it("offset limits", () => {
-    const at = (d: string) => estimate(inp([], { asOf: d, staleAfterHours: 1e7 })).status;
+    // Setup change (tax r2 revision): no staleAfterHours (capped at 72); every asOf here is within 24 hours of the sync.
+    const at = (d: string) => estimate(inp([], { asOf: d })).status;
     expect(at("2026-12-02T12:00:00+14:00")).toBe("ok");
     expect(at("2026-12-02T12:00:00+14:01")).toBe("refused");
     expect(at("2026-12-02T12:00:00-15:00")).toBe("refused");

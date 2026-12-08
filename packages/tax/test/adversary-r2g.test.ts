@@ -5,7 +5,7 @@ import type { Account, EstimateInput, LedgerEntry } from "../src";
 
 const acct: Account = { id: "a1", label: "Main", lastSyncedAt: "2026-12-01T06:00:00Z", coverageFrom: "2025-01-01T00:00:00Z", gaps: [] };
 const inc = (over: Partial<LedgerEntry> = {}): LedgerEntry => ({
-  id: "1", accountId: "a1", txHash: "t", occurredAt: "2026-05-10T05:00:00Z", direction: "in", kind: "income", asset: "USDC", amount: "10000",
+  id: "1", accountId: "a1", txHash: "t", transferIndex: 0, occurredAt: "2026-05-10T05:00:00Z", direction: "in", kind: "income", asset: "USDC", amount: "10000",
   fx: { statutory: cbn("1500", "2026-05-10"), economic: null }, ...over });
 const inp = (entries: unknown[], over: Record<string, unknown> = {}): EstimateInput =>
   ({ country: "NG", taxYear: 2026, asOf: "2026-12-01T12:00:00Z", entries, accounts: [acct], profile: { incomeScope: { allIncomeInLinkedAccounts: true } }, ...over }) as EstimateInput;
