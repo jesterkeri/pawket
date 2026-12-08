@@ -2,8 +2,12 @@
  * Limits on building pay transactions, so repeated requests cannot drain the sponsor (every
  * transaction the payer signs and sends costs the sponsor a network fee, even if it then fails).
  *
- * The invoice limit is the one that really bounds the cost: a payer can invent any number of
- * wallet addresses, but not invoices. The global limit is the ceiling on everything.
+ * Only a transaction actually built and signed counts against the payer, invoice and global limits:
+ * a request that is refused (no such invoice, no dollars, a made-up wallet) costs the sponsor nothing,
+ * so it can never use up a limit a real payer needs. To be built, a request must come from a wallet that
+ * holds at least the invoice's amount, so the invoice limit bounds the cost per invoice and the global
+ * limit is the ceiling on everything. Reads (database and RPC) are limited per client address
+ * (CLIENT_LIMIT, INFO_LIMIT) where the host names the client.
  *
  * In memory, so each server instance counts separately. On a host that runs many instances, the
  * real ceiling is these numbers times the instance count; move the store to shared storage
@@ -18,11 +22,13 @@ export const PAYER_LIMIT: Limit = { max: 5, windowMs: TEN_MINUTES };
 export const INVOICE_LIMIT: Limit = { max: 20, windowMs: TEN_MINUTES };
 /** Across everything this instance builds. */
 export const GLOBAL_LIMIT: Limit = { max: 300, windowMs: TEN_MINUTES };
-/** Page views (GET), across everything: each one reads the chain. */
-export const INFO_LIMIT: Limit = { max: 3000, windowMs: TEN_MINUTES };
+/** Page views (GET) per client address: each one reads the database and the chain. */
+export const INFO_LIMIT: Limit = { max: 120, windowMs: TEN_MINUTES };
+/** Payment requests (POST) per client address, whatever their outcome: each one reads the database and the chain. */
+export const CLIENT_LIMIT: Limit = { max: 60, windowMs: TEN_MINUTES };
 /** Most distinct keys remembered. Past this, new keys are refused rather than the memory growing. */
 export const MAX_KEYS = 10_000;
-const LONGEST_WINDOW = Math.max(PAYER_LIMIT.windowMs, INVOICE_LIMIT.windowMs, GLOBAL_LIMIT.windowMs, INFO_LIMIT.windowMs);
+const LONGEST_WINDOW = Math.max(PAYER_LIMIT.windowMs, INVOICE_LIMIT.windowMs, GLOBAL_LIMIT.windowMs, INFO_LIMIT.windowMs, CLIENT_LIMIT.windowMs);
 
 export type Take = { ok: true } | { ok: false; retryAfterSec: number };
 
@@ -45,8 +51,13 @@ export class RateLimiter {
     for (const [key, list] of this.hits) if (list[list.length - 1]! <= t - LONGEST_WINDOW) this.hits.delete(key);
   }
 
+  /** Whether one more request would fit every (key, limit) pair; counts nothing. */
+  check(pairs: [string, Limit][]): Take {
+    return this.take(pairs, false);
+  }
+
   /** Counts one request against every (key, limit) pair, or counts none and says when to retry. */
-  take(pairs: [string, Limit][]): Take {
+  take(pairs: [string, Limit][], record = true): Take {
     const t = this.now();
     if (this.hits.size >= MAX_KEYS) this.sweep(t);
     let wait = 0;
@@ -58,7 +69,7 @@ export class RateLimiter {
     const fresh = new Set(pairs.map(([key]) => key).filter((key) => !this.hits.has(key))).size;
     if (fresh > 0 && this.hits.size + fresh > MAX_KEYS) wait = Math.max(wait, ...pairs.map(([, l]) => l.windowMs));
     if (wait > 0) return { ok: false, retryAfterSec: Math.max(1, Math.ceil(wait / 1000)) };
-    for (const [key] of pairs) this.hits.set(key, [...(this.hits.get(key) ?? []), t]);
+    if (record) for (const [key] of pairs) this.hits.set(key, [...(this.hits.get(key) ?? []), t]);
     return { ok: true };
   }
 }

@@ -115,9 +115,12 @@ export function checkInvoice(owner: PublicKey, mint: PublicKey, profileAddr: Pub
   return { profile, invoice };
 }
 
-/** A name from the database, shown inside a wallet's message: one line, no control characters, at most 40 characters. */
+/**
+ * A name from the database, shown inside a wallet's message: one line, no control characters and no quote
+ * marks of any kind (so it cannot close the quotes around it), at most 40 characters.
+ */
 export const shownName = (name: string): string =>
-  [...name.replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu, "").replace(/\s+/g, " ").trim()].slice(0, 40).join("");
+  [...name.normalize("NFKC").replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}\p{Pi}\p{Pf}"'`\u2018-\u201f\u2039\u203a\u00ab\u00bb\u300c-\u300f\uff02\uff07]/gu, "").replace(/\s+/g, " ").trim()].slice(0, 40).join("");
 
 /**
  * Builds the sponsor-signed pay_invoice transaction for `account` to pay `record`, or says why not.
@@ -156,14 +159,15 @@ export async function buildPayTransaction(a: {
   const goalIds: number[] = [];
   for (let id = 0; id < goalAccts.length; id++) {
     const g = goalAccts[id];
-    if (!g) continue;
+    // A closed goal's address can be sent lamports by anyone: an account there not owned by the program is no goal.
+    if (!g || !g.owner.equals(PROGRAM_ID)) continue;
     let goal;
     try {
       goal = decodeGoal(g.data);
     } catch {
       return refuse(409, REASONS.notSetUp);
     }
-    if (!g.owner.equals(PROGRAM_ID) || !goal.profile.equals(profileAddr) || goal.id !== id) return refuse(409, REASONS.notSetUp);
+    if (!goal.profile.equals(profileAddr) || goal.id !== id) return refuse(409, REASONS.notSetUp);
     goalIds.push(id);
   }
   if (goalIds.length !== profile.goalCount) {

@@ -72,7 +72,7 @@ import { COMPUTE_UNIT_LIMIT } from "../src/lib/pay/build";
 import { loadPayConfig, PayConfigError } from "../src/lib/pay/config";
 import { defaultDeps } from "../src/lib/pay/handlers";
 import { onchainInvoiceId } from "../src/lib/pay/invoice-id";
-import { GLOBAL_LIMIT, INVOICE_LIMIT, MAX_KEYS, PAYER_LIMIT, RateLimiter } from "../src/lib/pay/ratelimit";
+import { CLIENT_LIMIT, GLOBAL_LIMIT, INVOICE_LIMIT, MAX_KEYS, PAYER_LIMIT, RateLimiter } from "../src/lib/pay/ratelimit";
 import { assertSponsorSafe, signAsSponsor, UnsafeToSponsor } from "../src/lib/pay/sponsor";
 import { invoiceIdBytes } from "../src/lib/data/invoices";
 
@@ -521,14 +521,35 @@ describe("rate limits hold", () => {
     expect((await call(actionPost, uuid, { account: s.publicKey.toBase58() })).status).toBe(429);
   });
 
-  it("per invoice: many different payers still hit the invoice's cap, and another invoice is unaffected", async () => {
+  // (changed with the round-3 fix: only a built transaction costs the sponsor, so only those count)
+  it("per invoice: many different funded payers still hit the invoice's cap, and another invoice is unaffected", async () => {
     const uuid = dbInvoice();
     openOnChain(uuid);
-    for (let i = 0; i < INVOICE_LIMIT.max; i++) expect((await call(payPost, uuid, { account: Keypair.generate().publicKey.toBase58() })).status).toBe(409);
-    expect((await call(payPost, uuid, { account: Keypair.generate().publicKey.toBase58() })).status).toBe(429);
+    const funded = () => {
+      const k = Keypair.generate();
+      fundAta(k.publicKey, 500n * U);
+      return k.publicKey.toBase58();
+    };
+    for (let i = 0; i < INVOICE_LIMIT.max; i++) expect((await call(payPost, uuid, { account: funded() })).status).toBe(200);
+    expect((await call(payPost, uuid, { account: funded() })).status).toBe(429);
     const second = dbInvoice();
     openOnChain(second);
-    expect((await call(payPost, second, { account: Keypair.generate().publicKey.toBase58() })).status).toBe(409);
+    expect((await call(payPost, second, { account: funded() })).status).toBe(200);
+  });
+
+  it("(added with the round-3 fix) refused requests never use up a limit, and reads are limited per client address", async () => {
+    const uuid = dbInvoice();
+    openOnChain(uuid);
+    for (let i = 0; i < INVOICE_LIMIT.max + 5; i++) expect((await call(payPost, uuid, { account: Keypair.generate().publicKey.toBase58() })).status).toBe(409);
+    const s = Keypair.generate();
+    fundAta(s.publicKey, 500n * U);
+    expect((await call(payPost, uuid, { account: s.publicKey.toBase58() })).status).toBe(200);
+    // one client address is limited on its own; another is not affected
+    const from = (ip: string) =>
+      payPost(new Request(`https://pawket.test/api/x/${uuid}`, { method: "POST", headers: { "x-real-ip": ip }, body: JSON.stringify({ account: Keypair.generate().publicKey.toBase58() }) }), { params: Promise.resolve({ id: uuid }) });
+    for (let i = 0; i < CLIENT_LIMIT.max; i++) expect((await from("203.0.113.9")).status).toBe(409);
+    expect((await from("203.0.113.9")).status).toBe(429);
+    expect((await from("198.51.100.7")).status).toBe(409);
   });
 
   it("bad input costs nothing and is never counted against anyone's limit", async () => {

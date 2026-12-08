@@ -4,7 +4,7 @@ import type { Result } from "@/lib/data/shared";
 import { buildPayTransaction, checkInvoice, invoiceAddresses, payerKey, REASONS, shownName } from "./build";
 import { rpcReader, type ChainReader } from "./chain";
 import { loadPayConfig, PayConfigError, type PayConfig } from "./config";
-import { GLOBAL_LIMIT, INFO_LIMIT, INVOICE_LIMIT, PAYER_LIMIT, RateLimiter } from "./ratelimit";
+import { CLIENT_LIMIT, GLOBAL_LIMIT, INFO_LIMIT, INVOICE_LIMIT, PAYER_LIMIT, RateLimiter, type Limit } from "./ratelimit";
 
 /**
  * Both public endpoints for paying an invoice share this file:
@@ -65,8 +65,25 @@ export function optionsResponse(): Response {
 
 const errorBody = (_kind: Kind, message: string) => ({ message });
 
+/**
+ * The client's address as the host reports it (Vercel sets x-real-ip and overwrites x-forwarded-for), or
+ * null when there is none. shortcut: without a host-reported address there is no per-client read limit,
+ * only the fee limits; fine on Vercel, revisit on any other host.
+ */
+export function clientOf(request: Request): string | null {
+  const ip = request.headers.get("x-real-ip")?.trim() || request.headers.get("x-forwarded-for")?.split(",")[0]?.trim();
+  return ip ? ip.slice(0, 64) : null;
+}
+
+/** Counts a read against the client's own limit; null when it fits (or the client is not named). */
+function clientLimited(deps: PayDeps, kind: Kind, client: string | null, prefix: string, limit: Limit): Response | null {
+  if (client === null) return null;
+  const taken = deps.limiter.take([[`${prefix}:${client}`, limit]]);
+  return taken.ok ? null : json(429, errorBody(kind, REASONS.tooBusy), { "Retry-After": String(taken.retryAfterSec) });
+}
+
 /** GET: what a wallet shows before it asks for a transaction. */
-export async function handleInfo(kind: Kind, id: string, origin: string, deps: PayDeps = defaultDeps): Promise<Response> {
+export async function handleInfo(kind: Kind, id: string, origin: string, deps: PayDeps = defaultDeps, client: string | null = null): Promise<Response> {
   if (!UUID.test(id)) return json(404, errorBody(kind, REASONS.missing));
   const found = await deps.lookup(id.toLowerCase());
   if (!found.ok) return json(503, errorBody(kind, found.reason));
@@ -82,9 +99,9 @@ export async function handleInfo(kind: Kind, id: string, origin: string, deps: P
     console.error("pay routes are not configured:", e instanceof PayConfigError ? e.message : "unreadable settings");
     return json(503, errorBody(kind, REASONS.notOn));
   }
-  // Reading the chain costs RPC calls, so a page view counts against its own overall limit.
-  const taken = deps.limiter.take([["info:global", INFO_LIMIT]]);
-  if (!taken.ok) return json(429, errorBody(kind, REASONS.tooBusy), { "Retry-After": String(taken.retryAfterSec) });
+  // Reading the chain costs RPC calls, so page views count against the client's own limit.
+  const busy = clientLimited(deps, kind, client, "info", INFO_LIMIT);
+  if (busy) return busy;
   const where = invoiceAddresses(rec, cfg.cluster);
   if ("ok" in where) return json(where.status, errorBody(kind, where.reason));
   try {
@@ -172,23 +189,33 @@ export async function handleBuild(kind: Kind, id: string, request: Request, deps
     return json(503, errorBody(kind, REASONS.notOn));
   }
 
-  // A payer that can never pay is refused before it counts against the invoice, so made-up addresses cannot lock an invoice.
   const payer = payerKey(account, cfg.sponsor);
   if (!(payer instanceof PublicKey)) return json(payer.status, errorBody(kind, payer.reason));
 
+  const busy = clientLimited(deps, kind, clientOf(request), "client", CLIENT_LIMIT);
+  if (busy) return busy;
+
+  // Only a built transaction costs the sponsor, so only a built one counts against these limits; a refused
+  // request (no such invoice, no dollars) can never use up a limit a real payer needs. Checked first, so an
+  // exhausted limit costs no work, and taken again after building, so concurrent requests cannot overshoot.
   const invoiceKey = id.toLowerCase();
-  const taken = deps.limiter.take([
+  const fees: [string, Limit][] = [
     ["global", GLOBAL_LIMIT],
     [`invoice:${invoiceKey}`, INVOICE_LIMIT],
     [`payer:${account}`, PAYER_LIMIT],
-  ]);
-  if (!taken.ok) return json(429, errorBody(kind, REASONS.tooBusy), { "Retry-After": String(taken.retryAfterSec) });
+  ];
+  const tooBusy = (retryAfterSec: number) => json(429, errorBody(kind, REASONS.tooBusy), { "Retry-After": String(retryAfterSec) });
+  const room = deps.limiter.check(fees);
+  if (!room.ok) return tooBusy(room.retryAfterSec);
 
   try {
     const found = await deps.lookup(invoiceKey);
     if (!found.ok) return json(503, errorBody(kind, found.reason));
     const built = await buildPayTransaction({ record: found.data, account, cluster: cfg.cluster, sponsor: cfg.sponsor, chain: deps.reader(cfg) });
     if (!built.ok) return json(built.status, errorBody(kind, built.reason));
+    // The signed transaction is only handed out if it fits; otherwise it is dropped unused.
+    const taken = deps.limiter.take(fees);
+    if (!taken.ok) return tooBusy(taken.retryAfterSec);
     return json(200, kind === "action" ? { type: "transaction", transaction: built.transaction, message: built.message } : { transaction: built.transaction, message: built.message });
   } catch (e) {
     // Only the error's name: an RPC error's text can carry the RPC url, which may hold an API key.
