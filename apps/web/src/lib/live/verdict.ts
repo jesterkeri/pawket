@@ -368,42 +368,73 @@ const readings = perVerdict((s: string): string[] =>
 /** Each line in the order the Unicode bidi algorithm draws it in a left-to-right paragraph, from its explicit marks
  *  (X1 to X8: nested overrides, embeddings and isolates, at most 125 deep), the direction of each letter and number
  *  (W2, W3 and W7 for European and Arabic digits, N1 and N2 for neutrals, I1 and I2) and L2 reordering.
- *  Isolate marks stay as neutrals (X5a, X6a), paragraph separators end every override (P1), and trailing spaces and
- *  tabs return to the paragraph's level (L1). "\u202eCD\u202dUS" draws USDC, and "\u202bM\u200f41\u200fCL\u202c"
- *  draws CL41M. An approximation for separators between digits (read as neutrals) and for neutrals next to an isolate
- *  (resolved within their own level run), exact for letters and digits, which are what a claim is made of. */
+ *  Isolate marks stay as neutrals (X5a, X6a), a first-strong isolate takes its first letter's direction (X5c), neutrals
+ *  are resolved across an isolate to its closing mark and take the higher level at a run's ends (BD13, X10), paragraph
+ *  separators end every override (P1), and trailing spaces and tabs return to the paragraph's level (L1).
+ *  "\u202eCD\u202dUS" draws USDC, and "\u202bM\u200f41\u200fCL\u202c" draws CL41M. Approximations: separators between
+ *  digits are read as neutrals, paired brackets (N0) are not paired, and a digit's W rules do not look past an isolate. */
 const drawn = (s: string) =>
   s
     // P1: every paragraph separator ends a paragraph, and with it every override and embedding
     .split(/[\n\r\u001c-\u001e\u0085\u2029]/)
     .map((ln) => {
-      const stack: { level: number; dir: "L" | "R" | null; isolate: boolean }[] = [{ level: 0, dir: null, isolate: false }];
+      // `opener`: where an isolate's opening mark sits in `chars`, so its closing mark can be paired with it
+      const stack: { level: number; dir: "L" | "R" | null; isolate: boolean; opener: number }[] = [{ level: 0, dir: null, isolate: false, opener: -1 }];
+      /** An isolate's opening and closing marks, each at the other's index (-1: unpaired) */
+      const pair: number[] = [];
       const chars: string[] = [];
       const base: number[] = [];
       const types: ("L" | "R" | "AL" | "EN" | "AN" | null)[] = [];
-      for (const c of ln) {
+      const cps = [...ln];
+      // X5c: a first-strong isolate is right-to-left when the first strong letter inside it (outside isolates nested in
+      // it) is, else left-to-right. Each character's class is worked out once (only on a line with such an isolate),
+      // so each scan is a pass of comparisons: nested isolates in a name of a few thousand characters stay cheap.
+      let cls: number[] | null = null;
+      const firstStrongRtl = (from: number) => {
+        cls ??= cps.map((c) =>
+          c === "\u2066" || c === "\u2067" || c === "\u2068" ? 3
+          : c === "\u2069" ? 4
+          : c === "\u200e" || /\p{Script=Latin}/u.test(c) ? 1
+          : c === "\u200f" || c === "\u061c" || /[\p{Script=Hebrew}\p{Script=Arabic}\p{Script=Syriac}\p{Script=Thaana}\p{Script=Nko}]/u.test(c) ? 2
+          : 0);
+        for (let k = from, depth = 0; k < cls.length; k++) {
+          const t = cls[k]!;
+          if (t === 3) depth++;
+          else if (t === 4) {
+            if (depth === 0) return false;
+            depth--;
+          } else if (depth === 0 && t !== 0) return t === 2;
+        }
+        return false;
+      };
+      for (const [at, c] of cps.entries()) {
         const top = stack[stack.length - 1]!;
         const odd = top.level % 2 === 0 ? top.level + 1 : top.level + 2;
         const even = top.level % 2 === 0 ? top.level + 2 : top.level + 1;
-        const open = (level: number, dir: "L" | "R" | null, isolate: boolean) => {
-          if (level <= 125) stack.push({ level, dir, isolate });
+        const open = (level: number, dir: "L" | "R" | null, isolate: boolean, opener = -1) => {
+          if (level <= 125) stack.push({ level, dir, isolate, opener });
         };
         if (c === "\u202b" || c === "\u202e") open(odd, c === "\u202e" ? "R" : null, false);
         else if (c === "\u202a" || c === "\u202d") open(even, c === "\u202d" ? "L" : null, false);
         else if (c === "\u2066" || c === "\u2067" || c === "\u2068") {
           // X5a: an isolate's opening mark stays, as a neutral at the level outside it (or the override's direction)
+          const o = chars.length;
           chars.push(c);
           base.push(top.level);
           types.push(top.dir);
-          if (c === "\u2067") open(odd, null, true);
-          else open(even, null, true);
+          pair.push(-1);
+          if (c === "\u2067" || (c === "\u2068" && firstStrongRtl(at + 1))) open(odd, null, true, o);
+          else open(even, null, true, o);
         } else if (c === "\u202c") {
           if (stack.length > 1 && !top.isolate) stack.pop();
         } else if (c === "\u2069") {
           const at = stack.findLastIndex((e, i) => i > 0 && e.isolate);
+          const o = at > 0 ? stack[at]!.opener : -1;
           if (at > 0) stack.length = at;
           // X6a: so does its closing mark, at the level outside it once closed
           const out = stack[stack.length - 1]!;
+          if (o >= 0) pair[o] = chars.length;
+          pair.push(o);
           chars.push(c);
           base.push(out.level);
           types.push(out.dir);
@@ -424,35 +455,43 @@ const drawn = (s: string) =>
           chars.push(c);
           base.push(top.level);
           types.push(type);
+          pair.push(-1);
         }
       }
       const own = (level: number) => (level % 2 === 0 ? "L" : "R");
       // W2, W7 and W3: a European digit after an Arabic letter is an Arabic number, after a Latin one (or at the start of
       // a left-to-right level) it is drawn as Latin; then Arabic letters are right-to-left letters.
+      // X10: a level run starts (sos) and ends (eos) with the direction of the higher of its level and the level next
+      // to it (the paragraph's, 0, at the line's ends)
+      const edge = (i: number, next: number) => own(Math.max(base[i]!, next >= 0 && next < chars.length ? base[next]! : 0));
       let strong: string = "L";
       for (let i = 0; i < chars.length; i++) {
-        if (i === 0 || base[i] !== base[i - 1]) strong = own(base[i]!);
+        if (i === 0 || base[i] !== base[i - 1]) strong = edge(i, i - 1);
         const t = types[i];
         if (t === "L" || t === "R" || t === "AL") strong = t;
         else if (t === "EN") types[i] = strong === "AL" ? "AN" : strong === "L" ? "L" : "EN";
       }
       for (let i = 0; i < chars.length; i++) if (types[i] === "AL") types[i] = "R";
       // N1 and N2: a run of neutrals takes the direction of the strong letters on both sides when they agree (at the
-      // same embedding level, the level's own direction at its ends; numbers count as right-to-left), else the
+      // same embedding level, the run's edge direction at its ends (X10); numbers count as right-to-left), else the
       // direction of its embedding level.
       const side = (t: (typeof types)[number]) => (t === "L" ? "L" : "R");
-      for (let i = 0; i < chars.length; ) {
-        if (types[i] !== null) {
-          i++;
-          continue;
-        }
-        let j = i;
-        while (j < chars.length && types[j] === null && base[j] === base[i]) j++;
-        const before = i > 0 && base[i - 1] === base[i] ? side(types[i - 1]) : own(base[i]!);
-        const after = j < chars.length && base[j] === base[i] && types[j] !== null ? side(types[j]) : own(base[i]!);
-        for (let k = i; k < j; k++) types[k] = before === after ? before : own(base[i]!);
-        i = j;
+      // Neighbours within an isolating run sequence (BD13): past an isolate's opening mark comes its closing mark, so the
+      // text inside an isolate is not a neutral's neighbour. An opening mark left unclosed ends its sequence. Each pass
+      // reads every character once, so this stays linear.
+      const opening = (i: number) => chars[i] === "\u2066" || chars[i] === "\u2067" || chars[i] === "\u2068";
+      const before: string[] = [];
+      for (let i = 0; i < chars.length; i++) {
+        const p = chars[i] === "\u2069" && pair[i]! >= 0 ? pair[i]! : i - 1;
+        before[i] = p < 0 || base[p] !== base[i] ? edge(i, p) : types[p] !== null ? side(types[p]) : before[p]!;
       }
+      const after: string[] = [];
+      for (let i = chars.length - 1; i >= 0; i--) {
+        const q = opening(i) ? pair[i]! : i + 1;
+        after[i] =
+          q < 0 ? own(base[i]!) : q >= chars.length || base[q] !== base[i] ? edge(i, q) : types[q] !== null ? side(types[q]) : after[q]!;
+      }
+      for (let i = 0; i < chars.length; i++) if (types[i] === null) types[i] = before[i] === after[i] ? (before[i] as "L" | "R") : own(base[i]!);
       // I1 and I2: at an even level right-to-left letters go up one and numbers two; at an odd level Latin letters and
       // numbers go up one.
       const levels = base.map((l, i) => {
