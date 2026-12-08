@@ -76,6 +76,8 @@ describe("a grant that may have minted is never paid twice", () => {
           landed.add(bs58.encode(Transaction.from(raw).signature as Uint8Array));
           return bogus; // the node answers with a signature that is not the transaction's own
         }
+        // (setup, added with the round-10 fix: the code reads height and slot together; same height, a current node)
+        if (m === "getEpochInfo") return { epoch: 0, slotIndex: 1, slotsInEpoch: 432000, absoluteSlot: 1, blockHeight: (height += 5000), transactionCount: null };
         if (m === "getBlockHeight") return (height += 5000);
         if (m === "getSignatureStatuses") {
           const sigs = p[0] as string[];

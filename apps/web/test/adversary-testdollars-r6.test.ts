@@ -39,6 +39,8 @@ describe("a grant that may have minted is never paid twice, whatever the node do
           pending = new Uint8Array(Buffer.from(p[0] as string, "base64")); // accepted, queued for the leader, not yet in a block
           return bs58.encode(Transaction.from(pending).signature as Uint8Array);
         }
+        // (setup, added with the round-10 fix: the code reads height and slot together; same height, a current node)
+        if (m === "getEpochInfo") return { epoch: 0, slotIndex: 1, slotsInEpoch: 432000, absoluteSlot: 1, blockHeight: 600, transactionCount: null };
         if (m === "getBlockHeight") return 600; // well before 1000: the signed blockhash is still valid
         if (m === "getSignatureStatuses") return { context: { slot: 1 }, value: (p[0] as string[]).map(() => null) };
         throw new Error(`unexpected ${m}`);

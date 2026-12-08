@@ -39,10 +39,11 @@ export type Chain = {
   /** Submits and waits until confirmed. Throws NotSentError only if it certainly minted nothing.
    *  `lastValidBlockHeight` is the one that came with the blockhash the transaction was signed with. */
   sendAndConfirm(tx: Transaction, lastValidBlockHeight: number): Promise<void>;
-  /** The network's current block height (confirmed). */
-  blockHeight(): Promise<number>;
-  /** What the network's history says of each signature: landed, failed (ran, changed nothing), none (no trace) or unknown. */
-  outcomes(signatures: string[]): Promise<Outcome[]>;
+  /** The network's current block height and the slot it was read at, from one answer (confirmed). */
+  tip(): Promise<{ height: number; slot: number }>;
+  /** What the network's history says of each signature: landed, failed (ran, changed nothing), none (no trace) or unknown.
+   *  "none" only from an answer at least as recent as `atSlot` (from tip()): a node that is behind knows nothing of the newer slots. */
+  outcomes(signatures: string[], atSlot: number): Promise<Outcome[]>;
 };
 
 /** The mint transaction, signed by the authority (who also pays the fee and the account rent). */
@@ -64,16 +65,22 @@ export function rpcChain(rpcUrl: string): Chain {
   return {
     genesisHash: () => connection.getGenesisHash(),
     latestBlockhash: () => connection.getLatestBlockhash("confirmed"),
-    blockHeight: () => connection.getBlockHeight("confirmed"),
-    async outcomes(signatures) {
+    async tip() {
+      // One answer for both, so the slot is the one the height was read at.
+      const e = await connection.getEpochInfo("confirmed");
+      return { height: e.blockHeight ?? 0, slot: e.absoluteSlot };
+    },
+    async outcomes(signatures, atSlot) {
       if (signatures.length === 0) return [];
-      const v: unknown = (await connection.getSignatureStatuses(signatures, { searchTransactionHistory: true })).value;
+      const answer = await connection.getSignatureStatuses(signatures, { searchTransactionHistory: true });
+      const v: unknown = answer.value;
+      const current = typeof answer.context?.slot === "number" && answer.context.slot >= atSlot;
       // Only an answer for every signature counts; a short or missing list says nothing about any of them.
       if (!Array.isArray(v) || v.length !== signatures.length) return signatures.map(() => "unknown");
       return signatures.map((_, i) => {
         const s = v[i] as SignatureStatus | null | undefined;
-        // Only an explicit null is "no trace"; anything else that is not a status is no answer.
-        if (s === null) return "none";
+        // Only an explicit null, from a node that is not behind, is "no trace"; anything else that is not a status is no answer.
+        if (s === null) return current ? "none" : "unknown";
         if (typeof s !== "object" || s === undefined) return "unknown";
         if (s.confirmationStatus !== "confirmed" && s.confirmationStatus !== "finalized") return "unknown";
         return s.err ? "failed" : "landed";
@@ -93,11 +100,13 @@ export function rpcChain(rpcUrl: string): Chain {
       }
       // Polled over plain requests (no websocket): only the signature's own status says it landed,
       // and expiry counts only once the network shows no trace of it.
-      const status = async (history: boolean) => {
-        const v: unknown = (await connection.getSignatureStatuses([signature], { searchTransactionHistory: history })).value;
+      const status = async (history: boolean, atSlot = 0) => {
+        const answer = await connection.getSignatureStatuses([signature], { searchTransactionHistory: history });
+        const v: unknown = answer.value;
         if (!Array.isArray(v) || v.length !== 1) return "pending";
         const s = v[0] as SignatureStatus | null | undefined;
-        if (s === null) return "none";
+        // "No trace" counts only from a node at least as recent as the one that said the blockhash expired.
+        if (s === null) return typeof answer.context?.slot === "number" && answer.context.slot >= atSlot ? "none" : "pending";
         if (typeof s !== "object" || s === undefined) return "pending";
         if (s.confirmationStatus !== "confirmed" && s.confirmationStatus !== "finalized") return "pending";
         // It ran and failed: a failed transaction changes no balance.
@@ -108,12 +117,14 @@ export function rpcChain(rpcUrl: string): Chain {
         if (st === "failed") throw new NotSentError("failed on chain");
         return false;
       };
-      const end = Date.now() + CONFIRM_DEADLINE_MS;
-      while (Date.now() < end) {
+      // A clock that never steps backwards, so the deadline holds whatever the wall clock does.
+      const end = performance.now() + CONFIRM_DEADLINE_MS;
+      while (performance.now() < end) {
         try {
           if (settle(await status(false))) return;
-          if ((await connection.getBlockHeight("confirmed")) > lastValidBlockHeight) {
-            const last = await status(true);
+          const e = await connection.getEpochInfo("confirmed");
+          if ((e.blockHeight ?? 0) > lastValidBlockHeight) {
+            const last = await status(true, e.absoluteSlot);
             if (settle(last)) return;
             // Past its blockhash's last valid height with no trace anywhere: it can never land.
             if (last === "none") throw new NotSentError("expired unconfirmed");

@@ -38,6 +38,8 @@ describe("a grant that may have minted is never paid twice, whatever the network
           pending.push(raw);
           return bs58.encode(Transaction.from(raw).signature as Uint8Array);
         }
+        // (setup, added with the round-10 fix: the code reads height and slot together; same height, a current node)
+        if (m === "getEpochInfo") return { epoch: 0, slotIndex: 1, slotsInEpoch: 432000, absoluteSlot: 1, blockHeight: 100, transactionCount: null };
         if (m === "getBlockHeight") return 100;
         if (m === "getSignatureStatuses") return { context: { slot: 1 }, value: (p[0] as string[]).map(() => null) };
         throw new Error(`unexpected ${m}`);

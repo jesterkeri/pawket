@@ -36,6 +36,8 @@ describe("a grant that may have minted is never paid twice, whatever the node do
           landed.push(new Uint8Array(Buffer.from(p[0] as string, "base64")));
           return { jsonrpc: "2.0", id: r.id, error: { code: -32002, message: "Transaction simulation failed: This transaction has already been processed", data: { err: "AlreadyProcessed", logs: [] } } };
         }
+        // (setup, added with the round-10 fix: the code reads height and slot together; same height, a current node)
+        if (r.method === "getEpochInfo") return { jsonrpc: "2.0", id: r.id, result: { epoch: 0, slotIndex: 1, slotsInEpoch: 432000, absoluteSlot: 1, blockHeight: 5000, transactionCount: null } };
         if (r.method === "getBlockHeight") return { jsonrpc: "2.0", id: r.id, result: 5000 }; // past the last valid height
         if (r.method === "getSignatureStatuses") {
           // the history lookup has not caught up yet

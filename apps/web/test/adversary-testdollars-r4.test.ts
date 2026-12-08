@@ -30,6 +30,12 @@ function stubNode(blockHeight: () => number | null) {
       rig.svm.expireBlockhash();
       return bs58.encode(Transaction.from(raw).signature as Uint8Array);
     }
+    // (setup, added with the round-10 fix: the code reads height and slot together; same height, a current node)
+    if (method === "getEpochInfo") {
+      const h = blockHeight();
+      if (h === null) throw new Error("down");
+      return { epoch: 0, slotIndex: 1, slotsInEpoch: 432000, absoluteSlot: 1, blockHeight: h, transactionCount: null };
+    }
     if (method === "getBlockHeight") {
       const h = blockHeight();
       if (h === null) throw new Error("down");

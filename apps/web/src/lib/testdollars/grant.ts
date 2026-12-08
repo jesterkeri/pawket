@@ -61,7 +61,7 @@ async function onDevnet(chain: Chain): Promise<boolean> {
 /**
  * Settles reservations left unconfirmed for over 5 minutes (a confirm or release that never reached the
  * database), from the network itself: a signature that landed is confirmed; one that ran and failed, or that
- * has no trace once the chain is past the last block height its blockhash was valid for, is given back,
+ * has no trace (from a node not behind the one that gave the height) once the chain is past the last block height its blockhash was valid for, is given back,
  * since it can never land. Everything else stays reserved, however long, so a stalled or lagging network
  * cannot cause a second mint. Best effort: it never fails a request.
  */
@@ -69,8 +69,9 @@ async function sweep(deps: Deps): Promise<void> {
   try {
     const stale = await deps.store.staleGrants();
     if (stale.length === 0) return;
-    const height = await deps.chain.blockHeight();
-    const seen = await deps.chain.outcomes(stale.map((g) => g.signature));
+    // The height first, then the history from a node at least that recent (see Chain.outcomes).
+    const { height, slot } = await deps.chain.tip();
+    const seen = await deps.chain.outcomes(stale.map((g) => g.signature), slot);
     for (const [i, g] of stale.entries()) {
       if (seen[i] === "landed") await deps.store.confirm(g.grantId);
       else if (seen[i] === "failed" || (seen[i] === "none" && height > g.lastValid)) await deps.store.release(g.requestId);

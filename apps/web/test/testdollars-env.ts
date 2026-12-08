@@ -108,7 +108,8 @@ export class Rig {
       this.height += 151;
       return { blockhash: this.svm.latestBlockhash(), lastValidBlockHeight };
     },
-    blockHeight: async () => this.height,
+    // (setup, changed with the round-10 fix) the SVM is always current, so its slot is its height
+    tip: async () => ({ height: this.height, slot: this.height }),
     // what the SVM's own history says of each signature
     outcomes: async (signatures: string[]) =>
       signatures.map((sig) => {

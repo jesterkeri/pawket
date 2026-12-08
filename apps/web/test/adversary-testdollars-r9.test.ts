@@ -52,6 +52,8 @@ describe("a grant that may have minted is never paid twice, whatever the node an
           rig.svm.expireBlockhash();
           return bs58.encode(Transaction.from(raw).signature as Uint8Array);
         }
+        // (setup, added with the round-10 fix: the code reads height and slot together; same height, a current node)
+        if (m === "getEpochInfo") return { epoch: 0, slotIndex: 1, slotsInEpoch: 432000, absoluteSlot: 1, blockHeight: honest ? 100 : 5000, transactionCount: null };
         if (m === "getBlockHeight") return honest ? 100 : 5000; // past the last valid height after the first request
         if (m === "getSignatureStatuses") {
           // first request: the node has no status yet (lag). Later: success with an empty list.
