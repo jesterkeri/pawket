@@ -19,6 +19,7 @@ import {
 } from "@pawket/pockets-client";
 import type { PublicInvoiceRecord } from "@/lib/data/invoices";
 import type { ChainReader, RawAccount } from "./chain";
+import { MAX_TOKEN_ACCOUNTS, TokenListIncomplete } from "./network";
 import { onchainInvoiceId } from "./invoice-id";
 import { signAsSponsor } from "./sponsor";
 
@@ -27,7 +28,9 @@ export const COMPUTE_UNIT_LIMIT = 400_000;
 /**
  * A profile's goal ids only go up, and closed ones leave gaps. Live goals are found by reading ids from the
  * newest down, stopping once all `goalCount` are found. The scan is bounded by time (this) and by reads
- * (MAX_GOAL_SCAN_CALLS); past either the request answers "network" rather than keep the payer waiting.
+ * (MAX_GOAL_SCAN_CALLS); past either the request says the owner has too many past goals for this link to pay
+ * right now (REASONS.goalHistory), rather than keep the payer waiting or call it a network error. Closed goals
+ * cost nothing only while the live goals are among the newest ids; live goals older than the bound cannot be reached.
  */
 export const GOAL_SCAN_DEADLINE_MS = 20_000;
 /** And at most this many reads (20,000 goal ids), so one request's RPC calls are bounded by count too. */
@@ -44,7 +47,7 @@ const refuse = (status: number, reason: string): Refused => ({ ok: false, status
 const NOT_READY = "This invoice isn't ready to be paid yet. Ask the person who sent it to check it in Pawket.";
 export const REASONS = {
   badWallet: "That wallet address doesn't look right.",
-  cantSign: "This wallet can't sign a payment on its own, so it can't pay this invoice here.",
+  cantSign: "This wallet can’t pay through this link yet. Please use a compatible Solana wallet.",
   missing: "We can't find that invoice. Check the link with the person who sent it.",
   cancelled: "This invoice was cancelled, so it can't be paid.",
   paid: "This invoice has already been paid.",
@@ -56,6 +59,10 @@ export const REASONS = {
   frozen: "Your wallet's dollar account is locked, so it can't pay this invoice.",
   tooBusy: "Too many people are paying this invoice right now. Try again in a few minutes.",
   network: "Pawket can't reach the network right now. Nothing was sent. Try again in a moment.",
+  unavailable: "Payments are temporarily unavailable. Please try again in a few minutes.",
+  cantCheckBalance: "We couldn't check your balance right now. Try again in a moment.",
+  goalHistory: "The person you're paying has too many past goals for this link to pay right now. Ask them to check Pawket.",
+  updating: "This invoice is being updated. Try again shortly.",
   notOn: "Payments aren't switched on yet. Try again later.",
 } as const;
 
@@ -73,7 +80,12 @@ function readTokenAccount(data: Uint8Array) {
   return { mint: new PublicKey(b.subarray(0, 32)), owner: new PublicKey(b.subarray(32, 64)), amount: b.readBigUInt64LE(64), state: b[108]! };
 }
 
-/** The payer's key, or why it cannot pay: not a canonical address, the sponsor or the program, or a key that cannot sign. */
+/**
+ * The payer's key, or why it cannot pay: not a canonical address, the sponsor or the program, or an address that is
+ * not an ordinary key. Smart wallets (program-derived, off-curve addresses) are refused: Pawket's transaction format
+ * needs the payer to sign directly (two top-level signers, the sponsor and the payer), which an off-curve address
+ * cannot do. Paying from a smart wallet is a later feature.
+ */
 export function payerKey(account: string, sponsor: Keypair): PublicKey | Refused {
   let payer: PublicKey;
   try {
@@ -104,6 +116,28 @@ export function invoiceAddresses(record: PublicInvoiceRecord, cluster: Cluster) 
     vaultAddr: vaultPda(profileAddr)[0],
   };
 }
+
+/** A stored total (dollars) in base units, 6 decimals, exactly; null when it has more than 6 decimals or is not a usable number. */
+function baseUnits(total: number): bigint | null {
+  if (!Number.isFinite(total) || total < 0 || total > 1e12) return null;
+  const text = total.toFixed(6);
+  if (Number(text) !== total) return null;
+  return BigInt(text.replace(".", ""));
+}
+
+/**
+ * The database and the chain must agree before a payer is shown or asked to sign anything. For a USD invoice the
+ * stored total in base units must equal the on-chain amount; if not, the invoice is being updated (the on-chain
+ * amount is authoritative for the transaction, so a different stored amount is never offered). Other currencies
+ * have no direct comparison and keep their behaviour.
+ */
+export function amountsAgree(record: PublicInvoiceRecord, onchain: bigint): Refused | null {
+  if (record.state === "missing" || record.currency !== "USD") return null;
+  return baseUnits(record.total) === onchain ? null : refuse(409, REASONS.updating);
+}
+
+/** First 4 + "…" + last 4 characters of a wallet address. */
+export const shortAddress = (a: string): string => `${a.slice(0, 4)}…${a.slice(-4)}`;
 
 /** The recipient's profile, vault and invoice as the chain holds them, or why it cannot be paid now (paid, cancelled, not set up, vault frozen). */
 export function checkInvoice(
@@ -155,12 +189,28 @@ export const shownName = (name: string): string =>
   [...name.normalize("NFKC").replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}\p{Pi}\p{Pf}"'`\u2018-\u201f\u2032-\u2037\u2039\u203a\u00ab\u00bb\u275b-\u2760\u276e\u276f\u2e42\u3003\u300c-\u300f\u301d-\u301f\uff02\uff07\u{1f676}-\u{1f678}]/gu, "").replace(/\s+/g, " ").trim()].slice(0, 40).join("");
 
 /**
+ * Who is being paid, for the wallet message and the Action card: the display name, quoted, or when there is none
+ * (missing, empty, or empty once sanitised) the recipient's wallet address shortened. Never left out.
+ */
+export function recipientOf(record: Exclude<PublicInvoiceRecord, { state: "missing" }>): string {
+  const name = record.from.name ? shownName(record.from.name) : "";
+  return name ? `“${name}”` : shortAddress(record.from.wallet ?? "");
+}
+
+/**
  * Builds the sponsor-signed pay_invoice transaction for `account` to pay `record`, or says why not.
  *
  * Checks on chain, before anything is built: the invoice exists and is open, belongs to the recipient's
  * profile, the profile holds the cluster's mint, and the payer holds enough of that mint. The
  * transaction is built here from those facts (never from anything the client sent but its address),
  * and only then does the sponsor sign it, through signAsSponsor.
+ *
+ * Refusal order, a rule: the invoice and its on-chain amount first (including that the database and the chain
+ * agree), then the payer's funds, then the goal scan. A payer who cannot pay never costs a goal scan.
+ *
+ * Cancellation contract: an invoice counts as cancelled once its on-chain cancellation is finalized. This reads the
+ * on-chain status, and the program refuses to pay an invoice that is not open, so a payment transaction handed out
+ * before the cancellation was final fails on chain after it.
  */
 export async function buildPayTransaction(a: {
   record: PublicInvoiceRecord;
@@ -183,6 +233,8 @@ export async function buildPayTransaction(a: {
   const open = checkInvoice(owner, mint, profileAddr, profileAcct ?? null, invoiceAcct ?? null, vaultAcct ?? null);
   if ("ok" in open) return open;
   const { profile, invoice } = open;
+  const stale = amountsAgree(record, invoice.amount);
+  if (stale) return stale;
 
   // The payer's dollars before the owner's goals: a payer who cannot pay costs at most two reads, whatever the
   // owner's history. The associated account first; the program takes any of the payer's accounts of the mint, so
@@ -197,8 +249,17 @@ export async function buildPayTransaction(a: {
   if (!first || first.state === 2 || first.amount < invoice.amount) {
     const held: { address: PublicKey; token: NonNullable<ReturnType<typeof usable>> }[] = first ? [{ address: ata, token: first }] : [];
     if (chain.tokenAccountsOf) {
-      // All of them (the program takes any): one linear pass, inside the request's time budget.
-      for (const o of await chain.tokenAccountsOf(payer, mint)) {
+      // All of them (the program takes any): one linear pass, inside the request's time budget. A list that is too
+      // long or cannot be read in full says nothing about what the payer holds, so it is never "not enough dollars".
+      let listed;
+      try {
+        listed = await chain.tokenAccountsOf(payer, mint);
+      } catch (e) {
+        if (e instanceof TokenListIncomplete) return refuse(503, REASONS.cantCheckBalance);
+        throw e;
+      }
+      if (listed.length > MAX_TOKEN_ACCOUNTS) return refuse(503, REASONS.cantCheckBalance);
+      for (const o of listed) {
         const t = o.address.equals(ata) ? null : usable(o.account);
         if (t) held.push({ address: o.address, token: t });
       }
@@ -208,7 +269,10 @@ export async function buildPayTransaction(a: {
     if (!enough) {
       if (open.length === 0) return refuse(409, held.length > 0 ? REASONS.frozen : REASONS.noDollars);
       const most = open.reduce((m, h) => (h.token.amount > m ? h.token.amount : m), 0n);
-      return refuse(409, `Your wallet doesn't hold enough dollars to pay this invoice. It needs ${dollars(invoice.amount)} and has ${dollars(most)}.`);
+      // One account only: its amount is the wallet's whole balance, so the plain wording is exact. With several,
+      // the program needs one account to cover the invoice, so say that and give the largest account's amount.
+      if (open.length === 1) return refuse(409, `Your wallet doesn't hold enough dollars to pay this invoice. It needs ${dollars(invoice.amount)} and has ${dollars(most)}.`);
+      return refuse(409, `No single dollar account in your wallet holds enough to pay this invoice. It needs ${dollars(invoice.amount)}, and your largest account has ${dollars(most)}.`);
     }
     payerToken = enough.address;
   }
@@ -220,7 +284,7 @@ export async function buildPayTransaction(a: {
   let calls = 0;
   let next = profile.nextGoalId - 1;
   while (goalIds.length < profile.goalCount && next >= 0) {
-    if (performance.now() > scanEnd || calls >= MAX_GOAL_SCAN_CALLS) return refuse(503, REASONS.network);
+    if (performance.now() > scanEnd || calls >= MAX_GOAL_SCAN_CALLS) return refuse(503, REASONS.goalHistory);
     const chunks: number[][] = [];
     for (let c = 0; c < GOAL_WAVE && next >= 0; c++) {
       const ids: number[] = [];
@@ -258,7 +322,6 @@ export async function buildPayTransaction(a: {
 
   const transaction = signAsSponsor(tx, sponsor, payer);
   // The amount comes first and the name is quoted, so nothing in a name can read as part of the amount.
-  const name = record.from.name ? shownName(record.from.name) : "";
-  const who = name ? `, to “${name}”` : "";
+  const who = `, to ${recipientOf(record)}`;
   return { ok: true, transaction, message: `${invoiceTitle(record.number)}: ${dollars(invoice.amount)} dollars${who}.`, ownerProfile: profileAddr.toBase58() };
 }
