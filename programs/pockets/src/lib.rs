@@ -399,7 +399,8 @@ pub struct OwnerInvoice<'info> {
 pub struct PayIn<'info> {
     /// Whoever pays: signs for their own token account.
     pub payer: Signer<'info>,
-    #[account(mut, token::mint = mint, token::authority = payer)]
+    // Compared with the pinned mint here, before `mint` itself is checked, so a wrong mint on either side is WrongMint.
+    #[account(mut, constraint = payer_token.mint == USDC_MINT @ PocketsError::WrongMint, token::authority = payer)]
     pub payer_token: Account<'info, TokenAccount>,
     #[account(mut, seeds = [PROFILE_SEED, profile.owner.as_ref()], bump = profile.bump, has_one = mint @ PocketsError::WrongMint, has_one = vault, constraint = profile.mint == USDC_MINT @ PocketsError::WrongMint)]
     pub profile: Account<'info, Profile>,
@@ -439,7 +440,7 @@ pub struct Withdraw<'info> {
     pub mint: Account<'info, Mint>,
     /// A token account whose SPL authority is the owner's address. Whether a smart-wallet owner can then
     /// spend from it depends on that wallet program; see the README trust model.
-    #[account(mut, token::mint = mint, token::authority = owner)]
+    #[account(mut, constraint = to.mint == USDC_MINT @ PocketsError::WrongMint, token::authority = owner)]
     pub to: Account<'info, TokenAccount>,
     pub token_program: Program<'info, Token>,
 }

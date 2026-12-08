@@ -425,24 +425,24 @@ fn assert_anchor_code(r: R, e: anchor_lang::error::ErrorCode, what: &str) {
     assert!(format!("{:?}", err.err).contains(&want), "{what}: want {want}, got {:?}\nlogs: {:#?}", err.err, err.meta.logs);
 }
 
-/// Spec: lib.rs PayIn and Withdraw account constraints, `token::mint = mint` on the payer's and
-/// on the destination token account: a token account of another mint is refused by the program's
-/// own constraint (Anchor's ConstraintTokenMint), before any token CPI. The SPL token program
+/// Spec: lib.rs PayIn and Withdraw account constraints on the payer's and the destination token
+/// account's mint: a token account of another mint is refused by the program's own constraint
+/// (WrongMint; changed with adversary round 22, which needed the named error there), before any token CPI. The SPL token program
 /// would also refuse the transfer later, with a different error, so the constraint is only seen
 /// by checking which error comes back.
-/// Mutants killed: `token::mint = mint` removed from `PayIn.payer_token` and from `Withdraw.to`.
+/// Mutants killed: the mint constraint removed from `PayIn.payer_token` and from `Withdraw.to`.
 #[test]
 fn a_token_account_of_another_mint_is_refused_by_the_constraint_not_the_token_program() {
-    use anchor_lang::error::ErrorCode::ConstraintTokenMint;
+    use pockets::error::PocketsError::WrongMint;
     let mut t = funded();
     let owner = t.owner.insecure_clone();
     let stranger = Keypair::new();
     let bad_from = foreign_token_account(&mut t, &stranger.pubkey(), 50 * USDC);
-    assert_anchor_code(t.deposit(&stranger, bad_from, 10 * USDC, true, &[]), ConstraintTokenMint, "a deposit from a foreign-mint account");
+    assert_code(t.deposit(&stranger, bad_from, 10 * USDC, true, &[]), WrongMint, "a deposit from a foreign-mint account");
     let bad_to = foreign_token_account(&mut t, &owner.pubkey(), 0);
     let metas = acc::Withdraw { owner: owner.pubkey(), profile: t.profile, vault: t.vault, mint: t.mint, to: bad_to, token_program: spl_token::ID, event_authority: event_authority(), program: pockets::ID }.to_account_metas(None);
     let r = t.owner_ix(ix::Withdraw { pocket: 4, amount: USDC }.data(), metas);
-    assert_anchor_code(r, ConstraintTokenMint, "a withdrawal to a foreign-mint account");
+    assert_code(r, WrongMint, "a withdrawal to a foreign-mint account");
 }
 
 /// An invoice that does not belong to the profile being paid is refused and nothing moves. (Another
