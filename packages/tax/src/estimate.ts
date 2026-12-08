@@ -52,6 +52,8 @@ const MAX_YEAR = 2199;
 const MAX_KEY_LEN = 64;
 /** Longest note on income declared from elsewhere. */
 const MAX_NOTE_LEN = 200;
+/** Most fields in one object: the documented structure's largest has about ten. */
+const MAX_FIELDS = 64;
 const DIRECTIONS: readonly string[] = ["in", "out"];
 const KINDS: readonly string[] = ["income", "own_transfer", "cashout", "split_internal", "refund", "other"];
 
@@ -230,6 +232,9 @@ function canonicalAmount(v: unknown): unknown {
   }
 }
 
+/** At most five names, then how many more: a reason stays short however many fields the input has. */
+const few = (names: string[]) => (names.length <= 5 ? names.join(", ") : `${names.slice(0, 5).join(", ")} and ${names.length - 5} more`);
+
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 
 /**
@@ -259,6 +264,11 @@ function limitsReason(input: object): string | null {
     }
     // A list's length, not its filled slots: a sparse list would still be walked index by index later.
     if (Array.isArray(v) && v.length > MAX_VALUES) return `The input holds more than ${MAX_VALUES} values, which is too large.`;
+    // An object's fields counted with an early stop, before they are listed: a huge one costs one partial read.
+    if (!Array.isArray(v)) {
+      let n = 0;
+      for (const _ in v) if (++n > MAX_FIELDS) return `${path} has more than ${MAX_FIELDS} fields, more than the documented structure has.`;
+    }
     const keys = Object.keys(v);
     if (keys.length > MAX_VALUES) return `The input holds more than ${MAX_VALUES} values, which is too large.`;
     for (const k of keys) {
@@ -368,6 +378,17 @@ function estimateChecked(input: EstimateInput, rulesOverride?: R): EstimateResul
   const rules = rulesOverride ?? getRules(input.country, input.taxYear);
   if (!rules) {
     return refuse([`No tax rules for ${input.country} ${input.taxYear}.`]);
+  }
+  // A rules copy (rulesOverride) is not checked like the registry's files: every rule that cites a source is
+  // checked here, used or not, and the copy must be for the input's country and year.
+  if (rules.country !== input.country || rules.year !== input.taxYear) {
+    return refuse([`These tax rules are not for ${input.country} ${input.taxYear}.`]);
+  }
+  const cited: unknown[] = [rules.virtualAssetIncome, rules.valuation, rules.pit, rules.rentRelief, rules.stampDuty, ...rules.notModelled];
+  const badSource = cited.find((r) => !isObject(r) || !nonEmpty(r.id) || !nonEmpty(r.citation) || typeof r.url !== "string" || !/^https:\/\/\S+$/.test(r.url) || !CONFIDENCES.includes(r.confidence));
+  if (badSource !== undefined) {
+    const id = isObject(badSource) && nonEmpty(badSource.id) ? ` ${JSON.stringify(badSource.id)}` : "";
+    return refuse([`The tax rules could not be used: the rule${id} has no https source link, citation or valid confidence.`]);
   }
 
   const reasons: string[] = [];
@@ -612,11 +633,11 @@ function estimateChecked(input: EstimateInput, rulesOverride?: R): EstimateResul
   } else if (scope.allIncomeInLinkedAccounts === true) {
     const extra = Object.keys(scope).filter((k) => k !== "allIncomeInLinkedAccounts");
     if (extra.length > 0) {
-      reasons.push(`${SCOPE_MSG} You said all income arrives in linked accounts, but also gave ${extra.join(", ")}. Those contradict each other.`);
+      reasons.push(`${SCOPE_MSG} You said all income arrives in linked accounts, but also gave ${few(extra)}. Those contradict each other.`);
     }
   } else {
     const extra = Object.keys(scope).filter((k) => !["allIncomeInLinkedAccounts", "otherIncomeNgn", "otherIncomeNote"].includes(k));
-    if (extra.length > 0) reasons.push(`Income scope has unknown field(s): ${extra.join(", ")}.`);
+    if (extra.length > 0) reasons.push(`Income scope has unknown field(s): ${few(extra)}.`);
     // Optional; blank counts as no note. Anything else that is not text is refused, never replaced.
     const note = scope.otherIncomeNote;
     if (note !== undefined && (typeof note !== "string" || [...note].length > MAX_NOTE_LEN)) {
@@ -782,11 +803,6 @@ function estimateChecked(input: EstimateInput, rulesOverride?: R): EstimateResul
   for (const n of rules.notModelled) {
     informational.push({ kind: "not_modelled", id: n.id, message: `${n.title}: ${n.reason}` });
     usedSources.push(toSource(n));
-  }
-  // a rules copy (rulesOverride) is not checked like the registry's files, so every cited source is checked here
-  const badSource = usedSources.find((s) => !nonEmpty(s.ruleId) || !nonEmpty(s.citation) || !/^https:\/\/\S+$/.test(s.url) || !CONFIDENCES.includes(s.confidence));
-  if (badSource) {
-    return refuse([`The tax rules could not be used: the rule ${JSON.stringify(String(badSource.ruleId))} has no https source link, citation or valid confidence.`]);
   }
 
   if (!wholeYear) {
