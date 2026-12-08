@@ -10,7 +10,7 @@ import {
 } from "@solana/spl-token";
 import bs58 from "bs58";
 import { fetchWithDeadline } from "@/lib/supabase/deadline";
-import { DECIMALS, TEST_DOLLAR_MINT } from "./config";
+import { DECIMALS, HISTORY_CANARY, TEST_DOLLAR_MINT } from "./config";
 
 /** Longest wait for one RPC request. */
 const RPC_TIMEOUT_MS = 15_000;
@@ -42,7 +42,8 @@ export type Chain = {
   /** The network's current block height and the slot it was read at, from one answer (confirmed). */
   tip(): Promise<{ height: number; slot: number }>;
   /** What the network's history says of each signature: landed, failed (ran, changed nothing), none (no trace) or unknown.
-   *  "none" only from an answer at least as recent as `atSlot` (from tip()): a node that is behind knows nothing of the newer slots. */
+   *  "none" only from an answer at least as recent as `atSlot` (from tip()), since a node that is behind knows nothing of the
+   *  newer slots, and only from a node that proves in the same answer that it keeps history from before any grant. */
   outcomes(signatures: string[], atSlot: number): Promise<Outcome[]>;
 };
 
@@ -72,15 +73,18 @@ export function rpcChain(rpcUrl: string): Chain {
     },
     async outcomes(signatures, atSlot) {
       if (signatures.length === 0) return [];
-      const answer = await connection.getSignatureStatuses(signatures, { searchTransactionHistory: true });
+      // The mint's creation is asked about in the same request, so the proof of history comes from the same answer.
+      const answer = await connection.getSignatureStatuses([...signatures, HISTORY_CANARY], { searchTransactionHistory: true });
       const v: unknown = answer.value;
       const current = typeof answer.context?.slot === "number" && answer.context.slot >= atSlot;
       // Only an answer for every signature counts; a short or missing list says nothing about any of them.
-      if (!Array.isArray(v) || v.length !== signatures.length) return signatures.map(() => "unknown");
+      if (!Array.isArray(v) || v.length !== signatures.length + 1) return signatures.map(() => "unknown");
+      const canary = v[signatures.length] as SignatureStatus | null | undefined;
+      const keepsHistory = typeof canary === "object" && canary !== null && !canary.err && (canary.confirmationStatus === "confirmed" || canary.confirmationStatus === "finalized");
       return signatures.map((_, i) => {
         const s = v[i] as SignatureStatus | null | undefined;
-        // Only an explicit null, from a node that is not behind, is "no trace"; anything else that is not a status is no answer.
-        if (s === null) return current ? "none" : "unknown";
+        // Only an explicit null, from a node that is not behind and keeps history, is "no trace"; anything else that is not a status is no answer.
+        if (s === null) return current && keepsHistory ? "none" : "unknown";
         if (typeof s !== "object" || s === undefined) return "unknown";
         if (s.confirmationStatus !== "confirmed" && s.confirmationStatus !== "finalized") return "unknown";
         return s.err ? "failed" : "landed";

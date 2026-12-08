@@ -4,8 +4,6 @@ import { grantSignup } from "@/lib/testdollars/grant";
 import { defaultDeps } from "@/lib/testdollars/deps";
 import { MESSAGES } from "@/lib/testdollars/messages";
 
-export const dynamic = "force-dynamic";
-
 export async function POST(): Promise<Response> {
   const s = await session();
   if (!s.ok) return Response.json({ ok: false, message: MESSAGES.signedOut }, { status: 401 });

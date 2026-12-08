@@ -5,6 +5,12 @@ import { PublicKey } from "@solana/web3.js";
 /** Pawket's test-dollar mint on devnet: classic SPL Token, 6 decimals, no freeze authority. */
 export const TEST_DOLLAR_MINT = new PublicKey("7VdixW1QYFxWnu54SoJBSZpgPcj5h7NFcSjxHRofRv9Z");
 export const DECIMALS = 6;
+/**
+ * The transaction that created TEST_DOLLAR_MINT (devnet slot 530547496, 7 Dec 2026), before any grant. A node that
+ * finds it when asked to search its history really keeps history that far back; one that does not (many keep only
+ * the last few minutes) answers "no trace" for any older transaction, which would prove nothing.
+ */
+export const HISTORY_CANARY = "DQKkhyg1y6ypSwTm6rNnTwDGWxVMXqt3k9BBkWGVNFG82gMXy2fCFCLkT33WczEPAR2nxE4VAiVbL4tMMSZThjw";
 const UNIT = BigInt(10 ** DECIMALS);
 
 /** Every amount below is an integer count of base units (millionths of a test dollar). */

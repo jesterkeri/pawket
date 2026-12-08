@@ -4,8 +4,6 @@ import { defaultDeps } from "@/lib/testdollars/deps";
 import { MESSAGES } from "@/lib/testdollars/messages";
 import { readBody } from "@/lib/read-body";
 
-export const dynamic = "force-dynamic";
-
 const MAX_BODY = 2048;
 /** The body is a few dozen bytes: one that has not arrived by then is not coming. */
 const BODY_DEADLINE_MS = 1_500;
