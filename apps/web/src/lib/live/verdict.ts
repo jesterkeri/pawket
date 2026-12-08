@@ -1,5 +1,6 @@
 import { CONFUSABLES } from "./confusables";
 import { LATIN_MARKED } from "./latin-lookalikes";
+import { BRACKETS } from "./brackets";
 import { MIRRORS } from "./mirrors";
 import { CC_TLDS, IDN_ASCII_TLDS, IDN_TLDS, WEB_TLDS } from "./tlds";
 import type { TokenStatus } from "@/lib/mock";
@@ -141,8 +142,11 @@ const remember = <V>(m: Map<string, V>, k: string, v: V): V => {
   return v;
 };
 /** Look-alikes that NFKD would turn into something else first (the lunate sigmas Ϲ and ϲ become Σ and σ),
- *  so they are mapped before normalising. */
-const EARLY: Record<string, string> = Object.fromEntries(Object.entries(LOOKALIKE).filter(([k]) => k.normalize("NFKD") !== k));
+ *  so they are mapped before normalising. One NFKD already makes a Latin letter is left to it: the long s ſ is s,
+ *  though Unicode's look-alike table also lists it as f. */
+const EARLY: Record<string, string> = Object.fromEntries(
+  Object.entries(LOOKALIKE).filter(([k]) => k.normalize("NFKD") !== k && !/^[A-Za-z]$/.test(k.normalize("NFKD").replace(/\p{M}/gu, ""))),
+);
 /** Letters that draw nothing (Hangul fillers, the blank braille cell), removed like invisible format characters. */
 const BLANK_LETTERS = /[\u115f\u1160\u3164\uffa0\u2800]/g;
 /** Compatibility forms folded (fullwidth, ligatures), accents and invisible characters removed, and the
@@ -384,17 +388,22 @@ const readings = perVerdict((s: string): string[] =>
       : [s]);
 const MARK = /[\u202a-\u202e\u2066-\u2069]/;
 const RTL = /[\u200f\u061c\p{Script=Hebrew}\p{Script=Arabic}\p{Script=Syriac}\p{Script=Thaana}\p{Script=Nko}]/u;
+/** Each opening bracket's closing one, and each closing bracket as it is compared (〈 U+2329 closes with 〉 U+3009, its
+ *  canonical equivalent), from brackets.ts. */
+const CLOSE_OF = new Map(BRACKETS.match(/../gu)!.map((p) => [...p]).map(([o, c]) => [o!, c!.normalize("NFC")] as [string, string]));
+const CLOSING = new Map(BRACKETS.match(/../gu)!.map((p) => [...p]).map(([, c]) => [c!, c!.normalize("NFC")] as [string, string]));
 /** Each character and the one a screen draws in its place in right-to-left text (mirrors.ts). */
 const MIRROR = new Map(MIRRORS.match(/../gu)!.map((p) => [...p] as [string, string]));
 /** Each line in the order the Unicode bidi algorithm draws it in a left-to-right paragraph, from its explicit marks
  *  (X1 to X8: nested overrides, embeddings and isolates, at most 125 deep), the direction of each letter and number
- *  (W2, W3 and W7 for European and Arabic digits, N1 and N2 for neutrals, I1 and I2) and L2 reordering.
+ *  (W2, W3 and W7 for European and Arabic digits, N0 for paired brackets, N1 and N2 for neutrals, I1 and I2) and L2
+ *  reordering.
  *  Isolate marks stay as neutrals (X5a, X6a), a first-strong isolate takes its first letter's direction (X5c), neutrals
  *  are resolved across an isolate to its closing mark and take the higher level at a run's ends (BD13, X10), paragraph
  *  separators end every override (P1), trailing spaces and tabs return to the paragraph's level (L1), and mirrored
  *  characters in right-to-left text are drawn as their mirrors (L4).
  *  "\u202eCD\u202dUS" draws USDC, and "\u202bM\u200f41\u200fCL\u202c" draws CL41M. Approximations: separators between
- *  digits are read as neutrals, paired brackets (N0) are not paired, and a digit's W rules do not look past an isolate. */
+ *  digits are read as neutrals, and a digit's W rules do not look past an isolate. */
 const drawn = (s: string) =>
   s
     // P1: every paragraph separator ends a paragraph, and with it every override and embedding
@@ -417,7 +426,8 @@ const drawn = (s: string) =>
           c === "\u2066" || c === "\u2067" || c === "\u2068" ? 3
           : c === "\u2069" ? 4
           : c === "\u200e" || /\p{Script=Latin}/u.test(c) ? 1
-          : c === "\u200f" || c === "\u061c" || /[\p{Script=Hebrew}\p{Script=Arabic}\p{Script=Syriac}\p{Script=Thaana}\p{Script=Nko}]/u.test(c) ? 2
+          // a right-to-left letter; Arabic digits and marks are not strong, so they do not decide it
+          : c === "\u200f" || c === "\u061c" || /(?=\p{L})[\p{Script=Hebrew}\p{Script=Arabic}\p{Script=Syriac}\p{Script=Thaana}\p{Script=Nko}]/u.test(c) ? 2
           : 0);
         for (let k = from, depth = 0; k < cls.length; k++) {
           const t = cls[k]!;
@@ -480,7 +490,7 @@ const drawn = (s: string) =>
           pair.push(-1);
         }
       }
-      const own = (level: number) => (level % 2 === 0 ? "L" : "R");
+      const own = (level: number): "L" | "R" => (level % 2 === 0 ? "L" : "R");
       // W2, W7 and W3: a European digit after an Arabic letter is an Arabic number, after a Latin one (or at the start of
       // a left-to-right level) it is drawn as Latin; then Arabic letters are right-to-left letters.
       // X10: a level run starts (sos) and ends (eos) with the direction of the higher of its level and the level next
@@ -494,14 +504,71 @@ const drawn = (s: string) =>
         else if (t === "EN") types[i] = strong === "AL" ? "AN" : strong === "L" ? "L" : "EN";
       }
       for (let i = 0; i < chars.length; i++) if (types[i] === "AL") types[i] = "R";
-      // N1 and N2: a run of neutrals takes the direction of the strong letters on both sides when they agree (at the
-      // same embedding level, the run's edge direction at its ends (X10); numbers count as right-to-left), else the
-      // direction of its embedding level.
       const side = (t: (typeof types)[number]) => (t === "L" ? "L" : "R");
       // Neighbours within an isolating run sequence (BD13): past an isolate's opening mark comes its closing mark, so the
       // text inside an isolate is not a neutral's neighbour. An opening mark left unclosed ends its sequence. Each pass
       // reads every character once, so this stays linear.
       const opening = (i: number) => chars[i] === "\u2066" || chars[i] === "\u2067" || chars[i] === "\u2068";
+      // N0: brackets paired within an isolating run sequence (BD16: at most 63 open at once) take the direction of its
+      // level when a letter of that direction is inside them; else, when a letter of the other direction is inside, the
+      // direction of the first letter before them (or of the sequence's start), if that is the other one too; else the
+      // level's. Numbers count as right-to-left; brackets with no letter inside stay neutral. ("\u202b(DC)US" draws US(DC).)
+      const inSeq = new Uint8Array(chars.length);
+      for (let first = 0; first < chars.length; first++) {
+        if (inSeq[first]) continue;
+        const seq: number[] = [];
+        for (let i = first; ; ) {
+          seq.push(i);
+          inSeq[i] = 1;
+          const n = opening(i) ? pair[i]! : i + 1;
+          if (n < 0 || n >= chars.length || base[n] !== base[i]) break;
+          i = n;
+        }
+        const openers: { close: string; at: number }[] = [];
+        const pairs: [number, number][] = [];
+        for (const [k, i] of seq.entries()) {
+          if (types[i] !== null) continue;
+          const close = CLOSE_OF.get(chars[i]!);
+          if (close !== undefined) {
+            if (openers.length === 63) break;
+            openers.push({ close, at: k });
+          } else if (CLOSING.has(chars[i]!)) {
+            const want = CLOSING.get(chars[i]!);
+            const t = openers.findLastIndex((o) => o.close === want);
+            if (t >= 0) {
+              pairs.push([openers[t]!.at, k]);
+              openers.length = t;
+            }
+          }
+        }
+        pairs.sort((a, b) => a[0] - b[0]);
+        const e = own(base[first]!);
+        for (const [o, c] of pairs) {
+          let inside: "L" | "R" | null = null;
+          for (let k = o + 1; k < c && inside !== e; k++) {
+            const t = types[seq[k]!];
+            if (t !== null) inside = side(t);
+          }
+          if (inside === null) continue;
+          let dir = e;
+          if (inside !== e) {
+            let prior = edge(first, first - 1);
+            for (let k = o - 1; k >= 0; k--) {
+              const t = types[seq[k]!];
+              if (t !== null) {
+                prior = side(t);
+                break;
+              }
+            }
+            dir = prior;
+          }
+          types[seq[o]!] = dir;
+          types[seq[c]!] = dir;
+        }
+      }
+      // N1 and N2: a run of neutrals takes the direction of the strong letters on both sides when they agree (at the
+      // same embedding level, the run's edge direction at its ends (X10); numbers count as right-to-left), else the
+      // direction of its embedding level.
       const before: string[] = [];
       for (let i = 0; i < chars.length; i++) {
         const p = chars[i] === "\u2069" && pair[i]! >= 0 ? pair[i]! : i - 1;
