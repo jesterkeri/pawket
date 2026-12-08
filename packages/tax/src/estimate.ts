@@ -551,7 +551,7 @@ function estimateChecked(input: EstimateInput, rulesOverride?: Rules): EstimateR
     if (ecq && ecq.date !== localDate(us(e.occurredAt), rules.timezoneOffset)) {
       informational.push({
         kind: "fx_gap_omitted",
-        id: e.id,
+        id: `fx_gap:${e.id}`, // prefixed, so an entry id can never equal a rule note's id
         message: `Entry ${e.id}: the market rate is dated ${ecq.date}, not the payment day, so the market value and gap are not shown.`,
       });
     } else if (ecq) {
