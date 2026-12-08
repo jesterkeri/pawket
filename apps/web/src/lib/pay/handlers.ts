@@ -34,6 +34,8 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const SOLANA_DEVNET = "solana:EtWTRABZaYq6iMfeYKouRu166VU2xqa1";
 const SOLANA_MAINNET = "solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp";
 const MAX_BODY_BYTES = 2048;
+/** A wallet's POST body is a few dozen bytes: one that has not arrived by then is not coming. */
+const BODY_DEADLINE_MS = 1_500;
 
 export function corsHeaders(chain?: string): Record<string, string> {
   return {
@@ -83,9 +85,41 @@ export async function handleInfo(kind: Kind, id: string, origin: string, deps: P
   });
 }
 
+/** The body as text, read at most MAX_BODY_BYTES and BODY_DEADLINE_MS; null past either, and the rest is never read. */
+async function readBody(request: Request): Promise<string | null> {
+  if (!request.body) return "";
+  const reader = request.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<"late">((r) => (timer = setTimeout(() => r("late"), BODY_DEADLINE_MS)));
+  try {
+    for (;;) {
+      const next = await Promise.race([reader.read(), late]);
+      if (next === "late") return null;
+      if (next.done) break;
+      size += next.value.length;
+      if (size > MAX_BODY_BYTES) return null;
+      chunks.push(next.value);
+    }
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timer);
+    reader.cancel().catch(() => {});
+  }
+  const all = new Uint8Array(size);
+  let at = 0;
+  for (const c of chunks) {
+    all.set(c, at);
+    at += c.length;
+  }
+  return new TextDecoder().decode(all);
+}
+
 async function readAccount(request: Request): Promise<string | null> {
-  const raw = await request.text();
-  if (raw.length > MAX_BODY_BYTES) return null;
+  const raw = await readBody(request);
+  if (raw === null) return null;
   try {
     const body: unknown = JSON.parse(raw);
     const account = (body as { account?: unknown } | null)?.account;

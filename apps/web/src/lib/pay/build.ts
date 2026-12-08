@@ -48,10 +48,11 @@ export const REASONS = {
   notOn: "Payments aren't switched on yet. Try again later.",
 } as const;
 
+/** Exact: every digit down to the millionth that is not zero, and at least cents ("1.999999", "100.00"). */
 export const dollars = (units: bigint): string => {
   const whole = units / 1_000_000n;
-  const cents = (units % 1_000_000n) / 10_000n;
-  return `${whole.toLocaleString("en-US")}.${cents.toString().padStart(2, "0")}`;
+  const frac = (units % 1_000_000n).toString().padStart(6, "0").replace(/0{1,4}$/, "");
+  return `${whole.toLocaleString("en-US")}.${frac.padEnd(2, "0")}`;
 };
 
 /** The payer's token account fields (SPL layout: mint 0, owner 32, amount 64, state 108). */

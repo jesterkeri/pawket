@@ -33,11 +33,19 @@ function parseSecretKey(raw: string): Keypair {
   return Keypair.fromSecretKey(bytes);
 }
 
+function hasHost(url: string): boolean {
+  try {
+    return new URL(url).hostname !== "";
+  } catch {
+    return false;
+  }
+}
+
 export function loadPayConfig(env: Record<string, string | undefined> = process.env): PayConfig {
   const cluster = env.PAWKET_SOLANA_CLUSTER?.trim();
   if (cluster !== "devnet" && cluster !== "mainnet") throw new PayConfigError('PAWKET_SOLANA_CLUSTER must be "devnet" or "mainnet".');
   const rpcUrl = env.SOLANA_RPC_URL?.trim();
-  if (!rpcUrl || !/^https?:\/\//i.test(rpcUrl)) throw new PayConfigError("SOLANA_RPC_URL must be an http or https URL.");
+  if (!rpcUrl || !/^https?:\/\//i.test(rpcUrl) || !hasHost(rpcUrl)) throw new PayConfigError("SOLANA_RPC_URL must be an http or https URL.");
   const rawKey = env.PAWKET_SPONSOR_SECRET_KEY;
   if (!rawKey?.trim()) throw new PayConfigError("PAWKET_SPONSOR_SECRET_KEY is not set.");
   let sponsor: Keypair;
