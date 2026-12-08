@@ -214,6 +214,21 @@ const joinFrom = (w: string[], i: number, n: number) => {
   for (let k = i; k < w.length && s.length < n; k++) s += w[k];
   return s;
 };
+/** A word ending in a long brand's first three letters or more, with whole words after it spelling the rest exactly
+ *  ("wUSD Coin", "xTether USD", "freeair drop"). Only for brands of seven letters or more (the full names and AIRDROP):
+ *  a ticker split this way is an ordinary name ("Bonus DC", "Focus DT"). Bounded by the brand's length, so linear. */
+const endsInto = (w: string[], i: number, b: string) => {
+  if (b.length < 7) return false;
+  const x = w[i]!;
+  for (let n = 3; n < b.length && n <= x.length; n++) {
+    if (!x.endsWith(b.slice(0, n))) continue;
+    const rest = b.slice(n);
+    let s = "";
+    for (let k = i + 1; k < w.length && s.length < rest.length; k++) s += w[k];
+    if (s === rest) return true;
+  }
+  return false;
+};
 /** True when a name claims `brand`: inside one word ("USDC_v2"), or spelled exactly by whole words ("Official U S D C",
  *  "USD Coin"). A word that only starts the same way does not count ("USD Treasury" is not USDT). */
 const claims = (text: string, brands: string[]) =>
@@ -241,7 +256,7 @@ const claimsIn = (w: string[], brands: string[]) => {
     }
     return false;
   };
-  return brands.map(IL).some((b) => w.some((x, i) => x.includes(b) || spelled(i, b) || glued(i, b).includes(b)));
+  return brands.map(IL).some((b) => w.some((x, i) => x.includes(b) || spelled(i, b) || glued(i, b).includes(b) || endsInto(w, i, b)));
 };
 /** A look-alike the table does not know is still a letter standing where a Latin one should be, and so is another
  *  script's look-alike of a different letter (ყ is y). Each word with such a letter is read with it as wild, and claims
@@ -327,8 +342,9 @@ const camel = (s: string) => s.replace(/(\p{Ll})(\p{Lu})/gu, "$1 $2");
 const bait = (text: string) => baitIn(text) || (camel(text) !== text && baitIn(camel(text)));
 const baitIn = (text: string) =>
   [words(text), letterWords(text), signWords(text), trimWords(text)].some((w) =>
-    // An airdrop anywhere inside one word ("FreeAirdrop"); a claim only at a word's start ("Reclaim" is a word).
-    w.some((x, i) => x.includes(IL("AIRDROP")) || ["CLAIM", "AIRDROP"].map(IL).some((b) => joinFrom(w, i, b.length).startsWith(b))),
+    // An airdrop anywhere inside one word ("FreeAirdrop") or ending one ("freeair drop"); a claim only at a word's start
+    // ("Reclaim" is a word).
+    w.some((x, i) => x.includes(IL("AIRDROP")) || endsInto(w, i, IL("AIRDROP")) || ["CLAIM", "AIRDROP"].map(IL).some((b) => joinFrom(w, i, b.length).startsWith(b))),
   ) ||
   // A look-alike the table does not know ("ΛIRDROP", "ClΛim"), read as in wildClaim, in each stretch between
   // separators and ASCII digits (as letterWords splits it).
@@ -348,7 +364,9 @@ const TLD_END = `(?:(?:${[CC_TLDS, WEB_TLDS, IDN_ASCII_TLDS].join(" ").split(" "
 const LABEL = "(?<![\\p{L}\\p{N}\\p{So}-])(?!(?:mrs?|ms|mx|dr|st|jr|sr|prof|capt|rev|sgt|gen|col|lt|fr|hon|gov|pres|sen|rep|maj|adm|cmdr|det|sir|mme|mlle|herr|frau|pvt|pfc|cpl|cpt|spc|ens|insp|supt|mstr|esq|rt|ft|mt|bro|sis|mgr|dir|ceo)\\.(?!(?:com|net|org|io|co|xyz|app|gg|fun|info|tv|us|uk|ru|cn|de|fr)(?![\\p{L}\\p{N}])))[\\p{L}\\p{N}\\p{So}\\u{1F3FB}-\\u{1F3FF}-]+[!$&'()*+,;=_~]*";
 /** Anything shaped like a web address: a scheme (http:, or any "name://", such as ipfs:// or wss://), www, a path after a domain ("t.co/x", "bit.ly/x"),
  *  t.me, or a bare domain with a web top-level domain ("sol.fun"). */
-const LINK = new RegExp(`https?:|(?<![\\p{L}\\p{N}])[a-z][a-z0-9+.-]*:\\/\\/|www\\.|(?<![\\p{L}\\p{N}])t\\.me(?![\\p{L}\\p{N}])|${LABEL}\\.[a-z]{2,}\\/|${LABEL}\\.${TLD_END}`, "u");
+// A scheme ("abc://"): some letter in the run of scheme characters before "://" starts the run, or follows + . or -,
+// and has no letter or digit before it. Tried only where such a run starts, so "a.a.a.a" is read once, not from every dot.
+const LINK = new RegExp(`https?:|(?<![a-z0-9+.-])(?=[a-z0-9+.-]*:\\/\\/)(?:(?<![\\p{L}\\p{N}])[a-z]|[a-z0-9+.-]*?[+.-][a-z])|www\\.|(?<![\\p{L}\\p{N}])t\\.me(?![\\p{L}\\p{N}])|${LABEL}\\.[a-z]{2,}\\/|${LABEL}\\.${TLD_END}`, "u");
 /** Characters outside plain printable ASCII, as written: fullwidth letters and ligatures count too. A line
  *  break is how wallet.ts joins the names different sources give, so it is not one. */
 const unusual = (text: string) => /[^\x20-\x7E\n]/.test(text);
@@ -628,13 +646,14 @@ const drawn = (s: string) =>
     .join("\n");
 
 export function tokenVerdict(t: VerdictInput): Verdict {
-  if (t.mint === USDC_MINT[t.network]) {
+  // a mint that is not a string (a caller's parse gone wrong) never matches a network with no such mint
+  if (typeof t.mint === "string" && t.mint === USDC_MINT[t.network]) {
     const line = t.network === "mainnet"
       ? "Circle’s USDC, the verified mint. Your pockets hold this."
       : "Pawket test dollars, the stand-in for USDC while Pawket is in testing. Your pockets hold this.";
     return { status: "verified", line, reasons: [] };
   }
-  if (t.mint === TETHER_USDT_MINT[t.network]) {
+  if (typeof t.mint === "string" && t.mint === TETHER_USDT_MINT[t.network]) {
     return { status: "verified", line: "Tether’s USDT, the verified mint.", reasons: [] };
   }
 
@@ -720,10 +739,10 @@ export function tokenVerdict(t: VerdictInput): Verdict {
   if (unusual(text)) why.push("Its name uses unusual characters, a common way to disguise a token");
   // Website-shaped names: a caution for an unlisted token, nothing for one CoinGecko lists under this exact mint.
   // The name is only ever shown as text, never as a link.
-  // "_" separates like a space ("free_rewards.xyz"); a name longer than the scan cannot look plain either.
-  // Cut before folding, never after: a name within the limit is read whole however long its folded form ("ﬃ").
+  // "_" separates like a space ("free_rewards.xyz"). The whole name is read (up to MAX_NAME_CHECK at each end), so an
+  // address after a long run of padding is still seen.
   const shaped = (r: string) => {
-    const scan = (f: (s: string) => string) => f(r.slice(0, MAX_NAME_SCAN + 1)).toLowerCase();
+    const scan = (f: (s: string) => string) => f(r).toLowerCase();
     const words = (x: string) => x.replace(/_/g, " ");
     return LINK.test(words(scan(foldLetters))) || LINK.test(words(scan(composed))) || DOTTED.test(scan(foldMixed).replace(/\s+\.\s+/g, "."));
   };
