@@ -416,7 +416,8 @@ pub struct PayIn<'info> {
 #[derive(Accounts)]
 pub struct PayInvoice<'info> {
     pub pay: PayIn<'info>,
-    #[account(mut, constraint = invoice.profile == pay.profile.key() @ PocketsError::InvoiceNotOpen, seeds = [INVOICE_SEED, pay.profile.key().as_ref(), invoice.id.as_ref()], bump = invoice.bump)]
+    // The seeds include the paid profile, so an invoice of another profile is refused here (ConstraintSeeds).
+    #[account(mut, seeds = [INVOICE_SEED, pay.profile.key().as_ref(), invoice.id.as_ref()], bump = invoice.bump)]
     pub invoice: Account<'info, Invoice>,
 }
 
