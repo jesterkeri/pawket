@@ -23,6 +23,8 @@ const registry: Readonly<Record<string, DeepReadonly<Rules>>> = deepFreeze({
  * are frozen: writing to them throws, and nothing a caller does changes them.
  */
 export function getRules(country: string, year: number): DeepReadonly<Rules> | null {
+  // "2026" (text) is not the year 2026, as estimate() also says
+  if (typeof country !== "string" || typeof year !== "number") return null;
   const key = `${country}:${year}`;
   return Object.hasOwn(registry, key) ? registry[key]! : null;
 }

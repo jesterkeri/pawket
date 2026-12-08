@@ -68,7 +68,7 @@ const toSource = (r: { id: string; citation: string; url: string; confidence: So
 const MAX_REASONS = 50;
 
 function refuse(reasons: string[]): EstimateResult {
-  const shown = reasons.length > MAX_REASONS ? [...reasons.slice(0, MAX_REASONS), `And ${reasons.length - MAX_REASONS} more problems like these.`] : reasons;
+  const shown = reasons.length > MAX_REASONS ? [...reasons.slice(0, MAX_REASONS), `And ${reasons.length - MAX_REASONS} more ${reasons.length - MAX_REASONS === 1 ? "problem" : "problems"} like these.`] : reasons;
   return { status: "refused", reasons: shown, disclaimer: DISCLAIMER };
 }
 
@@ -189,7 +189,7 @@ function checkStatutory(e: LedgerEntry, q: Quote, rules: R, asOfUs: number): str
   if (bad) return bad;
   const prov = rules.valuation.statutoryProviders.find((p) => p.id === q.provider);
   if (!prov) return `Entry ${e.id}: the official naira rate comes from provider "${q.provider}", which is not an accepted official source.`;
-  if (!/^https:\/\/\S+$/.test(q.sourceUrl)) return `Entry ${e.id}: the official naira rate sourceUrl must be an https URL with no spaces.`;
+  if (!isHttps(q.sourceUrl)) return `Entry ${e.id}: the official naira rate sourceUrl must be an https URL with no spaces.`;
   if (!q.sourceUrl.startsWith(prov.urlPrefix)) {
     return `Entry ${e.id}: the official naira rate sourceUrl must start with ${prov.urlPrefix} for provider ${prov.id}.`;
   }
@@ -199,7 +199,7 @@ function checkStatutory(e: LedgerEntry, q: Quote, rules: R, asOfUs: number): str
 function checkEconomic(e: LedgerEntry, q: Quote, rules: R, asOfUs: number): string | null {
   const bad = checkQuoteShape(e, q, "market rate", asOfUs, baseFor(rules, e.asset), rules.timezoneOffset, rules.currency);
   if (bad) return bad;
-  if (!/^https:\/\/\S+$/.test(q.sourceUrl)) return `Entry ${e.id}: the market rate sourceUrl must be an https URL.`;
+  if (!isHttps(q.sourceUrl)) return `Entry ${e.id}: the market rate sourceUrl must be an https URL.`;
   try {
     if (parseDec(q.ngnPerUnit).n === 0n) return `Entry ${e.id}: the market rate is zero.`;
   } catch {
@@ -235,11 +235,24 @@ function canonicalAmount(v: unknown): unknown {
 
 /** An input value inside a reason: text as is (the limits keep it short), anything else by its kind only, so a
  *  huge list or object is never turned into text. */
+/** A value given in the wrong form, said so: text is quoted and named as text ("the text \"2026\""). */
+const asGiven = (v: unknown): string => (typeof v === "string" ? `the text "${v.length > 40 ? `${v.slice(0, 40)}…` : v}"` : shown(v));
+
 const shown = (v: unknown): string =>
   typeof v === "string" ? v : typeof v === "number" || typeof v === "boolean" || v === null || v === undefined ? String(v) : Array.isArray(v) ? "a list" : `a ${typeof v}`;
 
 /** At most five names, then how many more: a reason stays short however many fields the input has. */
 const few = (names: string[]) => (names.length <= 5 ? names.join(", ") : `${names.slice(0, 5).join(", ")} and ${names.length - 5} more`);
+
+/** An https link a browser can open: https://, no whitespace, and parsable ("https://[" is not). */
+const isHttps = (u: unknown): u is string => {
+  if (typeof u !== "string" || !/^https:\/\/\S+$/.test(u)) return false;
+  try {
+    return new URL(u).protocol === "https:";
+  } catch {
+    return false;
+  }
+};
 
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 
@@ -378,7 +391,7 @@ function estimateChecked(input: EstimateInput, rulesOverride?: R): EstimateResul
   const shape = shapeReasons(input);
   if (shape.length > 0) return refuse(shape);
   if (typeof input.taxYear !== "number" || !Number.isInteger(input.taxYear)) {
-    return refuse([`taxYear must be a whole number, got ${shown(input.taxYear)}.`]);
+    return refuse([`taxYear must be a whole number, got ${asGiven(input.taxYear)}.`]);
   }
   if (typeof input.country !== "string") {
     return refuse([`country must be a string, got ${shown(input.country)}.`]);
@@ -393,7 +406,7 @@ function estimateChecked(input: EstimateInput, rulesOverride?: R): EstimateResul
     return refuse([`These tax rules are not for ${input.country} ${input.taxYear}.`]);
   }
   const cited: unknown[] = [rules.virtualAssetIncome, rules.valuation, rules.pit, rules.rentRelief, rules.stampDuty, ...rules.notModelled];
-  const badSource = cited.find((r) => !isObject(r) || !nonEmpty(r.id) || !nonEmpty(r.citation) || typeof r.url !== "string" || !/^https:\/\/\S+$/.test(r.url) || !CONFIDENCES.includes(r.confidence));
+  const badSource = cited.find((r) => !isObject(r) || !nonEmpty(r.id) || !nonEmpty(r.citation) || !isHttps(r.url) || !CONFIDENCES.includes(r.confidence));
   if (badSource !== undefined) {
     const id = isObject(badSource) && nonEmpty(badSource.id) ? ` ${JSON.stringify(badSource.id)}` : "";
     return refuse([`The tax rules could not be used: the rule${id} has no https source link, citation or valid confidence.`]);
@@ -440,7 +453,7 @@ function estimateChecked(input: EstimateInput, rulesOverride?: R): EstimateResul
   // Only a missing value takes the default: null or any other non-number is refused.
   const staleHours = input.staleAfterHours === undefined ? DEFAULT_STALE_HOURS : input.staleAfterHours;
   if (typeof staleHours !== "number" || !Number.isFinite(staleHours) || staleHours <= 0 || staleHours > MAX_STALE_HOURS) {
-    return refuse([`staleAfterHours must be more than 0 and at most ${MAX_STALE_HOURS} hours, got ${shown(input.staleAfterHours)}.`]);
+    return refuse([`staleAfterHours must be more than 0 and at most ${MAX_STALE_HOURS} hours, got ${asGiven(input.staleAfterHours)}.`]);
   }
   // Exact: the hours as the decimal they are written as (2.3, not 2.29999...), against whole microseconds.
   const stale = decimalOf(staleHours);
@@ -616,6 +629,11 @@ function estimateChecked(input: EstimateInput, rulesOverride?: R): EstimateResul
     if (!inYear) continue;
     if (occurred > asOfUs) {
       reasons.push(`Entry ${e.id} is dated ${e.occurredAt}, after ${input.asOf}.`);
+      continue;
+    }
+    // An asset that cannot be valued refuses wherever it falls: a later sync would not make it countable.
+    if (baseFor(rules, e.asset) === undefined) {
+      reasons.push(`Entry ${e.id}: ${shown(e.asset)} cannot be valued yet. Only ${few(Object.keys(rules.valuation.assetBase))} can be valued today.`);
       continue;
     }
     // After the snapshot: another account's history is not proven up to here yet. Counted in the cutoff note.
@@ -894,7 +912,7 @@ export function stampDutyNotice(rules: R): StampDutyNotice {
     for (const f of ["id", "citation", "url", "notice"] as const) {
       if (!nonEmpty(sd[f])) return refused(`the stamp duty rule has no ${f}`);
     }
-    if (!/^https:\/\/\S+$/.test(sd.url)) return refused("the stamp duty rule's source is not an https link");
+    if (!isHttps(sd.url)) return refused("the stamp duty rule's source is not an https link");
     if (!CONFIDENCES.includes(sd.confidence)) return refused("the stamp duty rule has no valid confidence");
     if (sd.borneBy !== "transferee" && sd.borneBy !== "transferor") return refused("the stamp duty rule does not say who bears the duty");
     if (!sd.notice.includes("{ratePct}")) return refused("the stamp duty notice has no place for the rate");
