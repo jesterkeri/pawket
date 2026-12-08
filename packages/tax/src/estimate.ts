@@ -375,6 +375,32 @@ function shapeReasons(input: unknown): string[] {
   return reasons;
 }
 
+/** What a rules copy lacks beyond its sources and figures (checked first), or null: the text every note and line shows, the
+ *  rate providers and valued assets, and income tax bands that run from 0 upwards with no gap or overlap, the last open. */
+function rulesFault(rules: R): string | null {
+  const v = rules.valuation as unknown as Record<string, unknown>;
+  if (!nonEmpty(v.basis) || !nonEmpty(v.note) || !nonEmpty(v.assetBaseNote)) return "the valuation rule lacks its basis, note or asset note";
+  const providers: unknown = v.statutoryProviders;
+  if (!Array.isArray(providers) || providers.length === 0 || providers.some((p) => !isObject(p) || !nonEmpty(p.id) || !nonEmpty(p.name) || !isHttps(p.urlPrefix))) {
+    return "the valuation rule does not name its official rate providers, each with an id, a name and an https address";
+  }
+  const base: unknown = v.assetBase;
+  if (!isObject(base) || Object.keys(base).length === 0 || Object.values(base).some((b) => !nonEmpty(b))) return "the valuation rule does not say which assets it can value";
+  if ((rules.notModelled as unknown[]).some((n) => !isObject(n) || !nonEmpty(n.title) || !nonEmpty(n.reason))) return "something not modelled lacks its title or reason";
+  // the bands are valid decimals here (checked before this)
+  const bands = rules.pit.bands;
+  let edge = 0n;
+  for (const [i, b] of bands.entries()) {
+    const from = toKobo(parseDec(b.from));
+    const to = b.to === null ? null : toKobo(parseDec(b.to));
+    const last = i === bands.length - 1;
+    if (from !== edge || (to === null) !== last || (to !== null && to <= from)) return "the income tax bands do not run from 0 upwards without a gap or overlap, the last one open";
+    edge = to ?? 0n;
+  }
+  if (bands.length === 0) return "the income tax bands are empty";
+  return null;
+}
+
 /**
  * `rulesOverride` exists so tests can exercise a rules file the registry does
  * not hold. Production callers leave it out.
@@ -416,6 +442,7 @@ function estimateChecked(input: EstimateInput, rulesOverride?: R): EstimateResul
   if (rules.country !== input.country || rules.year !== input.taxYear) {
     return refuse([`These tax rules are not for ${input.country} ${input.taxYear}.`]);
   }
+  if (!Array.isArray(rules.notModelled)) return refuse(["The tax rules could not be used: the list of things not modelled is missing."]);
   const cited: unknown[] = [rules.virtualAssetIncome, rules.valuation, rules.pit, rules.rentRelief, rules.stampDuty, ...rules.notModelled];
   const badSource = cited.find((r) => !isObject(r) || !nonEmpty(r.id) || !nonEmpty(r.citation) || !isHttps(r.url) || !CONFIDENCES.includes(r.confidence));
   if (badSource !== undefined) {
@@ -446,6 +473,8 @@ function estimateChecked(input: EstimateInput, rulesOverride?: R): EstimateResul
   // the stamp duty note names who bears the duty, as stampDutyNotice also checks
   const borne: unknown = rules.stampDuty.borneBy;
   if (borne !== "transferee" && borne !== "transferor") return refuse(["The tax rules could not be used: the stamp duty rule does not say who bears the duty."]);
+  const fault = rulesFault(rules);
+  if (fault) return refuse([`The tax rules could not be used: ${fault}.`]);
 
   const reasons: string[] = [];
   const asOfUs = us(input.asOf);
