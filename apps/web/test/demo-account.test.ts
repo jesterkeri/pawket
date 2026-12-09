@@ -1,0 +1,194 @@
+// Demo accounts for hackathon judges: the database limits (real migrations in PGlite), the server logic, the route and
+// the sign-in card.
+import type { PGlite } from "@electric-sql/pglite";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push: () => {} }), useSearchParams: () => new URLSearchParams() }));
+
+import { POST } from "../src/app/api/demo-account/route";
+import { SignInCard } from "../src/app/signin/SignInCard";
+import {
+  DEMO_CLIENT_MAX, DEMO_CLIENT_WINDOW_S, DEMO_DAY_MAX, DEMO_EMAIL_DOMAIN, DEMO_MESSAGES, createDemoAccount, newCredentials, slotOf, type DemoStore, type Slot,
+} from "../src/lib/demo/account";
+import { freshDb } from "./pay-limits-env";
+
+let db: PGlite;
+beforeAll(async () => { db = await freshDb(); }, 60_000);
+beforeEach(async () => { await db.exec("truncate public.demo_accounts restart identity"); });
+afterEach(() => { vi.restoreAllMocks(); vi.unstubAllEnvs(); });
+
+/** demo_take_slot as service_role, the way the server calls it. */
+async function take(client: string, clientMax = DEMO_CLIENT_MAX, windowS = DEMO_CLIENT_WINDOW_S, dayMax = DEMO_DAY_MAX): Promise<Slot> {
+  return db.transaction(async (tx) => {
+    await tx.exec("set local role service_role");
+    const { rows } = await tx.query("select * from public.demo_take_slot($1, $2, $3, $4)", [client, clientMax, windowS, dayMax]);
+    return slotOf(rows[0]);
+  });
+}
+const count = async () => (await db.query<{ n: number }>("select count(*)::int n from public.demo_accounts")).rows[0]!.n;
+
+describe("the database limits", () => {
+  it("a client gets DEMO_CLIENT_MAX accounts per window, then a refusal with the wait, and others still get theirs", async () => {
+    for (let i = 0; i < DEMO_CLIENT_MAX; i++) expect((await take("203.0.113.5")).outcome).toBe("ok");
+    const r = await take("203.0.113.5");
+    expect(r).toMatchObject({ outcome: "client" });
+    expect(r.outcome === "client" && r.retryAfter).toBeGreaterThan(DEMO_CLIENT_WINDOW_S - 60);
+    expect((await take("198.51.100.7")).outcome).toBe("ok");
+    expect(await count()).toBe(DEMO_CLIENT_MAX + 1);
+  });
+
+  it("the day cap holds across clients, refuses before writing, and says when a slot frees up", async () => {
+    for (let i = 0; i < 4; i++) expect((await take(`c${i}`, 10, 3600, 4)).outcome).toBe("ok");
+    await db.query("update public.demo_accounts set created_at = now() - interval '23 hours' where id = 1");
+    const r = await take("c9", 10, 3600, 4);
+    expect(r).toMatchObject({ outcome: "day" });
+    // the oldest slot ages out in about an hour
+    expect(r.outcome === "day" && r.retryAfter).toBeGreaterThan(3500);
+    expect(r.outcome === "day" && r.retryAfter).toBeLessThanOrEqual(3600);
+    expect(await count()).toBe(4);
+  });
+
+  it("slots older than the window or the day no longer count", async () => {
+    for (let i = 0; i < DEMO_CLIENT_MAX; i++) await take("203.0.113.5");
+    await db.query("update public.demo_accounts set created_at = now() - interval '25 hours'");
+    expect((await take("203.0.113.5", DEMO_CLIENT_MAX, DEMO_CLIENT_WINDOW_S, DEMO_CLIENT_MAX)).outcome).toBe("ok");
+  });
+
+  it("the day cap is below the 300 a day sign-up test dollar cap", () => {
+    expect(DEMO_DAY_MAX).toBeLessThan(300);
+  });
+
+  it("a slot records one user, once", async () => {
+    const t = await take("203.0.113.5");
+    if (t.outcome !== "ok") throw new Error("no slot");
+    const [u1, u2] = (await db.query<{ id: string }>("insert into auth.users (email) values ('a@x.test'), ('b@x.test') returning id")).rows.map((r) => r.id);
+    const set = (u: string) =>
+      db.transaction(async (tx) => {
+        await tx.exec("set local role service_role");
+        return (await tx.query<{ r: boolean | null }>("select public.demo_set_user($1, $2) r", [t.slot, u])).rows[0]!.r;
+      });
+    expect(await set(u1!)).toBe(true);
+    expect(await set(u2!)).toBeNull();
+    expect((await db.query<{ user_id: string }>("select user_id from public.demo_accounts")).rows[0]!.user_id).toBe(u1);
+  });
+
+  it("the browser's roles cannot call the functions or read the table", async () => {
+    for (const role of ["anon", "authenticated"]) {
+      await expect(db.transaction(async (tx) => {
+        await tx.exec(`set local role ${role}`);
+        await tx.query("select * from public.demo_take_slot('x', 3, 3600, 100)");
+      })).rejects.toThrow(/permission denied/);
+      await expect(db.transaction(async (tx) => {
+        await tx.exec(`set local role ${role}`);
+        await tx.query("select * from public.demo_accounts");
+      })).rejects.toThrow(/permission denied/);
+    }
+  });
+
+  it("an answer that is not a slot or a refusal is an error, never a slot", () => {
+    for (const bad of [undefined, null, {}, { outcome: "ok" }, { outcome: "ok", slot: "1e3" }, { outcome: "day", retry_after: 0 }, { outcome: "nope", slot: 1 }]) {
+      expect(() => slotOf(bad)).toThrow();
+    }
+    expect(slotOf({ outcome: "ok", slot: "42" })).toEqual({ outcome: "ok", slot: 42 });
+  });
+});
+
+/** A store over the real slot function and a fake admin API. */
+function storeWith(over: Partial<DemoStore> = {}) {
+  const calls: string[] = [];
+  const store: DemoStore = {
+    takeSlot: async (c) => { calls.push("slot"); return take(c); },
+    createUser: async () => { calls.push("user"); return "7d4c1a52-6a2a-4c9e-9a51-6f0f6b9f2d11"; },
+    setUser: async () => { calls.push("set"); },
+    ...over,
+  };
+  return { store, calls };
+}
+
+describe("making a demo account", () => {
+  it("takes a slot first, then makes the user, and answers a fresh address and password", async () => {
+    const { store, calls } = storeWith();
+    const r = await createDemoAccount(store, "203.0.113.5");
+    expect(calls).toEqual(["slot", "user", "set"]);
+    if (!r.ok) throw new Error(r.message);
+    expect(r.email).toMatch(new RegExp(`^judge-[0-9a-f]{12}@${DEMO_EMAIL_DOMAIN.replace(/\./g, "\\.")}$`));
+    expect(r.password).toMatch(/^[A-Za-z0-9_-]{24}$/);
+    const again = await createDemoAccount(store, "203.0.113.6");
+    expect(again.ok && again.email).not.toBe(r.email);
+  });
+
+  it("a refused slot makes no user and says why, with the wait", async () => {
+    const { store, calls } = storeWith();
+    for (let i = 0; i < DEMO_CLIENT_MAX; i++) await createDemoAccount(store, "203.0.113.5");
+    calls.length = 0;
+    const r = await createDemoAccount(store, "203.0.113.5");
+    expect(r).toMatchObject({ ok: false, status: 429, message: DEMO_MESSAGES.client });
+    expect(!r.ok && r.retryAfter).toBeGreaterThan(0);
+    expect(calls).toEqual(["slot"]);
+  });
+
+  it("no address means the one shared unknown client, never no limit", async () => {
+    const { store } = storeWith();
+    for (let i = 0; i < DEMO_CLIENT_MAX; i++) expect((await createDemoAccount(store, null)).ok).toBe(true);
+    expect(await createDemoAccount(store, null)).toMatchObject({ ok: false, status: 429 });
+  });
+
+  it("a failure is 'unavailable', keeps the slot taken, and logs neither the address nor the password", async () => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    let seen = "";
+    const { store } = storeWith({ createUser: async (email, password) => { seen = email + password; throw new Error(`refused ${email} ${password}`); } });
+    expect(await createDemoAccount(store, "203.0.113.5")).toEqual({ ok: false, status: 503, message: DEMO_MESSAGES.unavailable });
+    expect(await count()).toBe(1);
+    const logged = JSON.stringify(log.mock.calls);
+    expect(seen).not.toBe("");
+    expect(logged).not.toContain("judge-");
+    for (const part of [seen.slice(-24)]) expect(logged).not.toContain(part);
+    const down = storeWith({ takeSlot: async () => { throw new Error("db down"); } });
+    expect(await createDemoAccount(down.store, "203.0.113.5")).toEqual({ ok: false, status: 503, message: DEMO_MESSAGES.unavailable });
+  });
+
+  it("a slot that cannot record its user still answers the working account", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const { store } = storeWith({ setUser: async () => { throw new Error("db down"); } });
+    expect((await createDemoAccount(store, "203.0.113.5")).ok).toBe(true);
+  });
+
+  it("credentials come from the random source: 48 bits name the address, 144 make the password", () => {
+    const sizes: number[] = [];
+    const c = newCredentials((n) => { sizes.push(n); return Buffer.alloc(n, 0xab); });
+    expect(sizes).toEqual([6, 18]);
+    expect(c.email).toBe(`judge-abababababab@${DEMO_EMAIL_DOMAIN}`);
+    expect(c.password).toHaveLength(24);
+  });
+});
+
+describe("the route", () => {
+  const req = (headers: Record<string, string> = {}) => new Request("https://pawket.test/api/demo-account", { method: "POST", headers });
+
+  it("refuses a request from another site, and never caches", async () => {
+    const r = await POST(req({ origin: "https://elsewhere.test" }));
+    expect(r.status).toBe(403);
+    expect(r.headers.get("cache-control")).toBe("no-store");
+  });
+
+  it("without the server's key it answers 'unavailable' and makes nothing", async () => {
+    vi.stubEnv("SUPABASE_SERVICE_ROLE_KEY", "");
+    const r = await POST(req({ origin: "https://pawket.test" }));
+    expect(r.status).toBe(503);
+    expect(await r.json()).toEqual({ message: DEMO_MESSAGES.unavailable });
+    expect(r.headers.get("cache-control")).toBe("no-store");
+  });
+});
+
+describe("the sign-in card", () => {
+  const html = () => renderToStaticMarkup(createElement(SignInCard));
+  it("offers Google and a demo account, says demo accounts are for judges, and has no email sign-up", () => {
+    const h = html();
+    expect(h).toContain("Continue with Google");
+    expect(h).toContain("Try a demo account");
+    expect(h).toContain("Demo accounts are for hackathon judges.");
+    expect(h).not.toMatch(/Continue with email|sign-in link/i);
+  });
+});

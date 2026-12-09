@@ -1,0 +1,115 @@
+// Demo accounts for hackathon judges, who should not have to type their own email into an app they don't know.
+// Each one is a real, confirmed Supabase user with a random password, made by the server (the admin API, with the
+// service role key) after the limits in supabase/migrations/20261209130000_demo_accounts.sql allow it. The judge then
+// signs in with it on the normal form. Server only.
+import { randomBytes } from "node:crypto";
+import { createClient } from "@supabase/supabase-js";
+import { UNKNOWN_CLIENT } from "@/lib/pay/handlers";
+import { fetchWithDeadline } from "@/lib/supabase/deadline";
+import { supabaseEnvOrNull } from "@/lib/supabase/env";
+
+/** Demo accounts a day overall: below the 300 a day sign-up test dollar cap, so demo traffic leaves room for others. */
+export const DEMO_DAY_MAX = 100;
+/** Demo accounts one client (one IP address, or one IPv6 /64) may make per window. */
+export const DEMO_CLIENT_MAX = 3;
+export const DEMO_CLIENT_WINDOW_S = 3600;
+/** The demo addresses' domain. No mail is ever sent to them: the accounts are created already confirmed. */
+export const DEMO_EMAIL_DOMAIN = "demo.pawket.app";
+/** Longest wait for one database or admin call. Two such calls and a slot fit well inside the route's 30 s. */
+const CALL_MS = 8_000;
+
+export const DEMO_MESSAGES = {
+  client: "You’ve made several demo accounts in the last hour. Sign in with one you made, or try again later.",
+  day: "Today’s demo accounts are all taken. Try again tomorrow, or continue with Google.",
+  unavailable: "Demo accounts aren’t available right now. Try again in a few minutes.",
+} as const;
+
+export type Slot = { outcome: "ok"; slot: number } | { outcome: "client" | "day"; retryAfter: number };
+export type DemoStore = {
+  /** Takes one slot if both limits have room. Never given back. Throws if the database cannot answer. */
+  takeSlot(client: string): Promise<Slot>;
+  /** Creates a confirmed user marked as a demo account and returns its id. Throws on any failure. */
+  createUser(email: string, password: string): Promise<string>;
+  /** Records the user made for a slot. Throws on failure. */
+  setUser(slot: number, user: string): Promise<void>;
+};
+export type DemoResult =
+  | { ok: true; email: string; password: string }
+  | { ok: false; status: number; message: string; retryAfter?: number };
+
+/** A fresh address and password: 48 random bits name the address, 144 make the password. */
+export function newCredentials(random: (n: number) => Buffer = randomBytes) {
+  return { email: `judge-${random(6).toString("hex")}@${DEMO_EMAIL_DOMAIN}`, password: random(18).toString("base64url") };
+}
+
+/** Never logs the address or the password: only what kind of failure it was. */
+const logFailure = (what: string, e: unknown) =>
+  console.error(`demo account: ${what}:`, e instanceof Error ? e.name : typeof e);
+
+export async function createDemoAccount(store: DemoStore, client: string | null, random?: (n: number) => Buffer): Promise<DemoResult> {
+  let slot: number;
+  try {
+    const t = await store.takeSlot(client ?? UNKNOWN_CLIENT);
+    if (t.outcome !== "ok") return { ok: false, status: 429, message: DEMO_MESSAGES[t.outcome], retryAfter: t.retryAfter };
+    slot = t.slot;
+  } catch (e) {
+    logFailure("could not take a slot", e);
+    return { ok: false, status: 503, message: DEMO_MESSAGES.unavailable };
+  }
+  const { email, password } = newCredentials(random);
+  let user: string;
+  try {
+    user = await store.createUser(email, password);
+  } catch (e) {
+    // the slot stays taken: a failure is never a way around the limits
+    logFailure("could not create the user", e);
+    return { ok: false, status: 503, message: DEMO_MESSAGES.unavailable };
+  }
+  try {
+    await store.setUser(slot, user);
+  } catch (e) {
+    // the account works and is marked as a demo account on the user itself; only the slot's record of it is missing
+    logFailure("could not record the user on its slot", e);
+  }
+  return { ok: true, email, password };
+}
+
+/** The store over the server's own database client. Null without SUPABASE_SERVICE_ROLE_KEY (server only, never NEXT_PUBLIC_). */
+export function serviceDemoStore(): DemoStore | null {
+  const env = supabaseEnvOrNull();
+  const key = process.env.SUPABASE_SERVICE_ROLE_KEY?.trim();
+  if (!env || !key) return null;
+  const db = createClient(env.url, key, { auth: { persistSession: false, autoRefreshToken: false }, global: { fetch: fetchWithDeadline(CALL_MS) } });
+  return {
+    async takeSlot(client) {
+      const { data, error } = await db.rpc("demo_take_slot", {
+        p_client_key: client, p_client_max: DEMO_CLIENT_MAX, p_client_window_s: DEMO_CLIENT_WINDOW_S, p_day_max: DEMO_DAY_MAX,
+      });
+      if (error) throw new Error(`demo_take_slot failed: ${error.code ?? "error"}`);
+      return slotOf((data as unknown[] | null)?.[0]);
+    },
+    async createUser(email, password) {
+      const { data, error } = await db.auth.admin.createUser({
+        email, password, email_confirm: true, app_metadata: { demo: true }, user_metadata: { full_name: "Demo judge" },
+      });
+      if (error || !data.user) throw new Error(`createUser failed: ${error?.code ?? "no user"}`);
+      return data.user.id;
+    },
+    async setUser(slot, user) {
+      const { error } = await db.rpc("demo_set_user", { p_slot: slot, p_user: user });
+      if (error) throw new Error(`demo_set_user failed: ${error.code ?? "error"}`);
+    },
+  };
+}
+
+/** One row of demo_take_slot, checked: anything else is an error, never a slot. */
+export function slotOf(row: unknown): Slot {
+  const r = row as { outcome?: unknown; slot?: unknown; retry_after?: unknown } | undefined;
+  if (r?.outcome === "ok" && (typeof r.slot === "number" || typeof r.slot === "string") && /^\d+$/.test(String(r.slot))) {
+    return { outcome: "ok", slot: Number(r.slot) };
+  }
+  if ((r?.outcome === "client" || r?.outcome === "day") && Number.isInteger(Number(r.retry_after)) && Number(r.retry_after) > 0) {
+    return { outcome: r.outcome, retryAfter: Number(r.retry_after) };
+  }
+  throw new Error("unexpected answer from demo_take_slot");
+}
