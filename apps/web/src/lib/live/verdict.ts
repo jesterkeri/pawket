@@ -142,11 +142,14 @@ const remember = <V>(m: Map<string, V>, k: string, v: V): V => {
   m.set(k, v);
   return v;
 };
-/** Look-alikes that NFKD would turn into something else first (the lunate sigmas Ϲ and ϲ become Σ and σ),
- *  so they are mapped before normalising. One NFKD already makes a Latin letter is left to it: the long s ſ is s,
- *  though Unicode's look-alike table also lists it as f. */
+/** Look-alikes that NFKD would turn into something else first (the lunate sigmas Ϲ and ϲ become Σ and σ), and
+ *  spacing marks drawn like a letter (Telugu ం is o), which would otherwise be dropped with the accents: both are
+ *  mapped before normalising. One NFKD already makes a Latin letter is left to it: the long s ſ is s, though Unicode's
+ *  look-alike table also lists it as f. */
 const EARLY: Record<string, string> = Object.fromEntries(
-  Object.entries(LOOKALIKE).filter(([k]) => k.normalize("NFKD") !== k && !/^[A-Za-z]$/.test(k.normalize("NFKD").replace(/\p{M}/gu, ""))),
+  Object.entries(LOOKALIKE).filter(
+    ([k]) => /^\p{Mc}$/u.test(k) || (k.normalize("NFKD") !== k && !/^[A-Za-z]$/.test(k.normalize("NFKD").replace(/\p{M}/gu, ""))),
+  ),
 );
 /** Letters that draw nothing (Hangul fillers, the blank braille cell), removed like invisible format characters. */
 const BLANK_LETTERS = /[\u115f\u1160\u3164\uffa0\u2800]/g;
