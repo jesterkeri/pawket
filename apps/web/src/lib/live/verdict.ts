@@ -108,7 +108,7 @@ const LOOKALIKE: Record<string, string> = {
   "Т": "T", "т": "T", "Τ": "T", "τ": "T", "ᴛ": "T", "Ŧ": "T", "ŧ": "T", "₮": "T", "7": "T",
   "Ս": "U", "υ": "U", "∪": "U", "ᴜ": "U",
   "Х": "X", "х": "X", "Χ": "X",
-  "@": "A", "(": "C",
+  "@": "A", "(": "C", "^": "A", "#": "H",
   "У": "Y", "у": "Y", "Υ": "Y",
   "Տ": "S", "Ꭲ": "T", "Ⲥ": "C", "ⲥ": "C", "ᑌ": "U",
   "ɑ": "A", "Ɑ": "A", "ӏ": "I", "Ӏ": "I", "ս": "U", "օ": "O", "Օ": "O", "ꓲ": "I",
@@ -224,25 +224,38 @@ const trimWords = perVerdict((s: string) =>
 const wordLists = (t: string) => {
   const apart = t.replace(RTL_BESIDE, "$1$2 ");
   const lists = [words(t), letterWords(apart), signWords(apart), trimWords(t)];
-  const shapes = composed(t).replace(DIGRAPH, (d) => DIGRAPH_LETTER[d]!);
-  if (shapes !== composed(t)) lists.push(words(shapes));
+  const c = composed(t); // once: a long name grows under NFKC, and every reading below starts from it
+  const shapes = c.replace(DIGRAPH, (d) => DIGRAPH_LETTER[d]!);
+  if (shapes !== c) lists.push(words(shapes));
+  const alt = c.replace(DIGRAPH, (d) => DIGRAPH_ALT[d] ?? DIGRAPH_LETTER[d]!);
+  if (alt !== shapes) lists.push(words(alt));
   // The bars and exclamation marks are the separators also drawn like a letter (I): a reading without them, with every
   // other sign as the letter it imitates, so one sign as a letter and another as a separator cannot hide a claim
   // ("U$D|C", "Air|dr0p", "Cl|@im").
-  const thin = composed(t).replace(/[|!¦]/g, "");
-  if (thin !== composed(t)) lists.push(words(thin));
+  const thin = c.replace(/[|!¦]/g, "");
+  if (thin !== c) lists.push(words(thin));
+  for (const [re, l] of PAIR_LETTER) {
+    const one = c.replace(re, l);
+    if (one !== c) lists.push(words(one));
+  }
   return lists;
 };
-/** Letters drawn with two or three signs ("US|)C", "|_|SDC", "C|_AIM"), read as the letter in a fifth reading, only
- *  when a name has one. Longest first, so "|_|" is U before "|_" can be L. */
+/** Letters drawn with two or three signs ("US|)C", "|_|SDC", "C|_AIM", "Tet|-|er", "Coi|\\|", "Air|>rop"), read as the
+ *  letter in a fifth reading, only when a name has one. Longest first, so "|_|" is U before "|_" can be L. */
 const DIGRAPH_LETTER: Record<string, string> = {
   "|\\/|": "M", "/\\/\\": "M", "|_|": "U", "(_)": "U", "\\_/": "U", "|V|": "M", "/-\\": "A", "-|-": "T",
-  "/\\": "A", "|)": "D", "[)": "D", "|2": "R", "|_": "L", "()": "O", "[]": "O",
+  "|-|": "H", "]-[": "H", ")-(": "H", "}{": "H", "|\\|": "N", "/\\/": "N",
+  "/\\": "A", "|)": "D", "[)": "D", "|2": "R", "|_": "L", "()": "O", "[]": "O", "|>": "D", "|*": "D",
 };
+/** Signs drawn like two letters: read as D above, and as P in a reading of their own ("Air|>rop", "Airdro|>"). */
+const DIGRAPH_ALT: Record<string, string> = { "|>": "P", "|*": "P" };
 const DIGRAPH = new RegExp(
-  Object.keys(DIGRAPH_LETTER).sort((a, b) => b.length - a.length).map((k) => k.replace(/[|\\/()[\]\-_]/g, "\\$&")).join("|"),
+  Object.keys(DIGRAPH_LETTER).sort((a, b) => b.length - a.length).map((k) => k.replace(/[.*+?^${}()|[\]\\/-]/g, "\\$&")).join("|"),
   "g",
 );
+/** Letters drawn as two or three others ("Clairn", "Airclrop", "USclC", "ClailVl", "ClaIVI"), each read as the one letter
+ *  in a reading of its own, only when a name has that pair (one at a time, so "cl" as D cannot spoil "rn" as M). */
+const PAIR_LETTER: [RegExp, string][] = [[/rn/gi, "M"], [/[Il1|]V[Il1|]/g, "M"], [/V[Il1|]/g, "M"], [/cl/gi, "D"], [/vv/gi, "W"]];
 /** Whole words from i on, joined until at least n letters long. Bounded by n, so a long name costs linear time. */
 const joinFrom = (w: string[], i: number, n: number) => {
   let s = "";
@@ -771,6 +784,16 @@ export const drawn = (s: string) =>
     })
     .join("\n");
 
+/** A reading shaped like a website address (module level: the bait headline and the website caution both read it). */
+const shaped = (r: string) => {
+  // every shape has a dot or a colon, and no look-alike folds into one, so a reading with neither is skipped
+  if (!/[.:]/.test(plain(r)) && !/[.:]/.test(composed(r))) return false;
+  const scan = (f: (s: string) => string) => f(r).toLowerCase();
+  const words = (x: string) => x.replace(/_/g, " ");
+  return LINK.test(words(scan(foldLetters))) || LINK.test(words(scan(composed))) || DOTTED.test(scan(foldMixed).replace(/\s+\.\s+/g, ".")) ||
+    DOTTED.test(scan(composed).replace(/\s+\.\s+/g, "."));
+};
+
 export function tokenVerdict(t: VerdictInput): Verdict {
   // a mint that is not a string (a caller's parse gone wrong) never matches a network with no such mint
   if (typeof t.mint === "string" && t.mint === USDC_MINT[t.network]) {
@@ -811,7 +834,12 @@ export function tokenVerdict(t: VerdictInput): Verdict {
     flag("Looks like USDT, but it isn’t Tether’s.", "Same name or symbol as USDT, but a different mint");
   }
   if (readings(name).some(bait) || readings(symbol).some(bait)) {
-    flag("Its name is a link: a common trick to empty wallets.", "The name sends you to a website or tells you to claim something");
+    // the approved link headline only when the name is also shaped like a website ("Claim 500 SOL at sol-rewards.click")
+    if ([name, symbol].some((x) => readings(x).some(shaped))) {
+      flag("Its name is a link: a common trick to empty wallets.", "The name sends you to a website or tells you to claim something");
+    } else {
+      flag("Its name tells you to claim something: a common trick to empty wallets.", "The name tells you to claim something or announces an airdrop");
+    }
   }
   const hp = t.coingecko.state === "data" ? t.coingecko.isHoneypot : null;
   // some answers carry the flag as text ("true", "yes")
@@ -867,14 +895,6 @@ export function tokenVerdict(t: VerdictInput): Verdict {
   // The name is only ever shown as text, never as a link.
   // "_" separates like a space ("free_rewards.xyz"). The whole name is read (up to MAX_NAME_CHECK at each end), so an
   // address after a long run of padding is still seen.
-  const shaped = (r: string) => {
-    // every shape has a dot or a colon, and no look-alike folds into one, so a reading with neither is skipped
-    if (!/[.:]/.test(plain(r)) && !/[.:]/.test(composed(r))) return false;
-    const scan = (f: (s: string) => string) => f(r).toLowerCase();
-    const words = (x: string) => x.replace(/_/g, " ");
-    return LINK.test(words(scan(foldLetters))) || LINK.test(words(scan(composed))) || DOTTED.test(scan(foldMixed).replace(/\s+\.\s+/g, ".")) ||
-      DOTTED.test(scan(composed).replace(/\s+\.\s+/g, "."));
-  };
   // name and symbol apart, so an override running to the name's end does not swallow the symbol (an address only
   // ever lies within one of them); never read for a listed token, which never gets the caution
   const websiteShaped = !listed && [name, symbol].some((x) => readings(x).some(shaped));
