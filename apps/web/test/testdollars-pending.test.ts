@@ -46,8 +46,9 @@ it("pay page: limits held only by unconfirmed sends say so, and sent ones say se
   await db.query("update public.test_dollar_grants set status = 'confirmed'");
   expect(await grantForInvoice(rig.deps(), await addInvoice(db, { total: "1" }), wallet)).toMatchObject({ ok: false, message: MESSAGES.walletLimit });
   await db.query(
-    `insert into public.test_dollar_grants (kind, invoice_id, wallet, amount, signature, request_id, last_valid_height)
-     select 'pay', gen_random_uuid(), 'w' || lpad(i::text, 40, '0'), 1, 's' || lpad(i::text, 70, '0'), gen_random_uuid(), 1
+    // setup: every grant has a marker since round 3
+    `insert into public.test_dollar_grants (kind, invoice_id, wallet, amount, signature, marker, request_id, last_valid_height)
+     select 'pay', gen_random_uuid(), 'w' || lpad(i::text, 40, '0'), 1, 's' || lpad(i::text, 70, '0'), 'm' || lpad(i::text, 40, '0'), gen_random_uuid(), 1
      from generate_series(1, 500) i`,
   );
   expect(await grantForInvoice(rig.deps(), await addInvoice(db, { total: "1" }), newWallet())).toMatchObject({ ok: false, message: MESSAGES.capPending });

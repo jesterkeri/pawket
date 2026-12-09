@@ -60,7 +60,7 @@ export async function onDevnet(chain: Chain): Promise<boolean> {
   }
 }
 
-/** The longest one request spends settling old reservations (the database hands out at most 5, see stale_grants()). */
+/** The longest one request spends settling each old reservation; they are settled side by side, so the whole sweep too. */
 const SWEEP_MAX_MS = 8_000;
 
 /**
@@ -69,8 +69,9 @@ const SWEEP_MAX_MS = 8_000;
  * minted, so it is confirmed; a finalized block height past the transaction's last valid height with the marker
  * absent from finalized state (read at a slot at least where that height was seen) means it can never land, so it
  * is given back. Everything else stays reserved, however long, so a stalled or lagging network cannot cause a
- * second mint. The database hands out the rows checked longest ago, so unsettled ones cannot hide the rest, and
- * each row is handled on its own: one that fails never stops the others. Best effort: it never fails a request.
+ * second mint. The database hands out the rows checked longest ago and marks them checked, so unsettled ones
+ * cannot hide the rest. Every row handed out is tried, side by side, each within its own time limit: one that is
+ * slow or fails never stops the others. Best effort: it never fails a request.
  */
 async function sweep(deps: Deps): Promise<void> {
   let stale: Awaited<ReturnType<Store["staleGrants"]>>;
@@ -80,27 +81,24 @@ async function sweep(deps: Deps): Promise<void> {
     logFailure("could not list old reservations", e);
     return;
   }
-  const stop = performance.now() + SWEEP_MAX_MS;
   const settle = async (g: (typeof stale)[number]) => {
     const proof = await proveMarker(deps.chain, new PublicKey(g.marker), g.lastValid);
     if (proof === "landed") await deps.store.confirm(g.grantId);
     else if (proof === "expired") await deps.store.release(g.requestId);
   };
-  for (const g of stale) {
-    const left = stop - performance.now();
-    if (left <= 0) break;
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    try {
-      // the chain's answer and the database's write only within the time left: a row not settled in time comes round
-      // again (a write still under way when time is up finishes or not on its own; either is a true state)
-      const late = new Promise<"late">((r) => (timer = setTimeout(() => r("late"), left)));
-      if ((await Promise.race([settle(g), late])) === "late") break;
-    } catch (e) {
-      logFailure("could not settle an old reservation", e);
-    } finally {
-      clearTimeout(timer);
-    }
-  }
+  await Promise.all(
+    stale.map(async (g) => {
+      // A settle still under way when time is up finishes or not on its own (either is a true state, and a failure
+      // is still logged); the row comes round again in a later sweep.
+      const done = settle(g).catch((e) => logFailure("could not settle an old reservation", e));
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      try {
+        await Promise.race([done, new Promise<void>((r) => (timer = setTimeout(r, SWEEP_MAX_MS)))]);
+      } finally {
+        clearTimeout(timer);
+      }
+    }),
+  );
 }
 
 type Refusals = Record<string, string | ((c: Claim) => string)>;

@@ -6,9 +6,9 @@ can get exactly that invoice's amount, once per invoice, so they can pay it. The
 server.
 
 These rules cover this directory, `apps/web/src/app/api/test-dollars/`, `session()` in
-`apps/web/src/lib/data/shared.ts`, and `supabase/migrations/20261207110000_test_dollar_grants.sql` with
-`supabase/migrations/20261208120000_test_dollars_r2.sql` (the first is live and is not edited; every later change goes in a
-new migration).
+`apps/web/src/lib/data/shared.ts`, and `supabase/migrations/20261207110000_test_dollar_grants.sql`, `supabase/migrations/20261208120000_test_dollars_r2.sql` and
+`supabase/migrations/20261209100000_test_dollars_r3.sql` (the first two are live and are not edited; every later change goes
+in a new migration).
 
 ## Code Review Rules
 
@@ -37,7 +37,9 @@ new migration).
 - No secret (mint authority key, service role key, RPC key) reaches a response, a log or an error.
 - Every request ends within 60 seconds (Vercel's limit) and never throws.
 - A reservation never blocks a person forever when nothing was minted, once the network answers about it: the sweep
-  rotates through stale reservations, oldest checked first, and one bad row never blocks the others.
+  rotates through stale reservations, oldest checked first, and one bad or slow row never blocks the others.
+- Every grant has a marker. A row without one (reserved before round 2) is never released or re-dated by a guess: the
+  round-3 migration refuses to apply while one exists, so a person settles it from its transaction.
 - The claim functions lock the wallet row and the invoice row they check until they commit. Release records are kept
   indefinitely.
 - Code and migration comments describe the code as it is; a comment that claims more than the code does is a finding.

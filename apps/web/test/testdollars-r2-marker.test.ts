@@ -258,8 +258,9 @@ describe("item 7: distinct grants never share a signature", () => {
     await store.claimSignup(user, (await db.query<{ address: string }>("select address from public.wallets where user_id = $1", [user])).rows[0].address, FIFTY, "S".repeat(88), newWallet());
     await expect(
       db.query(
-        "insert into public.test_dollar_grants (kind, invoice_id, wallet, amount, signature, request_id, last_valid_height) values ('pay', gen_random_uuid(), $1, 1, $2, gen_random_uuid(), 1)",
-        [newWallet(), "S".repeat(88)],
+        // setup: a marker since round 3, when every grant must have one, so only the signature clashes
+        "insert into public.test_dollar_grants (kind, invoice_id, wallet, amount, signature, marker, request_id, last_valid_height) values ('pay', gen_random_uuid(), $1, 1, $2, $3, gen_random_uuid(), 1)",
+        [newWallet(), "S".repeat(88), newWallet()],
       ),
     ).rejects.toThrow(/duplicate key/);
     const { rows: c } = await db.query<{ d: string }>("select obj_description('public.test_dollar_grants_signature'::regclass, 'pg_class') as d");

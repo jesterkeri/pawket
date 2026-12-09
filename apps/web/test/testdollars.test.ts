@@ -133,8 +133,9 @@ describe("database rules", () => {
     const user = await addUser(db, newWallet());
     const insert = (kind: string, userKey: string | null, invoice: string | null, amount: number, sig: string) =>
       db.query(
-        "insert into public.test_dollar_grants (kind, user_id, user_key, invoice_id, wallet, amount, signature, request_id, last_valid_height) values ($1, $2, $2, $3, $4, $5, $6, gen_random_uuid(), 1)",
-        [kind, userKey, invoice, newWallet(), amount, sig.repeat(70).slice(0, 70)],
+        // setup: every grant has a marker since round 3
+        "insert into public.test_dollar_grants (kind, user_id, user_key, invoice_id, wallet, amount, signature, marker, request_id, last_valid_height) values ($1, $2, $2, $3, $4, $5, $6, $7, gen_random_uuid(), 1)",
+        [kind, userKey, invoice, newWallet(), amount, sig.repeat(70).slice(0, 70), newWallet()],
       );
     await insert("signup", user, null, 50_000_000, "a");
     await expect(insert("signup", user, null, 50_000_000, "b")).rejects.toThrow(/duplicate key/);
@@ -443,8 +444,8 @@ describe("pay-page grants a day, by count", () => {
     const inv = await addInvoice(db, { total: "0.000001" });
     // setup change (test dollars r18 fix): the 500 are sent (confirmed) grants; unconfirmed ones now answer cap_pending
     await db.query(
-      `insert into public.test_dollar_grants (kind, invoice_id, wallet, amount, signature, request_id, last_valid_height, status, confirmed_at)
-       select 'pay', gen_random_uuid(), 'w' || lpad(i::text, 40, '0'), 1, 's' || lpad(i::text, 70, '0'), gen_random_uuid(), 1, 'confirmed', now()
+      `insert into public.test_dollar_grants (kind, invoice_id, wallet, amount, signature, marker, request_id, last_valid_height, status, confirmed_at)
+       select 'pay', gen_random_uuid(), 'w' || lpad(i::text, 40, '0'), 1, 's' || lpad(i::text, 70, '0'), 'm' || lpad(i::text, 40, '0'), gen_random_uuid(), 1, 'confirmed', now()
        from generate_series(1, 500) i`,
     );
     const r = await grantForInvoice(rig.deps(), inv, newWallet());
