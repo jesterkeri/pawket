@@ -60,7 +60,9 @@ export async function sendEmailLink(email: string): Promise<SignInResult> {
 
 /** Signs in with an email and password: the demo accounts the sign-in page makes for judges (no one else has one). */
 export async function signInWithPassword(email: string, password: string): Promise<SignInResult> {
+  // a demo password never holds a space, so one pasted before or after it is not part of it
   const address = email.trim();
+  password = password.trim();
   if (!address || !password) return { ok: false, reason: "Enter the demo email and password." };
   if (!supabaseEnvOrNull()) return NOT_SET_UP;
   try {

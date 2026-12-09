@@ -35,7 +35,7 @@ export type DemoStore = {
   takeSlot(client: string): Promise<Slot>;
   /** Creates a confirmed user marked as a demo account and returns its id. Throws on any failure. */
   createUser(email: string, password: string): Promise<string>;
-  /** Records the user made for a slot. Throws on failure. */
+  /** Records the user made for a slot. Throws on failure, and when the slot recorded nothing. */
   setUser(slot: number, user: string): Promise<void>;
   /** Removes a user. Throws on failure. */
   deleteUser(user: string): Promise<void>;
@@ -113,8 +113,10 @@ export function serviceDemoStore(): DemoStore | null {
       return id;
     },
     async setUser(slot, user) {
-      const { error } = await db.rpc("demo_set_user", { p_slot: slot, p_user: user });
+      const { data, error } = await db.rpc("demo_set_user", { p_slot: slot, p_user: user });
       if (error) throw new Error(`demo_set_user failed: ${error.code ?? "error"}`);
+      // the function answers true only when it recorded the user; null means no row took it
+      if (data !== true) throw new Error("demo_set_user recorded nothing");
     },
     async deleteUser(user) {
       const { error } = await db.auth.admin.deleteUser(user);
