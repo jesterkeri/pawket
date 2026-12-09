@@ -41,9 +41,10 @@ export type DemoResult =
   | { ok: true; email: string; password: string }
   | { ok: false; status: number; message: string; retryAfter?: number };
 
-/** A fresh address and password: 48 random bits name the address, 144 make the password. */
+/** A fresh address and password: 48 random bits name the address, 144 make the password. The password ends with a
+ *  symbol, a digit and both cases, so it meets any of Supabase's password-strength settings. */
 export function newCredentials(random: (n: number) => Buffer = randomBytes) {
-  return { email: `judge-${random(6).toString("hex")}@${DEMO_EMAIL_DOMAIN}`, password: random(18).toString("base64url") };
+  return { email: `judge-${random(6).toString("hex")}@${DEMO_EMAIL_DOMAIN}`, password: `${random(18).toString("base64url")}-7Kq` };
 }
 
 /** Never logs the address or the password: only what kind of failure it was. */

@@ -114,7 +114,8 @@ describe("making a demo account", () => {
     expect(calls).toEqual(["slot", "user", "set"]);
     if (!r.ok) throw new Error(r.message);
     expect(r.email).toMatch(new RegExp(`^judge-[0-9a-f]{12}@${DEMO_EMAIL_DOMAIN.replace(/\./g, "\\.")}$`));
-    expect(r.password).toMatch(/^[A-Za-z0-9_-]{24}$/);
+    // changed (demo round 3): a fixed tail with a symbol, a digit and both cases, for any password-strength setting
+    expect(r.password).toMatch(/^[A-Za-z0-9_-]{24}-7Kq$/);
     const again = await createDemoAccount(store, "203.0.113.6");
     expect(again.ok && again.email).not.toBe(r.email);
   });
@@ -160,7 +161,7 @@ describe("making a demo account", () => {
     const c = newCredentials((n) => { sizes.push(n); return Buffer.alloc(n, 0xab); });
     expect(sizes).toEqual([6, 18]);
     expect(c.email).toBe(`judge-abababababab@${DEMO_EMAIL_DOMAIN}`);
-    expect(c.password).toHaveLength(24);
+    expect(c.password).toHaveLength(28);
   });
 });
 

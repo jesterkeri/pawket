@@ -7,11 +7,26 @@ import { clientOf } from "@/lib/pay/handlers";
 export const maxDuration = 30;
 
 const NO_STORE = { "Cache-Control": "no-store" };
+const hostOf = (url: string) => {
+  try {
+    return new URL(url).host.toLowerCase();
+  } catch {
+    return "";
+  }
+};
+const ownHosts = (request: Request) =>
+  new Set(
+    [new URL(request.url).host, request.headers.get("host"), request.headers.get("x-forwarded-host")?.split(",")[0]]
+      .map((h) => h?.trim().toLowerCase())
+      .filter((h): h is string => !!h),
+  );
 
 export async function POST(request: Request) {
-  // only the sign-in page itself: another site cannot make accounts through a visitor's browser
+  // only the sign-in page itself: another site cannot make accounts through a visitor's browser. The page's origin is the
+  // host the browser asked for (Host, or the host's x-forwarded-host behind a proxy), which can differ from the address
+  // the server was started with; a page on another site cannot set either header on a browser request.
   const origin = request.headers.get("origin");
-  if (origin !== null && origin !== new URL(request.url).origin) {
+  if (origin !== null && !ownHosts(request).has(hostOf(origin))) {
     return Response.json({ message: "Demo accounts can only be made from Pawket’s sign-in page." }, { status: 403, headers: NO_STORE });
   }
   const store = serviceDemoStore();
