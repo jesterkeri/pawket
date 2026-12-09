@@ -15,7 +15,7 @@ const POINTS = [
   "Get paid by anyone, from any Solana wallet",
 ];
 
-// Demo error states: ?fail=google | email (mock data only).
+// A failed Google sign-in comes back as ?error=<code> (see src/lib/auth/signin-errors.ts); the card shows its message.
 export default function SignInPage() {
   return (
     <main className="wash flex min-h-dvh flex-col lg:flex-row">

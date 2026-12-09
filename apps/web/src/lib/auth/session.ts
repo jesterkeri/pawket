@@ -58,6 +58,27 @@ export async function sendEmailLink(email: string): Promise<SignInResult> {
   }
 }
 
+/** Signs in with an email and password: the demo accounts the sign-in page makes for judges (no one else has one). */
+export async function signInWithPassword(email: string, password: string): Promise<SignInResult> {
+  const address = email.trim();
+  if (!address || !password) return { ok: false, reason: "Enter the demo email and password." };
+  if (!supabaseEnvOrNull()) return NOT_SET_UP;
+  try {
+    const { error } = await supabaseBrowser().auth.signInWithPassword({ email: address, password });
+    if (error) {
+      console.error("password sign-in failed:", error.code ?? error.name);
+      return {
+        ok: false,
+        reason: error.code === "invalid_credentials" ? "That email and password don’t match a demo account." : "Sign-in didn’t work. Try again.",
+      };
+    }
+    return { ok: true, email: address };
+  } catch (e) {
+    console.error("password sign-in failed:", e instanceof Error ? e.name : String(e));
+    return { ok: false, reason: UNREACHABLE };
+  }
+}
+
 /** The signed-in user as Supabase confirms it now, or null (signed out, not set up, or not confirmable). */
 export async function getSessionUser(): Promise<SessionUser | null> {
   if (!supabaseEnvOrNull()) return null;

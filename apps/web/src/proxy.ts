@@ -36,5 +36,5 @@ export async function proxy(request: NextRequest) {
 // The public pay routes (Solana Pay, Actions) never use a session, so they are left out: a made-up cookie there
 // must not cause a Supabase call before the route counts the request.
 export const config = {
-  matcher: ["/((?!_next/static|_next/image|favicon.ico|icon.svg|api/pay/|api/actions/|actions\\.json$|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico)$).*)"],
+  matcher: ["/((?!_next/static|_next/image|favicon.ico|icon.svg|api/pay/|api/actions/|api/demo-account$|actions\\.json$|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico)$).*)"],
 };

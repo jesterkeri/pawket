@@ -4,40 +4,78 @@ import { useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { CatHead, CatPaws } from "@/components/brand/PeekingCat";
 import { Button } from "@/components/ui/Button";
-import { ErrorNote } from "@/components/ui/bits";
-import { GoogleG, Mail } from "@/components/ui/icons";
-import { mockSendEmailLink, mockSession, mockSignInWithGoogle } from "@/lib/mock";
+import { ErrorNote, Note } from "@/components/ui/bits";
+import { Copy, GoogleG, Spark } from "@/components/ui/icons";
+import { signInWithGoogle, signInWithPassword } from "@/lib/auth/session";
+import { signinErrorMessage } from "@/lib/auth/signin-errors";
+
+type Demo = { email: string; password: string };
+
+/** Asks the server for a fresh demo account. Its message is shown as it comes: the server words every refusal. */
+async function makeDemoAccount(): Promise<{ ok: true; demo: Demo } | { ok: false; reason: string }> {
+  try {
+    const r = await fetch("/api/demo-account", { method: "POST" });
+    const body = (await r.json().catch(() => null)) as { email?: unknown; password?: unknown; message?: unknown } | null;
+    if (r.ok && typeof body?.email === "string" && typeof body.password === "string") return { ok: true, demo: { email: body.email, password: body.password } };
+    return { ok: false, reason: typeof body?.message === "string" ? body.message : "Demo accounts aren’t available right now. Try again in a few minutes." };
+  } catch {
+    return { ok: false, reason: "We could not reach Pawket. Check your connection and try again." };
+  }
+}
+
+function Credential({ label, value }: { label: string; value: string }) {
+  const [copied, setCopied] = useState(false);
+  return (
+    <div className="flex items-center gap-2 rounded-[14px] bg-sunken px-4 py-2.5">
+      <div className="min-w-0 flex-1">
+        <div className="text-[12px] text-muted">{label}</div>
+        <div className="break-all font-mono text-[15px]" translate="no">{value}</div>
+      </div>
+      <button
+        type="button"
+        className="grid size-9 shrink-0 place-items-center rounded-full text-muted transition-colors hover:bg-text/5 hover:text-text"
+        aria-label={copied ? `${label} copied` : `Copy ${label.toLowerCase()}`}
+        onClick={() => navigator.clipboard?.writeText(value).then(() => setCopied(true), () => setCopied(false))}
+      >
+        <Copy size={18} />
+      </button>
+    </div>
+  );
+}
 
 export function SignInCard() {
-  const fail = useSearchParams().get("fail");
   const router = useRouter();
-  const [mode, setMode] = useState<"choose" | "email" | "sent">("choose");
-  const [busy, setBusy] = useState<"google" | "email" | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [address, setAddress] = useState("");
-  const mood = error ? "oops" : busy ? "watching" : mode === "sent" ? "happy" : "hello";
-  const validEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(address);
+  const [busy, setBusy] = useState<"google" | "demo" | "signin" | null>(null);
+  const [error, setError] = useState<string | null>(signinErrorMessage(useSearchParams().get("error")));
+  const [demo, setDemo] = useState<Demo | null>(null);
+  const mood = error ? "oops" : busy ? "watching" : demo ? "happy" : "hello";
 
-  const done = (email: string) => {
-    const name = email.split("@")[0].split(/[._]/).map((p) => p.charAt(0).toUpperCase() + p.slice(1)).join(" ");
-    mockSession.set({ name, email });
-    router.push("/setup");
-  };
   const google = async () => {
     setBusy("google");
     setError(null);
-    const r = await mockSignInWithGoogle({ fail: fail === "google" });
+    const r = await signInWithGoogle(); // on success the browser leaves for Google and this never returns
     setBusy(null);
-    if (r.ok) done(r.email);
+    if (!r.ok) setError(r.reason);
+  };
+  const tryDemo = async () => {
+    setBusy("demo");
+    setError(null);
+    const r = await makeDemoAccount();
+    setBusy(null);
+    if (r.ok) setDemo(r.demo);
     else setError(r.reason);
   };
-  const sendLink = async () => {
-    setBusy("email");
+  const signIn = async () => {
+    if (!demo) return;
+    setBusy("signin");
     setError(null);
-    const r = await mockSendEmailLink(address, { fail: fail === "email" });
+    const r = await signInWithPassword(demo.email, demo.password);
+    if (r.ok) {
+      router.push("/setup");
+      return;
+    }
     setBusy(null);
-    if (r.ok) setMode("sent");
-    else setError(r.reason);
+    setError(r.reason);
   };
 
   return (
@@ -45,66 +83,51 @@ export function SignInCard() {
     <div className="enter relative w-full max-w-[440px]" style={{ "--i": 2 } as React.CSSProperties}>
       <CatHead mood={mood} className="pointer-events-none absolute -top-[88px] right-[22px] z-0 h-[94px] w-[112px]" />
       <div className="card relative z-[1] p-6 lg:p-9">
-
-      {mode === "sent" ? (
-        <div>
-          <h2 className="text-[28px] font-medium leading-[1.15] tracking-[-0.025em]">Check your inbox</h2>
-          <p className="mt-2 text-[14px] leading-relaxed text-muted">
-            We sent a sign-in link to <span className="font-medium text-text">{address}</span>. Open it on this device.
-          </p>
-          <div className="mt-6 space-y-2.5">
-            {/* Mock: stands in for tapping the link in the email. */}
-            <Button block onClick={() => done(address)}>I opened the link</Button>
-            <Button block variant="tonal" onClick={() => setMode("email")}>Use a different email</Button>
+        {demo ? (
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              signIn();
+            }}
+          >
+            <h2 className="text-[28px] font-medium leading-[1.15] tracking-[-0.025em]">Your demo account</h2>
+            <p className="mt-2 text-[14px] leading-relaxed text-muted">
+              A real Pawket account, made just for you. Sign in with it like any other account.
+            </p>
+            <div className="mt-6 space-y-2.5">
+              {error && <ErrorNote>{error}</ErrorNote>}
+              {/* hidden fields so a browser's password manager can offer to save the account */}
+              <input type="email" name="email" autoComplete="username" value={demo.email} readOnly hidden />
+              <input type="password" name="password" autoComplete="new-password" value={demo.password} readOnly hidden />
+              <Credential label="Email" value={demo.email} />
+              <Credential label="Password" value={demo.password} />
+              <Note>Save the email and password to come back to this account. Password reset by email won’t work for it.</Note>
+              <Button block type="submit" loading={busy === "signin"}>Sign in</Button>
+              <Button block type="button" variant="text" disabled={busy !== null} onClick={() => { setDemo(null); setError(null); }}>
+                Back
+              </Button>
+            </div>
+          </form>
+        ) : (
+          <div>
+            <h2 className="text-[28px] font-medium leading-[1.15] tracking-[-0.025em]">Sign in to Pawket</h2>
+            <p className="mt-2 text-[14px] leading-relaxed text-muted">
+              Your Google account identifies you. It can’t move money: only you can.
+            </p>
+            <div className="mt-6 space-y-2.5">
+              {error && <ErrorNote>{error}</ErrorNote>}
+              <Button block icon={<span className="grid size-6 place-items-center rounded-full bg-white"><GoogleG size={16} /></span>} loading={busy === "google"} disabled={busy === "demo"} onClick={google}>
+                Continue with Google
+              </Button>
+              <Button block variant="tonal" icon={<Spark size={18} />} loading={busy === "demo"} disabled={busy === "google"} onClick={tryDemo}>
+                Try a demo account
+              </Button>
+            </div>
           </div>
-        </div>
-      ) : (
-        <div>
-          <h2 className="text-[28px] font-medium leading-[1.15] tracking-[-0.025em]">Sign in to Pawket</h2>
-          <p className="mt-2 text-[14px] leading-relaxed text-muted">
-            Google or your email identifies your account. It can’t move money: only you can.
-          </p>
+        )}
 
-          <div className="mt-6 space-y-2.5">
-            {error && <ErrorNote>{error}</ErrorNote>}
-            {mode === "choose" ? (
-              <>
-                <Button block icon={<span className="grid size-6 place-items-center rounded-full bg-white"><GoogleG size={16} /></span>} loading={busy === "google"} onClick={google}>
-                  Continue with Google
-                </Button>
-                <Button block variant="tonal" icon={<Mail size={18} />} disabled={busy !== null} onClick={() => { setMode("email"); setError(null); }}>
-                  Continue with email
-                </Button>
-              </>
-            ) : (
-              <form
-                className="space-y-2.5"
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  if (validEmail) sendLink();
-                }}
-              >
-                <label className="block">
-                  <span className="sr-only">Email</span>
-                  <input
-                    type="email"
-                    autoFocus
-                    autoComplete="email"
-                    value={address}
-                    onChange={(e) => setAddress(e.target.value)}
-                    placeholder="you@example.com"
-                    className="h-[52px] w-full rounded-[14px] bg-sunken px-4 text-[15px] outline-none ring-text/0 transition-shadow focus:ring-2 focus:ring-text"
-                  />
-                </label>
-                <Button block type="submit" loading={busy === "email"} disabled={!validEmail}>Send sign-in link</Button>
-                <Button block type="button" variant="text" onClick={() => { setMode("choose"); setError(null); }}>Use Google instead</Button>
-              </form>
-            )}
-          </div>
-        </div>
-      )}
-
-      <p className="mt-5 text-center text-[13px] text-muted">Pawket never holds your money or your keys.</p>
+        <p className="mt-5 text-center text-[13px] text-muted">Pawket never holds your money or your keys.</p>
+        <p className="mt-1.5 text-center text-[12px] text-muted">Demo accounts are for hackathon judges.</p>
       </div>
       <CatPaws mood={mood} className="pointer-events-none absolute -top-[7.5px] right-[22px] z-[2] h-[19.4px] w-[112px]" />
     </div>
