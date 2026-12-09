@@ -33,15 +33,23 @@ describe("Codex pay-r2 P2: the attempt count is one decision", () => {
     expect(await hits("attempts")).toBe(1);
   });
 
-  it("the live function takes its lock before it reads or writes a count, so two requests cannot interleave", async () => {
-    // PGlite is one connection, so a true race between two connections cannot run here; the lock is what makes the
-    // check and the two counts one decision on Postgres, and it must come first.
-    const { rows } = await testDb.query<{ d: string }>("select pg_get_functiondef('public.pay_take_attempt(text,integer,integer,integer)'::regprocedure) d");
-    const body = rows[0]!.d;
-    const lock = body.indexOf("pg_advisory_xact_lock");
-    expect(lock).toBeGreaterThan(0);
-    for (const step of ["delete from public.pay_limit_counters", "from public.pay_limit_counters c", "public.pay_hit("]) {
-      expect(body.indexOf(step)).toBeGreaterThan(lock);
+  it("both limit functions take one shared lock before they read, clear or write a row, so calls cannot interleave or deadlock", async () => {
+    // PGlite is one connection, so a true race between two connections cannot run here; the lock is what makes each
+    // call one decision on Postgres, and it must come first (pay-r3 adversary: clearing ended windows before the lock
+    // could deadlock two calls at a window's end).
+    const def = async (sig: string) =>
+      (await testDb.query<{ d: string }>(`select pg_get_functiondef('public.${sig}'::regprocedure) d`)).rows[0]!.d;
+    const LOCK = "pg_advisory_xact_lock(hashtext('pay-limits'))";
+    const bodies = {
+      attempt: await def("pay_take_attempt(text,integer,integer,integer)"),
+      sponsor: await def("pay_take_sponsor(integer,integer,text[],integer[])"),
+    };
+    for (const body of Object.values(bodies)) {
+      expect(body.match(/pg_advisory_xact_lock/g)).toHaveLength(1);
+      const lock = body.indexOf(LOCK);
+      expect(lock).toBeGreaterThan(0);
+      const first = Math.min(...["public.pay_limit_counters", "public.pay_hit("].map((t) => body.indexOf(t)).filter((i) => i >= 0));
+      expect(first).toBeGreaterThan(lock);
     }
   });
 });
