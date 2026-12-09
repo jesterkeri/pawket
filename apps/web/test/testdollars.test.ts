@@ -387,8 +387,9 @@ describe("the authority key", () => {
       expect(f.includes("/components/"), f).toBe(false);
       // staging change: the pay routes' shared limits (lib/pay/limits.ts) also need the service role key; the mint
       // authority secret and test-dollar code stay inside the test-dollar files.
-      const payLimits = f.endsWith("/lib/pay/limits.ts") && !/testdollars|TEST_DOLLAR_MINT_AUTHORITY_SECRET/.test(text);
-      expect(payLimits || f.includes("/lib/testdollars/") || f.includes("/app/api/test-dollars/"), f).toBe(true);
+      // staging change: the demo accounts (lib/demo/account.ts) make confirmed users with it too, on the server only.
+      const serviceOnly = (f.endsWith("/lib/pay/limits.ts") || f.endsWith("/lib/demo/account.ts")) && !/testdollars|TEST_DOLLAR_MINT_AUTHORITY_SECRET/.test(text);
+      expect(serviceOnly || f.includes("/lib/testdollars/") || f.includes("/app/api/test-dollars/"), f).toBe(true);
     }
     const env = readFileSync(join(__dirname, "../../../.env.example"), "utf8");
     expect(env).toMatch(/^TEST_DOLLAR_MINT_AUTHORITY_SECRET=$/m);
