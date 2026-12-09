@@ -1,0 +1,33 @@
+# @pawket/pockets-client
+
+TypeScript client for the on-chain pockets program in `programs/pockets` (the program is the source of
+truth). Built on `@solana/web3.js` 1.x, the same library and major version as the LazorKit wallet in
+the app. SHA-256 and base58 come from `@noble/hashes` and `bs58`, the versions web3.js already uses; Borsh is hand-written for these fixed layouts.
+
+## Exports
+
+- Constants: `PROGRAM_ID`, `DEVNET_MINT`, `MAINNET_USDC_MINT`, `mintFor(cluster)` (the caller names
+  `"devnet"` or `"mainnet"`), `DECIMALS`, pocket indexes (`BILLS`, `TAX`, `GOALS`, `BUFFER`, `SPEND`) and
+  `POCKET_NAMES`, `U64_MAX` (no target), invoice statuses.
+- PDAs: `profilePda`, `vaultPda`, `goalPda`, `invoicePda`, `eventAuthorityPda`.
+- One builder per instruction, each returning a `TransactionInstruction`: `initProfile`, `setSplit`,
+  `setTargets`, `openInvoice`, `setInvoiceAmount`, `cancelInvoice`, `payInvoice`, `deposit`, `withdraw`,
+  `moveBetween`, `createGoal`, `updateGoal`, `fundGoal`, `releaseGoal`, `closeGoal`, `reconcile`.
+  `payInvoice` and `deposit` take `goalIds` (every goal the profile has, increasing) and pass them as
+  writable remaining accounts. `createGoal` takes the profile's current `nextGoalId`.
+- Account decoders: `decodeProfile`, `decodeGoal`, `decodeInvoice` (wrong discriminator or short data throws).
+- Events: `decodeEventData`, `eventFromInstruction`, `eventsFromInnerInstructions` read `emit_cpi!` events
+  from a successful transaction's inner instructions. They accept only this program's self-CPI whose only
+  account is the event authority.
+- `previewSplit(amount, shares, rooms)`, `fillGoals`, `validSplit`: pure mirrors of `allocate.rs` for the UI.
+  The program stays authoritative.
+
+## Test
+
+The tests run the real program in LiteSVM (the `litesvm` npm package). Build it first, from the repo root:
+
+    cargo-build-sbf --manifest-path programs/pockets/Cargo.toml --sbf-out-dir target/deploy
+    pnpm -C packages/pockets-client test
+    pnpm -C packages/pockets-client typecheck
+
+Expected values in the tests are worked out by hand, not read back from the program.

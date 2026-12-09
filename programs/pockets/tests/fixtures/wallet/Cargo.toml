@@ -1,0 +1,21 @@
+[package]
+name = "wallet"
+version = "0.1.0"
+edition = "2021"
+
+[lib]
+crate-type = ["cdylib", "lib"]
+name = "wallet"
+
+[dependencies]
+anchor-lang = "=1.1.2"
+
+[lints.rust]
+unexpected_cfgs = { level = "allow" }
+
+[profile.release]
+overflow-checks = true
+lto = "fat"
+codegen-units = 1
+
+[workspace]
