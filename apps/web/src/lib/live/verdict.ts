@@ -155,11 +155,13 @@ const BLANK_LETTERS = /[\u115f\u1160\u3164\uffa0\u2800]/g;
 const plain = (s: string) => {
   let p = plainSeen.get(s);
   if (p === undefined) {
-    p = [...s].map((c) => EARLY[c] ?? c).join("").normalize("NFKD").replace(/[\p{M}\p{Cf}]/gu, "").replace(BLANK_LETTERS, "").replace(/[\u3002\uff61]/g, ".");
+    p = afterEarly([...s].map((c) => EARLY[c] ?? c).join(""));
     plainSeen.set(s, p);
   }
   return p;
 };
+const afterEarly = (s: string) =>
+  s.normalize("NFKD").replace(/[\p{M}\p{Cf}]/gu, "").replace(BLANK_LETTERS, "").replace(/[\u3002\uff61]/g, ".");
 /** plain() of each text one verdict reads, since every check reads every reading; emptied at each verdict. */
 const plainSeen = new Map<string, string>();
 /** Caches emptied at the start of each verdict, so a name's word lists are built once however many checks read them. */
@@ -195,9 +197,11 @@ const letterWords = perVerdict((s: string) =>
   foldLetters(s).toUpperCase().split(/[^A-Z]+/).map((w) => w.replace(/L/g, "I")).filter(Boolean));
 /** Only letters as letters: every sign, digit and symbol separates, even one drawn like a letter ("U§S§D§C",
  *  "C∪L∪A∪I∪M"), the third way a name is read, so no sign can be both a letter in one reading and hide the claim in the
- *  others. */
+ *  others. Here the early look-alike step maps letters only, so a fullwidth or small-form sign ("＄", "﹩") is folded to
+ *  its sign and separates ("US＄DC" reads as "US$DC"), as plain() would otherwise make it a letter. */
 const signWords = perVerdict((s: string) =>
-  [...plain(s)].map((c) => (/\p{L}/u.test(c) ? fold(c) : " ")).join("").toUpperCase().split(/[^A-Z]+/).map((w) => w.replace(/L/g, "I")).filter(Boolean));
+  [...afterEarly([...s].map((c) => (/\p{L}/u.test(c) ? EARLY[c] ?? c : c)).join(""))]
+    .map((c) => (/\p{L}/u.test(c) ? fold(c) : " ")).join("").toUpperCase().split(/[^A-Z]+/).map((w) => w.replace(/L/g, "I")).filter(Boolean));
 /** A right-to-left letter and the other letters beside it are drawn apart, so they are read as two words ("اCLAIM"). */
 const RTL_LETTER = "(?:(?=\\p{L})[\\p{Script=Hebrew}\\p{Script=Arabic}\\p{Script=Syriac}\\p{Script=Thaana}\\p{Script=Nko}])";
 // letters only: an invisible mark of those scripts (the Arabic letter mark U+061C, a Hebrew point) splits nothing
