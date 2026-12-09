@@ -192,3 +192,13 @@ describe("the sign-in card", () => {
     expect(h).not.toMatch(/Continue with email|sign-in link/i);
   });
 });
+
+describe("the session proxy", () => {
+  it("does not run on the demo route, so nothing reaches Supabase before the limits", async () => {
+    const { config } = await import("../src/proxy");
+    const runs = (path: string) => config.matcher.some((m) => new RegExp(`^${m}$`).test(path));
+    expect(runs("/api/demo-account")).toBe(false);
+    expect(runs("/signin")).toBe(true);
+    expect(runs("/api/demo-accounts")).toBe(true);
+  });
+});

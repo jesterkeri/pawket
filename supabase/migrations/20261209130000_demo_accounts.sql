@@ -2,7 +2,7 @@
 -- takes a slot here first, then creates a real, confirmed user with the admin API and records it on the slot. A slot
 -- is never given back, even when creating the user then fails, so a failure can never be retried past the limits.
 --
--- Limits (the numbers are the caller's, see apps/web/src/lib/demo/config.ts): at most p_client_max demo accounts per
+-- Limits (the numbers are the caller's, see apps/web/src/lib/demo/account.ts): at most p_client_max demo accounts per
 -- client in p_client_window_s seconds, and at most p_day_max in any 24 hours overall, kept below the sign-up test
 -- dollar cap so demo traffic leaves room for everyone else.
 --

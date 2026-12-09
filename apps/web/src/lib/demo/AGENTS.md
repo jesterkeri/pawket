@@ -24,7 +24,8 @@ a real sign-in, not a mock.
   (one IP address, or one IPv6 /64; a request with no address is the one shared unknown client) per hour, and at most
   100 in any 24 hours overall, below the 300 a day sign-up test dollar cap. A slot is never given back, even when making
   the user then fails. A refusal says which limit and sends `Retry-After`.
-- Only Pawket's own sign-in page can ask for an account: a request whose `Origin` is another site is refused.
+- Only Pawket's own sign-in page can ask for an account: a request whose `Origin` is another site is refused. The
+  session proxy does not run on `/api/demo-account`, so nothing reaches Supabase before the limits are checked.
 - If the database or the admin API cannot answer, the answer is "Demo accounts aren’t available right now. Try again in
   a few minutes." and no credentials are shown.
 - The browser's roles (anon, authenticated) can neither call the demo functions nor read the table.

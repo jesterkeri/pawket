@@ -15,12 +15,15 @@ export const DEMO_CLIENT_MAX = 3;
 export const DEMO_CLIENT_WINDOW_S = 3600;
 /** The demo addresses' domain. No mail is ever sent to them: the accounts are created already confirmed. */
 export const DEMO_EMAIL_DOMAIN = "demo.pawket.app";
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 /** Longest wait for one database or admin call. Two such calls and a slot fit well inside the route's 30 s. */
 const CALL_MS = 8_000;
 
 export const DEMO_MESSAGES = {
-  client: "You’ve made several demo accounts in the last hour. Sign in with one you made, or try again later.",
-  day: "Today’s demo accounts are all taken. Try again tomorrow, or continue with Google.",
+  // the client is an address, which several people can share: it is not told that it made them
+  client: "Several demo accounts were just made from your network. Try again in a little while, or continue with Google.",
+  // the wait may be minutes or hours (Retry-After says which)
+  day: "Demo accounts have reached their daily limit. Try again later, or continue with Google.",
   unavailable: "Demo accounts aren’t available right now. Try again in a few minutes.",
 } as const;
 
@@ -92,8 +95,10 @@ export function serviceDemoStore(): DemoStore | null {
       const { data, error } = await db.auth.admin.createUser({
         email, password, email_confirm: true, app_metadata: { demo: true }, user_metadata: { full_name: "Demo judge" },
       });
-      if (error || !data.user) throw new Error(`createUser failed: ${error?.code ?? "no user"}`);
-      return data.user.id;
+      // only an answer naming the new user is a user: anything else shows no credentials
+      const id: unknown = data?.user?.id;
+      if (error || typeof id !== "string" || !UUID.test(id)) throw new Error(`createUser failed: ${error?.code ?? "no user"}`);
+      return id;
     },
     async setUser(slot, user) {
       const { error } = await db.rpc("demo_set_user", { p_slot: slot, p_user: user });
