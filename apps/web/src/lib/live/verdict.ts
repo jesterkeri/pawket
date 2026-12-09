@@ -329,13 +329,37 @@ type Skeleton = { skeleton: string; soft: string; mixed: boolean };
 const wildable = (w: Skeleton) => w.soft.includes("*");
 const wordSkeletons = perVerdict((text: string) => plain(text).split(/\s+/).map(skeletonOf));
 const stretchSkeletons = perVerdict((text: string) => plain(text).split(/[^\p{L}\p{N}]+|[0-9]+/u).map(skeletonOf));
+/** Skeletons of whole words from i on, joined until at least n letters long or `only` stops taking words, over at most
+ *  2n + 2 words (signs between spaced letters are empty words), so a long name stays linear. */
+const joinSkeletons = (ws: ReturnType<typeof skeletonOf>[], i: number, n: number, only = (_: ReturnType<typeof skeletonOf>) => true) => {
+  let skeleton = ws[i]!.skeleton;
+  let soft = ws[i]!.soft;
+  const scripts = new Set(ws[i]!.scripts);
+  for (let k = i + 1; k < ws.length && k - i <= 2 * n + 2 && skeleton.length < n && only(ws[k]!); k++) {
+    skeleton += ws[k]!.skeleton;
+    soft += ws[k]!.soft;
+    for (const x of ws[k]!.scripts) scripts.add(x);
+  }
+  return { skeleton, soft, mixed: scripts.size > 1 };
+};
 const wildClaim = (text: string, brands: string[]) => {
   const words = wordSkeletons(text);
   // A full name (USDCOIN, TETHERUSD) is two words ("USD Cσin"), so for those the words are also read joined.
   const joined = { skeleton: words.map((w) => w.skeleton).join(""), soft: words.map((w) => w.soft).join(""), mixed: new Set(words.flatMap((w) => [...w.scripts])).size > 1 };
   const fullNames = brands.map(IL).filter((b) => b.length > 4);
+  const short = brands.map(IL);
   return (
-    words.filter(wildable).some((w) => matchesWild(w, brands.map(IL))) || (wildable(joined) && matchesWild(joined, fullNames))
+    words.some((w, i) =>
+      (wildable(w) && matchesWild(w, short)) ||
+      short.some((b) => {
+        // read across words as claimsIn reads them: whole words spelling the brand exactly ("US ყC", "U Sყ C"), or a
+        // word with single letters after it ("USყ C")
+        const spelled = joinSkeletons(words, i, b.length);
+        if (spelled.skeleton.length === b.length && wildable(spelled) && matchesWild(spelled, [b], true)) return true;
+        const glued = joinSkeletons(words, i, w.skeleton.length + b.length, (x) => x.skeleton.length === 1);
+        return glued.skeleton.length > w.skeleton.length && wildable(glued) && matchesWild(glued, [b]);
+      }),
+    ) || (wildable(joined) && matchesWild(joined, fullNames))
   );
 };
 /** Scripts that have letters drawn like Latin ones, by index (0 is Latin itself); -1 for any other (a letter of
@@ -376,8 +400,13 @@ const baitIn = (text: string) =>
     w.some((x, i) => x.includes(IL("AIRDROP")) || endsInto(w, i, IL("AIRDROP")) || ["CLAIM", "AIRDROP"].map(IL).some((b) => joinFrom(w, i, b.length).startsWith(b))),
   ) ||
   // A look-alike the table does not know ("ΛIRDROP", "ClΛim"), read as in wildClaim, in each stretch between
-  // separators and ASCII digits (as letterWords splits it).
-  stretchSkeletons(text).some((w) => wildable(w) && (matchesWild(w, [IL("AIRDROP")]) || matchesWild(w, [IL("CLAIM")], true)));
+  // separators and ASCII digits (as letterWords splits it), and in each word with its signs dropped and its digits read
+  // as the letters they imitate, joined with the words after it ("ΛIRD-R0P", "ΛIRD ROP", "ClΛ im").
+  stretchSkeletons(text).some((w) => wildable(w) && (matchesWild(w, [IL("AIRDROP")]) || matchesWild(w, [IL("CLAIM")], true))) ||
+  wordSkeletons(text).some((w, i, ws) => {
+    const j = joinSkeletons(ws, i, w.skeleton.length + IL("AIRDROP").length - 1);
+    return wildable(j) && (matchesWild(j, [IL("AIRDROP")]) || matchesWild(j, [IL("CLAIM")], true));
+  });
 /** Top-level domains: every real one, country and generic, in any script (tlds.ts). A dotted name
  *  ending in anything else ("Mr.Pepe", "Dr.Doge") is a name, not an address, and gets no caution.
  *  A top-level domain where the address ends: an ASCII one may run straight into text of another script ("pepe.com免费",
