@@ -16,12 +16,13 @@ export const DEMO_CLIENT_WINDOW_S = 3600;
 /** The demo addresses' domain. No mail is ever sent to them: the accounts are created already confirmed. */
 export const DEMO_EMAIL_DOMAIN = "demo.pawket.app";
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-/** Longest wait for one database or admin call. Two such calls and a slot fit well inside the route's 30 s. */
+/** Longest wait for one database or admin call. Three of them (the slot, the user, its record) are 24 s, inside the route's 30 s. */
 const CALL_MS = 8_000;
 
 export const DEMO_MESSAGES = {
-  // the client is an address, which several people can share: it is not told that it made them
-  client: "Several demo accounts were just made from your network. Try again in a little while, or continue with Google.",
+  // the client is an address, which several people can share, and a request that failed still counts: so it is told
+  // only that its network asked too often, not that it made accounts
+  client: "Too many demo accounts were asked for from your network just now. Try again in a little while, or continue with Google.",
   // the wait may be minutes or hours (Retry-After says which)
   day: "Demo accounts have reached their daily limit. Try again later, or continue with Google.",
   unavailable: "Demo accounts aren’t available right now. Try again in a few minutes.",

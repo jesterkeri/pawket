@@ -3,7 +3,7 @@
 import { createDemoAccount, DEMO_MESSAGES, serviceDemoStore, type DemoResult } from "@/lib/demo/account";
 import { clientOf } from "@/lib/pay/handlers";
 
-// Two calls of at most 8 s each and the slot: well inside this.
+// Three calls of at most 8 s each (the slot, the user, its record): 24 s, inside this.
 export const maxDuration = 30;
 
 const NO_STORE = { "Cache-Control": "no-store" };
