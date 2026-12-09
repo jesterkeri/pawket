@@ -1,5 +1,6 @@
 // The pay routes' limits, counted in the database by the functions in
-// supabase/migrations/20261208090000_pay_limits.sql. Server only: the functions are
+// supabase/migrations/20261208090000_pay_limits.sql (pay_take_attempt and pay_take_sponsor replaced in
+// 20261209110000_pay_limits_r2.sql). Server only: the functions are
 // granted to the service role, which is the only caller.
 import { createClient } from "@supabase/supabase-js";
 import { fetchWithDeadline } from "@/lib/supabase/deadline";
@@ -10,7 +11,7 @@ export type Take = { ok: true } | { ok: false; retryAfterSec: number };
 
 export type LimitStore = {
   /**
-   * The start of every request: refused at once, writing nothing, while the global attempt limit is full; otherwise
+   * The start of every request: refused at once, counting nothing (it only clears ended windows), while the global attempt limit is full; otherwise
    * counts the attempt against `client`'s own limit, and only if that fits, against the global attempt limit. Never given back. Throws if the database cannot answer.
    */
   attempt(client: string, clientMax: number, globalMax: number, windowSec: number): Promise<Take>;

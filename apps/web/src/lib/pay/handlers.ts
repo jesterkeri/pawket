@@ -167,12 +167,13 @@ export async function handleInfo(kind: Kind, id: string, origin: string, deps: P
   if (!UUID.test(id)) return json(404, errorBody(kind, REASONS.missing));
   const end = performance.now() + REQUEST_BUDGET_MS;
   let found: Awaited<ReturnType<PayDeps["lookup"]>>;
+  // The database not answering, or answering with an error, is "unavailable" on both routes; its own wording stays private.
   try {
     found = await within(deps.lookup(id.toLowerCase()), end);
   } catch {
-    return json(503, errorBody(kind, REASONS.network));
+    return unavailable(kind);
   }
-  if (!found.ok) return json(503, errorBody(kind, found.reason));
+  if (!found.ok) return unavailable(kind);
   const rec = found.data;
   if (rec.state === "missing") return json(404, errorBody(kind, REASONS.missing));
 
@@ -282,9 +283,15 @@ export async function handleBuild(kind: Kind, id: string, request: Request, deps
 
   // One budget over the database and the chain together; a transaction built too late is dropped unused.
   const end = performance.now() + REQUEST_BUDGET_MS;
+  let found: Awaited<ReturnType<PayDeps["lookup"]>>;
+  // as on the info route: a database that fails or does not answer is "unavailable", and nothing is built
   try {
-    const found = await within(deps.lookup(invoiceKey), end);
-    if (!found.ok) return json(503, errorBody(kind, found.reason));
+    found = await within(deps.lookup(invoiceKey), end);
+  } catch {
+    return unavailable(kind);
+  }
+  if (!found.ok) return unavailable(kind);
+  try {
     const built = await within(buildPayTransaction({ record: found.data, account, cluster: cfg.cluster, sponsor: cfg.sponsor, chain: deps.reader(cfg) }), end);
     if (!built.ok) return json(built.status, errorBody(kind, built.reason));
     // The signed transaction is only handed out if the shared sponsor budget has room for it. Payer, invoice and owner
