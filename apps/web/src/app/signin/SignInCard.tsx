@@ -11,6 +11,8 @@ import { signinErrorMessage } from "@/lib/auth/signin-errors";
 
 type Demo = { email: string; password: string };
 
+const FIELD = "h-[52px] w-full rounded-[14px] bg-sunken px-4 text-[15px] outline-none ring-text/0 transition-shadow focus:ring-2 focus:ring-text";
+
 /** Asks the server for a fresh demo account. Its message is shown as it comes: the server words every refusal. */
 async function makeDemoAccount(): Promise<{ ok: true; demo: Demo } | { ok: false; reason: string }> {
   try {
@@ -43,11 +45,50 @@ function Credential({ label, value }: { label: string; value: string }) {
   );
 }
 
+/** A returning judge's way back in: the demo email and password they saved, through the normal password sign-in. */
+export function SavedDemoForm({ value, busy, error, onChange, onSubmit, onBack }: {
+  value: Demo;
+  busy: boolean;
+  error: string | null;
+  onChange: (v: Demo) => void;
+  onSubmit: () => void;
+  onBack: () => void;
+}) {
+  return (
+    <form
+      onSubmit={(e) => {
+        e.preventDefault();
+        onSubmit();
+      }}
+    >
+      <h2 className="text-[28px] font-medium leading-[1.15] tracking-[-0.025em]">Sign in to your demo account</h2>
+      <p className="mt-2 text-[14px] leading-relaxed text-muted">Use the email and password you saved when you made it.</p>
+      <div className="mt-6 space-y-2.5">
+        {error && <ErrorNote>{error}</ErrorNote>}
+        <label className="block">
+          <span className="mb-1.5 block text-[13px] text-muted">Email</span>
+          <input type="email" name="email" required autoFocus autoComplete="username" value={value.email}
+            onChange={(e) => onChange({ ...value, email: e.target.value })} className={FIELD} />
+        </label>
+        <label className="block">
+          <span className="mb-1.5 block text-[13px] text-muted">Password</span>
+          <input type="password" name="password" required autoComplete="current-password" value={value.password}
+            onChange={(e) => onChange({ ...value, password: e.target.value })} className={FIELD} />
+        </label>
+        <Button block type="submit" loading={busy}>Sign in</Button>
+        <Button block type="button" variant="text" disabled={busy} onClick={onBack}>Back</Button>
+      </div>
+    </form>
+  );
+}
+
 export function SignInCard() {
   const router = useRouter();
   const [busy, setBusy] = useState<"google" | "demo" | "signin" | null>(null);
   const [error, setError] = useState<string | null>(signinErrorMessage(useSearchParams().get("error")));
   const [demo, setDemo] = useState<Demo | null>(null);
+  // a returning judge types the demo account they saved
+  const [saved, setSaved] = useState<Demo | null>(null);
   const mood = error ? "oops" : busy ? "watching" : demo ? "happy" : "hello";
 
   const google = async () => {
@@ -65,11 +106,11 @@ export function SignInCard() {
     if (r.ok) setDemo(r.demo);
     else setError(r.reason);
   };
-  const signIn = async () => {
-    if (!demo) return;
+  const signIn = async (account: Demo | null) => {
+    if (!account) return;
     setBusy("signin");
     setError(null);
-    const r = await signInWithPassword(demo.email, demo.password);
+    const r = await signInWithPassword(account.email.trim(), account.password);
     if (r.ok) {
       router.push("/setup");
       return;
@@ -87,7 +128,7 @@ export function SignInCard() {
           <form
             onSubmit={(e) => {
               e.preventDefault();
-              signIn();
+              signIn(demo);
             }}
           >
             <h2 className="text-[28px] font-medium leading-[1.15] tracking-[-0.025em]">Your demo account</h2>
@@ -108,6 +149,15 @@ export function SignInCard() {
               </Button>
             </div>
           </form>
+        ) : saved ? (
+          <SavedDemoForm
+            value={saved}
+            busy={busy === "signin"}
+            error={error}
+            onChange={setSaved}
+            onSubmit={() => signIn(saved)}
+            onBack={() => { setSaved(null); setError(null); }}
+          />
         ) : (
           <div>
             <h2 className="text-[28px] font-medium leading-[1.15] tracking-[-0.025em]">Sign in to Pawket</h2>
@@ -121,6 +171,9 @@ export function SignInCard() {
               </Button>
               <Button block variant="tonal" icon={<Spark size={18} />} loading={busy === "demo"} disabled={busy === "google"} onClick={tryDemo}>
                 Try a demo account
+              </Button>
+              <Button block variant="text" disabled={busy !== null} onClick={() => { setSaved({ email: "", password: "" }); setError(null); }}>
+                I already have a demo account
               </Button>
             </div>
           </div>

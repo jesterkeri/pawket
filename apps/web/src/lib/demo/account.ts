@@ -16,8 +16,9 @@ export const DEMO_CLIENT_WINDOW_S = 3600;
 /** The demo addresses' domain. No mail is ever sent to them: the accounts are created already confirmed. */
 export const DEMO_EMAIL_DOMAIN = "demo.pawket.app";
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-/** Longest wait for one database or admin call. Three of them (the slot, the user, its record) are 24 s, inside the route's 30 s. */
-const CALL_MS = 8_000;
+/** Longest wait for one database or admin call. Four of them (the slot, the user, its record, and removing a user that
+ *  could not be recorded) are 28 s, inside the route's 30 s. */
+const CALL_MS = 7_000;
 
 export const DEMO_MESSAGES = {
   // the client is an address, which several people can share, and a request that failed still counts: so it is told
@@ -36,6 +37,8 @@ export type DemoStore = {
   createUser(email: string, password: string): Promise<string>;
   /** Records the user made for a slot. Throws on failure. */
   setUser(slot: number, user: string): Promise<void>;
+  /** Removes a user. Throws on failure. */
+  deleteUser(user: string): Promise<void>;
 };
 export type DemoResult =
   | { ok: true; email: string; password: string }
@@ -73,8 +76,15 @@ export async function createDemoAccount(store: DemoStore, client: string | null,
   try {
     await store.setUser(slot, user);
   } catch (e) {
-    // the account works and is marked as a demo account on the user itself; only the slot's record of it is missing
+    // no credentials for an account its slot does not record: the user is removed, and the slot stays taken. If the
+    // removal fails too, the account is left with a password nobody was shown.
     logFailure("could not record the user on its slot", e);
+    try {
+      await store.deleteUser(user);
+    } catch (e2) {
+      logFailure("could not remove the unrecorded user", e2);
+    }
+    return { ok: false, status: 503, message: DEMO_MESSAGES.unavailable };
   }
   return { ok: true, email, password };
 }
@@ -105,6 +115,10 @@ export function serviceDemoStore(): DemoStore | null {
     async setUser(slot, user) {
       const { error } = await db.rpc("demo_set_user", { p_slot: slot, p_user: user });
       if (error) throw new Error(`demo_set_user failed: ${error.code ?? "error"}`);
+    },
+    async deleteUser(user) {
+      const { error } = await db.auth.admin.deleteUser(user);
+      if (error) throw new Error(`deleteUser failed: ${error.code ?? "error"}`);
     },
   };
 }

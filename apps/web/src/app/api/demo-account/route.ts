@@ -3,30 +3,24 @@
 import { createDemoAccount, DEMO_MESSAGES, serviceDemoStore, type DemoResult } from "@/lib/demo/account";
 import { clientOf } from "@/lib/pay/handlers";
 
-// Three calls of at most 8 s each (the slot, the user, its record): 24 s, inside this.
+// At most four calls of at most 7 s each (the slot, the user, its record, removing an unrecorded user): 28 s, inside this.
 export const maxDuration = 30;
 
 const NO_STORE = { "Cache-Control": "no-store" };
-const hostOf = (url: string) => {
-  try {
-    return new URL(url).host.toLowerCase();
-  } catch {
-    return "";
-  }
-};
-const ownHosts = (request: Request) =>
-  new Set(
-    [new URL(request.url).host, request.headers.get("host"), request.headers.get("x-forwarded-host")?.split(",")[0]]
-      .map((h) => h?.trim().toLowerCase())
-      .filter((h): h is string => !!h),
-  );
+
+/** Only the sign-in page itself: another site cannot make accounts through a visitor's browser. Sec-Fetch-Site is set by
+ *  the browser, never by a page, and is "same-origin" only for a request from a page with exactly this scheme, host and
+ *  port, whatever address the server was started with. A browser that does not send it is held to its Origin, compared
+ *  whole (scheme, host and port) with this request's own URL. Host and forwarded-host headers are never trusted. */
+function fromOwnPage(request: Request): boolean {
+  const site = request.headers.get("sec-fetch-site");
+  if (site !== null) return site === "same-origin";
+  const origin = request.headers.get("origin");
+  return origin === null || origin === new URL(request.url).origin;
+}
 
 export async function POST(request: Request) {
-  // only the sign-in page itself: another site cannot make accounts through a visitor's browser. The page's origin is the
-  // host the browser asked for (Host, or the host's x-forwarded-host behind a proxy), which can differ from the address
-  // the server was started with; a page on another site cannot set either header on a browser request.
-  const origin = request.headers.get("origin");
-  if (origin !== null && !ownHosts(request).has(hostOf(origin))) {
+  if (!fromOwnPage(request)) {
     return Response.json({ message: "Demo accounts can only be made from Pawket’s sign-in page." }, { status: 403, headers: NO_STORE });
   }
   const store = serviceDemoStore();
