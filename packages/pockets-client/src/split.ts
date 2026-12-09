@@ -42,20 +42,24 @@ export function validSplit(shares: readonly number[], order: readonly number[]):
 /** A list's length and elements read exactly once, by index, into a plain array that every check and every use then
  *  reads: a getter or Proxy cannot answer the check one way and the use another, Array.from(v) would read an
  *  iterator that can disagree with the elements, and a hole reads as undefined (so it is refused, never skipped).
- *  Null when `v` is not a list, has more than `max` entries (before anything is copied), or has an element defined
- *  by a getter. */
+ *  Null when `v` is not a list, has more than `max` entries (before anything is copied), has an element defined
+ *  by a getter, or cannot be read at all (a revoked Proxy, a trap that throws). Never throws. */
 export function readList(v: unknown, max: number): unknown[] | null {
-  if (!isList(v)) return null;
-  const n = lengthOf(v);
-  if (!Number.isInteger(n) || n < 0 || n > max) return null;
-  const out: unknown[] = new Array(n);
-  for (let i = 0; i < n; i++) {
-    // through its descriptor: an element defined by a getter runs code on every read, so it is not data
-    const d = Object.getOwnPropertyDescriptor(v, i);
-    if (d && !("value" in d)) return null;
-    out[i] = d?.value;
+  try {
+    if (!isList(v)) return null;
+    const n = lengthOf(v);
+    if (!Number.isInteger(n) || n < 0 || n > max) return null;
+    const out: unknown[] = new Array(n);
+    for (let i = 0; i < n; i++) {
+      // through its descriptor: an element defined by a getter runs code on every read, so it is not data
+      const d = Object.getOwnPropertyDescriptor(v, i);
+      if (d && !("value" in d)) return null;
+      out[i] = d?.value;
+    }
+    return out;
+  } catch {
+    return null;
   }
-  return out;
 }
 
 /** A list's real length: a typed array's from the engine (an own `length` property can lie), an array's own. */

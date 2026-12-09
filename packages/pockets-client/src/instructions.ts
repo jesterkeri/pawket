@@ -33,17 +33,17 @@ function key(k: unknown): PublicKey {
   if (!b) throw new Error("expected a PublicKey");
   return new PublicKey(b);
 }
-/** The longest list any builder takes (goal ids, MAX_GOALS); shares, order and an invoice id are shorter. */
+/** The longest list any builder takes (goal ids, MAX_GOALS, and an invoice id, 16 bytes); shares and order are shorter. */
 const MAX_LIST = 16;
 /** Every field a builder reads. Each is read once here, inherited ones too, so a value on the prototype is used
  *  rather than silently replaced by a default (a programId there must not become PROGRAM_ID). */
 const FIELDS = ["amount", "bills", "buffer", "cluster", "from", "goalId", "goalIds", "id", "order", "owner", "payer", "payerToken", "pocket", "profileOwner", "programId", "rentPayer", "shares", "target", "to", "unlockAt", "useSplit"];
 /** Fields that hold keys ("to" is a pocket number in moveBetween, so numbers are left as they are). */
 const KEY_FIELDS = ["payer", "owner", "profileOwner", "payerToken", "rentPayer", "to", "programId"];
-/** The arguments with each key read once: an object whose toBytes answers differently on each call must not give an
- *  instruction a signer of one owner and a profile of another. */
 /** Not a key and not a list: every check a builder makes on a field refuses it. */
 const INVALID = Object.freeze(Object.create(null));
+/** The arguments with each key read once: an object whose toBytes answers differently on each call must not give an
+ *  instruction a signer of one owner and a profile of another. */
 function once<T extends object>(a: T): T {
   if (typeof a !== "object" || a === null) throw new Error("expected an arguments object");
   const out: Record<string, unknown> = {};
@@ -68,8 +68,11 @@ function once<T extends object>(a: T): T {
   // Lists too (a Proxy passes Array.isArray, and a typed array's own `length` can lie): read once with readList into
   // a plain array. Every list a builder takes has at most 16 entries, so a longer one is refused before it is copied.
   for (const f of ["shares", "order", "goalIds", "id"]) {
-    if (!isList(out[f])) continue;
-    out[f] = readList(out[f], MAX_LIST) ?? INVALID;
+    try {
+      if (isList(out[f])) out[f] = readList(out[f], MAX_LIST) ?? INVALID;
+    } catch {
+      out[f] = INVALID;
+    }
   }
   return out as T;
 }
