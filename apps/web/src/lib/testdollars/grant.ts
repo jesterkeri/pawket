@@ -1,15 +1,16 @@
 // Test dollar grants. Server only. Order of every grant:
 //   1. refuse unless the RPC is devnet (genesis hash), then settle old reservations (sweep);
-//   2. build and sign the transaction, so its signature is known;
-//   3. reserve the grant in the database with that signature (unique indexes
+//   2. build and sign the transaction, so its signature is known. It also creates the entitlement's once-only
+//      marker account on chain, in the same transaction as the mint (see markerFor in chain.ts);
+//   3. reserve the grant in the database with that signature and marker (unique indexes
 //      decide "once"; this is the step that can say no);
-//   4. send it; give the reservation back only if it certainly minted nothing;
-//   5. mark it confirmed.
+//   4. send it and wait until the marker is FINALIZED; give the reservation back only on proof that it can never land;
+//   5. mark it confirmed. Until the marker is final, the answer is "not confirmed yet", never "sent".
 // A send that fails in a way that might still land keeps its reservation, so a
 // retry can never pay twice. The authority's key is only ever used to sign; it
 // is never logged, returned or put in an error.
 import { Keypair, PublicKey } from "@solana/web3.js";
-import { NotSentError, buildMintTransaction, type Chain } from "./chain";
+import { NotSentError, buildMintTransaction, markerFor, proveMarker, type Chain, type Entitlement } from "./chain";
 import { DEVNET_GENESIS_HASH, GLOBAL_DAILY_CAP, MAX_PAY_GRANT, SIGNUP_GRANT } from "./config";
 import { MESSAGES } from "./messages";
 import type { Claim, Store } from "./store";
@@ -49,7 +50,8 @@ function canonicalWallet(address: unknown): PublicKey | null {
   }
 }
 
-async function onDevnet(chain: Chain): Promise<boolean> {
+/** True only when the RPC reports devnet's genesis hash. False when it cannot be asked. */
+export async function onDevnet(chain: Chain): Promise<boolean> {
   try {
     return (await chain.genesisHash()) === DEVNET_GENESIS_HASH;
   } catch (e) {
@@ -58,37 +60,61 @@ async function onDevnet(chain: Chain): Promise<boolean> {
   }
 }
 
+/** The longest one request spends settling old reservations (the database hands out at most 5, see stale_grants()). */
+const SWEEP_MAX_MS = 8_000;
+
 /**
  * Settles reservations left unconfirmed for over 5 minutes (a confirm or release that never reached the
- * database), from the network itself: a signature that landed is confirmed; one that ran and failed, or that
- * has no trace (from a node not behind the one that gave the height) once the chain is past the last block height its blockhash was valid for, is given back,
- * since it can never land. Everything else stays reserved, however long, so a stalled or lagging network
- * cannot cause a second mint. Best effort: it never fails a request.
+ * database), from each one's marker account on the network (see proveMarker): a marker that is final means it was
+ * minted, so it is confirmed; a finalized block height past the transaction's last valid height with the marker
+ * absent from finalized state (read at a slot at least where that height was seen) means it can never land, so it
+ * is given back. Everything else stays reserved, however long, so a stalled or lagging network cannot cause a
+ * second mint. The database hands out the rows checked longest ago, so unsettled ones cannot hide the rest, and
+ * each row is handled on its own: one that fails never stops the others. Best effort: it never fails a request.
  */
 async function sweep(deps: Deps): Promise<void> {
+  let stale: Awaited<ReturnType<Store["staleGrants"]>>;
   try {
-    const stale = await deps.store.staleGrants();
-    if (stale.length === 0) return;
-    // The height first, then the history from a node at least that recent (see Chain.outcomes).
-    const { height, slot } = await deps.chain.tip();
-    const seen = await deps.chain.outcomes(stale.map((g) => g.signature), slot);
-    for (const [i, g] of stale.entries()) {
-      if (seen[i] === "landed") await deps.store.confirm(g.grantId);
-      else if (seen[i] === "failed" || (seen[i] === "none" && height > g.lastValid)) await deps.store.release(g.requestId);
-    }
+    stale = await deps.store.staleGrants();
   } catch (e) {
-    logFailure("could not settle old reservations", e);
+    logFailure("could not list old reservations", e);
+    return;
+  }
+  const stop = performance.now() + SWEEP_MAX_MS;
+  const settle = async (g: (typeof stale)[number]) => {
+    const proof = await proveMarker(deps.chain, new PublicKey(g.marker), g.lastValid);
+    if (proof === "landed") await deps.store.confirm(g.grantId);
+    else if (proof === "expired") await deps.store.release(g.requestId);
+  };
+  for (const g of stale) {
+    const left = stop - performance.now();
+    if (left <= 0) break;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    try {
+      // the chain's answer and the database's write only within the time left: a row not settled in time comes round
+      // again (a write still under way when time is up finishes or not on its own; either is a true state)
+      const late = new Promise<"late">((r) => (timer = setTimeout(() => r("late"), left)));
+      if ((await Promise.race([settle(g), late])) === "late") break;
+    } catch (e) {
+      logFailure("could not settle an old reservation", e);
+    } finally {
+      clearTimeout(timer);
+    }
   }
 }
+
+type Refusals = Record<string, string | ((c: Claim) => string)>;
 
 async function mint(
   deps: Deps,
   owner: PublicKey,
   amount: bigint,
-  reserve: (signature: string, request: string, lastValid: number) => Promise<Claim>,
-  refusals: Record<string, string>,
+  entitlement: Entitlement,
+  reserve: (signature: string, marker: string, request: string, lastValid: number) => Promise<Claim>,
+  refusals: Refusals,
 ): Promise<GrantResult> {
   let built: ReturnType<typeof buildMintTransaction>;
+  let marker: Awaited<ReturnType<typeof markerFor>>;
   let lastValidBlockHeight: number;
   let claim: Claim;
   // This request's own id: the only handle that can give its reservation back.
@@ -105,15 +131,18 @@ async function mint(
   };
   await sweep(deps);
   try {
+    marker = await markerFor(deps.authority.publicKey, entitlement);
+    // The rent comes from the network, never a constant; then the blockhash, so it is as fresh as possible.
+    const rent = await deps.chain.markerRent();
     const latest = await deps.chain.latestBlockhash();
     lastValidBlockHeight = latest.lastValidBlockHeight;
-    built = buildMintTransaction(deps.authority, owner, amount, latest.blockhash);
+    built = buildMintTransaction(deps.authority, owner, amount, latest.blockhash, marker, rent);
   } catch (e) {
     logFailure("could not build the grant", e);
     return refuse(503, MESSAGES.busy);
   }
   try {
-    claim = await reserve(built.signature, request, lastValidBlockHeight);
+    claim = await reserve(built.signature, marker.address.toBase58(), request, lastValidBlockHeight);
   } catch (e) {
     // The reservation may have been written before the answer was lost; nothing was sent, so give it back.
     logFailure("could not reserve the grant", e);
@@ -121,16 +150,18 @@ async function mint(
     return refuse(503, MESSAGES.busy);
   }
   if (claim.outcome !== "ok" || !claim.grantId) {
-    return refuse(409, refusals[claim.outcome] ?? MESSAGES.busy);
+    const r = refusals[claim.outcome];
+    return refuse(409, r === undefined ? MESSAGES.busy : typeof r === "function" ? r(claim) : r);
   }
   try {
-    await deps.chain.sendAndConfirm(built.tx, lastValidBlockHeight);
+    // Returns only once the marker is final: that, and nothing weaker, is what "sent" means.
+    await deps.chain.sendAndConfirm(built.tx, lastValidBlockHeight, marker.address);
   } catch (e) {
     if (e instanceof NotSentError) {
       await giveBack();
       return refuse(503, MESSAGES.busy);
     }
-    // It may still land, so the reservation stays and nothing is sent twice.
+    // It may still land (or not be final yet), so the reservation stays, nothing is sent twice, and the sweep settles it.
     logFailure("could not confirm a grant", e);
     return refuse(502, MESSAGES.unconfirmed);
   }
@@ -155,24 +186,27 @@ export async function grantSignup(deps: Deps, userId: string): Promise<GrantResu
   if (!address) return refuse(409, MESSAGES.noWallet);
   const owner = canonicalWallet(address);
   if (!owner) return refuse(409, MESSAGES.badWallet);
-  return mint(deps, owner, SIGNUP_GRANT, (sig, request, lastValid) => deps.store.claimSignup(userId, address, SIGNUP_GRANT, sig, request, lastValid), {
+  return mint(deps, owner, SIGNUP_GRANT, { kind: "signup", id: userId }, (sig, marker, request, lastValid) => deps.store.claimSignup(userId, address, SIGNUP_GRANT, sig, marker, request, lastValid), {
     already_granted: MESSAGES.alreadySignup,
     pending: MESSAGES.pending,
+    held: MESSAGES.held,
     no_wallet: MESSAGES.noWallet,
     wallet_changed: MESSAGES.walletChanged,
     no_email: MESSAGES.noEmail,
+    signup_cap: (c) => MESSAGES.signupCap(c.retrySeconds),
   });
 }
 
 /** Test dollars for a client opening an open invoice: exactly its amount, once per invoice. No account needed. */
 export async function grantForInvoice(deps: Deps, invoiceId: unknown, wallet: unknown): Promise<GrantResult> {
+  // Availability first: on another network (or an RPC that cannot be asked) every request answers unavailable, whatever its input.
+  if (!(await onDevnet(deps.chain))) return refuse(503, MESSAGES.unavailable);
   if (typeof invoiceId !== "string" || !UUID.test(invoiceId)) return refuse(400, MESSAGES.badRequest);
   const owner = canonicalWallet(wallet);
   if (!owner) return refuse(400, MESSAGES.badWallet);
-  if (!(await onDevnet(deps.chain))) return refuse(503, MESSAGES.unavailable);
   const id = invoiceId.toLowerCase();
   const address = owner.toBase58();
-  const refusals: Record<string, string> = {
+  const refusals: Refusals = {
     invoice_not_open: MESSAGES.invoiceNotOpen,
     invoice_not_dollars: MESSAGES.invoiceNotDollars,
     invoice_amount_invalid: MESSAGES.invoiceAmount,
@@ -193,7 +227,8 @@ export async function grantForInvoice(deps: Deps, invoiceId: unknown, wallet: un
   }
   const amount = quote.amount;
   if (quote.outcome !== "ok" || amount === null || amount <= BigInt(0) || amount > MAX_PAY_GRANT) {
-    return refuse(409, refusals[quote.outcome] ?? MESSAGES.busy);
+    const why = refusals[quote.outcome];
+    return refuse(409, typeof why === "string" ? why : MESSAGES.busy);
   }
-  return mint(deps, owner, amount, (sig, request, lastValid) => deps.store.claimPay(id, address, amount, sig, MAX_PAY_GRANT, GLOBAL_DAILY_CAP, request, lastValid), refusals);
+  return mint(deps, owner, amount, { kind: "invoice", id }, (sig, marker, request, lastValid) => deps.store.claimPay(id, address, amount, sig, marker, MAX_PAY_GRANT, GLOBAL_DAILY_CAP, request, lastValid), refusals);
 }

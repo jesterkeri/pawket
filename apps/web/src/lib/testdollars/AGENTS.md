@@ -1,0 +1,45 @@
+# Test dollars
+
+On devnet, Pawket gives people its own valueless test dollar (a mint Pawket controls) so they can try the product
+without a faucet. A new account gets 50 once, to the wallet recorded for it. A client opening an invoice's pay page
+can get exactly that invoice's amount, once per invoice, so they can pay it. The mint authority key lives only on the
+server.
+
+These rules cover this directory, `apps/web/src/app/api/test-dollars/`, `session()` in
+`apps/web/src/lib/data/shared.ts`, and `supabase/migrations/20261207110000_test_dollar_grants.sql` with
+`supabase/migrations/20261208120000_test_dollars_r2.sql` (the first is live and is not edited; every later change goes in a
+new migration).
+
+## Code Review Rules
+
+- Nothing is ever minted twice, whatever the network, the database or the auth service does: timeouts, lost
+  confirmations, retries, concurrent requests, slow, lagging or incomplete nodes, and rolled-back blocks. Every grant
+  is recorded before it is sent, and a reservation is given back only when the network proves the transaction can
+  never land. Treat any path that gives a reservation back on weaker evidence as P0.
+- The proof is the grant's once-only marker: a 1-byte System-owned account, at an address derived from the mint
+  authority and the entitlement (sign-up user id or invoice id), created by the mint transaction itself, so a second
+  transaction for the same entitlement fails whole. A grant counts as sent only when its marker exists at finalized
+  commitment. A reservation is given back only when the finalized block height is past the transaction's last valid
+  height AND the marker is absent at finalized commitment in a read at a slot at least where that height was seen
+  (a transaction that was never submitted, or that the node's own simulation refused, is also given back). Signature
+  history says nothing and is not used.
+- Sign-up: exactly 50, once per account, per wallet and per inbox (one inbox written several ways counts once for
+  Gmail, iCloud, Proton and Yandex; other providers' aliases are a documented residual), only to the account's own
+  recorded wallet, and at most 300 sign-up grants in any rolling 24 hours across everyone (unconfirmed ones count at
+  any age; the refusal gives the wait in hours only when it is known).
+- Pay page: exactly an open US-dollar invoice's amount, once per invoice, within the per-wallet daily limit and the
+  global daily cap and count. Unconfirmed sends count toward every limit, at any age, until they are settled;
+  confirmed ones count by when they were confirmed. The invoice link is the only credential: whoever opens the pay page
+  first takes the invoice's one grant for the wallet they name (accepted, devnet only).
+- Only on devnet with full configuration; otherwise every request answers unavailable, before any other answer.
+- Every answer is plain words that are true for the person's real situation: never "signed out" when signed in, never
+  "already received" or "sent" when nothing was or the outcome is not yet final.
+- No secret (mint authority key, service role key, RPC key) reaches a response, a log or an error.
+- Every request ends within 60 seconds (Vercel's limit) and never throws.
+- A reservation never blocks a person forever when nothing was minted, once the network answers about it: the sweep
+  rotates through stale reservations, oldest checked first, and one bad row never blocks the others.
+- The claim functions lock the wallet row and the invoice row they check until they commit. Release records are kept
+  indefinitely.
+- Code and migration comments describe the code as it is; a comment that claims more than the code does is a finding.
+- Out of scope: the sign-up and pay page UI, row-level security for other tables (reviewed with the data layer), the
+  passkey wallet, and live Vercel, Supabase or RPC behaviour.

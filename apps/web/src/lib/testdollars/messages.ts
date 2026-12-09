@@ -11,9 +11,12 @@ export const MESSAGES = {
   noWallet: "Finish setting up your wallet first, then you can get your test dollars.",
   // the wallet changed between reading it and reserving the grant: nothing was sent
   walletChanged: "Your wallet changed just now. Try again.",
-  alreadySignup: "You've already received your test dollars.",
+  // also for an account whose wallet or inbox already had them on another account
+  alreadySignup: "Test dollars were already sent to this account, its wallet or its email.",
   // an earlier send is not confirmed yet: it may still arrive, or be given back if it never can
   pending: "Your earlier test dollars aren't confirmed yet. Check your balance in a minute.",
+  // another account's grant for this wallet or email is not confirmed yet
+  held: "Test dollars for this wallet or email are still being confirmed. Try again in a few minutes.",
   noEmail: "Sign in with your Google account to get your test dollars.",
   invoiceNotOpen: "This invoice isn't open, so we can't send test dollars for it.",
   invoiceNotDollars: "Test dollars only cover invoices priced in US dollars.",
@@ -24,6 +27,13 @@ export const MESSAGES = {
   walletLimit: "This wallet already got test dollars today. Try again tomorrow.",
   // true also when what is left today is less than this invoice
   globalCap: "We've reached today's limit for test dollars. Try again tomorrow.",
+  // the shared sign-up limit; the wait is known only when no sign-up is still unconfirmed
+  signupCap: (retrySeconds: number | null): string => {
+    const base = "We've reached today's limit for new test dollar accounts.";
+    if (retrySeconds === null || !Number.isFinite(retrySeconds)) return `${base} Try again later.`;
+    const hours = Math.max(1, Math.ceil(retrySeconds / 3600));
+    return `${base} Try again in about ${hours} ${hours === 1 ? "hour" : "hours"}.`;
+  },
   // today's limit is held by sends not confirmed yet: some may be given back
   capPending: "Test dollars are busy right now. Try again in a few minutes.",
-} as const;
+};
