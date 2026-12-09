@@ -72,3 +72,29 @@ describe("Codex pay-r2 P2: an invoice lookup the database cannot answer is 'unav
     });
   }
 });
+
+describe("Codex pay-r2 P2: the only requests not counted are /actions.json and the OPTIONS preflights, which are fixed replies", () => {
+  it("they write no count, read no database and return the same reply every time", async () => {
+    const { GET: rules, OPTIONS: rulesPreflight } = await import("../src/app/actions.json/route");
+    const { OPTIONS: payPreflight } = await import("../src/app/api/pay/[id]/route");
+    const { OPTIONS: actionPreflight } = await import("../src/app/api/actions/pay/[id]/route");
+    const first = await rules().text();
+    for (let i = 0; i < 3; i++) {
+      expect(await rules().text()).toBe(first);
+      for (const pre of [rulesPreflight, payPreflight, actionPreflight]) {
+        const r = pre();
+        expect(r.status).toBe(204);
+        expect(await r.text()).toBe("");
+      }
+    }
+    expect(JSON.parse(first)).toEqual({ rules: [{ pathPattern: "/pay/*", apiPath: "/api/actions/pay/*" }, { pathPattern: "/api/actions/**", apiPath: "/api/actions/**" }] });
+    expect((await testDb.query<{ n: number }>("select count(*)::int n from public.pay_limit_counters")).rows[0]!.n).toBe(0);
+  });
+
+  it("a malformed GET or POST to either pay route is counted", async () => {
+    const d: PayDeps = { lookup: async () => { throw new Error("must not be reached"); }, config: () => loadPayConfig(env), reader: () => { throw new Error("must not be reached"); }, limits: testLimits() };
+    await handleInfo("pay", "not-a-uuid", "https://pawket.test", d, "203.0.113.20");
+    await handleBuild("action", UUID, new Request(`https://pawket.test/api/actions/pay/${UUID}`, { method: "POST", body: "{not json", headers: { "x-real-ip": "203.0.113.21" } }), d);
+    expect(await hits("attempts")).toBe(2);
+  });
+});
