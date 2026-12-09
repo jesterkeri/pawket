@@ -225,7 +225,13 @@ const wordLists = (t: string) => {
   const apart = t.replace(RTL_BESIDE, "$1$2 ");
   const lists = [words(t), letterWords(apart), signWords(apart), trimWords(t)];
   const shapes = composed(t).replace(DIGRAPH, (d) => DIGRAPH_LETTER[d]!);
-  return shapes === composed(t) ? lists : [...lists, words(shapes)];
+  if (shapes !== composed(t)) lists.push(words(shapes));
+  // The bars and exclamation marks are the separators also drawn like a letter (I): a reading without them, with every
+  // other sign as the letter it imitates, so one sign as a letter and another as a separator cannot hide a claim
+  // ("U$D|C", "Air|dr0p", "Cl|@im").
+  const thin = composed(t).replace(/[|!¦]/g, "");
+  if (thin !== composed(t)) lists.push(words(thin));
+  return lists;
 };
 /** Letters drawn with two or three signs ("US|)C", "|_|SDC", "C|_AIM"), read as the letter in a fifth reading, only
  *  when a name has one. Longest first, so "|_|" is U before "|_" can be L. */
