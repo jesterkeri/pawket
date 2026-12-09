@@ -447,14 +447,22 @@ const MIRROR = new Map(MIRRORS.match(/../gu)!.map((p) => [...p] as [string, stri
  *  are resolved across an isolate to its closing mark and take the higher level at a run's ends (BD13, X10), paragraph
  *  separators end every override (P1), trailing spaces and tabs return to the paragraph's level (L1), and mirrored
  *  characters in right-to-left text are drawn as their mirrors (L4).
- *  "\u202eCD\u202dUS" draws USDC, "\u202bM\u200f41\u200fCL\u202c" draws CL41M, and "\u202bC\u200f$5U$D" draws $5U$DC. */
-const drawn = (s: string) =>
+ *  "\u202eCD\u202dUS" draws USDC, "\u202bM\u200f41\u200fCL\u202c" draws CL41M, and "\u202bC\u200f$5U$D" draws $5U$DC.
+ *  Checked against every left-to-right case of Unicode 18's conformance files (BidiCharacterTest.txt, BidiTest.txt): all
+ *  match (9 Dec 2026; the cases once missed are in wallet-bidi-conformance.test.ts). Exported for those tests. */
+export const drawn = (s: string) =>
   s
     // P1: every paragraph separator ends a paragraph, and with it every override and embedding
     .split(/[\n\r\u001c-\u001e\u0085\u2029]/)
     .map((ln) => {
       // `opener`: where an isolate's opening mark sits in `chars`, so its closing mark can be paired with it
-      const stack: { level: number; dir: "L" | "R" | null; isolate: boolean; opener: number }[] = [{ level: 0, dir: null, isolate: false, opener: -1 }];
+      const stack: { level: number; dir: "L" | "R" | null; isolate: boolean }[] = [{ level: 0, dir: null, isolate: false }];
+      // X1: marks past the deepest level (125) are counted, so the closing marks that answer them close nothing else
+      let overIsolates = 0;
+      let overEmbeddings = 0;
+      let validIsolates = 0;
+      /** BD9: the isolate opening marks not yet closed, by index in `chars` */
+      const openIsolates: number[] = [];
       /** An isolate's opening and closing marks, each at the other's index (-1: unpaired) */
       const pair: number[] = [];
       const chars: string[] = [];
@@ -485,8 +493,12 @@ const drawn = (s: string) =>
         const top = stack[stack.length - 1]!;
         const odd = top.level % 2 === 0 ? top.level + 1 : top.level + 2;
         const even = top.level % 2 === 0 ? top.level + 2 : top.level + 1;
-        const open = (level: number, dir: "L" | "R" | null, isolate: boolean, opener = -1) => {
-          if (level <= 125) stack.push({ level, dir, isolate, opener });
+        const open = (level: number, dir: "L" | "R" | null, isolate: boolean) => {
+          if (level <= 125 && overIsolates === 0 && overEmbeddings === 0) {
+            if (isolate) validIsolates++;
+            stack.push({ level, dir, isolate });
+          } else if (isolate) overIsolates++;
+          else if (overIsolates === 0) overEmbeddings++;
         };
         if (c === "\u202b" || c === "\u202e") open(odd, c === "\u202e" ? "R" : null, false);
         else if (c === "\u202a" || c === "\u202d") open(even, c === "\u202d" ? "L" : null, false);
@@ -497,14 +509,22 @@ const drawn = (s: string) =>
           base.push(top.level);
           types.push(top.dir);
           pair.push(-1);
-          if (c === "\u2067" || (c === "\u2068" && firstStrongRtl(at + 1))) open(odd, null, true, o);
-          else open(even, null, true, o);
+          openIsolates.push(o);
+          if (c === "\u2067" || (c === "\u2068" && firstStrongRtl(at + 1))) open(odd, null, true);
+          else open(even, null, true);
         } else if (c === "\u202c") {
-          if (stack.length > 1 && !top.isolate) stack.pop();
+          if (overIsolates > 0) {
+            // inside an isolate past the deepest level: nothing to close
+          } else if (overEmbeddings > 0) overEmbeddings--;
+          else if (stack.length > 1 && !top.isolate) stack.pop();
         } else if (c === "\u2069") {
-          const at = stack.findLastIndex((e, i) => i > 0 && e.isolate);
-          const o = at > 0 ? stack[at]!.opener : -1;
-          if (at > 0) stack.length = at;
+          const o = openIsolates.pop() ?? -1;
+          if (overIsolates > 0) overIsolates--;
+          else if (validIsolates > 0) {
+            overEmbeddings = 0;
+            stack.length = stack.findLastIndex((e) => e.isolate);
+            validIsolates--;
+          }
           // X6a: so does its closing mark, at the level outside it once closed
           const out = stack[stack.length - 1]!;
           if (o >= 0) pair[o] = chars.length;
@@ -546,6 +566,8 @@ const drawn = (s: string) =>
           i = n;
         }
         const sos = edge(first, first - 1);
+        // the combining marks as they came, for N0's last step
+        const wasMark = seq.map((i) => types[i] === "NSM");
         const at = (k: number) => (k >= 0 && k < seq.length ? types[seq[k]!] : undefined);
         // W1: a combining mark takes the class of the character before it (sos at the start), a neutral after an isolate mark
         for (const [k, i] of seq.entries()) {
@@ -628,8 +650,8 @@ const drawn = (s: string) =>
             }
             dir = prior;
           }
-          types[seq[o]!] = dir;
-          types[seq[c]!] = dir;
+          // and the combining marks right after each bracket take its direction too
+          for (const b of [o, c]) for (let k = b; k === b || (k < seq.length && wasMark[k]); k++) types[seq[k]!] = dir;
         }
       }
       // N1 and N2: a run of neutrals takes the direction of the strong letters on both sides when they agree (at the
