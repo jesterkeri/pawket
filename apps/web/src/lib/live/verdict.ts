@@ -220,8 +220,20 @@ const trimWords = perVerdict((s: string) =>
  *  those scripts standing in for a Latin one. */
 const wordLists = (t: string) => {
   const apart = t.replace(RTL_BESIDE, "$1$2 ");
-  return [words(t), letterWords(apart), signWords(apart), trimWords(t)];
+  const lists = [words(t), letterWords(apart), signWords(apart), trimWords(t)];
+  const shapes = composed(t).replace(DIGRAPH, (d) => DIGRAPH_LETTER[d]!);
+  return shapes === composed(t) ? lists : [...lists, words(shapes)];
 };
+/** Letters drawn with two or three signs ("US|)C", "|_|SDC", "C|_AIM"), read as the letter in a fifth reading, only
+ *  when a name has one. Longest first, so "|_|" is U before "|_" can be L. */
+const DIGRAPH_LETTER: Record<string, string> = {
+  "|\\/|": "M", "/\\/\\": "M", "|_|": "U", "(_)": "U", "\\_/": "U", "|V|": "M", "/-\\": "A", "-|-": "T",
+  "/\\": "A", "|)": "D", "[)": "D", "|2": "R", "|_": "L", "()": "O", "[]": "O",
+};
+const DIGRAPH = new RegExp(
+  Object.keys(DIGRAPH_LETTER).sort((a, b) => b.length - a.length).map((k) => k.replace(/[|\\/()[\]\-_]/g, "\\$&")).join("|"),
+  "g",
+);
 /** Whole words from i on, joined until at least n letters long. Bounded by n, so a long name costs linear time. */
 const joinFrom = (w: string[], i: number, n: number) => {
   let s = "";
@@ -565,7 +577,9 @@ export const drawn = (s: string) =>
         for (let i = first; ; ) {
           seq.push(i);
           inSeq[i] = 1;
-          const n = opening(i) ? pair[i]! : i + 1;
+          // BD13: a level run that ends with an isolate's opening mark goes on at its closing mark; past the deepest
+          // level the opening mark does not end a level run (the text inside has its level), so the run just goes on
+          const n = opening(i) && (i + 1 >= chars.length || base[i + 1] !== base[i]) ? pair[i]! : i + 1;
           if (n < 0 || n >= chars.length || base[n] !== base[i]) break;
           i = n;
         }
@@ -820,7 +834,8 @@ export function tokenVerdict(t: VerdictInput): Verdict {
     if (!/[.:]/.test(plain(r)) && !/[.:]/.test(composed(r))) return false;
     const scan = (f: (s: string) => string) => f(r).toLowerCase();
     const words = (x: string) => x.replace(/_/g, " ");
-    return LINK.test(words(scan(foldLetters))) || LINK.test(words(scan(composed))) || DOTTED.test(scan(foldMixed).replace(/\s+\.\s+/g, "."));
+    return LINK.test(words(scan(foldLetters))) || LINK.test(words(scan(composed))) || DOTTED.test(scan(foldMixed).replace(/\s+\.\s+/g, ".")) ||
+      DOTTED.test(scan(composed).replace(/\s+\.\s+/g, "."));
   };
   // name and symbol apart, so an override running to the name's end does not swallow the symbol (an address only
   // ever lies within one of them); never read for a listed token, which never gets the caution
