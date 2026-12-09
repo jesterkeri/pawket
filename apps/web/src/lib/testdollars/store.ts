@@ -1,5 +1,6 @@
 // The grants table, reached through the database functions in
-// supabase/migrations/20261207110000_test_dollar_grants.sql and 20261208120000_test_dollars_r2.sql. Server only: the
+// supabase/migrations/20261207110000_test_dollar_grants.sql, 20261208120000_test_dollars_r2.sql and
+// 20261209100000_test_dollars_r3.sql. Server only: the
 // functions are granted to the service role, which is the only caller.
 import { createClient } from "@supabase/supabase-js";
 import { SUPABASE_REQUEST_TIMEOUT_MS, fetchWithin } from "@/lib/supabase/deadline";

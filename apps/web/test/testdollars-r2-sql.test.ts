@@ -74,9 +74,8 @@ describe("item 4: the sweep rotates through stale reservations, checked_at order
     }
     expect(seen.size).toBe(12);
     expect((await db.query("select count(*)::int n from public.test_dollar_grants where checked_at > now() - interval '1 minute'")).rows[0]).toEqual({ n: 12 });
-    // legacy row: no marker, stays reserved and is never handed out
-    await db.query("update public.test_dollar_grants set marker = null");
-    expect(await store.staleGrants()).toEqual([]);
+    // CHANGED (round 3, Codex testdollars-r2 P1): a row without a marker can no longer exist, so the database refuses one
+    await expect(db.query("update public.test_dollar_grants set marker = null")).rejects.toThrow(/marker/);
   });
 
   it("a recoverable reservation behind more than 20 unresolved ones is still settled (Codex finding 4)", async () => {
@@ -171,8 +170,9 @@ describe("item 5: limits", () => {
   it("the table refuses a confirmed row with no confirmation time", async () => {
     await expect(
       db.query(
-        "insert into public.test_dollar_grants (kind, invoice_id, wallet, amount, signature, request_id, last_valid_height, status) values ('pay', gen_random_uuid(), $1, 1, $2, gen_random_uuid(), 1, 'confirmed')",
-        [key(), "q".repeat(70)],
+        // a marker since round 3, when every grant must have one, so only the missing confirmation time is wrong
+        "insert into public.test_dollar_grants (kind, invoice_id, wallet, amount, signature, marker, request_id, last_valid_height, status) values ('pay', gen_random_uuid(), $1, 1, $2, $3, gen_random_uuid(), 1, 'confirmed')",
+        [key(), "q".repeat(70), key()],
       ),
     ).rejects.toThrow(/check/);
   });
