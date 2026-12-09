@@ -212,6 +212,7 @@ export async function grantForInvoice(deps: Deps, invoiceId: unknown, wallet: un
     invoice_changed: MESSAGES.invoiceChanged,
     already_granted: MESSAGES.alreadyInvoice,
     pending: MESSAGES.pending,
+    invoice_held: MESSAGES.invoiceHeld,
     wallet_limit: MESSAGES.walletLimit,
     global_cap: MESSAGES.globalCap,
     cap_pending: MESSAGES.capPending,

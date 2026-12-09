@@ -30,11 +30,14 @@ it("sign-up: an unconfirmed earlier grant answers pending, a confirmed one alrea
   expect(rig.sends).toBe(1);
 });
 
-it("pay page: an unconfirmed earlier grant for the invoice answers pending, and mints nothing", async () => {
+// CHANGED (test dollars r3, adversary r3-r1): another wallet is no longer told about "your earlier test dollars"
+it("pay page: an unconfirmed earlier grant for the invoice answers pending to its wallet, invoice_held to others, and mints nothing", async () => {
   const inv = await addInvoice(db, { total: "40" });
-  expect((await grantForInvoice(rig.deps(), inv, newWallet())).ok).toBe(true);
+  const first = newWallet();
+  expect((await grantForInvoice(rig.deps(), inv, first)).ok).toBe(true);
   await unconfirm();
-  expect(await grantForInvoice(rig.deps(), inv, newWallet())).toMatchObject({ ok: false, message: MESSAGES.pending });
+  expect(await grantForInvoice(rig.deps(), inv, first)).toMatchObject({ ok: false, message: MESSAGES.pending });
+  expect(await grantForInvoice(rig.deps(), inv, newWallet())).toMatchObject({ ok: false, message: MESSAGES.invoiceHeld });
   expect(rig.supply()).toBe(BigInt(40_000_000));
 });
 
