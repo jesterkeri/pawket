@@ -41,7 +41,10 @@ export function linkDeps(start: number): { store: LinkStore; verify: Verify; set
     // LazorKit also accepts a wallet of its older v1 program, whose vault is not the v2 one Pawket links: only a v2
     // wallet account (owned by that program, its wallet discriminator first) whose vault it can spend from, as the
     // grant requires too
-    return (await walletFundable(connection, new PublicKey(account))) || "unusable";
+    const fundable = await walletFundable(connection, new PublicKey(account));
+    // no account seen there, just after LazorKit read it: a node behind the one it asked, so busy, never "unusable"
+    if (fundable === null) throw new Error("the wallet account is not visible yet");
+    return fundable || "unusable";
   };
   // the grant's own settling, within this request's budget; without test dollars set up there is nothing to settle
   const settle = async () => {

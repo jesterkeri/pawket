@@ -119,9 +119,12 @@ export const isLazorkitWallet = (a: AccountView): boolean =>
  *  or a plain System Program account with no data. One assigned to another program or given data cannot pay deposits. */
 export const fundableVault = (v: AccountView): boolean =>
   v === null || (v.owner.equals(SystemProgram.programId) && v.data.length === 0 && !v.executable);
-/** Reads `wallet` and, when it is a LazorKit v2 wallet account, its vault: whether the vault can be funded for it. */
-export async function walletFundable(connection: Connection, wallet: PublicKey): Promise<boolean> {
-  if (!isLazorkitWallet(await connection.getAccountInfo(wallet, "confirmed"))) return false;
+/** Reads `wallet` and, when it is a LazorKit v2 wallet account, its vault: whether the vault can be funded for it.
+ *  null: the node shows no account there (not made, or not seen yet by this node), so it cannot say. */
+export async function walletFundable(connection: Connection, wallet: PublicKey): Promise<boolean | null> {
+  const a = await connection.getAccountInfo(wallet, "confirmed");
+  if (a === null) return null;
+  if (!isLazorkitWallet(a)) return false;
   return fundableVault(await connection.getAccountInfo(lazorkitVault(wallet), "confirmed"));
 }
 
@@ -269,7 +272,7 @@ export function rpcChain(rpcUrl: string, end = performance.now() + CHAIN_BUDGET_
     genesisHash: () => connection.getGenesisHash(),
     latestBlockhash: () => connection.getLatestBlockhash("confirmed"),
     markerRent: () => connection.getMinimumBalanceForRentExemption(1),
-    passkeyWallet: (wallet) => walletFundable(connection, wallet),
+    passkeyWallet: async (wallet) => (await walletFundable(connection, wallet)) === true,
     finalizedHeight,
     markerAt,
     async sendAndConfirm(tx, lastValidBlockHeight, marker) {

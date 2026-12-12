@@ -374,9 +374,9 @@ describe("the real wiring", () => {
     const signed = w.key.signMessage("m");
     expect(await deps.verify({ message: "m", account: w.account, credentialId: w.key.credentialId, signed })).toBe(true);
     expect(calls[0]).toMatchObject({ wallet: w.account, credentialId: w.key.credentialId, rpId: RP_ID, origin: ORIGIN, cluster: "devnet", message: "m", ...signed });
-    // a signature LazorKit accepts for an account that is no v2 wallet (a v1 one, say) does not link: CHANGED (adversary
-    // walletlink r7) from false to "unusable", so the person is told the wallet can't be used, not to wait
-    expect(await deps.verify({ message: "m", account: Keypair.generate().publicKey.toBase58(), credentialId: w.key.credentialId, signed })).toBe("unusable");
+    // a signature LazorKit accepts for an account the node shows nothing at does not link: CHANGED (adversary walletlink
+    // r7, then r8) from false to "unusable" to a refusal as busy, since a node that has not seen it yet may next time
+    await expect(deps.verify({ message: "m", account: Keypair.generate().publicKey.toBase58(), credentialId: w.key.credentialId, signed })).rejects.toThrow(/not visible/);
     vi.doUnmock("@lazorkit/wallet/core");
     vi.unstubAllGlobals();
   });
