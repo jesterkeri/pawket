@@ -2,6 +2,7 @@ import "server-only";
 import {
   address as toAddress,
   createSolanaRpc,
+  getAddressDecoder,
   getAddressEncoder,
   getProgramDerivedAddress,
   isAddress,
@@ -17,6 +18,15 @@ import { LISTING_MAX_AGE_MS, USDC_MINT, tokenVerdict, type CoinGeckoView, type L
 // and only for mainnet: its onchain data does not cover devnet, so devnet mints are honestly "unknown".
 
 export const DEVNET_RPC = "https://api.devnet.solana.com";
+export const MAINNET_RPC = "https://api.mainnet-beta.solana.com";
+/** Each network's genesis hash: the node must be on the network the verdicts are for. */
+const GENESIS_HASH: Record<Network, string> = {
+  devnet: "EtWTRABZaYq6iMfeYKouRu166VU2xqa1wcaWoxPkrZBG",
+  mainnet: "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
+};
+/** The token-metadata interface's account discriminator (the first 8 bytes of sha256 of
+ *  "spl_token_metadata_interface:token_metadata"), as a metadata account a Token-2022 pointer names starts its entry. */
+const TOKEN_METADATA_DISCRIMINATOR = Buffer.from([112, 132, 90, 90, 11, 88, 157, 87]);
 const TOKEN_PROGRAM = "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA";
 const TOKEN_2022_PROGRAM = "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb";
 const METAPLEX_METADATA_PROGRAM = "metaqbxxUerdq28cj1RbAWkYQm3ybzjb6a8bt518x1s";
@@ -24,7 +34,7 @@ const MAX_COINGECKO_LOOKUPS = 25;
 /** CoinGecko lookups stop after this long, so a slow API cannot hold the whole check (one lookup may overrun it). */
 const COINGECKO_BUDGET_MS = 30_000;
 
-export type WalletError = { kind: "bad_address" | "rpc" | "rates"; message: string };
+export type WalletError = { kind: "bad_address" | "rpc" | "network"; message: string };
 export type WalletResult = { ok: true; data: WalletPage } | { ok: false; error: WalletError };
 
 export type SolanaRpc = ReturnType<typeof createSolanaRpc>;
@@ -45,9 +55,9 @@ type MintFacts = {
   freezeAuthority: string | null | undefined;
   name: string | null;
   symbol: string | null;
-  /** Every name and symbol the chain gives (Token-2022 and Metaplex), so a claim cannot hide in the second one. */
-  names: string[];
-  symbols: string[];
+  /** Each source's name and symbol (Token-2022's own, the account its metadata pointer names, Metaplex), so a claim
+   *  cannot hide in a second one; each is judged on its own, so no two can make a claim together. */
+  sources: { name: string | null; symbol: string | null }[];
   /** Token-2022 extension names on the mint; empty for a classic token. */
   extensions: string[];
 };
@@ -73,7 +83,7 @@ const clean = (s: string | null | undefined): string | null => {
   const t = s.replace(/[\u0000-\u001f\u007f]/g, "").trim();
   return t === "" ? null : t;
 };
-const cap = (s: string | null, max: number) => (s === null ? null : [...s].slice(0, max).join(""));
+const cap = (s: string | null, max: number) => (s === null ? null : [...s.slice(0, 2 * max)].slice(0, max).join(""));
 
 const shortMint = (m: string) => `${m.slice(0, 4)}…${m.slice(-4)}`;
 const obj = (v: unknown): Record<string, unknown> | null =>
@@ -95,6 +105,30 @@ function parseMetaplex(base64: string): { name: string | null; symbol: string | 
   const name = read();
   const symbol = name === null ? null : read();
   return { name: clean(name), symbol: clean(symbol) };
+}
+
+/** Reads a token-metadata interface account (the one a Token-2022 metadata pointer may name): its entry's
+ *  discriminator, a 4-byte length, the update authority (32), the mint (32), then length-prefixed name and symbol.
+ *  Null unless it is that layout and describes `mint`, so another token's metadata cannot be borrowed. */
+function parseInterfaceMetadata(base64: string, mint: string): { name: string | null; symbol: string | null } | null {
+  const b = Buffer.from(base64, "base64");
+  const at = b.indexOf(TOKEN_METADATA_DISCRIMINATOR);
+  if (at === -1) return null;
+  let o = at + 8 + 4 + 32;
+  if (o + 32 > b.length || getAddressDecoder().decode(b.subarray(o, o + 32)) !== mint) return null;
+  o += 32;
+  const read = () => {
+    if (o + 4 > b.length) return null;
+    const len = b.readUInt32LE(o);
+    o += 4;
+    if (len > 200 || o + len > b.length) return null;
+    const s = b.subarray(o, o + len).toString("utf8");
+    o += len;
+    return s;
+  };
+  const name = read();
+  const symbol = name === null ? null : read();
+  return name === null || symbol === null ? null : { name: clean(name), symbol: clean(symbol) };
 }
 
 async function readHoldings(rpc: SolanaRpc, owner: Address): Promise<Holding[]> {
@@ -122,9 +156,22 @@ async function readMintFacts(rpc: SolanaRpc, mints: string[]): Promise<Map<strin
       chunk.map(async (m) => (await getProgramDerivedAddress({ programAddress: metaProgram, seeds: ["metadata", enc.encode(metaProgram), enc.encode(m)] }))[0]),
     );
     const metaAccounts = (await timed(rpc.getMultipleAccounts(pdas, { encoding: "base64" }).send())).value;
+    // A Token-2022 metadata pointer naming an account other than the mint: that account is read too (one batch)
+    const infos = chunk.map((_, j) => obj(obj(obj(mintAccounts[j]?.data)?.parsed)?.info));
+    const pointers = chunk.map((m, j) => {
+      for (const ext of Array.isArray(infos[j]?.extensions) ? (infos[j]!.extensions as unknown[]) : []) {
+        const e = obj(ext);
+        const to = e?.extension === "metadataPointer" ? obj(e.state)?.metadataAddress : undefined;
+        if (typeof to === "string" && to !== m && isAddress(to)) return to;
+      }
+      return null;
+    });
+    const named = pointers.filter((p): p is Address => p !== null);
+    const pointed = named.length ? (await timed(rpc.getMultipleAccounts(named, { encoding: "base64" }).send())).value : [];
+    const pointedAt = new Map(named.map((p, k) => [p as string, pointed[k]] as const));
     chunk.forEach((m, j) => {
-      const info = obj(obj(obj(mintAccounts[j]?.data)?.parsed)?.info);
-      const f: MintFacts = { mintAuthority: undefined, freezeAuthority: undefined, name: null, symbol: null, names: [], symbols: [], extensions: [] };
+      const info = infos[j];
+      const f: MintFacts = { mintAuthority: undefined, freezeAuthority: undefined, name: null, symbol: null, sources: [], extensions: [] };
       if (info) {
         const pick = (v: unknown) => (v === null ? null : typeof v === "string" ? v : undefined);
         f.mintAuthority = pick(info.mintAuthority);
@@ -144,9 +191,20 @@ async function readMintFacts(rpc: SolanaRpc, mints: string[]): Promise<Map<strin
           if (st) {
             f.name = clean(typeof st.name === "string" ? st.name : null);
             f.symbol = clean(typeof st.symbol === "string" ? st.symbol : null);
-            if (f.name) f.names.push(f.name);
-            if (f.symbol) f.symbols.push(f.symbol);
+            f.sources.push({ name: f.name, symbol: f.symbol });
           }
+        }
+      }
+      const pointer = pointers[j];
+      if (pointer) {
+        const acc = pointedAt.get(pointer);
+        const p = acc ? parseInterfaceMetadata(acc.data[0], m) : null;
+        // metadata the pointer names but that cannot be read as this mint's: unchecked, so never known
+        if (!p) f.extensions.push("unreadable");
+        else {
+          f.name ??= p.name;
+          f.symbol ??= p.symbol;
+          f.sources.push(p);
         }
       }
       const meta = metaAccounts[j];
@@ -154,8 +212,7 @@ async function readMintFacts(rpc: SolanaRpc, mints: string[]): Promise<Map<strin
         const p = parseMetaplex(meta.data[0]);
         f.name ??= p.name;
         f.symbol ??= p.symbol;
-        if (p.name) f.names.push(p.name);
-        if (p.symbol) f.symbols.push(p.symbol);
+        f.sources.push(p);
       }
       facts.set(m, f);
     });
@@ -199,22 +256,29 @@ async function coingeckoView(cg: CoinGecko, mint: string): Promise<{ view: CoinG
 }
 
 const round2 = (n: number) => Math.round(n * 100) / 100;
+/** Worst first: a token takes the worst verdict any of its names gets. */
+const RANK: Record<WalletToken["status"], number> = { scam: 0, unknown: 1, known: 2, verified: 3 };
 
 export async function checkWallet(addr: string, opts: CheckWalletOptions): Promise<WalletResult> {
   if (!isAddress(addr)) return { ok: false, error: { kind: "bad_address", message: "That isn’t a Solana wallet address." } };
   const owner = toAddress(addr);
   const network = opts.network ?? networkFromEnv();
-  const rpc = opts.rpc ?? createSolanaRpc(process.env.SOLANA_RPC_URL || DEVNET_RPC);
+  const rpc = opts.rpc ?? createSolanaRpc(process.env.SOLANA_RPC_URL || (network === "mainnet" ? MAINNET_RPC : DEVNET_RPC));
   const cg = opts.cg ?? createCoinGecko();
   const now = opts.now ?? Date.now;
 
+  // Prices only add local values: without them every holding and verdict still shows, with no value
   const rates = await getRates(opts.currency, cg);
-  if (!rates.ok) return { ok: false, error: { kind: "rates", message: `No live rate: ${rates.error.message}` } };
 
   let holdings: Holding[];
   let facts: Map<string, MintFacts>;
   let lamports: bigint;
   try {
+    // the verified mints and CoinGecko's data are per network: the node must really be on that network
+    const genesis = await timed(rpc.getGenesisHash().send());
+    if (genesis !== GENESIS_HASH[network]) {
+      return { ok: false, error: { kind: "network", message: "Pawket reached a Solana node on another network, so it can’t check this wallet. Try again later." } };
+    }
     holdings = await readHoldings(rpc, owner);
     [facts, lamports] = await Promise.all([
       readMintFacts(rpc, holdings.map((h) => h.mint)),
@@ -226,14 +290,14 @@ export async function checkWallet(addr: string, opts: CheckWalletOptions): Promi
     return { ok: false, error: { kind: "rpc", message: "Solana didn’t answer. Try again in a moment." } };
   }
 
-  const usdcRate = rates.data.rate.usdcToLocal;
+  const usdcRate = rates.ok ? rates.data.rate.usdcToLocal : null;
   const tokens: WalletToken[] = [];
   const sol = Number(lamports) / 1e9;
   if (sol > 0) {
     tokens.push({
       id: "sol", symbol: "SOL", name: "Solana", amount: sol, status: "verified",
       line: "Solana’s own coin. A little is kept for network fees.",
-      valueLocal: round2(sol * rates.data.solToLocal),
+      ...(rates.ok ? { valueLocal: round2(sol * rates.data.solToLocal) } : {}),
     });
   }
 
@@ -260,25 +324,33 @@ export async function checkWallet(addr: string, opts: CheckWalletOptions): Promi
     const cgSymbol = clean(cgFacts?.symbol);
     const name = isUsdc ? (network === "mainnet" ? "USD Coin" : "Pawket test dollars") : cap(f?.name ?? cgName, 60);
     const symbol = isUsdc ? "USDC" : cap(f?.symbol ?? cgSymbol, 12);
-    // The verdict reads every name and symbol from every source, one per line, so none can hide behind another.
-    // At most three lines (Token-2022, Metaplex, CoinGecko), each name once.
-    const all = (xs: (string | null | undefined)[]) => [...new Set(xs.filter((x): x is string => !!x))].join("\n") || null;
-    const claimedName = all([...(f?.names ?? []), cgName]);
-    const claimedSymbol = all([...(f?.symbols ?? []), cgSymbol]);
+    // Every source's name and symbol is judged on its own (Token-2022, its pointer's account, Metaplex, CoinGecko), so
+    // none can hide behind another and no two can make a claim together; the token takes the worst verdict, with
+    // every reason any of them gives.
+    const seen = new Set<string>();
+    const sources = [...(f?.sources ?? []), { name: cgName, symbol: cgSymbol }].filter((s) => {
+      const k = `${s.name ?? ""}\u0000${s.symbol ?? ""}`;
+      if ((!s.name && !s.symbol) || seen.has(k)) return false;
+      seen.add(k);
+      return true;
+    });
     // Who controls a token comes from the chain alone: without the chain's answer it stays unknown,
     // so CoinGecko's copy can never make a token look safe.
-    const v = tokenVerdict({
-      mint: h.mint,
-      network,
-      claimedName,
-      claimedSymbol,
-      mintAuthority: f?.mintAuthority,
-      freezeAuthority: f?.freezeAuthority,
-      coingecko: view,
-      listing,
-      extensions: f?.extensions,
-    });
-    const reasons = [...v.reasons];
+    const verdicts = (sources.length ? sources : [{ name: null, symbol: null }]).map((s) =>
+      tokenVerdict({
+        mint: h.mint,
+        network,
+        claimedName: s.name,
+        claimedSymbol: s.symbol,
+        mintAuthority: f?.mintAuthority,
+        freezeAuthority: f?.freezeAuthority,
+        coingecko: view,
+        listing,
+        extensions: f?.extensions,
+      }),
+    );
+    const v = verdicts.reduce((w, x) => (RANK[x.status] < RANK[w.status] ? x : w));
+    const reasons = [...new Set(verdicts.flatMap((x) => (RANK[x.status] === RANK[v.status] ? x.reasons : [])))];
     tokens.push({
       id: h.mint,
       symbol: symbol ?? shortMint(h.mint),
@@ -287,7 +359,7 @@ export async function checkWallet(addr: string, opts: CheckWalletOptions): Promi
       status: v.status,
       line: v.line,
       ...(reasons.length > 0 ? { reasons } : {}),
-      ...(isUsdc ? { valueLocal: round2(h.amount * usdcRate) } : {}),
+      ...(isUsdc && usdcRate !== null ? { valueLocal: round2(h.amount * usdcRate) } : {}),
     });
   }
 

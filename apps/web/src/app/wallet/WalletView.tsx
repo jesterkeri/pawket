@@ -146,7 +146,8 @@ export function WalletPanel() {
     };
   }, [demo, attempt]);
 
-  const money = data ? { currency: data.currency, rate: data.rate } : { currency: "NGN" as const, rate: 1 };
+  // with no rate no token carries a local value, so the 1 is never applied to one
+  const money = data ? { currency: data.currency, rate: data.rate ?? 1 } : { currency: "NGN" as const, rate: 1 };
   const shown = data?.tokens.filter((t) => !hidden.includes(t.id)) ?? [];
   const flagged = shown.filter((t) => t.status === "scam" || t.status === "unknown");
   const fine = shown.filter((t) => t.status === "verified" || t.status === "known");

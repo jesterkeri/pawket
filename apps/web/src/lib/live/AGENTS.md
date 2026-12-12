@@ -25,5 +25,10 @@ reasons; `checkWallet` in `wallet.ts` reads the chain and CoinGecko and calls it
   error can hold the node's key).
 - `tokenVerdict` and `checkWallet` never throw on hostile data, and a warm verdict takes under 100 ms per token, whatever
   its name and symbol hold (each is read whole up to 256 characters, and only at its ends beyond that).
+- Every source of a name and symbol is read: Token-2022's own metadata, the account its metadata pointer names (only
+  when that account describes this mint; otherwise the token is unchecked, never known), Metaplex and CoinGecko. Each
+  source is judged on its own, so no two can make a claim, or a too-long name, together; the token takes the worst.
+- The node must be on the network the verdicts are for (its genesis hash), or no verdicts are given. A missing price
+  only leaves values out: every holding and its verdict still show.
 - A code comment the code contradicts is a finding.
 - Out of scope: the Wallet page UI, CoinGecko's own data quality, and the RPC provider.

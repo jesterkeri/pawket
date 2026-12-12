@@ -609,8 +609,23 @@ const MAX_NAME_CHECK = 128;
 /** More characters than the checks read whole. */
 const overLong = (s: string | null | undefined) => {
   const raw = s ?? "";
-  // a UTF-16 unit count of at most the limit is at most that many characters too
-  return raw.length > 2 * MAX_NAME_CHECK && [...raw].length > 2 * MAX_NAME_CHECK;
+  // a UTF-16 unit count of at most the limit is at most that many characters too; past it, counted only until the
+  // limit is passed, so the unread middle costs nothing
+  if (raw.length <= 2 * MAX_NAME_CHECK) return false;
+  let n = 0;
+  for (const _ of raw) if (++n > 2 * MAX_NAME_CHECK) return true;
+  return false;
+};
+/** An over-long name's first and last MAX_NAME_CHECK characters, read without touching its middle (a character is
+ *  at most two UTF-16 units, so twice as many units hold them). */
+const ends = (raw: string) => [
+  [...raw.slice(0, 2 * MAX_NAME_CHECK)].slice(0, MAX_NAME_CHECK).join(""),
+  [...raw.slice(-2 * MAX_NAME_CHECK)].slice(-MAX_NAME_CHECK).join(""),
+];
+/** The part of a name the checks read: all of it, or an over-long one's two ends. */
+const readPart = (s: string | null | undefined) => {
+  const raw = s ?? "";
+  return overLong(raw) ? ends(raw).join(" ") : raw;
 };
 /** wallet.ts joins at most three sources' names, one per line; more lines than this make a name never known. */
 const MAX_SOURCES = 4;
@@ -627,11 +642,7 @@ const shrink = (l: string) =>
   });
 /** A name cut to its first and last MAX_NAME_CHECK characters, every line in them kept (a longer one is
  *  a scam, as tokenVerdict flags it). */
-const clipName = (raw: string) => {
-  if (!overLong(raw)) return shrink(raw);
-  const c = [...raw];
-  return shrink(`${c.slice(0, MAX_NAME_CHECK).join("")} ${c.slice(-MAX_NAME_CHECK).join("")}`);
-};
+const clipName = (raw: string) => shrink(readPart(raw));
 
 /** A name as stored, and when it holds a direction mark (overrides, embeddings, isolates), also reversed whole, with each
  *  stretch after \u202e or \u2067 reversed in place ("\u202eCDSU" and "US\u202eCD" both show USDC), and in the order a
@@ -974,7 +985,13 @@ export function tokenVerdict(t: VerdictInput): Verdict {
   const clip = clipName;
   const name = clip(t.claimedName ?? "");
   const symbol = clip(t.claimedSymbol ?? "");
-  const lines = (s: string | null | undefined) => (s ?? "").split("\n").length;
+  // counted only past MAX_SOURCES, so an over-long name costs no more
+  const lines = (s: string | null | undefined) => {
+    const x = s ?? "";
+    let n = 1;
+    for (let i = x.indexOf("\n"); i !== -1 && n <= MAX_SOURCES; i = x.indexOf("\n", i + 1)) n++;
+    return n;
+  };
   const tooLong = (t.claimedName ?? "").length + 1 + (t.claimedSymbol ?? "").length > MAX_NAME_PLAIN;
   const tooManyLines = lines(t.claimedName) > MAX_SOURCES || lines(t.claimedSymbol) > MAX_SOURCES;
   // The line is the first reason's headline, in the wording approved for the Your wallet page.
@@ -1052,7 +1069,7 @@ export function tokenVerdict(t: VerdictInput): Verdict {
   if (active(t.mintAuthority)) why.push("Its issuer can create more of it whenever they like");
   if (t.freezeAuthority === undefined || t.mintAuthority === undefined) why.push("We couldn’t read who controls it");
   // as written: shrink() can turn a character into ASCII ("㈞" into "("), so the raw name and symbol are read
-  if (unusual(`${t.claimedName ?? ""} ${t.claimedSymbol ?? ""}`)) why.push("Its name uses unusual characters, a common way to disguise a token");
+  if (unusual(readPart(t.claimedName)) || unusual(readPart(t.claimedSymbol))) why.push("Its name uses unusual characters, a common way to disguise a token");
   // Website-shaped names: a caution for an unlisted token, nothing for one CoinGecko lists under this exact mint.
   // The name is only ever shown as text, never as a link.
   // "_" separates like a space ("free_rewards.xyz"). The whole name is read (up to MAX_NAME_CHECK at each end), so an

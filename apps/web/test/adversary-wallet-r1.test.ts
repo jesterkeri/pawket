@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { createCoinGecko, type FetchLike } from "@pawket/coingecko";
 import { getRates } from "../src/lib/live/rates";
 import { tokenVerdict, type VerdictInput } from "../src/lib/live/verdict";
-import { checkWallet, type SolanaRpc } from "../src/lib/live/wallet";
+import { checkWallet, type SolanaRpc } from "./wallet-genesis";
 
 // Adversary round 1: wallet check, verdict rules and live rates.
 
