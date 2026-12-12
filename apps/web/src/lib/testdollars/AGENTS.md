@@ -27,6 +27,9 @@ in a new migration).
   Gmail, iCloud, Proton and Yandex; other providers' aliases are a documented residual), only to the account's own
   recorded wallet, and at most 300 sign-up grants in any rolling 24 hours across everyone (unconfirmed ones count at
   any age; the refusal gives the wait in hours only when it is known).
+- The sign-up grant also sends the wallet exactly 0.02 devnet SOL (`SIGNUP_DEPOSIT_LAMPORTS`) for its account deposits,
+  in the same transaction as the 50 test dollars, so it goes with them or not at all, once per account. The pay-page
+  grant sends no SOL.
 - Pay page: exactly an open US-dollar invoice's amount, once per invoice, within the per-wallet daily limit and the
   global daily cap and count. Unconfirmed sends count toward every limit, at any age, until they are settled;
   confirmed ones count by when they were confirmed. The invoice link is the only credential: whoever opens the pay page

@@ -91,7 +91,8 @@ export async function proveMarker(chain: Pick<Chain, "finalizedHeight" | "marker
 }
 
 /** The mint transaction, signed by the authority (who also pays the fee and the account rents). In order: fund the marker,
- *  create it (fails when it already exists), create the token account if needed, mint. All or nothing. */
+ *  create it (fails when it already exists), create the token account if needed, mint, and for a sign-up send the wallet
+ *  its deposit of devnet SOL (`depositLamports`, 0 for none). All or nothing. */
 export function buildMintTransaction(
   authority: Keypair,
   owner: PublicKey,
@@ -99,6 +100,7 @@ export function buildMintTransaction(
   blockhash: string,
   marker: Marker,
   markerLamports: number,
+  depositLamports = 0,
 ): { tx: Transaction; signature: string } {
   // allowOwnerOffCurve: a smart wallet's address is a program address, not an ordinary key.
   const ata = getAssociatedTokenAddressSync(TEST_DOLLAR_MINT, owner, true, TOKEN_PROGRAM_ID, ASSOCIATED_TOKEN_PROGRAM_ID);
@@ -116,6 +118,7 @@ export function buildMintTransaction(
     createAssociatedTokenAccountIdempotentInstruction(authority.publicKey, ata, owner, TEST_DOLLAR_MINT, TOKEN_PROGRAM_ID, ASSOCIATED_TOKEN_PROGRAM_ID),
     createMintToCheckedInstruction(TEST_DOLLAR_MINT, ata, authority.publicKey, amount, DECIMALS, [], TOKEN_PROGRAM_ID),
   );
+  if (depositLamports > 0) tx.add(SystemProgram.transfer({ fromPubkey: authority.publicKey, toPubkey: owner, lamports: depositLamports }));
   tx.sign(authority);
   return { tx, signature: bs58.encode(tx.signature as Uint8Array) };
 }

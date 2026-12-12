@@ -49,7 +49,8 @@ describe("item 1: the marker is created in the same transaction as the mint", ()
     expect((await markerFor(rig.authority.publicKey, { kind: "invoice", id: id.toLowerCase() })).address.toBase58()).toBe(inv.address.toBase58());
   });
 
-  it("the mint transaction is, in order: transfer to the marker, allocate with seed (1 byte, System-owned), idempotent token account, mintToChecked", async () => {
+  // CHANGED (12 Dec, the sign-up deposit): a sign-up's transaction ends with the wallet's 0.02 devnet SOL.
+  it("the mint transaction is, in order: transfer to the marker, allocate with seed (1 byte, System-owned), idempotent token account, mintToChecked, and for a sign-up the deposit to the wallet", async () => {
     const wallet = newWallet();
     const user = await addUser(db, wallet);
     let sent: Transaction | null = null;
@@ -58,8 +59,9 @@ describe("item 1: the marker is created in the same transaction as the mint", ()
     expect((await grantSignup(deps, user)).ok).toBe(true);
     const tx = sent as unknown as Transaction;
     const marker = await markerFor(rig.authority.publicKey, { kind: "signup", id: user });
-    expect(tx.instructions).toHaveLength(4);
-    const [transfer, allocate, ata, mint] = tx.instructions;
+    expect(tx.instructions).toHaveLength(5);
+    const [transfer, allocate, ata, mint, deposit] = tx.instructions;
+    expect(SystemInstruction.decodeTransfer(deposit)).toMatchObject({ fromPubkey: rig.authority.publicKey, toPubkey: new PublicKey(wallet), lamports: BigInt(config.SIGNUP_DEPOSIT_LAMPORTS) });
     expect(SystemInstruction.decodeTransfer(transfer)).toMatchObject({ fromPubkey: rig.authority.publicKey, toPubkey: marker.address });
     expect(SystemInstruction.decodeAllocateWithSeed(allocate)).toMatchObject({
       accountPubkey: marker.address, basePubkey: rig.authority.publicKey, seed: marker.seed, space: 1, programId: SystemProgram.programId,

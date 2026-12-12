@@ -11,7 +11,7 @@
 // is never logged, returned or put in an error.
 import { Keypair, PublicKey } from "@solana/web3.js";
 import { NotSentError, buildMintTransaction, markerFor, proveMarker, type Chain, type Entitlement } from "./chain";
-import { DEVNET_GENESIS_HASH, GLOBAL_DAILY_CAP, MAX_PAY_GRANT, SIGNUP_GRANT } from "./config";
+import { DEVNET_GENESIS_HASH, GLOBAL_DAILY_CAP, MAX_PAY_GRANT, SIGNUP_DEPOSIT_LAMPORTS, SIGNUP_GRANT } from "./config";
 import { MESSAGES } from "./messages";
 import type { Claim, Store } from "./store";
 
@@ -110,6 +110,7 @@ async function mint(
   entitlement: Entitlement,
   reserve: (signature: string, marker: string, request: string, lastValid: number) => Promise<Claim>,
   refusals: Refusals,
+  depositLamports = 0,
 ): Promise<GrantResult> {
   let built: ReturnType<typeof buildMintTransaction>;
   let marker: Awaited<ReturnType<typeof markerFor>>;
@@ -134,7 +135,7 @@ async function mint(
     const rent = await deps.chain.markerRent();
     const latest = await deps.chain.latestBlockhash();
     lastValidBlockHeight = latest.lastValidBlockHeight;
-    built = buildMintTransaction(deps.authority, owner, amount, latest.blockhash, marker, rent);
+    built = buildMintTransaction(deps.authority, owner, amount, latest.blockhash, marker, rent, depositLamports);
   } catch (e) {
     logFailure("could not build the grant", e);
     return refuse(503, MESSAGES.busy);
@@ -171,7 +172,7 @@ async function mint(
   return { ok: true, amount: amount.toString(), signature: built.signature };
 }
 
-/** The one-time 50 test dollars for a signed-in account, sent to the wallet recorded for it. */
+/** The one-time 50 test dollars for a signed-in account, sent to the wallet recorded for it with its deposit of devnet SOL. */
 export async function grantSignup(deps: Deps, userId: string): Promise<GrantResult> {
   if (!(await onDevnet(deps.chain))) return refuse(503, MESSAGES.unavailable);
   let address: string | null;
@@ -192,7 +193,7 @@ export async function grantSignup(deps: Deps, userId: string): Promise<GrantResu
     wallet_changed: MESSAGES.walletChanged,
     no_email: MESSAGES.noEmail,
     signup_cap: (c) => MESSAGES.signupCap(c.retrySeconds),
-  });
+  }, SIGNUP_DEPOSIT_LAMPORTS);
 }
 
 /** Test dollars for a client opening an open invoice: exactly its amount, once per invoice. No account needed. */
