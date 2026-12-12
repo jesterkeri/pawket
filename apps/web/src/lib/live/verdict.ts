@@ -65,6 +65,7 @@ export type ListingView =
 const HARMLESS_EXTENSIONS = new Set(["metadataPointer", "tokenMetadata", "groupPointer", "groupMemberPointer", "tokenGroup", "tokenGroupMember"]);
 const EXTENSION_REASON: Record<string, string> = {
   pausableConfig: "Its issuer can pause it, so you might not be able to send or sell it",
+  pausedForGood: "It is paused and nobody can unpause it, so you can’t send or sell it",
   permanentDelegate: "Its issuer can move or burn the tokens in your wallet",
 };
 
@@ -128,6 +129,9 @@ for (const start of [0x1f150, 0x1f170, 0x1f1e6]) {
   for (let i = 0; i < 26; i++) LOOKALIKE[String.fromCodePoint(start + i)] = String.fromCharCode(65 + i);
 }
 Object.assign(LOOKALIKE, { "Ⲧ": "T", "ⲧ": "T", "Դ": "D", "ᗞ": "D", "Ҫ": "C", "ҫ": "C", "⊂": "C", "§": "S", "¢": "C", "©": "C", "⊤": "T", "⟙": "T", "₵": "C", "₸": "T", "⋃": "U", "σ": "O", "ө": "O", "Ө": "O", "ո": "N", "ռ": "N", "Ɖ": "D", "𐐕": "C", "𐐽": "C" });
+// Letters drawn like a Latin one that Unicode's confusables table lacks: insular D, reversed C (also with a dot),
+// upsilon drawn as U, the turned and reversed D, the small eth, and the Cyrillic dze drawn as S.
+Object.assign(LOOKALIKE, { "Ꝺ": "D", "ꝺ": "D", "Ͻ": "C", "ͻ": "C", "Ꜿ": "C", "ꜿ": "C", "Ʊ": "U", "ʊ": "U", "ᗡ": "D", "ᴆ": "D", "Ꙅ": "S", "ꙅ": "S" });
 // Canadian syllabics drawn like Latin capitals (ᑌᔕᗪᑕ reads USDC)
 Object.assign(LOOKALIKE, { "ᔕ": "S", "ᗪ": "D", "ᑕ": "C", "ᑎ": "N", "ᗩ": "A", "ᕼ": "H", "ᖇ": "R", "ᗷ": "B", "ᗰ": "M", "ᒪ": "L", "ᑭ": "P", "ᗯ": "W", "ᘔ": "Z", "ᓰ": "I" });
 // The CJK "fancy text" alphabet text generators print (ㄩ丂ᗪ匚 reads USDC, 卂丨尺ᗪ尺ㄖ卩 AIRDROP), and currency signs
@@ -419,12 +423,11 @@ const skeletonOf = (word: string) => {
     const f = look(c);
     if (f && /^[A-Za-z]$/.test(f)) {
       skeleton += s === 0 ? f.toUpperCase().replace("L", "I") : f.toLowerCase().replace("l", "i");
-      // another script's letter may stand for a different one (ყ for D); a digit or sign only for its own (1 is I).
-      // "+" marks a letter of an alphabet drawn like Latin's (LOOKALIKE_SCRIPTS), "*" any other wild one.
-      soft += s !== 0 && isLetter ? (s > 0 ? "+" : "*") : " ";
+      // another script's letter may stand for a different one (ყ for D); a digit or sign only for its own (1 is I)
+      soft += s !== 0 && isLetter ? "*" : " ";
     } else if (letter) {
       skeleton += "?";
-      soft += s >= 0 ? "+" : "*";
+      soft += "*";
     }
   }
   // letters from two or more scripts in one word is itself a disguise (ՍЅԀⲦ), even with no Latin letter
@@ -432,7 +435,7 @@ const skeletonOf = (word: string) => {
 };
 type Skeleton = { skeleton: string; soft: string; mixed: boolean };
 /** A skeleton with a letter that can stand for another: unknown ("?") or another script's letter. */
-const wildable = (w: Skeleton) => /[*+]/.test(w.soft);
+const wildable = (w: Skeleton) => w.soft.includes("*");
 /** skeletonOf once per word per verdict: the many readings of one long name share most of their words. */
 const skeletonSeen = perVerdict(skeletonOf);
 const wordSkeletons = perVerdict((text: string) => plain(text).split(/\s+/).map(skeletonSeen));
@@ -494,27 +497,25 @@ const LOOKALIKE_SCRIPTS = ["Latin", "Greek", "Cyrillic", "Armenian", "Coptic", "
 );
 const scriptOf = (c: string) => scriptSeen.get(c) ?? remember(scriptSeen, c, LOOKALIKE_SCRIPTS.findIndex((r) => r.test(c)));
 const scriptSeen = new Map<string, number>();
-/** Some stretch of skeleton `w` matches a brand, with at most half of its letters wild (unknown, or another script's
- *  letter that is not the brand's) and at most a quarter wild outside the alphabets drawn like Latin's, and either one
- *  a Latin-script capital or the word mixing scripts. */
+/** Some stretch of skeleton `w` matches a brand, with at most a quarter of its letters wild (unknown, or another
+ *  script's letter that is not the brand's) and either one a Latin-script capital or the word mixing scripts. */
 const matchesWild = ({ skeleton: w, soft, mixed }: Skeleton, brands: string[], atStart = false) =>
       brands.some((b) => {
         for (let i = 0; i + b.length <= w.length && (i === 0 || !atStart); i++) {
           let wild = 0;
-          let far = 0;
           let latin = 0;
           let k = 0;
           for (; k < b.length; k++) {
             const c = w[i + k]!;
             // an unknown letter, or another script's look-alike of a different letter (ყ is y, standing for D)
             if ((c === "?" ? c : c.toUpperCase()) !== b[k]) {
-              const m = soft[i + k];
-              if ((m !== "*" && m !== "+") || ++wild * 2 > b.length || (m === "*" && ++far * 4 > b.length)) break;
+              if (soft[i + k] !== "*" || ++wild * 4 > b.length) break;
             } else if (c === b[k]) latin++;
           }
-          // Look-alike letters no table lists (ƱSDϽ, two of USDC's four) are read as the brand's. Any other wild
-          // character, at most a quarter (one of USDC's four): 迷你SD卡 or 서울DC would need two, and are names, not claims.
-          if (k === b.length && wild * 2 <= b.length && far * 4 <= b.length && (latin > 0 || mixed)) return true;
+          // at most a quarter wild (one of USDC's four): 迷你SD卡, 서울DC or a word wholly in Greek or Armenian
+          // (Φιλιππίνες, Ավստրիա) would need more, and are names, not claims. Look-alikes the tables lack are added
+          // to LOOKALIKE instead (Ꝺ, Ͻ, Ʊ), so a name is never read more loosely.
+          if (k === b.length && wild * 4 <= b.length && (latin > 0 || mixed)) return true;
         }
         return false;
       });
