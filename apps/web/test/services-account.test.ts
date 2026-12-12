@@ -37,8 +37,9 @@ vi.mock("@solana/web3.js", async (orig) => {
   class Connection {
     async getAccountInfo(k: PublicKey) {
       if (fake.rpcDown) throw new Error("down");
-      const d = fake.chain!.data(k);
-      return d ? { data: Buffer.from(d), lamports: 1, owner: real.SystemProgram.programId, executable: false } : null;
+      // the account as the chain holds it, its owner included (the read tells a made profile from lamports sent ahead)
+      const a = fake.chain!.svm.getAccount(k.toBase58() as never) as unknown as { exists: boolean; data: Uint8Array; programAddress: string; lamports: bigint };
+      return a.exists ? { data: Buffer.from(a.data), lamports: Number(a.lamports), owner: new real.PublicKey(a.programAddress), executable: false } : null;
     }
   }
   return { ...real, Connection };
@@ -94,6 +95,14 @@ describe("readChainProfile", () => {
     chain.send(setSplit({ owner: owner.publicKey, shares: [5000, 0, 0, 0], order: [0, 1, 2, 3] }), [owner]);
     const r2 = await readChainProfile(owner.publicKey.toBase58());
     expect(r2.ok && r2.data?.shares.bills).toBe(50);
+  });
+  it("SOL sent to the profile's address before it is made: still no profile, and the program makes it there", async () => {
+    const o3 = Keypair.generate();
+    chain.svm.airdrop(o3.publicKey.toBase58() as never, 5_000_000_000n as never);
+    chain.svm.airdrop(profilePda(o3.publicKey)[0].toBase58() as never, 890_880n as never);
+    expect(await readChainProfile(o3.publicKey.toBase58())).toEqual({ ok: true, data: null });
+    chain.send(initProfile({ payer: o3.publicKey, owner: o3.publicKey, cluster: "devnet", shares: [4000, 1500, 1000, 500], order: [2, 0, 1, 3] }), [o3]);
+    expect(await readChainProfile(o3.publicKey.toBase58())).toMatchObject({ ok: true, data: { order: ["goals", "bills", "tax", "buffer"] } });
   });
   it("refuses a split that is not whole percents instead of rounding it", async () => {
     const o2 = Keypair.generate();

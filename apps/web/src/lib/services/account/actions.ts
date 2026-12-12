@@ -1,7 +1,7 @@
 "use server";
 // Server side of the account service: the signed-in user, what is stored for them, and the chain read that makes
 // account setup safe to run again. Every function is a server action the browser part (index.ts) calls.
-import { Connection, PublicKey } from "@solana/web3.js";
+import { Connection, PublicKey, SystemProgram } from "@solana/web3.js";
 import { decodeProfile, profilePda } from "@pawket/pockets-client";
 import { saveProfile as saveStoredProfile, getProfile, type StoredProfile } from "@/lib/data/profile";
 import { getWalletAddress } from "@/lib/data/wallet";
@@ -53,7 +53,9 @@ export async function readChainProfile(owner: string): Promise<Result<ChainProfi
     const conn = new Connection(process.env.SOLANA_RPC_URL || DEFAULT_RPC, "confirmed");
     const late = new Promise<never>((_, rej) => (timer = setTimeout(() => rej(new Error("timeout")), RPC_DEADLINE_MS)));
     const info = await Promise.race([conn.getAccountInfo(profilePda(key)[0]), late]);
-    if (!info) return ok(null);
+    // Anyone can send SOL to the profile's address before it is made: a plain empty account there is still no profile
+    // (the program's init makes it over those lamports).
+    if (!info || (info.owner.equals(SystemProgram.programId) && info.data.length === 0)) return ok(null);
     const p = decodeProfile(info.data);
     const shares = bpsToShares(p.sharesBps);
     if (!shares) return fail("Your split on the network isn't in whole percents, so we can't use it here.");
