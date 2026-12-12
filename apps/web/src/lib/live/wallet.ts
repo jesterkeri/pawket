@@ -117,12 +117,22 @@ const POINTED_BYTES = 4096;
 /** { from }: the entry starts at `from` but runs past what was read, so it is read again from there (once). */
 function parseInterfaceMetadata(base64: string, mint: string): { name: string | null; symbol: string | null } | { from: number } | null {
   const b = Buffer.from(base64, "base64");
-  const at = b.indexOf(TOKEN_METADATA_DISCRIMINATOR);
+  // the first entry that names this mint: an entry for another mint before it is passed over
+  let at = -1;
+  for (let i = b.indexOf(TOKEN_METADATA_DISCRIMINATOR); i !== -1; i = b.indexOf(TOKEN_METADATA_DISCRIMINATOR, i + 1)) {
+    if (i + 76 > b.length) {
+      at = i; // its mint lies past what was read
+      break;
+    }
+    if (getAddressDecoder().decode(b.subarray(i + 44, i + 76)) === mint) {
+      at = i;
+      break;
+    }
+  }
   if (at === -1) return null;
   const cut = at > 0 ? { from: at } : null;
   let o = at + 8 + 4 + 32;
   if (o + 32 > b.length) return cut;
-  if (getAddressDecoder().decode(b.subarray(o, o + 32)) !== mint) return null;
   o += 32;
   // A field longer than FIELD_BYTES is over 256 characters (4 bytes at most each): its start is passed on whole, nothing
   // trimmed or removed (control signs shown as \ufffd), so the verdict finds it too long; nothing after it is read.
