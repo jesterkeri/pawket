@@ -59,11 +59,14 @@ export function SetupFlow() {
       markDone(1);
       setStep(2);
       // Again when the person went back and changed their country or order after the wallet was made (setup is safe to
-      // repeat: the wallet is reused and nothing on chain is made twice); never while it is already running.
+      // repeat: the wallet is reused and nothing on chain is made twice). Never while it is running: Back and the step
+      // list are off then, so the choices cannot change under it.
       if (wallet.kind === "idle" || wallet.kind === "error" || (wallet.kind === "ready" && wallet.choices !== choicesOf(country, order))) createWallet();
     } else if (step === 2) router.push("/home");
   };
   const canNext = step === 0 ? !!country : step === 1 ? true : wallet.kind === "ready";
+  // While the wallet is being made with the choices already given, they cannot be changed (a change would not be stored)
+  const busy = wallet.kind === "working";
 
   return (
     <div className="wash flex min-h-dvh">
@@ -75,7 +78,7 @@ export function SetupFlow() {
         <Overview done={done} onStart={() => setStep(done.indexOf(false) === -1 ? 2 : done.indexOf(false))} />
       ) : (
         <div className="flex min-w-0 flex-1 flex-col lg:flex-row">
-          <StepHero step={step} done={done} onJump={(i) => i <= done.lastIndexOf(true) + 1 && setStep(i)} />
+          <StepHero step={step} done={done} onJump={(i) => !busy && i <= done.lastIndexOf(true) + 1 && setStep(i)} />
 
           <div className="flex min-w-0 flex-1 flex-col">
             <div key={step} className="mx-auto w-full max-w-[560px] flex-1 px-4 pb-32 pt-5 lg:px-10 lg:pt-14">
@@ -87,7 +90,7 @@ export function SetupFlow() {
             {/* just the buttons, floating at the bottom (no bar behind them): Back left, the step's action right */}
             <div className="pointer-events-none sticky bottom-0 z-10 mt-auto px-4 pb-4 pt-3 lg:px-10 lg:pb-6">
               <div className="mx-auto flex w-full max-w-[560px] items-center justify-between gap-3 [&>*]:pointer-events-auto">
-                <Button variant="tonal" icon={<ArrowLeft />} onClick={() => setStep(step - 1)} className="shadow-[var(--shadow-float)]">
+                <Button variant="tonal" icon={<ArrowLeft />} onClick={() => setStep(step - 1)} disabled={busy} className="shadow-[var(--shadow-float)]">
                   Back
                 </Button>
                 <Button onClick={next} disabled={!canNext} className="min-w-[132px] shadow-[var(--shadow-float)]">

@@ -75,6 +75,17 @@ export const createWallet = (): Promise<WalletResult> => run("create");
 /** Returning user: signs in with an existing passkey. Never creates a new one. */
 export const connectWallet = (): Promise<WalletResult> => run("connect");
 
+/** Forgets the wallet this browser keeps connected (LazorKit stores it across reloads), so the next person to set up
+ *  here is asked for a passkey instead of getting this one. The passkey and the wallet itself stay. Best effort. */
+export async function disconnectWallet(): Promise<void> {
+  try {
+    const ctx = await setup();
+    await ctx.client.disconnect();
+  } catch {
+    // nothing stored, or the SDK could not load: there is nothing to forget
+  }
+}
+
 /** What the passkey's signature over a message is, as the server checks it (LazorKit's signMessage). */
 export type Signed = { signature: string; clientDataJsonBase64: string; authenticatorDataBase64: string };
 

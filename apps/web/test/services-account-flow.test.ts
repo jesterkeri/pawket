@@ -23,6 +23,7 @@ const st = {
   /** what the passkey was asked to sign, and the bodies the link routes got */
   signed: [] as string[],
   signFails: false,
+  disconnects: 0,
   linkStarts: [] as unknown[],
   links: [] as Record<string, unknown>[],
   /** the link route's answer; null links the wallet */
@@ -73,6 +74,9 @@ vi.mock("../src/lib/wallet", () => {
   };
   return {
     createWallet: async () => (st.walletCreate === "ok" ? { ok: true, address: owner.publicKey.toBase58(), account: WALLET_ACCOUNT, credentialId: CREDENTIAL } : { ok: false, reason: "Passkey cancelled." }),
+    disconnectWallet: async () => {
+      st.disconnects++;
+    },
     signMessage: async (message: string) => {
       st.signed.push(message);
       return st.signFails ? { ok: false, reason: "Passkey cancelled." } : { ok: true, signed: SIGNED };
@@ -116,6 +120,7 @@ beforeEach(() => {
   st.dollarBodies = [];
   st.signed = [];
   st.signFails = false;
+  st.disconnects = 0;
   st.linkStarts = [];
   st.links = [];
   st.linkAnswer = null;
@@ -166,10 +171,13 @@ describe("createWallet (setup)", () => {
     expect(st.links).toHaveLength(1);
   });
 
-  it("a wallet linked to another account stops setup with the server's words, and no test dollars are asked for", async () => {
+  it("a wallet linked to another account stops setup with the server's words and how to make a separate one, forgets the wallet here, and asks for no test dollars", async () => {
     const taken = "This wallet is already linked to another Pawket account. Sign in to that account, or set up a separate wallet for this one.";
     st.linkAnswer = { status: 409, body: { ok: false, message: taken } };
-    expect(await createWallet({ ...profile, fundingOrder: [...profile.fundingOrder] })).toEqual({ ok: false, reason: taken });
+    const r = await createWallet({ ...profile, fundingOrder: [...profile.fundingOrder] });
+    expect(r.ok).toBe(false);
+    expect(!r.ok && r.reason).toMatch(new RegExp(`^${taken.replace(/[.]/g, "\\.")} To make a separate wallet, press Try again`));
+    expect(st.disconnects).toBe(1);
     expect(st.tables.wallets).toBeUndefined();
     expect(st.dollarCalls).toBe(0);
     expect(st.sends).toBe(0);
@@ -363,6 +371,8 @@ describe("saveCountry, signOut", () => {
   });
   it("signOut resolves, and throws the reason if even the local sign-out failed", async () => {
     await expect(signOut()).resolves.toBeUndefined();
+    // the wallet this browser keeps connected is forgotten, so the next account here is not handed it
+    expect(st.disconnects).toBe(1);
     st.signOut = { ok: false, reason: "We could not sign you out. Try again." };
     await expect(signOut()).rejects.toThrow("We could not sign you out");
   });

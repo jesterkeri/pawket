@@ -3,7 +3,7 @@
 // the server actions in ./actions. Devnet only.
 import { initProfile, setSplit } from "@pawket/pockets-client";
 import { PublicKey } from "@solana/web3.js";
-import { connectWallet, createWallet as createPasskeyWallet, signAndSend, signMessage } from "@/lib/wallet";
+import { connectWallet, createWallet as createPasskeyWallet, disconnectWallet, signAndSend, signMessage } from "@/lib/wallet";
 import { signOut as authSignOut } from "@/lib/auth/session";
 import { COUNTRIES, type CountryCode, type CountryOption, type FundedPocket, type PocketKind, type Profile, type WalletResult } from "@/lib/mock";
 import { loadAccount, readChainProfile, storeCountry, storeSetup, storeSplit } from "./actions";
@@ -32,8 +32,11 @@ export const FINAL_ANSWERS: readonly string[] = [
 ];
 const SIGNUP_CAP_PREFIX = "We've reached today's limit for new test dollar accounts.";
 
+/** How the link route starts its answer for a wallet linked to another account (src/lib/walletlink, server side). */
+const TAKEN = "This wallet is already linked to another Pawket account.";
+
 /** A route's JSON answer: `ok` and its fields, or the route's own words (or ours when it gave none). */
-async function post(path: string, body: unknown, unreachable: string): Promise<{ ok: true; data: Record<string, unknown> } | { ok: false; reason: string }> {
+async function post(path: string, body: unknown, unreachable: string): Promise<{ ok: true; data: Record<string, unknown> } | { ok: false; reason: string; status?: number }> {
   let res: Response;
   try {
     res = await fetch(path, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
@@ -45,7 +48,7 @@ async function post(path: string, body: unknown, unreachable: string): Promise<{
     data = (await res.json()) as Record<string, unknown>;
   } catch {}
   if (res.ok && data?.ok === true) return { ok: true, data };
-  return { ok: false, reason: typeof data?.message === "string" ? data.message : unreachable };
+  return { ok: false, reason: typeof data?.message === "string" ? data.message : unreachable, status: res.status };
 }
 
 /**
@@ -65,7 +68,13 @@ async function linkWallet(w: { address: string; account?: string; credentialId?:
   const signed = await signMessage(message);
   if (!signed.ok) return signed.reason;
   const done = await post("/api/wallet/link", { address: w.address, account: w.account, nonce, credentialId: w.credentialId, ...signed.signed }, NO_LINK);
-  return done.ok ? null : done.reason;
+  if (done.ok) return null;
+  if (done.status === 409 && done.reason.startsWith(TAKEN)) {
+    // another account's wallet: forget it here, so Try again asks for a passkey (another one, or a new wallet)
+    await disconnectWallet();
+    return `${done.reason} To make a separate wallet, press Try again and choose another passkey, or close the passkey list to make a new one.`;
+  }
+  return done.reason;
 }
 
 /** Asks for the sign-up test dollars (the server sends them only to the wallet linked to the account). Null when they
@@ -214,5 +223,7 @@ export async function saveCountry(code: CountryCode): Promise<{ ok: true; countr
 export async function signOut(): Promise<void> {
   const r = await authSignOut();
   if (!r.ok) throw new Error(r.reason);
+  // the next person to sign in on this browser must not be handed this account's wallet
+  await disconnectWallet();
 }
 
