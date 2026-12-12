@@ -36,17 +36,18 @@ begin
   return v_nonce;
 end $$;
 
--- Link `p_address` (with its wallet account) to the account, consuming the challenge. Called only after the signature
--- over the challenge was verified. outcome: ok | bad_challenge (not this account's, not this vault's, used, or older
--- than 5 minutes) | taken (the vault is another account's).
+-- Link `p_address` (with its wallet account) to the account. Called only after the signature over the challenge was
+-- verified. outcome: ok | bad_challenge (not this account's, not this vault's, used, or older than 5 minutes) | taken
+-- (the vault is another account's). The challenge is used only when the link is made: a refused link leaves it open.
 -- A link replaces the account's earlier one; the vault it leaves is free for whoever proves control of it.
 create function public.link_wallet(p_user_id uuid, p_address text, p_account text, p_nonce uuid) returns text
 language plpgsql volatile security definer set search_path = '' as $$
 begin
   perform pg_advisory_xact_lock(hashtext('wallet-link:' || p_user_id::text));
-  update public.wallet_link_challenges c set used = true
+  perform 1 from public.wallet_link_challenges c
    where c.nonce = p_nonce and c.user_id = p_user_id and c.address = p_address and not c.used
-     and c.created_at >= now() - interval '5 minutes';
+     and c.created_at >= now() - interval '5 minutes'
+   for update;
   if not found then return 'bad_challenge'; end if;
   if exists (select 1 from public.wallets w where w.address = p_address and w.user_id <> p_user_id) then return 'taken'; end if;
   begin
@@ -56,6 +57,7 @@ begin
     -- another account linked this vault at the same moment
     return 'taken';
   end;
+  update public.wallet_link_challenges c set used = true where c.nonce = p_nonce;
   return 'ok';
 end $$;
 
