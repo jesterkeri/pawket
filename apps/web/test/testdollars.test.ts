@@ -385,7 +385,8 @@ describe("the authority key", () => {
       if (!usesIt) continue;
       expect(/^\s*["']use client["']/m.test(text), f).toBe(false);
       expect(f.includes("/components/"), f).toBe(false);
-      expect(f.includes("/lib/testdollars/") || f.includes("/app/api/test-dollars/"), f).toBe(true);
+      // CHANGED (wallet link): the link is server code that names the sign-up grant's wallet, beside it
+      expect(f.includes("/lib/testdollars/") || f.includes("/app/api/test-dollars/") || f.includes("/lib/walletlink/") || f.includes("/app/api/wallet/"), f).toBe(true);
     }
     const env = readFileSync(join(__dirname, "../../../.env.example"), "utf8");
     expect(env).toMatch(/^TEST_DOLLAR_MINT_AUTHORITY_SECRET=$/m);

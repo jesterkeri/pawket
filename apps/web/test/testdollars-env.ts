@@ -57,8 +57,17 @@ export function pgRpc(db: PGlite, role = "service_role"): Rpc {
 
 export async function addUser(db: PGlite, wallet?: string, email: string | null = `${crypto.randomUUID()}@example.com`): Promise<string> {
   const { rows } = await db.query<{ id: string }>("insert into auth.users (email) values ($1) returning id", [email]);
-  if (wallet) await db.query("insert into public.wallets (user_id, address) values ($1, $2)", [rows[0].id, wallet]);
+  if (wallet) await linkWallet(db, rows[0].id, wallet);
   return rows[0].id;
+}
+
+/** The account's linked wallet, as the server's link writes it (walletlink): the vault, and its wallet account (any
+ *  other key for an address newWallet did not make). Replaces the account's earlier link. */
+export async function linkWallet(db: PGlite, userId: string, address: string, account = walletAccountOf(address) ?? Keypair.generate().publicKey.toBase58()): Promise<void> {
+  await db.query(
+    "insert into public.wallets (user_id, address, account) values ($1, $2, $3) on conflict (user_id) do update set address = excluded.address, account = excluded.account",
+    [userId, address, account],
+  );
 }
 
 export async function addInvoice(db: PGlite, o: { total?: string; currency?: string; status?: string } = {}): Promise<string> {
@@ -199,16 +208,8 @@ export function walletAccountRead(method: string, params: unknown[], slot = 1): 
   return { context: { slot }, value: { data: [data, "base64"], executable: false, lamports: 690880, owner: LAZORKIT_PROGRAM.toBase58(), rentEpoch: 0, space: 8 } };
 }
 
-/** A sign-up grant as the browser asks for it: with the wallet account behind the user's recorded wallet. */
-export async function grantSignupFor(deps: Deps, userId: string) {
-  let recorded: string | null = null;
-  try {
-    recorded = await deps.store.walletOf(userId);
-  } catch {
-    // the grant reads it again and answers for itself
-  }
-  return grantSignup(deps, userId, walletAccountOf(recorded) ?? undefined);
-}
+/** A sign-up grant as the browser asks for it (the wallet is the account's link, read by the grant itself). */
+export const grantSignupFor = (deps: Deps, userId: string) => grantSignup(deps, userId);
 
 export type NodeOptions = {
   /** finalized block height, or null when the node does not answer for it */

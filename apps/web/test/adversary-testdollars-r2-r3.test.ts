@@ -4,7 +4,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vites
 import { markerFor, type Chain } from "../src/lib/testdollars/chain";
 
 import { storeOver, type Rpc } from "../src/lib/testdollars/store";
-import { Rig, addUser, clearDb, freshDb, newWallet, pgRpc, grantSignupFor } from "./testdollars-env";
+import { Rig, addUser, clearDb, freshDb, newWallet, pgRpc, grantSignupFor, linkWallet } from "./testdollars-env";
 
 let db: PGlite;
 let rig: Rig;
@@ -63,8 +63,10 @@ describe("answers true for the person's real situation", () => {
     const c = await rig.deps().store.claimSignup(first, wallet, BigInt(50_000_000), sig(), marker.address.toBase58(), crypto.randomUUID(), 1_000_000);
     expect(c.outcome).toBe("ok");
     const second = await addUser(db);
-    // the second account records the very same wallet (the wallets table only has a primary key on the account)
-    await db.query("insert into public.wallets (user_id, address) values ($1, $2)", [second, wallet]);
+    // CHANGED (wallet link): one vault belongs to one account, so the second account links it only after the first
+    // moved to another wallet while its grant to this one is still unconfirmed
+    await linkWallet(db, first, newWallet());
+    await linkWallet(db, second, wallet);
     const r = await grantSignupFor(rig.deps(), second);
     expect(r.ok).toBe(false);
     if (r.ok) return;

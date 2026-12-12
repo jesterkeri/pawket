@@ -27,6 +27,7 @@ describe("the sign-up route's body read is bounded like its other waits", () => 
     const req = new Request("http://x/api/test-dollars/signup", { method: "POST", body, duplex: "half" } as RequestInit);
     const outcome = await Promise.race([POST(req).then((r) => `answered ${r.status}`), new Promise<string>((r) => setTimeout(() => r("still open after 15 s"), 15_000))]);
     expect(outcome).toMatch(/^answered/);
-    expect(rig.supply()).toBe(BigInt(0));
+    // CHANGED (wallet link): the route reads no body (the wallet is the account's link), so the grant goes ahead
+    expect(rig.supply()).toBe(BigInt(50_000_000));
   }, 30_000);
 });

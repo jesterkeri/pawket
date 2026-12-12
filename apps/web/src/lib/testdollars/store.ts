@@ -1,6 +1,6 @@
 // The grants table, reached through the database functions in
 // supabase/migrations/20261207110000_test_dollar_grants.sql, 20261208120000_test_dollars_r2.sql and
-// 20261209100000_test_dollars_r3.sql. Server only: the
+// 20261209100000_test_dollars_r3.sql (and the wallet link in 20261212130000_wallet_links.sql). Server only: the
 // functions are granted to the service role, which is the only caller.
 import { createClient } from "@supabase/supabase-js";
 import { SUPABASE_REQUEST_TIMEOUT_MS, fetchWithin } from "@/lib/supabase/deadline";
@@ -10,7 +10,8 @@ import { supabaseEnvOrNull } from "@/lib/supabase/env";
 export type Claim = { outcome: string; grantId: string | null; retrySeconds: number | null };
 
 export type Store = {
-  walletOf(userId: string): Promise<string | null>;
+  /** The account's linked wallet: its vault (`address`) and LazorKit wallet account, linked only on proof (walletlink). */
+  linkOf(userId: string): Promise<{ address: string; account: string } | null>;
   /** `request` is this request's own random id; only it can release the reservation later. `lastValid` is the last block
    *  height the signed blockhash is valid at; left out, the sweep never gives it back. */
   claimSignup(userId: string, wallet: string, amount: bigint, signature: string, marker: string, request?: string, lastValid?: number): Promise<Claim>;
@@ -40,9 +41,9 @@ export function storeOver(rpc: Rpc): Store {
     return { outcome: r.outcome as string, grantId: (r.grant_id as string | null) ?? null, retrySeconds: r.retry_seconds == null ? null : Number(r.retry_seconds) };
   };
   return {
-    async walletOf(userId) {
-      const v = await rpc("test_dollar_wallet", { p_user_id: userId });
-      return typeof v === "string" ? v : null;
+    async linkOf(userId) {
+      const r = rows(await rpc("test_dollar_link", { p_user_id: userId }))[0];
+      return r && typeof r.address === "string" && typeof r.account === "string" ? { address: r.address, account: r.account } : null;
     },
     claimSignup: (userId, wallet, amount, signature, marker, request = crypto.randomUUID(), lastValid = Number.MAX_SAFE_INTEGER) =>
       claim("claim_signup_grant", {
@@ -74,14 +75,20 @@ export const STORE_BUDGET_MS = 50_000;
 /** The server's own database client. Needs SUPABASE_SERVICE_ROLE_KEY (server only, never NEXT_PUBLIC_). Null when not set.
  *  `end` (a performance.now() time) bounds all of one request's database calls together. */
 export function serviceStore(end = performance.now() + STORE_BUDGET_MS): Store | null {
+  const rpc = serviceRpc(end);
+  return rpc && storeOver(rpc);
+}
+
+/** Database function calls as the service role, all ending by `end`. Null when the settings are missing. */
+export function serviceRpc(end = performance.now() + STORE_BUDGET_MS): Rpc | null {
   const env = supabaseEnvOrNull();
   const key = process.env.SUPABASE_SERVICE_ROLE_KEY?.trim();
   if (!env || !key) return null;
   // The same deadline as every other Supabase call, so a database that never answers cannot hang a route.
   const db = createClient(env.url, key, { auth: { persistSession: false, autoRefreshToken: false }, global: { fetch: fetchWithin(end, SUPABASE_REQUEST_TIMEOUT_MS) } });
-  return storeOver(async (fn, args) => {
+  return async (fn, args) => {
     const { data, error } = await db.rpc(fn, args);
     if (error) throw new Error(`database call ${fn} failed: ${error.code ?? "error"}`);
     return data;
-  });
+  };
 }
