@@ -3,9 +3,9 @@
 -- two inboxes, shared one key and the second person was refused as "already sent". Now:
 -- - the providers folded below (Gmail, iCloud, Proton, Yandex) keep that strict reading, since their addresses use
 --   only those characters and they deliver several written forms to one inbox;
--- - any other domain keeps every character of the address except whitespace, control and invisible characters and
---   quotes (a quoted name is the same mailbox), so one inbox still cannot be made to look like two, and a name in
---   another script is kept rather than emptied.
+-- - any other domain reads a +tag as the same inbox (most providers deliver it there) and otherwise keeps every
+--   character of the address except whitespace, control and invisible characters and quotes (a quoted name is the
+--   same mailbox), so one inbox still cannot be made to look like two, and a name in another script is kept.
 -- A key already stored under the old reading stays as it is: an address that had characters dropped may get a key
 -- that differs from its old one, a bounded residual for devnet test dollars (its account and wallet still hold).
 create or replace function public.test_dollar_inbox(p_email text) returns text
