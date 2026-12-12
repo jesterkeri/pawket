@@ -23,7 +23,9 @@ applies to the wallet routes.
   does not have open is refused before the chain is read.
 - The signed words are `linkMessage(vault, challenge)`, built by the server from what it issued. A challenge belongs
   to one account and one vault, is used once (only when the link is made), and lasts 5 minutes by the wall clock at
-  issue and at the link decision, waits for locks included. An account has at most 5 open challenges.
+  issue and at the link decision, waits for locks included. An account has at most 5 open challenges. A request that
+  names the account it was made for (setup does) is refused, with nothing issued or linked, when another account is
+  signed in now.
 - The vault must be the vault of the named wallet account (["lk2:vault", account] under LazorKit's devnet v2
   program), both in Solana's canonical text, checked before a challenge is issued and again before the chain is read.
 - One vault belongs to one account. A vault linked to another account is refused, and that account's link, its

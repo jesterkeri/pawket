@@ -36,6 +36,8 @@ export class NotDevnetError extends Error {
 
 export const LINK_MESSAGES = {
   unavailable: "Linking a wallet isn't set up on this server yet.",
+  // the request names the account it was made for, and another one is signed in now (another tab signed in)
+  otherAccount: "You're now signed in to a different account, so nothing was linked. Reload the page to continue.",
   signedOut: "You're signed out. Sign in again to link your wallet.",
   unreachable: "We can't check your sign-in right now. Try again in a moment.",
   badRequest: "That request didn't look right. Reload the page and try again.",
@@ -88,7 +90,11 @@ function logFailure(what: string, e: unknown) {
 }
 
 /** Step 1: a challenge for this account to link this vault. */
+/** A request that names the account it was made for (body.user) is refused when another account is signed in now. */
+const otherAccount = (userId: string, body: Record<string, unknown>) => body.user !== undefined && body.user !== userId;
+
 export async function startLink(store: LinkStore, userId: string, body: Record<string, unknown>): Promise<LinkResult> {
+  if (otherAccount(userId, body)) return refuse(409, LINK_MESSAGES.otherAccount);
   const w = wallet(body);
   if (!w) return refuse(400, LINK_MESSAGES.notPasskeyWallet);
   let nonce: string | null;
@@ -105,6 +111,7 @@ export async function startLink(store: LinkStore, userId: string, body: Record<s
 /** Step 3: link the vault, if this account's passkey signed this account's challenge for it. */
 /** settle: settles old test-dollar reservations from the chain (testdollars/grant.ts settleStale), never throws. */
 export async function finishLink(deps: { store: LinkStore; verify: Verify; settle?: () => Promise<void> }, userId: string, body: Record<string, unknown>): Promise<LinkResult> {
+  if (otherAccount(userId, body)) return refuse(409, LINK_MESSAGES.otherAccount);
   const w = wallet(body);
   if (!w) return refuse(400, LINK_MESSAGES.notPasskeyWallet);
   const { nonce, credentialId, signature, clientDataJsonBase64, authenticatorDataBase64 } = body;
