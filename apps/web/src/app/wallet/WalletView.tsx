@@ -15,7 +15,7 @@ import { Alert, Check, Shield } from "@/components/ui/icons";
 import { MoneyProvider, useMoney } from "@/components/ui/money";
 import { billDate, clock } from "@/lib/format";
 import { getWallet as getSampleWallet, mockHideToken, type HomeState, type TokenStatus, type WalletPage, type WalletToken } from "@/lib/mock";
-import { getWallet, hideToken } from "@/lib/services/wallet";
+import { getWallet, hideToken, unhideTokens } from "@/lib/services/wallet";
 
 /* Your wallet (FRONTEND_SCOPE "Token safety + scam-token flag": the wallet notice). Anyone can send a
    token to any wallet, and fake tokens are how drainers find people: a fake USDC, or a token whose name
@@ -166,6 +166,19 @@ export function WalletPanel() {
     }
   };
 
+  // shown again for good, not only on this screen
+  const showAgain = async () => {
+    setBusy(true);
+    try {
+      if (!demo) await unhideTokens(hidden);
+      setHidden([]);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Pawket couldn’t show those tokens again. Try again.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
   return (
     <MoneyProvider {...money}>
       <div className="mt-2">
@@ -248,7 +261,7 @@ export function WalletPanel() {
               {hidden.length > 0 && (
                 <p className="flex items-center gap-2 px-1 text-[13px] text-muted" role="status">
                   <Check size={15} /> {hidden.length} hidden. Nothing was signed or sent.{" "}
-                  <button type="button" onClick={() => setHidden([])} className="font-medium text-text underline underline-offset-2">
+                  <button type="button" onClick={showAgain} disabled={busy} className="font-medium text-text underline underline-offset-2">
                     Show them again
                   </button>
                 </p>

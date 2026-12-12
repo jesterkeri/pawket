@@ -20,9 +20,11 @@ vi.mock("react", async (orig) => {
 const q = vi.hoisted(() => ({ search: "" }));
 vi.mock("next/navigation", () => ({ useSearchParams: () => new URLSearchParams(q.search), useRouter: () => ({ push: () => {} }) }));
 const calls = vi.hoisted(() => ({ real: 0, sample: 0 }));
+const unhidden = vi.hoisted(() => [] as string[][]);
 vi.mock("@/lib/services/wallet", () => ({
   getWallet: async () => (calls.real++, { address: "A", currency: "NGN", rate: 1, checkedAt: "", tokens: [] }),
   hideToken: async (id: string) => ({ ok: true, id }),
+  unhideTokens: async (ids: string[]) => (unhidden.push(ids), { ok: true, ids }),
 }));
 vi.mock("@/lib/mock", async (orig) => {
   const real = await orig<typeof import("../src/lib/mock")>();
@@ -52,5 +54,28 @@ describe("The normal wallet route shows only the active wallet's holdings, statu
     q.search = "state=ready";
     load();
     expect(calls).toEqual({ real: 0, sample: 1 });
+  });
+});
+
+describe("Show them again un-hides for good", () => {
+  it("the tokens hidden on the page are un-hidden in the account, not only on screen", async () => {
+    q.search = "";
+    hooks.at = 0;
+    hooks.slots[1] = { address: "A", currency: "NGN", rate: 1, checkedAt: "", tokens: [] }; // data
+    hooks.slots[3] = ["m1", "m2"]; // hidden on this page
+    const tree = WalletPanel();
+    const find = (n: unknown): { onClick: () => Promise<void> } | null => {
+      if (!n || typeof n !== "object") return null;
+      if (Array.isArray(n)) return n.map(find).find(Boolean) ?? null;
+      const props = (n as { props?: Record<string, unknown> }).props;
+      if (!props) return null;
+      const text = JSON.stringify(props.children ?? "");
+      if ((n as { type?: unknown }).type === "button" && text.includes("Show them again")) return props as never;
+      return Object.values(props).map(find).find(Boolean) ?? null;
+    };
+    const button = find(tree);
+    expect(button, "the Show them again button").not.toBeNull();
+    await button!.onClick();
+    expect(unhidden).toEqual([["m1", "m2"]]);
   });
 });
