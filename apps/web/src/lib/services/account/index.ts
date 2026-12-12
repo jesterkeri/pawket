@@ -17,7 +17,9 @@ const NOT_MADE = "We couldn’t change your split. Your old split still applies.
 const sameShares = (a: Shares, b: Shares) => (["bills", "tax", "goals", "buffer"] as const).every((k) => a[k] === b[k]);
 
 /**
- * Answers of the sign-up route that asking again cannot change: setup carries on without them. The wording is the
+ * Answers of the sign-up route on which setup carries on instead of stopping (asking again right away would not
+ * change them, and the wallet may already hold what the next step needs); if the profile send then fails, setup names
+ * the answer. The wording is the
  * route's own (the tests check it against the route's messages); this browser file may not import the server-only
  * test dollar code.
  */
@@ -82,23 +84,24 @@ async function linkWallet(w: { address: string; account?: string; credentialId?:
   return done.reason;
 }
 
-/** Asks for the sign-up test dollars (the server sends them only to the wallet linked to the account). Null when they
- *  are sent, already sent, or not on offer; a reason when trying again could help. */
-async function requestTestDollars(): Promise<string | null> {
+/** Asks for the sign-up test dollars (the server sends them only to the wallet linked to the account). `stop`: a reason
+ *  when trying again now could help. `refused`: the route's answer when they were not sent now and setup carries on
+ *  (the wallet may already hold what the next step needs); setup names it if that step then fails. */
+async function requestTestDollars(): Promise<{ stop: string | null; refused: string | null }> {
   let res: Response;
   try {
     res = await fetch("/api/test-dollars/signup", { method: "POST" });
   } catch {
-    return "Your wallet is ready, but we couldn't reach the service that sends test dollars. Try again.";
+    return { stop: "Your wallet is ready, but we couldn't reach the service that sends test dollars. Try again.", refused: null };
   }
   let body: { ok?: boolean; message?: string } | null = null;
   try {
     body = (await res.json()) as { ok?: boolean; message?: string };
   } catch {}
-  if (res.ok && body?.ok) return null;
+  if (res.ok && body?.ok) return { stop: null, refused: null };
   const message = typeof body?.message === "string" ? body.message : null;
-  if (message && (FINAL_ANSWERS.includes(message) || message.startsWith(SIGNUP_CAP_PREFIX))) return null;
-  return message ?? "Your wallet is ready, but we couldn't send your test dollars. Try again.";
+  if (message && (FINAL_ANSWERS.includes(message) || message.startsWith(SIGNUP_CAP_PREFIX))) return { stop: null, refused: message };
+  return { stop: message ?? "Your wallet is ready, but we couldn't send your test dollars. Try again.", refused: null };
 }
 
 /**
@@ -133,7 +136,10 @@ async function setUp(profile: Profile): Promise<WalletResult> {
   // Before the profile: the sign-up grant brings the devnet SOL the wallet pays the profile's account deposit with
   // (the wallet's relayer pays only the fee). It needs the linked wallet, and is sent once whatever the retries.
   const dollars = await requestTestDollars();
-  if (dollars) return { ok: false, reason: dollars };
+  if (dollars.stop) return { ok: false, reason: dollars.stop };
+  // the profile's deposit is paid with what the sign-up test dollars bring: when they were not sent now, a failed
+  // profile send says so, in the route's words
+  const withGrant = (reason: string) => (dollars.refused ? `${reason} Your sign-up test dollars, which pay for this step, weren’t sent this time: ${dollars.refused}` : reason);
 
   let key: PublicKey;
   try {
@@ -163,7 +169,7 @@ async function setUp(profile: Profile): Promise<WalletResult> {
     if (!sent.ok) {
       // the send may have landed even though we were told it failed: look before reporting
       const again = await readChainProfile(owner);
-      if (!(again.ok && again.data)) return { ok: false, reason: sent.reason };
+      if (!(again.ok && again.data)) return { ok: false, reason: withGrant(sent.reason) };
       shares = again.data.shares;
       order = again.data.order;
     }

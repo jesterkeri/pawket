@@ -18,7 +18,7 @@ import {
   type FundedPocket,
   type SessionUser,
 } from "@/lib/mock";
-import { createWallet as createAccountWallet, useSessionUser } from "@/lib/services/account";
+import { createWallet as createAccountWallet, signOut as endSession, useSessionUser } from "@/lib/services/account";
 
 const STEPS = [
   { title: "Where do you live?", short: "Where you live", line: "We show your money in your own currency.", Icon: Globe },
@@ -75,7 +75,7 @@ export function SetupFlow() {
       <Sidebar locked user={user ?? undefined} />
 
       {step < 0 ? (
-        <Overview done={done} onStart={() => setStep(done.indexOf(false) === -1 ? 2 : done.indexOf(false))} />
+        <Overview done={done} email={user?.email ?? null} onStart={() => setStep(done.indexOf(false) === -1 ? 2 : done.indexOf(false))} />
       ) : (
         <div className="flex min-w-0 flex-1 flex-col lg:flex-row">
           <StepHero step={step} done={done} onJump={(i) => !busy && i <= done.lastIndexOf(true) + 1 && setStep(i)} />
@@ -107,7 +107,23 @@ export function SetupFlow() {
 
 /* ---------------------------------------------------------------- overview */
 
-function Overview({ done, onStart }: { done: boolean[]; onStart: () => void }) {
+function Overview({ done, email, onStart }: { done: boolean[]; email: string | null; onStart: () => void }) {
+  const [leaving, setLeaving] = useState(false);
+  const [leaveError, setLeaveError] = useState<string | null>(null);
+  // Me (where Sign out lives) opens only after setup, so a person sent here by someone else's unfinished account can
+  // leave from here
+  const signOut = async () => {
+    setLeaving(true);
+    setLeaveError(null);
+    try {
+      await endSession();
+    } catch (e) {
+      setLeaving(false);
+      setLeaveError(e instanceof Error ? e.message : "We could not sign you out. Try again.");
+      return;
+    }
+    window.location.replace("/signin");
+  };
   return (
     <main className="flex-1 px-4 pb-10 pt-10 lg:px-16 lg:pt-20">
       <div className="mx-auto max-w-[520px] lg:mx-0">
@@ -132,6 +148,13 @@ function Overview({ done, onStart }: { done: boolean[]; onStart: () => void }) {
         <Button onClick={onStart} className="enter mt-6 min-w-[132px]" style={{ "--i": 4 } as React.CSSProperties}>
           Start
         </Button>
+        <p className="enter mt-6 text-[13px] text-muted" style={{ "--i": 5 } as React.CSSProperties}>
+          {email ? <>Signed in as {email}. </> : null}Not you?{" "}
+          <button type="button" onClick={signOut} disabled={leaving} className="font-medium text-ink underline underline-offset-2 disabled:opacity-60">
+            {leaving ? "Signing out" : "Sign out"}
+          </button>
+        </p>
+        {leaveError ? <div className="mt-3"><ErrorNote>{leaveError}</ErrorNote></div> : null}
       </div>
     </main>
   );
