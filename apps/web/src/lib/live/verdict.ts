@@ -199,9 +199,11 @@ const foldMixed = (s: string) =>
 /** Each word as its Latin capitals, look-alikes read as the letters they imitate, and a sign left between letters a
  *  word break: claimsIn joins split words back exactly ("U-S-D-C", "US.DC", "USD-C"), but "USD-Treasury" is two words,
  *  as "USD Treasury" is. I and L are one letter here ("CIaim", "Alrdrop"); no brand or bait word needs them apart. */
-/** A bracketed word glued to another ("USD(Old)", "USD[v2]") is a word of its own, as it is with a space: its brackets
- *  are not the C an open bracket can draw. One letter between brackets is left alone ("(V)" can be a drawn M). */
-const unbracket = (w: string) => w.replace(/[(\[{<]([^()[\]{}<>\s]{2,})[)\]}>]/g, " $1 ");
+/** A bracketed word is a word of its own: standing alone ("USD (2)", "USD ($)", "USD (1:1)"), or glued to another
+ *  ("USD(Old)", "USD[v2]"); its brackets are not the C an open bracket can draw. One letter between brackets glued to
+ *  another word is left alone ("CLAI(V)": "(V)" can be a drawn M). */
+const unbracket = (w: string) =>
+  w.replace(/(^|\s)[(\[{<]([^()[\]{}<>\s]+)[)\]}>](?=\s|$)/g, "$1 $2 ").replace(/[(\[{<]([^()[\]{}<>\s]{2,})[)\]}>]/g, " $1 ");
 /** A lone letter hyphened to a word is that word's first letter ("T-Bill", "C-Note"), not a letter on its own to glue to
  *  the word before ("USD T-Bill" is not USDT). A lone letter at the end stays one ("USD-C"). */
 const unhyphen = (w: string) => w.replace(/(?<![\p{L}\p{N}])(\p{L})-(?=\p{L}{2})/gu, "$1");
@@ -235,7 +237,8 @@ const trimWords = perVerdict((s: string) =>
   unhyphen(unbracket(plain(s.replace(RTL_BESIDE, "$1$2 "))))
     .split(/\s+/)
     // a sign left between letters is a word break, as in words()
-    .flatMap((w) => fold(w.replace(/[!?.,;:]+$/, "").replace(/^[^\p{L}]+(?=\p{L})/u, "")).toUpperCase().split(/[^A-Z]+/))
+    // a mark or bar ending a word is punctuation ("C!", "C|"); the other readings still read it as a letter
+    .flatMap((w) => fold(w.replace(/[!?.,;:|¦]+$/, "").replace(/^[^\p{L}]+(?=\p{L})/u, "")).toUpperCase().split(/[^A-Z]+/))
     .map((w) => w.replace(/L/g, "I"))
     .filter(Boolean));
 /** The word lists every claim and bait check reads. The letter and sign readings read a right-to-left letter apart from
@@ -248,17 +251,18 @@ const wordLists = perVerdict((text: string) => {
   const lists = [words(t), letterWords(apart), signWords(apart), trimWords(t)];
   const c = composed(t); // once: a long name grows under NFKC, and every reading below starts from it
   const shapes = c.replace(DIGRAPH, (d) => DIGRAPH_LETTER[d]!);
-  if (shapes !== c) lists.push(words(shapes));
+  // each sign reading is also read with trailing marks trimmed, as the plain text is ("U S |) C!")
+  if (shapes !== c) lists.push(words(shapes), trimWords(shapes));
   const alt = c.replace(DIGRAPH, (d) => DIGRAPH_ALT[d] ?? DIGRAPH_LETTER[d]!);
-  if (alt !== shapes) lists.push(words(alt));
+  if (alt !== shapes) lists.push(words(alt), trimWords(alt));
   // The bars and exclamation marks are the separators also drawn like a letter (I): a reading without them, with every
   // other sign as the letter it imitates, so one sign as a letter and another as a separator cannot hide a claim
   // ("U$D|C", "Air|dr0p", "Cl|@im").
   const thin = c.replace(/[|!¦]/g, "");
-  if (thin !== c) lists.push(words(thin));
+  if (thin !== c) lists.push(words(thin), trimWords(thin));
   for (const [re, l] of PAIR_LETTER) {
     const one = c.replace(re, l);
-    if (one !== c) lists.push(words(one));
+    if (one !== c) lists.push(words(one), trimWords(one));
   }
   return lists;
 });
@@ -477,7 +481,9 @@ const SIGN = String.raw`[!-\/:-@\[-\`{-~]`;
 const GLYPH_RUNS = [new RegExp(String.raw`(?:[IlVv1]*${SIGN})+[IlVv1]*`, "g"), new RegExp(String.raw`${SIGN}(?:[IlVv1]*${SIGN})*`, "g"), /[|!]+[oO0]/g];
 /** Stands for a glyph: no table knows it, so skeletonOf reads it as an unknown letter. */
 const GLYPH = "\u{F0000}";
-const glyphReadings = perVerdict((t: string) => {
+const glyphReadings = perVerdict((text: string) => {
+  // a bracketed word of its own is a word, not a drawing ("USD ($)", "USD (1:1)")
+  const t = unbracket(text);
   if (!/[!-/:-@[-`{-~]/.test(t)) return [];
   const out: string[] = [];
   for (const re of GLYPH_RUNS) {
@@ -499,8 +505,9 @@ const gluedClaim = (text: string) =>
     for (const m of w.matchAll(/C[LI]AIM/g)) if (m.index! > 0 && !HONEST_CLAIM_PREFIX.test(w.slice(0, m.index))) return true;
     return false;
   });
-/** Words ending in AIR that a person reads as themselves before DROP ("Chair Drop", "Hairdrop"), not as an airdrop. */
-const HONEST_AIR = new Set(["HAIR", "CHAIR", "PAIR", "STAIR", "LAIR"]);
+/** Words ending in AIR that a person reads as themselves before DROP ("Chair Drop", "Hairdrop", "Lair Drop"), not as an
+ *  airdrop. As the word lists spell them: L reads as I there, so LAIR is IAIR. */
+const HONEST_AIR = new Set(["HAIR", "CHAIR", "PAIR", "STAIR", "IAIR"]);
 const baitIn = (text: string) =>
   wordLists(text).some((w) =>
     // An airdrop anywhere inside one word ("FreeAirdrop") or ending one ("freeair drop"); a claim only at a word's start
