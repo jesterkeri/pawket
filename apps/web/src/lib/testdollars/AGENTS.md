@@ -60,7 +60,9 @@ and the proxy's matcher in `apps/web/src/proxy.ts` as it applies to the test-dol
 - No secret (mint authority key, service role key, RPC key) reaches a response, a log or an error.
 - Every request ends within 60 seconds (Vercel's limit) and never throws. The session proxy does not run before the
   test-dollar routes, so their budget starts with the request; the sign-up route checks (and refreshes) the session
-  itself, inside that budget, and reads no body.
+  itself, inside that budget, and reads no body. A sign-up request that names the account it was made for (the
+  x-pawket-account header, as setup sends) is refused, with nothing reserved or sent, when another account is signed
+  in now.
 - A reservation never blocks a person forever when nothing was minted, once the network answers about it: the sweep
   rotates through stale reservations, oldest checked first, and one bad or slow row never blocks the others.
 - Every grant has a marker. A row without one (reserved before round 2) is never released or re-dated by a guess: the
