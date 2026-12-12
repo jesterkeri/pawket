@@ -3,7 +3,7 @@ import { createCoinGecko } from "@pawket/coingecko";
 import { listActivityTags } from "@/lib/data/activity-tags";
 import { listInvoices } from "@/lib/data/invoices";
 import { getProfile } from "@/lib/data/profile";
-import { SIGNED_OUT, fail, ok } from "@/lib/data/shared";
+import { SIGNED_OUT, authUnreachable, fail, ok } from "@/lib/data/shared";
 import { getWalletAddress } from "@/lib/data/wallet";
 import { getRates } from "@/lib/live/rates";
 import { supabaseServer } from "@/lib/supabase/server";
@@ -26,7 +26,7 @@ export function realDeps(): Deps {
     user: async () => {
       try {
         const { data, error } = await (await supabaseServer()).auth.getUser();
-        if (error || !data.user) return fail(error && (!error.status || error.status >= 500) ? UNREACHABLE : SIGNED_OUT);
+        if (error || !data.user) return fail(error && authUnreachable(error) ? UNREACHABLE : SIGNED_OUT);
         const m = data.user.user_metadata as Record<string, unknown> | null;
         const name = ["full_name", "name"].map((k) => m?.[k]).find((v): v is string => typeof v === "string" && v.trim() !== "");
         return ok({ name: name?.trim() ?? null, email: data.user.email ?? "", createdAt: data.user.created_at ?? null });

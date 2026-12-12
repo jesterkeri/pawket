@@ -9,13 +9,16 @@ export const fail = (reason: string): Result<never> => ({ ok: false, reason });
 
 type Db = Awaited<ReturnType<typeof supabaseServer>>;
 
+/** An auth service that could not be reached, timed out or is rate-limiting (408, 429): not a signed-out user. */
+export const authUnreachable = (error: { name?: string; status?: number }) =>
+  error.name === "AuthRetryableFetchError" || !error.status || error.status === 408 || error.status === 429 || error.status >= 500;
+
 /** The signed-in user's id and a client, or the reason there is none. */
 export async function session(): Promise<Result<{ db: Db; userId: string }>> {
   try {
     const db = await supabaseServer();
     const { data, error } = await db.auth.getUser();
-    // An auth service that could not be reached, timed out or is rate-limiting (408, 429) is not a signed-out user.
-    if (error && (error.name === "AuthRetryableFetchError" || !error.status || error.status === 408 || error.status === 429 || error.status >= 500)) return fail(UNREACHABLE);
+    if (error && authUnreachable(error)) return fail(UNREACHABLE);
     if (error || !data.user) return fail(SIGNED_OUT);
     return ok({ db, userId: data.user.id });
   } catch {

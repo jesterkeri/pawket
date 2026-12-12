@@ -158,9 +158,11 @@ describe("createWallet (setup)", () => {
   // names nothing (the server sends them to the linked wallet).
   it("links the wallet with the passkey's signature over the server's own words, then asks for the test dollars with no body", async () => {
     expect(await createWallet({ ...profile, fundingOrder: [...profile.fundingOrder] })).toMatchObject({ ok: true });
-    expect(st.linkStarts).toEqual([{ address: ADDR, account: WALLET_ACCOUNT }]);
+    // CHANGED (adversary sign-in r20): both link requests name the account setup is for, so the server links nothing
+    // for another account signed in meanwhile
+    expect(st.linkStarts).toEqual([{ user: "u1", address: ADDR, account: WALLET_ACCOUNT }]);
     expect(st.signed).toEqual([WORDS]);
-    expect(st.links).toEqual([{ address: ADDR, account: WALLET_ACCOUNT, nonce: NONCE, credentialId: CREDENTIAL, ...SIGNED }]);
+    expect(st.links).toEqual([{ user: "u1", address: ADDR, account: WALLET_ACCOUNT, nonce: NONCE, credentialId: CREDENTIAL, ...SIGNED }]);
     expect(st.dollarBodies).toEqual([null]);
   });
 

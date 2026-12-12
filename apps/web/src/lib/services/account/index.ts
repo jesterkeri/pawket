@@ -58,13 +58,17 @@ async function post(path: string, body: unknown, unreachable: string): Promise<{
  * Links the passkey wallet to the signed-in account: the server issues words naming the wallet and a one-time code, the
  * passkey signs them (one prompt), and the server checks the signature against the key stored on chain before it links
  * (src/lib/walletlink on the server). A wallet already linked to this account is not asked again. Null when linked.
+ * Both requests name the account setup is for (`me`), so the server links nothing for an account signed in meanwhile;
+ * `changed` is checked once more just before asking, so that case is told early.
  */
-async function linkWallet(w: { address: string; account?: string; credentialId?: string }): Promise<string | null> {
+async function linkWallet(w: { address: string; account?: string; credentialId?: string }, me: string, changed: () => Promise<string | null>): Promise<string | null> {
   const current = await loadAccount();
+  const moved = await changed();
+  if (moved) return moved;
   if (current.ok && current.data.address === w.address) return null;
   if (!w.account || !w.credentialId) return "Your wallet was made, but its details could not be read. Try again.";
   const NO_LINK = "Your wallet is ready, but we couldn't link it to your account. Check your connection and try again.";
-  const start = await post("/api/wallet/link/start", { address: w.address, account: w.account }, NO_LINK);
+  const start = await post("/api/wallet/link/start", { user: me, address: w.address, account: w.account }, NO_LINK);
   if (!start.ok) return start.reason;
   const { nonce, message } = start.data;
   if (typeof nonce !== "string" || typeof message !== "string") return NO_LINK;
@@ -75,7 +79,7 @@ async function linkWallet(w: { address: string; account?: string; credentialId?:
     await disconnectWallet();
     return signed.reason;
   }
-  const done = await post("/api/wallet/link", { address: w.address, account: w.account, nonce, credentialId: w.credentialId, ...signed.signed }, NO_LINK);
+  const done = await post("/api/wallet/link", { user: me, address: w.address, account: w.account, nonce, credentialId: w.credentialId, ...signed.signed }, NO_LINK);
   if (done.ok) return null;
   if (done.status === 409 && done.reason.startsWith(TAKEN)) {
     // another account's wallet: forget it here, so Try again asks for a passkey (another one, or a new wallet)
@@ -141,9 +145,7 @@ async function setUp(profile: Profile): Promise<WalletResult> {
   if (!wallet.ok) return wallet;
   const owner = wallet.address;
 
-  const before = await changed();
-  if (before) return { ok: false, reason: before };
-  const linked = await linkWallet(wallet);
+  const linked = await linkWallet(wallet, me, changed);
   if (linked) return { ok: false, reason: linked };
   const after = await changed();
   if (after) return { ok: false, reason: after };
