@@ -16,7 +16,9 @@ reasons; `checkWallet` in `wallet.ts` reads the chain and CoinGecko and calls it
   the holder to claim something or announces an airdrop, whatever the listing says. Claim and airdrop bait is read in
   English only (the words "claim" and "airdrop", however disguised): the same bait in another language is a known limit
   (Joshua, 12 Dec), so such a token is not flagged by its name, and every other check still applies to it. A disguise that keeps such a
-  token from being a scam is P0. A name or symbol too long for the checks to read whole (over 256 characters; real token names are far shorter, and the standard metadata caps a name at 32) is a
+  token from being a scam is P0. Look-alike letters Unicode's confusables table does not list are read as the brand's
+  when they are letters of an alphabet drawn like Latin's (Latin, Greek, Cyrillic and the like) and are at most half
+  its letters; any other unknown character at most a quarter, so names in other writing systems are not read as claims. A name or symbol too long for the checks to read whole (over 256 characters; real token names are far shorter, and the standard metadata caps a name at 32) is a
   scam too, since its unread middle could hide a claim.
 - Ordinary real Solana token names, in any language, are not flagged as scams.
 - A name shaped like a web address (a real top-level domain, a scheme, www, t.me, a path) gets exactly one neutral
@@ -28,7 +30,8 @@ reasons; `checkWallet` in `wallet.ts` reads the chain and CoinGecko and calls it
 - `tokenVerdict` and `checkWallet` never throw on hostile data, and a warm verdict takes under 100 ms per token, whatever
   its name and symbol hold (each is read whole up to 256 characters, and only at its ends beyond that).
 - Every source of a name and symbol is read: Token-2022's own metadata, the account its metadata pointer names (only
-  when that account describes this mint; otherwise the token is unchecked, never known), Metaplex and CoinGecko. Each
+  when that account describes this mint; otherwise the token is unchecked, never known; its entry is looked for in
+  the account's first 4 KB and read whole from where it starts), Metaplex and CoinGecko. Each
   source is judged on its own, so no two can make a claim, or a too-long name, together; the token takes the worst.
 - The node must be on the network the verdicts are for (its genesis hash), or no verdicts are given. A missing price
   only leaves values out: every holding and its verdict still show.
