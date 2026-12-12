@@ -246,6 +246,8 @@ describe("the session proxy does not run before the wallet routes", () => {
     expect(runs("/api/wallet/link/")).toBe(false);
     expect(runs("/api/wallet")).toBe(true);
     expect(runs("/wallet")).toBe(true);
-    expect(runs("/api/demo-account")).toBe(true);
+    // CHANGED (merge into wire/all): /api/demo-account skips the proxy there by design (build/demo-account), so the
+    // control is a page that runs it on every branch
+    expect(runs("/home")).toBe(true);
   });
 });
