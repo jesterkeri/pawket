@@ -4,9 +4,14 @@ import { UNREACHABLE, session } from "@/lib/data/shared";
 import { grantSignup, onDevnet } from "@/lib/testdollars/grant";
 import { defaultDeps } from "@/lib/testdollars/deps";
 import { MESSAGES } from "@/lib/testdollars/messages";
+import { readBody } from "@/lib/read-body";
 
 /** Longest the sign-in check may take; the grant's budgets count from the request's start, so all ends inside 60 s. */
 const SESSION_DEADLINE_MS = 8_000;
+
+/** The body is a few dozen bytes: one larger, or not here by then, is not a request from Pawket. */
+const MAX_BODY = 2048;
+const BODY_DEADLINE_MS = 1_500;
 
 /** The platform limit every budget here assumes. */
 export const maxDuration = 60;
@@ -22,8 +27,17 @@ export async function POST(request: Request): Promise<Response> {
   if (s === "late") return Response.json({ ok: false, message: MESSAGES.busy }, { status: 503 });
   if (!s.ok && s.reason === UNREACHABLE) return Response.json({ ok: false, message: MESSAGES.unreachable }, { status: 503 });
   if (!s.ok) return Response.json({ ok: false, message: MESSAGES.signedOut }, { status: 401 });
-  const body: unknown = await request.json().catch(() => null);
-  const wallet = typeof body === "object" && body !== null ? (body as { wallet?: unknown }).wallet : undefined;
+  const bad = () => Response.json({ ok: false, message: MESSAGES.badRequest }, { status: 400 });
+  let body: unknown;
+  try {
+    const text = await readBody(request, MAX_BODY, BODY_DEADLINE_MS);
+    if (text === null) return bad();
+    body = JSON.parse(text);
+  } catch {
+    return bad();
+  }
+  if (typeof body !== "object" || body === null) return bad();
+  const { wallet } = body as Record<string, unknown>;
   const r = await grantSignup(deps, s.data.userId, wallet);
   return r.ok ? Response.json(r) : Response.json({ ok: false, message: r.message }, { status: r.status });
 }

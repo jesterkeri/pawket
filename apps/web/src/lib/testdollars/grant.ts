@@ -174,9 +174,9 @@ async function mint(
   return { ok: true, amount: amount.toString(), signature: built.signature };
 }
 
-/** The one-time 50 test dollars for a signed-in account, sent to the wallet recorded for it with its deposit of devnet SOL. */
-/** The signed-in user's sign-up grant, to their recorded wallet, which must be the vault of `wallet` (the LazorKit wallet
- *  account their passkey wallet is, as the browser's SDK gives it): the account owns it and can spend from it. */
+/** The one-time 50 test dollars for a signed-in account, with its deposit of devnet SOL, to the wallet recorded for it,
+ *  which must be the vault of `wallet` (the LazorKit wallet account their passkey wallet is, as the browser's SDK gives
+ *  it): a wallet the account can spend from. */
 export async function grantSignup(deps: Deps, userId: string, wallet: unknown): Promise<GrantResult> {
   if (!(await onDevnet(deps.chain))) return refuse(503, MESSAGES.unavailable);
   let address: string | null;
