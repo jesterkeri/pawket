@@ -533,12 +533,15 @@ const gluedClaim = (text: string) =>
     for (const m of w.matchAll(/C[LI]AIM/g)) if (m.index! > 0 && !HONEST_CLAIM_PREFIX.test(w.slice(0, m.index))) return true;
     return false;
   });
-/** Words ending in AIR that a person reads as themselves before DROP ("Chair Drop", "Repair Drop", "Flair Drop",
- *  "Hairdrop"), not as an airdrop: the English endings -hair, -pair, -lair, -stair and a few whole words. As the word
- *  lists spell them, L may read as I, so LAIR is also IAIR, and CL as D, so ECLAIR is also EDAIR. A bare FAIR stays an airdrop reading ("Fair Drop"), as
- *  decided before; a word holding AIRDROP itself is never honest. */
-const HONEST_AIR_END = /(?:HAIR|PAIR|LAIR|IAIR|STAIR|EDAIR|AFFAIR|CORSAIR|DEBONAIR)$/;
-const honestAir = (x: string) => HONEST_AIR_END.test(x) && !x.includes(AIRDROP);
+/** Whole words ending in AIR that a person reads as themselves before DROP ("Chair Drop", "Repair Drop", "Flair Drop",
+ *  "Hairdrop"), not as an airdrop. Only these whole words: a ticker glued on ("SOLAIR DROP", "ETHAIRDROP") is an
+ *  airdrop. As the word lists spell them, L may read as I (compared with every L as I), and CL as D, so ECLAIR is also
+ *  EDAIR. A bare FAIR stays an airdrop reading ("Fair Drop"), as decided before. */
+const HONEST_AIR = new Set(
+  ["HAIR", "CHAIR", "ARMCHAIR", "WHEELCHAIR", "MOHAIR", "HORSEHAIR", "PAIR", "REPAIR", "DESPAIR", "IMPAIR", "STAIR",
+   "LAIR", "FLAIR", "BLAIR", "ECLAIR", "EDAIR", "AFFAIR", "CORSAIR", "DEBONAIR"].map((x) => x.replace(/L/g, "I")),
+);
+const honestAir = (x: string) => HONEST_AIR.has(x.replace(/L/g, "I"));
 const baitIn = (text: string) =>
   wordLists(text).some((w) =>
     // An airdrop anywhere inside one word ("FreeAirdrop") or ending one ("freeair drop"); a claim only at a word's start
