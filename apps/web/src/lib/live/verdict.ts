@@ -594,7 +594,7 @@ const LABEL = "(?<![\\p{L}\\p{N}\\p{So}-])(?!(?:mrs?|ms|mx|dr|st|jr|sr|prof|capt
  *  t.me, or a bare domain with a web top-level domain ("sol.fun"). */
 // A scheme ("abc://"): some letter in the run of scheme characters before "://" starts the run, or follows + . or -,
 // and has no letter or digit before it. Tried only where such a run starts, so "a.a.a.a" is read once, not from every dot.
-const LINK = new RegExp(`https?:|(?<![a-z0-9+.-])(?=[a-z0-9+.-]*:\\/\\/)(?:(?<![\\p{L}\\p{N}])[a-z]|[a-z0-9+.-]*?[+.-][a-z])|www\\.|(?<![\\p{L}\\p{N}])t\\.me(?![\\p{L}\\p{N}])|${LABEL}\\.[a-z]{2,}\\/|${LABEL}\\.${TLD_END}`, "u");
+const LINK = new RegExp(`https?:|(?<![a-z0-9+.-])(?=[a-z0-9+.-]*:\\/\\/)(?:(?<![\\p{L}\\p{N}])[a-z]|[a-z0-9+.-]*?[+.-][a-z])|(?<![\\p{L}\\p{N}])www\\.|(?<![\\p{L}\\p{N}])t\\.me(?![\\p{L}\\p{N}])|${LABEL}\\.[a-z]{2,}\\/|${LABEL}\\.${TLD_END}`, "u");
 /** Characters outside plain printable ASCII, as written: fullwidth letters and ligatures count too. A line
  *  break is how wallet.ts joins the names different sources give, so it is not one. */
 const unusual = (text: string) => /[^\x20-\x7E\n]/.test(text);
@@ -1063,7 +1063,9 @@ export function tokenVerdict(t: VerdictInput): Verdict {
   if (tooLong) why.push("Its name is unusually long for a token");
   if (tooManyLines) why.push("Its name runs over more lines than a token’s name should");
   if (websiteShaped && !listed) why.push("This token’s name looks like a website. Verify the token and avoid visiting links you don’t trust.");
-  if (cg.state === "data" && cg.isHoneypot !== false) why.push("CoinGecko couldn’t tell whether it can be sold");
+  // "no" or "false" as text is CoinGecko saying it can be sold, as false is
+  const sellable = cg.state === "data" && (cg.isHoneypot === false || (typeof cg.isHoneypot === "string" && /^\s*(false|no)\s*$/i.test(cg.isHoneypot)));
+  if (cg.state === "data" && !sellable) why.push("CoinGecko couldn’t tell whether it can be sold");
 
   if (why.length === 0 && listed && cg.state === "data" && renounced(t.mintAuthority) && renounced(t.freezeAuthority)) {
     return { status: "known", line: "A known Solana token, listed on CoinGecko. Pawket doesn’t use it, so it isn’t in your pockets.", reasons: [] };
