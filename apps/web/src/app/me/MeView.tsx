@@ -18,6 +18,7 @@ import { CheckCircle, ErrorNote } from "@/components/ui/bits";
 import { Auto, Check, ChevronRight, Cloud, Copy, Globe, Layers, Moon, Palette, SignOut, Sun, Swap } from "@/components/ui/icons";
 import { setShowUsd, useShowUsd } from "@/components/ui/money";
 import { signOut as endSession, useSessionUser } from "@/lib/services/account";
+import { loadAccount } from "@/lib/services/account/actions";
 import { pinnedWeather } from "@/lib/preview";
 import {
   COUNTRIES,
@@ -57,6 +58,18 @@ export function MePanel() {
   // who is signed in is the account Supabase confirms (blank until it answers), never the page data's user
   const me = useSessionUser();
   const who = { name: me?.name ?? "", email: me?.email ?? "" };
+  // the account's own wallet address: undefined while it loads, null when it has none, never the mock's
+  const [address, setAddress] = useState<string | null | undefined>(undefined);
+  useEffect(() => {
+    let live = true;
+    loadAccount().then(
+      (r) => live && setAddress(r.ok ? r.data.address : null),
+      () => live && setAddress(null),
+    );
+    return () => {
+      live = false;
+    };
+  }, []);
 
   useEffect(() => {
     if (demo === "loading") return;
@@ -116,7 +129,7 @@ export function MePanel() {
       <div className="mt-2 grid grid-cols-[minmax(0,1fr)] gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)] lg:items-start lg:gap-6">
         <StickyColumn className="grid gap-4">
           <Peek mood="preening" className="mt-14">
-            <Hero d={{ ...data, user: who }} />
+            <Hero d={{ ...data, user: who }} wallet={address} />
           </Peek>
         </StickyColumn>
 
@@ -178,34 +191,37 @@ export function MePanel() {
 
 /* ------------------------------------------------------------------- hero */
 
-function Hero({ d }: { d: MePage }) {
+/** `wallet` is the signed-in account's address: undefined while it loads, null when none could be read. */
+function Hero({ d, wallet }: { d: MePage; wallet: string | null | undefined }) {
   const [copied, setCopied] = useState(false);
-  const since = new Date(d.joined).toLocaleDateString("en-GB", { month: "long", year: "numeric" });
   return (
     <section className="hero rounded-[28px] p-6 lg:p-7" aria-label="You">
-      <p className="text-[15px] font-medium text-on-tux-muted">With Pawket since {since}</p>
-      <p className="mt-3 truncate text-[clamp(2rem,9vw,2.75rem)] font-light leading-[1.05] tracking-[-0.045em]">{d.user.name}</p>
+      <p className="truncate text-[clamp(2rem,9vw,2.75rem)] font-light leading-[1.05] tracking-[-0.045em]">{d.user.name}</p>
       <p className="mt-1.5 truncate text-[14px] text-on-tux-muted">{d.user.email}</p>
 
       <div className="frost mt-5 flex items-center gap-3 rounded-[20px] py-3 pl-4 pr-3">
         <span className="min-w-0 flex-1">
           <span className="block text-[12px] text-on-tux-muted">Your wallet</span>
-          <span className="num block text-[17px] font-semibold tracking-[-0.01em]">{short(d.wallet)}</span>
+          <span className="num block text-[17px] font-semibold tracking-[-0.01em]">
+            {wallet ? short(wallet) : wallet === null ? <a href="/setup" className="underline underline-offset-2">Set up your wallet</a> : "…"}
+          </span>
           <span className="block text-[12px] text-on-tux-muted">Solana devnet</span>
         </span>
-        <Button
-          size="md"
-          variant="onDark"
-          icon={copied ? <Check size={15} /> : <Copy size={16} />}
-          aria-label={copied ? "Address copied" : "Copy wallet address"}
-          onClick={() => {
-            navigator.clipboard?.writeText(d.wallet);
-            setCopied(true);
-            setTimeout(() => setCopied(false), 1600);
-          }}
-        >
-          {copied ? "Copied" : "Copy"}
-        </Button>
+        {wallet && (
+          <Button
+            size="md"
+            variant="onDark"
+            icon={copied ? <Check size={15} /> : <Copy size={16} />}
+            aria-label={copied ? "Address copied" : "Copy wallet address"}
+            onClick={() => {
+              navigator.clipboard?.writeText(wallet);
+              setCopied(true);
+              setTimeout(() => setCopied(false), 1600);
+            }}
+          >
+            {copied ? "Copied" : "Copy"}
+          </Button>
+        )}
       </div>
 
       <ul className="mt-4 grid gap-1.5 text-[13px] text-on-tux-muted">

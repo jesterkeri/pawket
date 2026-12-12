@@ -24,7 +24,7 @@ function itemsFor(d: HomeSummary, fmt: MoneyFmt): Item[] {
           href: "/invoices/new",
           avatar: true,
           title: "Pawket",
-          line: `Hi ${d.user.firstName}. Send your first invoice, and when the money arrives I’ll show you where every dollar went.`,
+          line: `Send your first invoice, and when the money arrives I’ll show you where every dollar went.`,
         },
   );
   if (d.arrived) {

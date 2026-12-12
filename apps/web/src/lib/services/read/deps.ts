@@ -3,7 +3,7 @@ import { createCoinGecko } from "@pawket/coingecko";
 import { listActivityTags } from "@/lib/data/activity-tags";
 import { listInvoices } from "@/lib/data/invoices";
 import { getProfile } from "@/lib/data/profile";
-import { fail, ok } from "@/lib/data/shared";
+import { SIGNED_OUT, fail, ok } from "@/lib/data/shared";
 import { getWalletAddress } from "@/lib/data/wallet";
 import { getRates } from "@/lib/live/rates";
 import { supabaseServer } from "@/lib/supabase/server";
@@ -12,7 +12,6 @@ import type { Deps } from "./load";
 
 const RATE_DOWN = "We couldn’t get today’s exchange rate just now.";
 const UNREACHABLE = "Pawket can't reach its data service right now. Try again in a moment.";
-const SIGNED_OUT = "You're signed out. Sign in again to continue.";
 
 /** The real sources: Supabase for the user's settings, CoinGecko for rates, the devnet RPC for the pockets. */
 export function realDeps(): Deps {

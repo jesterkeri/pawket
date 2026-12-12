@@ -160,8 +160,9 @@ export async function saveCountry(code: CountryCode): Promise<{ ok: true; countr
 }
 
 /**
- * Ends the session on this device; the wallet and its money stay where they are. The local session is always
- * cleared. Throws (with a plain reason) only if even that failed, so the screen can stay put and say so.
+ * Signs the account out everywhere it is signed in (Supabase's default, global sign-out); when Supabase cannot be
+ * reached, this browser's session is still cleared. The wallet and its money stay where they are. Throws (with a plain
+ * reason) only if even clearing this browser failed, so the screen can stay put and say so.
  */
 export async function signOut(): Promise<void> {
   const r = await authSignOut();

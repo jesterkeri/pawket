@@ -16,12 +16,14 @@ export async function session(): Promise<Result<{ db: Db; userId: string }>> {
     const { data, error } = await db.auth.getUser();
     // An auth service that could not be reached, timed out or is rate-limiting (408, 429) is not a signed-out user.
     if (error && (error.name === "AuthRetryableFetchError" || !error.status || error.status === 408 || error.status === 429 || error.status >= 500)) return fail(UNREACHABLE);
-    if (error || !data.user) return fail("You're signed out. Sign in again to continue.");
+    if (error || !data.user) return fail(SIGNED_OUT);
     return ok({ db, userId: data.user.id });
   } catch {
     return fail(UNREACHABLE);
   }
 }
+/** session()'s reason when nobody is signed in. */
+export const SIGNED_OUT = "You're signed out. Sign in again to continue.";
 /** session()'s reason when the auth or data service could not be reached, so callers can tell it from signed out. */
 export const UNREACHABLE = "Pawket can't reach its data service right now. Try again in a moment.";
 
