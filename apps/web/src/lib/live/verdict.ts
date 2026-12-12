@@ -249,31 +249,43 @@ const wordLists = perVerdict((text: string) => {
   const t = unhyphen(text);
   const apart = t.replace(RTL_BESIDE, "$1$2 ");
   const lists = [words(t), letterWords(apart), signWords(apart), trimWords(t)];
-  const c = composed(t); // once: a long name grows under NFKC, and every reading below starts from it
-  const shapes = c.replace(DIGRAPH, (d) => DIGRAPH_LETTER[d]!);
   // each sign reading is also read with trailing marks trimmed, as the plain text is ("U S |) C!")
-  if (shapes !== c) lists.push(words(shapes), trimWords(shapes));
-  const alt = c.replace(DIGRAPH, (d) => DIGRAPH_ALT[d] ?? DIGRAPH_LETTER[d]!);
-  if (alt !== shapes) lists.push(words(alt), trimWords(alt));
+  for (const r of signTexts(text)) lists.push(words(r), trimWords(r));
+  return lists;
+});
+/** The name with the letters drawn with signs read as letters, one way per reading, only those that change it: the
+ *  drawings of DIGRAPH_LETTER, their alternatives, the thin reading and each PAIR_LETTER. */
+const signTexts = perVerdict((text: string) => {
+  const c = composed(unhyphen(text)); // once: a long name grows under NFKC, and every reading below starts from it
+  const out: string[] = [];
+  const add = (r: string) => r !== c && !out.includes(r) && out.push(r);
+  const shapes = c.replace(DIGRAPH, (d) => DIGRAPH_LETTER[d]!);
+  add(shapes);
+  // with the dollar sign as the S it draws too, so a drawing beside it is read on its own ("[_]$|)C")
+  add(shapes.replace(/\$/g, "S"));
+  add(c.replace(DIGRAPH, (d) => DIGRAPH_ALT[d] ?? DIGRAPH_LETTER[d]!));
   // The bars and exclamation marks are the separators also drawn like a letter (I): a reading without them, with every
   // other sign as the letter it imitates, so one sign as a letter and another as a separator cannot hide a claim
   // ("U$D|C", "Air|dr0p", "Cl|@im").
-  const thin = c.replace(/[|!¦]/g, "");
-  if (thin !== c) lists.push(words(thin), trimWords(thin));
-  for (const [re, l] of PAIR_LETTER) {
-    const one = c.replace(re, l);
-    if (one !== c) lists.push(words(one), trimWords(one));
-  }
-  return lists;
+  add(c.replace(/[|!¦]/g, ""));
+  for (const [re, l] of PAIR_LETTER) add(c.replace(re, l));
+  return out;
+});
+/** The glyph readings of the name as written and of each sign reading, so a drawing the tables know and one they do
+ *  not, in one name, are read together ("[_]S|)C": |) is D, [_] a letter unknown). */
+const glyphTexts = perVerdict((text: string) => {
+  const out = [...glyphReadings(text)];
+  for (const r of signTexts(text)) for (const g of glyphReadings(r)) if (!out.includes(g)) out.push(g);
+  return out;
 });
 /** Letters drawn with two or three signs ("US|)C", "|_|SDC", "C|_AIM", "Tet|-|er", "Coi|\\|", "Air|>rop"), read as the
  *  letter in a fifth reading, only when a name has one. Longest first, so "|_|" is U before "|_" can be L. */
 const DIGRAPH_LETTER: Record<string, string> = {
-  "|\\/|": "M", "/\\/\\": "M", "|_|": "U", "(_)": "U", "\\_/": "U", "|V|": "M", "/-\\": "A", "-|-": "T",
+  "|\\/|": "M", "/\\/\\": "M", "/V\\": "M", "|_|": "U", "(_)": "U", "\\_/": "U", "|V|": "M", "/-\\": "A", "-|-": "T",
   "|-|": "H", "]-[": "H", ")-(": "H", "}{": "H", "[-]": "H", "(-)": "H", ":-:": "H", "/-/": "H",
   "|\\|": "N", "/\\/": "N", "[\\]": "N", "<\\>": "N", "{\\}": "N", "//": "N",
   "/\\": "A", "|)": "D", "[)": "D", "|]": "D", "|}": "D", "|2": "R", "|?": "R", "/2": "R", "|_": "L", "()": "O", "[]": "O",
-  "|>": "D", "|*": "D", "|D": "P", "[-": "E", "I)": "D", "l)": "D", "^^": "M", "|v|": "M",
+  "|>": "D", "|*": "D", "|D": "P", "[-": "E", "I)": "D", "l)": "D", "1)": "D", "I>": "D", "l>": "D", "1>": "D", "I]": "D", "l]": "D", "1]": "D", "I}": "D", "l}": "D", "1}": "D", "^^": "M", "|v|": "M",
   "(V)": "M", "[V]": "M", "(\\/)": "M", "[\\/]": "M", "/_\\": "A",
 };
 /** Signs drawn like two letters: read as D above, and as P in a reading of their own ("Air|>rop", "Airdro|>"). */
@@ -311,7 +323,7 @@ const endsInto = (w: string[], i: number, b: string) => {
 const claims = (text: string, brands: string[]) =>
   // Read in the word lists of wordLists (signs and digits as the letters they imitate, or as separators, or dropped, and
   // the letters drawn with several signs), as wildClaim reads unknown letters, and with each glyph as an unknown letter.
-  wordLists(text).some((w) => claimsIn(w, brands)) || wildClaim(text, brands) || glyphReadings(text).some((g) => wildClaim(g, brands));
+  wordLists(text).some((w) => claimsIn(w, brands)) || wildClaim(text, brands) || glyphTexts(text).some((g) => wildClaim(g, brands));
 const claimsIn = (w: string[], brands: string[]) => {
   // A word followed by single letters reads as one ("xU S D C", "TheUSD C"); a word of two letters or more does not
   // ("MUSD Token", "Focus DT", "Bonus DC", "USD to the Moon"). Only as many letters as the brand is long can matter, which
@@ -469,7 +481,7 @@ const matchesWild = ({ skeleton: w, soft, mixed }: Skeleton, brands: string[], a
 const camel = (s: string) => s.replace(/(\p{Ll})(\p{Lu})/gu, "$1 $2");
 const bait = (text: string) =>
   baitIn(text) || (camel(text) !== text && baitIn(camel(text))) || gluedClaim(text) ||
-  glyphReadings(text).some((g) => wordSkeletons(g).some((w) => wildable(w) && (matchesWild(w, [AIRDROP]) || matchesWild(w, [CLAIM_], true))));
+  glyphTexts(text).some((g) => wordSkeletons(g).some((w) => wildable(w) && (matchesWild(w, [AIRDROP]) || matchesWild(w, [CLAIM_], true))));
 /** A letter drawn with several ASCII signs that no table lists ("[_]SDC", "US(|C", "Clai/V\\", "Tet|=|er"): a run of
  *  two or more different signs, with the bar and stroke letters beside them (I l 1 V v), is one letter, read as an
  *  unknown one (wild, as wildClaim reads them, so at most a quarter of a brand). One sign, with or without a bar letter,
