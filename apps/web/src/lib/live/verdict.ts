@@ -194,10 +194,11 @@ const fold = perVerdict((s: string) => [...plain(s)].map((c) => look(c) ?? c).jo
  *  letters they imitate ("c0m", "0rg"). */
 const foldMixed = (s: string) =>
   plain(s).replace(/[\p{L}\p{N}$|!]+/gu, (run) => (/\p{L}/u.test(run) && !/^\p{N}+\p{L}$/u.test(run) ? fold(run) : run));
-/** Each word reduced to its Latin capitals, so separators and look-alikes cannot hide a claim.
- *  I and L are one letter here ("CIaim", "Alrdrop"); no brand or bait word needs them apart. */
+/** Each word as its Latin capitals, look-alikes read as the letters they imitate, and a sign left between letters a
+ *  word break: claimsIn joins split words back exactly ("U-S-D-C", "US.DC", "USD-C"), but "USD-Treasury" is two words,
+ *  as "USD Treasury" is. I and L are one letter here ("CIaim", "Alrdrop"); no brand or bait word needs them apart. */
 const words = perVerdict((s: string) =>
-  plain(s).split(/\s+/).map((w) => fold(w).toUpperCase().replace(/[^A-Z]/g, "").replace(/L/g, "I")).filter(Boolean));
+  plain(s).split(/\s+/).flatMap((w) => fold(w).toUpperCase().split(/[^A-Z]+/)).map((w) => w.replace(/L/g, "I")).filter(Boolean));
 /** A brand with L read as I. Only the fixed brand and bait words pass through here, so the answers are kept. */
 const IL = (b: string) => ilSeen.get(b) ?? remember(ilSeen, b, b.replace(/L/g, "I"));
 const ilSeen = new Map<string, string>();
@@ -225,7 +226,9 @@ const trimWords = perVerdict((s: string) =>
   // split before plain(), which reads an Arabic presentation form (ﺍ) as the Latin letter it imitates
   plain(s.replace(RTL_BESIDE, "$1$2 "))
     .split(/\s+/)
-    .map((w) => fold(w.replace(/[!?.,;:]+$/, "").replace(/^[^\p{L}]+(?=\p{L})/u, "")).toUpperCase().replace(/[^A-Z]/g, "").replace(/L/g, "I"))
+    // a sign left between letters is a word break, as in words()
+    .flatMap((w) => fold(w.replace(/[!?.,;:]+$/, "").replace(/^[^\p{L}]+(?=\p{L})/u, "")).toUpperCase().split(/[^A-Z]+/))
+    .map((w) => w.replace(/L/g, "I"))
     .filter(Boolean));
 /** The word lists every claim and bait check reads. The letter and sign readings read a right-to-left letter apart from
  *  what touches it, as it is drawn ("اUS$DC" shows US$DC beside the alef); the first keeps it joined, for a letter of
@@ -256,7 +259,7 @@ const DIGRAPH_LETTER: Record<string, string> = {
   "|-|": "H", "]-[": "H", ")-(": "H", "}{": "H", "[-]": "H", "(-)": "H", ":-:": "H", "/-/": "H",
   "|\\|": "N", "/\\/": "N", "[\\]": "N", "<\\>": "N", "{\\}": "N", "//": "N",
   "/\\": "A", "|)": "D", "[)": "D", "|]": "D", "|}": "D", "|2": "R", "|?": "R", "/2": "R", "|_": "L", "()": "O", "[]": "O",
-  "|>": "D", "|*": "D", "|D": "P", "[-": "E",
+  "|>": "D", "|*": "D", "|D": "P", "[-": "E", "I)": "D", "l)": "D", "^^": "M", "|v|": "M",
 };
 /** Signs drawn like two letters: read as D above, and as P in a reading of their own ("Air|>rop", "Airdro|>"). */
 const DIGRAPH_ALT: Record<string, string> = { "|>": "P", "|*": "P" };
@@ -452,10 +455,12 @@ const camel = (s: string) => s.replace(/(\p{Ll})(\p{Lu})/gu, "$1 $2");
 const bait = (text: string) =>
   baitIn(text) || (camel(text) !== text && baitIn(camel(text))) || gluedClaim(text) ||
   glyphReadings(text).some((g) => wordSkeletons(g).some((w) => wildable(w) && (matchesWild(w, [AIRDROP]) || matchesWild(w, [CLAIM_], true))));
-/** A letter drawn with several ASCII signs that no table lists ("[_]SDC", "US(|C", "USI)C", "Clai/V\\", "Tet|=|er",
- *  "Clai^^"): a run of two or more signs, with the bar and stroke letters beside them (I l 1 V v), is one letter, read as
- *  an unknown one (wild, as wildClaim reads them, so at most a quarter of a brand). A single sign is punctuation
- *  ("USD+", "USD/SOL", "Mr.Pepe"). A bar before an o is also read as one letter, in a reading of its own (P as "|o"). */
+/** A letter drawn with several ASCII signs that no table lists ("[_]SDC", "US(|C", "Clai/V\\", "Tet|=|er"): a run of
+ *  two or more different signs, with the bar and stroke letters beside them (I l 1 V v), is one letter, read as an
+ *  unknown one (wild, as wildClaim reads them, so at most a quarter of a brand). One sign, with or without a bar letter,
+ *  is punctuation ("USD+", "USD/SOL", "Mr.Pepe", "USD-1", "USD (v2)"), and so is one sign repeated ("USD++", "USD...");
+ *  the drawings of that shape a person reads as a letter are in DIGRAPH_LETTER ("I)", "^^"). A bar before an o is also
+ *  read as one letter, in a reading of its own (P as "|o"). */
 const SIGN = String.raw`[!-\/:-@\[-\`{-~]`;
 const GLYPH_RUNS = [new RegExp(String.raw`(?:[IlVv1]*${SIGN})+[IlVv1]*`, "g"), /[|!]+[oO0]/g];
 /** Stands for a glyph: no table knows it, so skeletonOf reads it as an unknown letter. */
@@ -464,7 +469,11 @@ const glyphReadings = perVerdict((t: string) => {
   if (!/[!-/:-@[-`{-~]/.test(t)) return [];
   const out: string[] = [];
   for (const re of GLYPH_RUNS) {
-    const g = t.replace(re, (m) => (m.length >= 2 ? GLYPH : m));
+    const g = t.replace(re, (m) => {
+      if (re !== GLYPH_RUNS[0]) return m.length >= 2 ? GLYPH : m;
+      const signs = m.replace(/[IlVv1]/g, "");
+      return signs.length >= 2 && new Set(signs).size >= 2 ? GLYPH : m;
+    });
     if (g !== t && !out.includes(g)) out.push(g);
   }
   return out;
