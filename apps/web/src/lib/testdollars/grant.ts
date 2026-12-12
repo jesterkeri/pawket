@@ -60,6 +60,11 @@ export async function onDevnet(chain: Chain): Promise<boolean> {
   }
 }
 
+/** Settles old reservations on devnet (see sweep), for a request that is not a grant: a wallet link held back by one. */
+export async function settleStale(deps: Deps): Promise<void> {
+  if (await onDevnet(deps.chain)) await sweep(deps);
+}
+
 /** The longest one request spends settling each old reservation; they are settled side by side, so the whole sweep too. */
 const SWEEP_MAX_MS = 8_000;
 
@@ -128,7 +133,6 @@ async function mint(
       }
     }
   };
-  await sweep(deps);
   try {
     marker = await markerFor(deps.authority.publicKey, entitlement);
     // The rent comes from the network, never a constant; then the blockhash, so it is as fresh as possible.
@@ -181,6 +185,7 @@ async function mint(
  *  request sends chooses where it goes. */
 export async function grantSignup(deps: Deps, userId: string): Promise<GrantResult> {
   if (!(await onDevnet(deps.chain))) return refuse(503, MESSAGES.unavailable);
+  await sweep(deps);
   let link: { address: string; account: string } | null;
   try {
     link = await deps.store.linkOf(userId);
@@ -218,6 +223,7 @@ export async function grantSignup(deps: Deps, userId: string): Promise<GrantResu
 export async function grantForInvoice(deps: Deps, invoiceId: unknown, wallet: unknown): Promise<GrantResult> {
   // Availability first: on another network (or an RPC that cannot be asked) every request answers unavailable, whatever its input.
   if (!(await onDevnet(deps.chain))) return refuse(503, MESSAGES.unavailable);
+  await sweep(deps);
   if (typeof invoiceId !== "string" || !UUID.test(invoiceId)) return refuse(400, MESSAGES.badRequest);
   const owner = canonicalWallet(wallet);
   if (!owner) return refuse(400, MESSAGES.badWallet);

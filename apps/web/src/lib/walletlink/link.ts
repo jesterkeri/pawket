@@ -99,7 +99,8 @@ export async function startLink(store: LinkStore, userId: string, body: Record<s
 }
 
 /** Step 3: link the vault, if this account's passkey signed this account's challenge for it. */
-export async function finishLink(deps: { store: LinkStore; verify: Verify }, userId: string, body: Record<string, unknown>): Promise<LinkResult> {
+/** settle: settles old test-dollar reservations from the chain (testdollars/grant.ts settleStale), never throws. */
+export async function finishLink(deps: { store: LinkStore; verify: Verify; settle?: () => Promise<void> }, userId: string, body: Record<string, unknown>): Promise<LinkResult> {
   const w = wallet(body);
   if (!w) return refuse(400, LINK_MESSAGES.notPasskeyWallet);
   const { nonce, credentialId, signature, clientDataJsonBase64, authenticatorDataBase64 } = body;
@@ -124,6 +125,12 @@ export async function finishLink(deps: { store: LinkStore; verify: Verify }, use
   let outcome: string;
   try {
     outcome = await deps.store.link(userId, w.address, w.account, nonce);
+    // A vault held back by a deleted account's grant: settle old reservations (nothing else this person does would),
+    // then try once more; a grant that may still land keeps it held back.
+    if (outcome === "vault_pending" && deps.settle) {
+      await deps.settle();
+      outcome = await deps.store.link(userId, w.address, w.account, nonce);
+    }
   } catch (e) {
     logFailure("could not save the link", e);
     return refuse(503, LINK_MESSAGES.busy);

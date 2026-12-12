@@ -6,6 +6,8 @@ import { readBody } from "@/lib/read-body";
 import { fetchWithin } from "@/lib/supabase/deadline";
 import { walletFundable } from "@/lib/testdollars/chain";
 import { DEFAULT_RPC_URL, DEVNET_GENESIS_HASH } from "@/lib/testdollars/config";
+import { defaultDeps } from "@/lib/testdollars/deps";
+import { settleStale } from "@/lib/testdollars/grant";
 import { serviceRpc } from "@/lib/testdollars/store";
 import { LINK_MESSAGES, NotDevnetError, linkStoreOver, type LinkResult, type LinkStore, type Verify } from "./link";
 
@@ -20,7 +22,7 @@ const MAX_BODY = 8192;
 const BODY_DEADLINE_MS = 1_500;
 
 /** Null unless the database key and the passkey relying party (NEXT_PUBLIC_WALLET_RP_ID, Pawket's own host) are set. */
-export function linkDeps(start: number): { store: LinkStore; verify: Verify } | null {
+export function linkDeps(start: number): { store: LinkStore; verify: Verify; settle: () => Promise<void> } | null {
   const rpId = process.env.NEXT_PUBLIC_WALLET_RP_ID?.trim();
   const rpc = serviceRpc(start + BUDGET_MS);
   if (!rpId || !rpc) return null;
@@ -41,7 +43,12 @@ export function linkDeps(start: number): { store: LinkStore; verify: Verify } | 
     // grant requires too
     return walletFundable(connection, new PublicKey(account));
   };
-  return { store: linkStoreOver(rpc), verify };
+  // the grant's own settling, within this request's budget; without test dollars set up there is nothing to settle
+  const settle = async () => {
+    const d = defaultDeps(start);
+    if (d) await settleStale(d);
+  };
+  return { store: linkStoreOver(rpc), verify, settle };
 }
 
 /** A route's answer: the signed-in user's id and their JSON object body, or the answer that refuses them. */
