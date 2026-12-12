@@ -201,15 +201,19 @@ describe("createWallet (setup)", () => {
     expect(st.dollarCalls).toBe(1);
   });
 
-  it("running it again does not make a second profile and the server is asked once more (it answers already sent)", async () => {
+  // CHANGED (sign-in r8): a changed order is sent and stored, not dropped
+  it("running it again does not make a second profile, sends a changed order, and the server is asked once more (it answers already sent)", async () => {
     await createWallet({ ...profile, fundingOrder: [...profile.fundingOrder] });
     st.dollars = [{ status: 409, body: { ok: false, message: MESSAGES.alreadySignup } }];
     st.dollarCalls = 0;
     const r = await createWallet({ ...profile, fundingOrder: ["bills", "tax", "goals", "buffer"] });
     expect(r).toEqual({ ok: true, address: ADDR });
-    expect(st.sends).toBe(1); // no second initProfile
-    // the chain is the truth: the earlier order is what is stored
-    expect(st.tables.profiles).toMatchObject({ funding_order: ["goals", "bills", "tax", "buffer"] });
+    expect(st.sends).toBe(2); // no second initProfile; one setSplit for the new order
+    expect((await readChainProfile(ADDR)).ok && (await readChainProfile(ADDR))).toMatchObject({ data: { order: ["bills", "tax", "goals", "buffer"] } });
+    expect(st.tables.profiles).toMatchObject({ funding_order: ["bills", "tax", "goals", "buffer"] });
+    // the same order again sends nothing
+    await createWallet({ ...profile, fundingOrder: ["bills", "tax", "goals", "buffer"] });
+    expect(st.sends).toBe(2);
   });
 
   it("a cancelled passkey stops before anything is stored", async () => {

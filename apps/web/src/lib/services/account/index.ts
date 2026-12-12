@@ -130,6 +130,12 @@ async function setUp(profile: Profile): Promise<WalletResult> {
   const dollars = await requestTestDollars();
   if (dollars) return { ok: false, reason: dollars };
 
+  let key: PublicKey;
+  try {
+    key = new PublicKey(owner);
+  } catch {
+    return { ok: false, reason: "Your wallet was made but its address could not be read. Try again." };
+  }
   // A profile already on chain is never made twice; if the chain has one it is the truth for what we store.
   const existing = await readChainProfile(owner);
   if (!existing.ok) return { ok: false, reason: existing.reason };
@@ -138,13 +144,15 @@ async function setUp(profile: Profile): Promise<WalletResult> {
   if (existing.data) {
     shares = existing.data.shares;
     order = existing.data.order;
-  } else {
-    let key: PublicKey;
-    try {
-      key = new PublicKey(owner);
-    } catch {
-      return { ok: false, reason: "Your wallet was made but its address could not be read. Try again." };
+    // setup run again after the person went back and chose another order: the chain takes the new order (its shares kept)
+    if (order.join() !== profile.fundingOrder.join()) {
+      const bps = sharesToBps(shares);
+      if (!bps || !splitIsValid(bps, wantedOrder)) return { ok: false, reason: "Setting up your wallet didn’t work. Go back, check your choices, and try again." };
+      const sent = await signAndSend([setSplit({ owner: key, shares: bps, order: wantedOrder })]);
+      if (!sent.ok) return { ok: false, reason: sent.reason };
+      order = profile.fundingOrder;
     }
+  } else {
     if (!splitIsValid(wantedBps, wantedOrder)) return { ok: false, reason: "Setting up your wallet didn’t work. Go back, check your choices, and try again." };
     const sent = await signAndSend([initProfile({ payer: key, owner: key, cluster: "devnet", shares: wantedBps, order: wantedOrder })]);
     if (!sent.ok) {
@@ -168,7 +176,11 @@ async function ownWallet(): Promise<{ ok: true; owner: PublicKey; address: strin
   if (!account.data.address) return { ok: false, reason: "Finish setting up your wallet first." };
   const w = await connectWallet();
   if (!w.ok) return w;
-  if (w.address !== account.data.address) return { ok: false, reason: "That passkey isn’t the one for this account’s wallet. Choose the passkey you set up with." };
+  if (w.address !== account.data.address) {
+    // forget the wallet this browser kept (another account's, say), so trying again asks for a passkey
+    await disconnectWallet();
+    return { ok: false, reason: "That passkey isn’t the one for this account’s wallet. Try again, and choose the passkey you set up with." };
+  }
   return { ok: true, owner: new PublicKey(w.address), address: w.address };
 }
 

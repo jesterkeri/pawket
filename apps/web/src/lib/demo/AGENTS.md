@@ -24,7 +24,9 @@ a real sign-in, not a mock.
   is signed out goes to `/signin`. The bell on every page tells only the
   welcome until Home reads the account. Out of scope: the locked "Soon" feature sheets (referrals, card, debts), which
   show design samples marked as not yet available, and the body of Home and the other money pages, which still show
-  sample data until they read the account (a feature of its own).
+  sample data until they read the account (a feature of its own). On Me, that feature also covers the settings rows
+  (country, the currency amounts show in, the split and its order); in scope there are the person's name, email and
+  wallet.
 - Each demo account is a real Supabase user, created by the server with the admin API (service role key, server only,
   never `NEXT_PUBLIC_`), already confirmed, and marked as a demo account (`app_metadata.demo`). The judge signs in with
   it on the page through Supabase's normal password sign-in; nothing about the session is faked.
