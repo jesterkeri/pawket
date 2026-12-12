@@ -195,7 +195,7 @@ export function SignInCard() {
           <div>
             <h2 className="text-[28px] font-medium leading-[1.15] tracking-[-0.025em]">Sign in to Pawket</h2>
             <p className="mt-2 text-[14px] leading-relaxed text-muted">
-              Your Google account identifies you. It can’t move money: only you can.
+              Your Google account identifies you. It can’t move your money: only your passkey signs for your wallet.
             </p>
             <div className="mt-6 space-y-2.5">
               {error && <ErrorNote>{error}</ErrorNote>}
@@ -212,7 +212,7 @@ export function SignInCard() {
           </div>
         )}
 
-        <p className="mt-5 text-center text-[13px] text-muted">Pawket never holds your money or your keys.</p>
+        <p className="mt-5 text-center text-[13px] text-muted">Pawket never holds your keys.</p>
         <p className="mt-1.5 text-center text-[12px] text-muted">Demo accounts are for hackathon judges.</p>
       </div>
       <CatPaws mood={mood} className="pointer-events-none absolute -top-[7.5px] right-[22px] z-[2] h-[19.4px] w-[112px]" />

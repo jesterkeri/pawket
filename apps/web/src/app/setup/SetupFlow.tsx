@@ -23,7 +23,7 @@ import { createWallet as createAccountWallet, signOut as endSession, useSessionU
 const STEPS = [
   { title: "Where do you live?", short: "Where you live", line: "We show your money in your own currency.", Icon: Globe },
   { title: "How should your pockets be listed?", short: "Pocket order", line: "Each pocket takes its own share of every payment. This is the order you’ll see them in. Spend gets what’s left.", Icon: Layers },
-  { title: "Your wallet", short: "Your wallet", line: "Made for you on Solana. Only you control it, and there is no seed phrase.", Icon: Wallet },
+  { title: "Your wallet", short: "Your wallet", line: "Made for you on Solana. Only your passkey signs for it, and there is no seed phrase.", Icon: Wallet },
 ];
 
 // `choices`: the country and order setup stored when the wallet became ready, so a change made after it is stored too
