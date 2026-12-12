@@ -6,7 +6,7 @@ import { readBody } from "@/lib/read-body";
 import { fetchWithin } from "@/lib/supabase/deadline";
 import { walletFundable } from "@/lib/testdollars/chain";
 import { DEFAULT_RPC_URL, DEVNET_GENESIS_HASH } from "@/lib/testdollars/config";
-import { defaultDeps } from "@/lib/testdollars/deps";
+import { settleDeps } from "@/lib/testdollars/deps";
 import { settleStale } from "@/lib/testdollars/grant";
 import { serviceRpc } from "@/lib/testdollars/store";
 import { LINK_MESSAGES, NotDevnetError, linkStoreOver, type LinkResult, type LinkStore, type Verify } from "./link";
@@ -46,9 +46,9 @@ export function linkDeps(start: number): { store: LinkStore; verify: Verify; set
     if (fundable === null) throw new Error("the wallet account is not visible yet");
     return fundable || "unusable";
   };
-  // the grant's own settling, within this request's budget; without test dollars set up there is nothing to settle
+  // the grant's own settling, within this request's budget; it needs no mint key, so it works while new grants are off
   const settle = async () => {
-    const d = defaultDeps(start);
+    const d = settleDeps(start);
     if (d) await settleStale(d);
   };
   return { store: linkStoreOver(rpc), verify, settle };

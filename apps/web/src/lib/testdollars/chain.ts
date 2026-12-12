@@ -120,12 +120,16 @@ export const isLazorkitWallet = (a: AccountView): boolean =>
 export const fundableVault = (v: AccountView): boolean =>
   v === null || (v.owner.equals(SystemProgram.programId) && v.data.length === 0 && !v.executable);
 /** Reads `wallet` and, when it is a LazorKit v2 wallet account, its vault: whether the vault can be funded for it.
- *  null: the node shows no account there (not made, or not seen yet by this node), so it cannot say. */
+ *  null: the node shows no account there (not made, or not seen yet by this node), so it cannot say. The vault is read
+ *  at a slot no older than the wallet's (a vault missing from an older state proves nothing); a node that cannot
+ *  answer that new throws, so the caller answers busy. */
 export async function walletFundable(connection: Connection, wallet: PublicKey): Promise<boolean | null> {
-  const a = await connection.getAccountInfo(wallet, "confirmed");
-  if (a === null) return null;
-  if (!isLazorkitWallet(a)) return false;
-  return fundableVault(await connection.getAccountInfo(lazorkitVault(wallet), "confirmed"));
+  const a = await connection.getAccountInfoAndContext(wallet, "confirmed");
+  if (a.value === null) return null;
+  if (!isLazorkitWallet(a.value)) return false;
+  const v = await connection.getAccountInfoAndContext(lazorkitVault(wallet), { commitment: "confirmed", minContextSlot: a.context.slot });
+  if (!(v.context.slot >= a.context.slot)) throw new Error("the vault read is older than the wallet read");
+  return fundableVault(v.value);
 }
 
 /** The vault (the address that holds the funds) of a LazorKit v2 wallet account. */

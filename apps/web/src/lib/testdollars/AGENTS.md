@@ -41,7 +41,8 @@ and the proxy's matcher in `apps/web/src/proxy.ts` as it applies to the test-dol
 - The sign-up grant goes only to a passkey wallet the account proved it controls: the vault linked to the account,
   with the LazorKit wallet account it was linked with (the SDK's `smartWallet`). The vault must be that account's vault
   (the program address for ["lk2:vault", account] under LazorKit's devnet v2 program) while the account exists on chain
-  as a LazorKit wallet (owned by that program, first byte 0x21, read at confirmed commitment). Anything else (a marker,
+  as a LazorKit wallet (owned by that program, first byte 0x21, read at confirmed commitment), and the vault, read at a
+  slot no older than that wallet read, is one the wallet can spend from. Anything else (a marker,
   the mint authority, a plain key, another wallet's vault) is refused before anything is reserved, so it costs the
   account nothing. One vault is linked to one account, so no account can use up another's grant by naming its wallet.
 - The sign-up grant also sends the wallet exactly 0.02 devnet SOL (`SIGNUP_DEPOSIT_LAMPORTS`) for its account deposits,

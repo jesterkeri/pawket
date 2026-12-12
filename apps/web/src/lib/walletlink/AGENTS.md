@@ -33,7 +33,8 @@ applies to the wallet routes.
   control. A move and a sign-up reservation lock the same wallet row. A vault whose account was deleted while a
   sign-up grant to it may still land is not linked by anyone else until that grant settles. Such a refusal, and a
   move held back by the account's own grant, first settles old reservations from the chain (as a grant does), so the
-  person's own retry links once the network shows the grant can never land.
+  person's own retry links once the network shows the grant can never land. That settling needs no mint key, so it
+  still happens while new grants are switched off.
 - Every refusal is plain English that is true for the person's situation, with no em dashes. A vault taken by another
   account says so and says what to do. A wallet the passkey controls that Pawket cannot use is told so, never to wait. No error text, address or key reaches a log.
 - Every request ends within 60 seconds (Vercel's limit) and never throws: the session check, the body read (size

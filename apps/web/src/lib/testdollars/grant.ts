@@ -16,6 +16,8 @@ import { MESSAGES } from "./messages";
 import type { Claim, Store } from "./store";
 
 export type Deps = { chain: Chain; store: Store; authority: Keypair };
+/** What settling old reservations needs: no mint key, so it works while new grants are switched off. */
+export type SettleDeps = Pick<Deps, "chain" | "store">;
 export type GrantResult =
   | { ok: true; amount: string; signature: string }
   | { ok: false; status: number; message: string };
@@ -61,7 +63,7 @@ export async function onDevnet(chain: Chain): Promise<boolean> {
 }
 
 /** Settles old reservations on devnet (see sweep), for a request that is not a grant: a wallet link held back by one. */
-export async function settleStale(deps: Deps): Promise<void> {
+export async function settleStale(deps: SettleDeps): Promise<void> {
   if (await onDevnet(deps.chain)) await sweep(deps);
 }
 
@@ -78,7 +80,7 @@ const SWEEP_MAX_MS = 8_000;
  * cannot hide the rest. Every row handed out is tried, side by side, each within its own time limit: one that is
  * slow or fails never stops the others. Best effort: it never fails a request.
  */
-async function sweep(deps: Deps): Promise<void> {
+async function sweep(deps: SettleDeps): Promise<void> {
   let stale: Awaited<ReturnType<Store["staleGrants"]>>;
   try {
     stale = await deps.store.staleGrants();
