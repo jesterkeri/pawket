@@ -225,9 +225,14 @@ function Hero({ d, wallet }: { d: MePage; wallet: WalletRead }) {
             icon={copied ? <Check size={15} /> : <Copy size={16} />}
             aria-label={copied ? "Address copied" : "Copy wallet address"}
             onClick={() => {
-              navigator.clipboard?.writeText(wallet);
-              setCopied(true);
-              setTimeout(() => setCopied(false), 1600);
+              // "Copied" only once the browser has copied it (it may refuse, or have no clipboard off https)
+              navigator.clipboard?.writeText(wallet).then(
+                () => {
+                  setCopied(true);
+                  setTimeout(() => setCopied(false), 1600);
+                },
+                () => setCopied(false),
+              );
             }}
           >
             {copied ? "Copied" : "Copy"}

@@ -108,9 +108,14 @@ export function ReceiveSheet() {
             block
             icon={copied ? <Check size={16} /> : <Copy size={17} />}
             onClick={() => {
-              navigator.clipboard?.writeText(address);
-              setCopied(true);
-              setTimeout(() => setCopied(false), 1600);
+              // "Copied" only once the browser has copied it (it may refuse, or have no clipboard off https)
+              navigator.clipboard?.writeText(address).then(
+                () => {
+                  setCopied(true);
+                  setTimeout(() => setCopied(false), 1600);
+                },
+                () => setCopied(false),
+              );
             }}
           >
             {copied ? "Copied" : "Copy address"}

@@ -314,9 +314,14 @@ function WalletContent({
                 variant="tonal"
                 icon={copied ? <Check size={15} /> : <Copy size={16} />}
                 onClick={() => {
-                  navigator.clipboard?.writeText(wallet.address);
-                  setCopied(true);
-                  setTimeout(() => setCopied(false), 1500);
+                  // "Copied" only once the browser has copied it (it may refuse, or have no clipboard off https)
+                  navigator.clipboard?.writeText(wallet.address).then(
+                    () => {
+                      setCopied(true);
+                      setTimeout(() => setCopied(false), 1500);
+                    },
+                    () => setCopied(false),
+                  );
                 }}
               >
                 {copied ? "Copied" : "Copy"}

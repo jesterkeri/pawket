@@ -33,9 +33,14 @@ export function ReferFeature() {
           disabled={!on}
           icon={copied ? <Check size={15} /> : <Copy size={16} />}
           onClick={() => {
-            navigator.clipboard?.writeText(link);
-            setCopied(true);
-            setTimeout(() => setCopied(false), 1600);
+            // "Copied" only once the browser has copied it (it may refuse, or have no clipboard off https)
+            navigator.clipboard?.writeText(link).then(
+              () => {
+                setCopied(true);
+                setTimeout(() => setCopied(false), 1600);
+              },
+              () => setCopied(false),
+            );
           }}
         >
           {copied ? "Copied" : "Copy"}
