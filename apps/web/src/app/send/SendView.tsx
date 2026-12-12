@@ -483,7 +483,7 @@ function BankForm({ d }: { d: SendPage }) {
       <div className="mt-3 -ml-1">
         <InfoNote label="How it works">
           <span className="grid gap-2">
-            <span className="block">A licensed partner changes your USDC to naira and pays your bank. Pawket never holds the money.</span>
+            <span className="block">A licensed partner changes your USDC to naira and pays your bank.</span>
             <span className="block">The rate is live from CoinGecko; the partner sets the final rate and shows its fee. You check the exact amount on its page before anything is sent.</span>
             <span className="block">
               Stamp duty of 1.5% is reported to apply when USDC becomes naira, and the partner takes it.{" "}
@@ -599,7 +599,7 @@ export function SendPanel() {
                 <span className="grid gap-2">
                   <span className="block">Only your Spend pocket can be sent from here. Bills, Tax, Goals and Buffer stay where they are.</span>
                   <span className="block">On Solana it lands in seconds and Pawket covers the network fee. To another chain, Circle’s CCTP burns the USDC on Solana and mints the same amount there.</span>
-                  <span className="block">You confirm every send with your passkey. Pawket never holds your money.</span>
+                  <span className="block">You confirm every send with your passkey. Only your passkey signs for your wallet.</span>
                 </span>
               </InfoNote>
             </StickyColumn>
