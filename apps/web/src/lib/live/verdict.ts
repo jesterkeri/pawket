@@ -527,22 +527,25 @@ const glyphReadings = perVerdict((text: string) => {
 /** A claim glued after other letters in one case ("FREECLAIM", "getclaim"), which camel() cannot split. The English words
  *  with claim inside keep their prefixes ("Reclaim", "Unclaimed", "Disclaimer", "Counterclaim"), and the fourth letter
  *  must be drawn as an I, not an L, so "cialm" inside a word ("SOCIALMEDIA") is no claim. */
-const HONEST_CLAIM_PREFIX = /^(?:UN|NON|SELF)?(?:RE|PRO|DE|AC|EX|DIS|COUNTER)?$/;
+const HONEST_CLAIM_PREFIX = /^(?:UN|NON|SELF)?(?:RE|PRO|DE|AC|EX|DIS|COUNTER|QUIT|OVER|MIS|PRE)?$/;
 const gluedClaim = (text: string) =>
   fold(text).toUpperCase().split(/[^A-Z]+/).some((w) => {
     for (const m of w.matchAll(/C[LI]AIM/g)) if (m.index! > 0 && !HONEST_CLAIM_PREFIX.test(w.slice(0, m.index))) return true;
     return false;
   });
-/** Words ending in AIR that a person reads as themselves before DROP ("Chair Drop", "Hairdrop", "Lair Drop"), not as an
- *  airdrop. As the word lists spell them: L reads as I there, so LAIR is IAIR. */
-const HONEST_AIR = new Set(["HAIR", "CHAIR", "PAIR", "STAIR", "IAIR"]);
+/** Words ending in AIR that a person reads as themselves before DROP ("Chair Drop", "Repair Drop", "Flair Drop",
+ *  "Hairdrop"), not as an airdrop: the English endings -hair, -pair, -lair, -stair and a few whole words. As the word
+ *  lists spell them, L may read as I, so LAIR is also IAIR, and CL as D, so ECLAIR is also EDAIR. A bare FAIR stays an airdrop reading ("Fair Drop"), as
+ *  decided before; a word holding AIRDROP itself is never honest. */
+const HONEST_AIR_END = /(?:HAIR|PAIR|LAIR|IAIR|STAIR|EDAIR|AFFAIR|CORSAIR|DEBONAIR)$/;
+const honestAir = (x: string) => HONEST_AIR_END.test(x) && !x.includes(AIRDROP);
 const baitIn = (text: string) =>
   wordLists(text).some((w) =>
     // An airdrop anywhere inside one word ("FreeAirdrop") or ending one ("freeair drop"); a claim only at a word's start
     // ("Reclaim" is a word).
     // each way reads consecutive words joined, so a list without either word in all of them joined is passed over
     BAIT_WORDS.some((b) => joined(w).includes(b)) &&
-    w.some((x, i) => (x.includes(AIRDROP) && !HONEST_AIR.has(x.slice(0, -4))) || (endsInto(w, i, AIRDROP) && !HONEST_AIR.has(x)) || BAIT_WORDS.some((b) => joinFrom(w, i, b.length).startsWith(b))),
+    w.some((x, i) => (x.includes(AIRDROP) && !(x.endsWith("DROP") && honestAir(x.slice(0, -4)))) || (endsInto(w, i, AIRDROP) && !honestAir(x)) || BAIT_WORDS.some((b) => joinFrom(w, i, b.length).startsWith(b))),
   ) ||
   // A look-alike the table does not know ("ΛIRDROP", "ClΛim"), read as in wildClaim, in each stretch between
   // separators and ASCII digits (as letterWords splits it), and in each word with its signs dropped and its digits read
@@ -1028,7 +1031,8 @@ export function tokenVerdict(t: VerdictInput): Verdict {
   if (active(t.freezeAuthority)) why.push("Its issuer can freeze your tokens at any time");
   if (active(t.mintAuthority)) why.push("Its issuer can create more of it whenever they like");
   if (t.freezeAuthority === undefined || t.mintAuthority === undefined) why.push("We couldn’t read who controls it");
-  if (unusual(text)) why.push("Its name uses unusual characters, a common way to disguise a token");
+  // as written: shrink() can turn a character into ASCII ("㈞" into "("), so the raw name and symbol are read
+  if (unusual(`${t.claimedName ?? ""} ${t.claimedSymbol ?? ""}`)) why.push("Its name uses unusual characters, a common way to disguise a token");
   // Website-shaped names: a caution for an unlisted token, nothing for one CoinGecko lists under this exact mint.
   // The name is only ever shown as text, never as a link.
   // "_" separates like a space ("free_rewards.xyz"). The whole name is read (up to MAX_NAME_CHECK at each end), so an
