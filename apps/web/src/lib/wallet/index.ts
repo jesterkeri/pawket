@@ -64,7 +64,7 @@ async function run(wanted: "create" | "connect"): Promise<WalletResult> {
   let ctx;
   try {
     ctx = await setup();
-  } catch (e) {
+  } catch {
     return { ok: false, reason: WALLET_START };
   }
   intent = wanted;
@@ -119,7 +119,7 @@ export async function signMessage(message: string): Promise<{ ok: true; signed: 
   let ctx;
   try {
     ctx = await setup();
-  } catch (e) {
+  } catch {
     return { ok: false, reason: WALLET_START };
   }
   try {
@@ -139,7 +139,7 @@ export async function signAndSend(instructions: TransactionInstruction[]): Promi
   let ctx;
   try {
     ctx = await setup();
-  } catch (e) {
+  } catch {
     return { ok: false, reason: WALLET_START };
   }
   try {
