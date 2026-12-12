@@ -956,7 +956,6 @@ export function tokenVerdict(t: VerdictInput): Verdict {
   const lines = (s: string | null | undefined) => (s ?? "").split("\n").length;
   const tooLong = (t.claimedName ?? "").length + 1 + (t.claimedSymbol ?? "").length > MAX_NAME_PLAIN;
   const tooManyLines = lines(t.claimedName) > MAX_SOURCES || lines(t.claimedSymbol) > MAX_SOURCES;
-  const text = `${name} ${symbol}`;
   // The line is the first reason's headline, in the wording approved for the Your wallet page.
   const scam: string[] = [];
   let line = "";
