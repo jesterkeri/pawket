@@ -49,6 +49,8 @@ const account = vi.hoisted(() => ({
 // the server actions' network edge: recordWallet is the first action setup calls, after the passkey wallet exists
 const setup = vi.hoisted(() => ({ recordWallet: async (): Promise<unknown> => ({ ok: true, data: { address: "x" } }) }));
 vi.mock("@/lib/services/account/actions", () => ({
+  // the account a setup attempt is bound to (Codex sign-in r1): one account throughout
+  accountId: async () => "u1",
   loadAccount: () => account.loadAccount(),
   getSessionUser: async () => ({ name: "Demo account", email: "judge-0a1b2c3d4e5f@demo.pawket.app" }),
   recordWallet: () => setup.recordWallet(),

@@ -9,6 +9,7 @@ import { fail, ok, session, type Result } from "@/lib/data/shared";
 import { supabaseServer } from "@/lib/supabase/server";
 import { COUNTRIES, type CountryCode, type FundedPocket, type SessionUser } from "@/lib/mock";
 import { bpsToShares, indexesToOrder, orderToIndexes, sharesToBps, type Shares } from "./convert";
+import { ACCOUNT_CHANGED, WALLET_CHANGED } from "./messages";
 
 const DEFAULT_RPC = "https://api.devnet.solana.com";
 const RPC_DEADLINE_MS = 12_000;
@@ -33,6 +34,12 @@ export async function getSessionUser(): Promise<SessionUser | null> {
   } catch {
     return null;
   }
+}
+
+/** The signed-in account's id, or null when signed out or unconfirmable: what a page or a setup attempt is bound to. */
+export async function accountId(): Promise<string | null> {
+  const s = await session();
+  return s.ok ? s.data.userId : null;
 }
 
 export type ChainProfile = { shares: Shares; order: FundedPocket[] };
@@ -79,11 +86,21 @@ export async function loadAccount(): Promise<Result<{ address: string | null; pr
   return ok({ address: a.data, profile: p.data });
 }
 
-/** Stores the settings setup chose (and what the chain holds). Safe to repeat: it is an upsert. */
-export async function storeSetup(input: { country: CountryCode; fundingOrder: FundedPocket[]; shares: Shares }): Promise<Result<StoredProfile>> {
+/**
+ * Stores the settings setup chose (and what the chain holds). Safe to repeat: it is an upsert. Bound to the setup
+ * attempt: only for the account it started with (`account`) while that account's linked wallet is the one it set up
+ * (`wallet`), so an attempt outliving a change of account in this browser saves nothing to the new one.
+ */
+export async function storeSetup(input: { country: CountryCode; fundingOrder: FundedPocket[]; shares: Shares; account: string; wallet: string }): Promise<Result<StoredProfile>> {
   const c = COUNTRIES.find((x) => x.code === input.country);
   if (!c) return fail("We don't have that country yet.");
   if (!orderToIndexes(input.fundingOrder) || !sharesToBps(input.shares)) return fail(BAD_INPUT);
+  const s = await session();
+  if (!s.ok) return s;
+  if (s.data.userId !== input.account) return fail(ACCOUNT_CHANGED);
+  const w = await getWalletAddress();
+  if (!w.ok) return w;
+  if (w.data !== input.wallet) return fail(WALLET_CHANGED);
   return saveStoredProfile({ country: c.code, currency: c.currency, fundingOrder: input.fundingOrder, splitShares: input.shares });
 }
 

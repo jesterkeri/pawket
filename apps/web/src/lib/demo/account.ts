@@ -58,6 +58,13 @@ export function newCredentials(random: (n: number) => Buffer = randomBytes) {
   return { email: `judge-${random(6).toString("hex")}@${DEMO_EMAIL_DOMAIN}`, password: `${random(18).toString("base64url")}-7Kq` };
 }
 
+/** setUser's certain refusal: the slot does not record this user (it records another, or there is no such slot). */
+export class NotRecorded extends Error {
+  override name = "NotRecorded";
+}
+/** How many times a slot is asked to record its user before the account is given up as unrecorded. */
+const SET_USER_TRIES = 3;
+
 /** Never logs the address or the password: only what kind of failure it was. */
 const logFailure = (what: string, e: unknown) =>
   console.error(`demo account: ${what}:`, e instanceof Error ? e.name : typeof e);
@@ -95,12 +102,22 @@ async function make(store: DemoStore, slot: number, email: string, password: str
     logFailure("could not create the user", e);
     return { ok: false, status: 503, message: DEMO_MESSAGES.unavailable };
   }
-  try {
-    await store.setUser(slot, user);
-  } catch (e) {
+  // A failed answer may hide a record that was made: asking again gives the same answer for the same user (the
+  // slot records it: true; it does not: refused), so a lost reply is settled before the credentials are withheld.
+  let recorded = false;
+  for (let i = 0; i < SET_USER_TRIES && !recorded; i++) {
+    try {
+      await store.setUser(slot, user);
+      recorded = true;
+    } catch (e) {
+      logFailure("could not record the user on its slot", e);
+      if (e instanceof NotRecorded) break;
+    }
+  }
+  if (!recorded) {
     // no credentials for an account its slot does not record: the user is removed, and the slot stays taken. If the
-    // removal fails too, a later request's reap removes it.
-    logFailure("could not record the user on its slot", e);
+    // removal fails too, a later request's reap removes it. Left over only if every try went unanswered, one of them
+    // recorded the user anyway, and the removal failed as well (each failure is logged).
     try {
       await store.deleteUser(user);
     } catch (e2) {
@@ -138,7 +155,7 @@ export function serviceDemoStore(): DemoStore | null {
       const { data, error } = await db.rpc("demo_set_user", { p_slot: slot, p_user: user });
       if (error) throw new Error(`demo_set_user failed: ${error.code ?? "error"}`);
       // the function answers true only when it recorded the user; null means no row took it
-      if (data !== true) throw new Error("demo_set_user recorded nothing");
+      if (data !== true) throw new NotRecorded("demo_set_user recorded nothing");
     },
     async deleteUser(user) {
       const { error } = await db.auth.admin.deleteUser(user);

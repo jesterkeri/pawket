@@ -33,6 +33,8 @@ vi.mock("@lazorkit/wallet/core", async (orig) => {
   return { ...real, builtinEmbeddedUi: quiet };
 });
 vi.mock("@/lib/services/account/actions", () => ({
+  // the account a setup attempt is bound to (Codex sign-in r1): one account throughout
+  accountId: async () => "u1",
   loadAccount: async () => ({ ok: true, data: { address: null, profile: null } }),
   getSessionUser: async () => null,
   readChainProfile: async () => ({ ok: true, data: null }),

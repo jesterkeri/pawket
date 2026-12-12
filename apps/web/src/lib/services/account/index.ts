@@ -6,7 +6,8 @@ import { PublicKey } from "@solana/web3.js";
 import { connectWallet, createWallet as createPasskeyWallet, disconnectWallet, signAndSend, signMessage } from "@/lib/wallet";
 import { signOut as authSignOut } from "@/lib/auth/session";
 import { COUNTRIES, type CountryCode, type CountryOption, type FundedPocket, type PocketKind, type Profile, type WalletResult } from "@/lib/mock";
-import { loadAccount, readChainProfile, storeCountry, storeSetup, storeSplit } from "./actions";
+import { accountId, loadAccount, readChainProfile, storeCountry, storeSetup, storeSplit } from "./actions";
+import { ACCOUNT_CHANGED } from "./messages";
 import { DEFAULT_SHARES, orderToIndexes, sharesToBps, splitIsValid, type Shares } from "./convert";
 
 export { useSessionUser } from "./use-session-user";
@@ -125,13 +126,19 @@ async function setUp(profile: Profile): Promise<WalletResult> {
   const wantedOrder = orderToIndexes(profile.fundingOrder);
   const wantedBps = sharesToBps(DEFAULT_SHARES);
   if (!country || !wantedOrder || !wantedBps) return { ok: false, reason: "Setting up your wallet didn’t work. Go back, check your choices, and try again." };
+  // the account this attempt is for: each step that writes for it checks it is still the one signed in
+  const me = await accountId();
+  if (!me) return { ok: false, reason: "You’re signed out. Sign in again to continue." };
+  const stillMe = async () => (await accountId()) === me;
 
   const wallet = await createPasskeyWallet();
   if (!wallet.ok) return wallet;
   const owner = wallet.address;
 
+  if (!(await stillMe())) return { ok: false, reason: ACCOUNT_CHANGED };
   const linked = await linkWallet(wallet);
   if (linked) return { ok: false, reason: linked };
+  if (!(await stillMe())) return { ok: false, reason: ACCOUNT_CHANGED };
 
   // Before the profile: the sign-up grant brings the devnet SOL the wallet pays the profile's account deposit with
   // (the wallet's relayer pays only the fee). It needs the linked wallet, and is sent once whatever the retries.
@@ -175,7 +182,7 @@ async function setUp(profile: Profile): Promise<WalletResult> {
     }
   }
 
-  const stored = await storeSetup({ country: country.code, fundingOrder: order, shares });
+  const stored = await storeSetup({ country: country.code, fundingOrder: order, shares, account: me, wallet: owner });
   if (!stored.ok) return { ok: false, reason: stored.reason };
   return { ok: true, address: owner };
 }

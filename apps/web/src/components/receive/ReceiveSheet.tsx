@@ -12,9 +12,8 @@ import { loadAccount } from "@/lib/services/account/actions";
    redesign so cross-chain money doesn't need an invoice):
    - Pay link: a permanent link per person is designed but not built (an invoice's own pay page is), so the
      sheet offers only the address until it is: never a made-up link.
-   - Address: the Solana wallet itself. A plain transfer must be USDC on Solana, but a sender on another
-     chain can still reach it through any CCTP app with this address as the destination: payment links
-     and invoices are a convenience, not a CCTP requirement (Joshua, 6 Dec).
+   - Address: the Solana wallet itself. On devnet it takes Pawket's test dollar (the QR asks for that mint);
+     the cross-chain (CCTP) directions return only with real USDC on mainnet (Codex sign-in r1).
    Invoices live on the Invoices page (Joshua, 6 Dec: not in Receive).
    Everything settles as USDC on Solana. Money from the pay link or the address has no invoice saying
    what it was, so Pawket asks ("Money arrived" on Activity) before splitting it.
@@ -66,8 +65,8 @@ export function ReceiveSheet() {
   const address = wallet.state === "ready" ? wallet.address : null;
 
   return (
-    <Sheet open={open} onClose={close} title="Receive USDC">
-      <p className="-mt-1 mb-4 text-[14px] text-muted">It all lands in your wallet on Solana, as USDC.</p>
+    <Sheet open={open} onClose={close} title="Receive test dollars">
+      <p className="-mt-1 mb-4 text-[14px] text-muted">Pawket is on Solana devnet, so this wallet takes Pawket test dollars, not real money.</p>
 
       {wallet.state === "failed" && <ErrorNote>{wallet.reason}</ErrorNote>}
       {wallet.state === "none" && (
@@ -78,7 +77,7 @@ export function ReceiveSheet() {
       {(wallet.state === "loading" || address) && (
         <div className="mt-3 flex flex-col items-center gap-4 rounded-[24px] bg-sunken/70 p-4 sm:flex-row sm:items-center">
           {address ? (
-            // Solana Pay link for the address: wallets that scan it open a USDC payment to it
+            // Solana Pay link for the address: wallets that scan it open a test-dollar payment to it on devnet
             <QR value={`solana:${address}?spl-token=${DOLLAR_MINT_DEVNET}&label=Pawket`} size={132} label="QR code for your wallet address" />
           ) : (
             <div aria-hidden className="h-[132px] w-[132px] shrink-0 rounded-[16px] bg-sunken" />
@@ -95,7 +94,7 @@ export function ReceiveSheet() {
               <p className="mt-1 text-[15px] text-muted" role="status">Loading your address…</p>
             )}
             <p className="mt-1 text-[12.5px] leading-snug text-muted">
-              Takes USDC on Solana, and SOL too. From another chain, a plain transfer won’t arrive, but any app that uses Circle’s CCTP can send USDC here: they pick Solana and paste this address.
+              Takes Pawket test dollars and SOL on Solana devnet. Real USDC, or money sent from another network, won’t reach your pockets.
             </p>
           </div>
         </div>

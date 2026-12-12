@@ -2,6 +2,7 @@
 
 import type { ReactNode } from "react";
 import { useSessionUser } from "@/lib/services/account";
+import { AccountWatch } from "./AccountWatch";
 import { NightSky } from "./NightSky";
 import { PageBell } from "./PageBell";
 import { ReceiveSheet } from "@/components/receive/ReceiveSheet";
@@ -15,6 +16,7 @@ export function AppShell({ active, children }: { active: NavKey; children: React
   const user = useSessionUser() ?? undefined;
   return (
     <div className="wash flex min-h-dvh">
+      <AccountWatch />
       <NightSky />
       <WeatherSky />
       <Sidebar active={active} user={user} />

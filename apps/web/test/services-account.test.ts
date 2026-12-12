@@ -47,6 +47,7 @@ vi.mock("@solana/web3.js", async (orig) => {
 
 import { getSessionUser, loadAccount, readChainProfile, storeCountry, storeSetup, storeSplit } from "../src/lib/services/account/actions";
 import { DEFAULT_SHARES, bpsToShares, orderToIndexes, sharesToBps } from "../src/lib/services/account/convert";
+import { ACCOUNT_CHANGED, WALLET_CHANGED } from "../src/lib/services/account/messages";
 
 const chain = new Chain();
 const owner = Keypair.generate();
@@ -136,15 +137,30 @@ describe("conversion", () => {
 });
 
 describe("stores", () => {
+  // CHANGED (Codex sign-in r1): storeSetup is bound to the setup attempt's account and its linked wallet
+  const bound = { account: "u1", wallet: "W1" };
   it("storeSetup writes country, its currency, order and split", async () => {
-    const r = await storeSetup({ country: "NG", fundingOrder: ["bills", "tax", "goals", "buffer"], shares: DEFAULT_SHARES });
+    fake.tables.wallets = { address: "W1" };
+    const r = await storeSetup({ country: "NG", fundingOrder: ["bills", "tax", "goals", "buffer"], shares: DEFAULT_SHARES, ...bound });
     expect(r.ok).toBe(true);
     expect(fake.upserts[0]!.row).toMatchObject({ country: "NG", currency: "NGN", funding_order: ["bills", "tax", "goals", "buffer"], user_id: "u1" });
   });
   it("storeSetup refuses an unknown country or a bad split without writing", async () => {
-    expect((await storeSetup({ country: "ZZ" as never, fundingOrder: ["bills", "tax", "goals", "buffer"], shares: DEFAULT_SHARES })).ok).toBe(false);
-    expect((await storeSetup({ country: "NG", fundingOrder: ["bills", "bills", "goals", "buffer"], shares: DEFAULT_SHARES })).ok).toBe(false);
-    expect((await storeSetup({ country: "NG", fundingOrder: ["bills", "tax", "goals", "buffer"], shares: { ...DEFAULT_SHARES, bills: 99 } })).ok).toBe(false);
+    expect((await storeSetup({ country: "ZZ" as never, fundingOrder: ["bills", "tax", "goals", "buffer"], shares: DEFAULT_SHARES, ...bound })).ok).toBe(false);
+    expect((await storeSetup({ country: "NG", fundingOrder: ["bills", "bills", "goals", "buffer"], shares: DEFAULT_SHARES, ...bound })).ok).toBe(false);
+    expect((await storeSetup({ country: "NG", fundingOrder: ["bills", "tax", "goals", "buffer"], shares: { ...DEFAULT_SHARES, bills: 99 }, ...bound })).ok).toBe(false);
+    expect(fake.upserts).toHaveLength(0);
+  });
+  it("Changing accounts during setup cannot save the first account's wallet settings to the second account", async () => {
+    // the browser is now signed in to u2, whose linked wallet is W2: an attempt that began for u1 with W1 saves nothing
+    fake.user = { id: "u2", email: "bo@gmail.com", app_metadata: {}, user_metadata: {} };
+    fake.tables.wallets = { address: "W2" };
+    const r = await storeSetup({ country: "NG", fundingOrder: ["bills", "tax", "goals", "buffer"], shares: DEFAULT_SHARES, account: "u1", wallet: "W1" });
+    expect(r).toEqual({ ok: false, reason: ACCOUNT_CHANGED });
+    // same account, but its linked wallet is no longer the one this attempt set up
+    fake.user = { id: "u1", email: "ada@gmail.com", app_metadata: {}, user_metadata: {} };
+    const r2 = await storeSetup({ country: "NG", fundingOrder: ["bills", "tax", "goals", "buffer"], shares: DEFAULT_SHARES, account: "u1", wallet: "W1" });
+    expect(r2).toEqual({ ok: false, reason: WALLET_CHANGED });
     expect(fake.upserts).toHaveLength(0);
   });
   it("storeSplit and storeCountry write only what they were given", async () => {

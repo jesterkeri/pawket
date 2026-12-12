@@ -11,6 +11,7 @@ import { POST } from "../src/app/api/demo-account/route";
 import { SavedDemoForm, SignInCard } from "../src/app/signin/SignInCard";
 import {
   DEMO_CLIENT_MAX, DEMO_CLIENT_WINDOW_S, DEMO_DAY_MAX, DEMO_EMAIL_DOMAIN, DEMO_MESSAGES, createDemoAccount, newCredentials, slotOf, type DemoStore, type Slot,
+  NotRecorded,
 } from "../src/lib/demo/account";
 import { freshDb } from "./pay-limits-env";
 
@@ -70,6 +71,8 @@ describe("the database limits", () => {
         return (await tx.query<{ r: boolean | null }>("select public.demo_set_user($1, $2) r", [t.slot, u])).rows[0]!.r;
       });
     expect(await set(u1!)).toBe(true);
+    // round 3: asked again for the same user it answers the same, so a request whose reply was lost can find out
+    expect(await set(u1!)).toBe(true);
     expect(await set(u2!)).toBeNull();
     expect((await db.query<{ user_id: string }>("select user_id from public.demo_accounts")).rows[0]!.user_id).toBe(u1);
   });
@@ -108,6 +111,39 @@ function storeWith(over: Partial<DemoStore> = {}) {
   };
   return { store, calls };
 }
+
+describe("A committed slot update with a lost reply and a failed deletion is reconciled without deleting issued accounts", () => {
+  it("a lost reply is asked again: the slot records the user, so the credentials are issued and nothing is deleted", async () => {
+    let recorded = false;
+    const { store, calls } = storeWith({
+      setUser: async () => {
+        calls.push("set");
+        if (!recorded) {
+          recorded = true; // the record committed, but its reply never came
+          throw new Error("fetch failed");
+        }
+      },
+      deleteUser: async () => {
+        calls.push("delete");
+        throw new Error("auth down");
+      },
+    });
+    const r = await createDemoAccount(store, "203.0.113.5");
+    expect(r.ok).toBe(true);
+    expect(calls).toEqual(["slot", "user", "set", "set"]);
+  });
+  it("a certain refusal is not asked again: the user is removed and no credentials are given", async () => {
+    const { store, calls } = storeWith({
+      setUser: async () => {
+        calls.push("set");
+        throw new NotRecorded("demo_set_user recorded nothing");
+      },
+    });
+    const r = await createDemoAccount(store, "203.0.113.5");
+    expect(r.ok).toBe(false);
+    expect(calls).toEqual(["slot", "user", "set", "delete"]);
+  });
+});
 
 describe("making a demo account", () => {
   it("takes a slot first, then makes the user, and answers a fresh address and password", async () => {
@@ -158,7 +194,8 @@ describe("making a demo account", () => {
     vi.spyOn(console, "error").mockImplementation(() => {});
     const { store, calls } = storeWith({ setUser: async () => { calls.push("set"); throw new Error("db down"); } });
     expect(await createDemoAccount(store, "203.0.113.5")).toEqual({ ok: false, status: 503, message: DEMO_MESSAGES.unavailable });
-    expect(calls).toEqual(["slot", "user", "set", "delete"]);
+    // CHANGED (Codex sign-in r1): an unanswered failure is asked again (three tries) before the user is removed
+    expect(calls).toEqual(["slot", "user", "set", "set", "set", "delete"]);
   });
 
   it("an unrecorded user that cannot be removed still shows no credentials, and logs no secret", async () => {

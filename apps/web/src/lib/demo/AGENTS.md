@@ -51,7 +51,8 @@ a real sign-in, not a mock.
   does not run on `/api/demo-account`, so nothing reaches Supabase before the limits are checked.
 - If the database or the admin API cannot answer, the answer is "Demo accounts aren’t available right now. Try again in
   a few minutes." and no credentials are shown. A user whose slot cannot record it is removed again, and its
-  credentials are never shown. Each slot keeps its user's address, so a user that was made but never recorded (its
+  credentials are never shown. A record whose answer was lost is asked again (the same user gets the same answer), so
+  an account its slot does record is issued rather than withheld. Each slot keeps its user's address, so a user that was made but never recorded (its
   creation answer was lost, or recording and removing it both failed) is removed by a later request the limits allowed
   (`demo_reap`, for slots older than two minutes, demo-marked users only); its slot stays taken.
 - The browser's roles (anon, authenticated) can neither call the demo functions nor read the table.
