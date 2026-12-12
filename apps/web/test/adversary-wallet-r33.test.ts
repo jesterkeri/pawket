@@ -63,9 +63,14 @@ describe("round 33: the long-name reason is true", () => {
     expect(long.length).toBeGreaterThan(256);
     expect(asName(`${long} USDC`).status).toBe("scam");
   });
+  // CHANGED (12 Dec, Joshua: names are read whole up to 256 characters): a 300-character name is now the too-long scam;
+  // the longest name read whole (256) does not say it could not be checked in full, and its very end is read
   it("so a 300-character name does not say it could not be checked in full", () => {
-    // unlisted, so it stays unknown with or without the reason
-    const v = tokenVerdict({ ...base, listing: { state: "none" }, claimedName: long, claimedSymbol: "X" });
+    expect(tokenVerdict({ ...base, listing: { state: "none" }, claimedName: long, claimedSymbol: "X" }).status).toBe("scam");
+    const whole = long.slice(0, 251) + " USDC";
+    expect(whole.length).toBe(256);
+    expect(asName(whole).status).toBe("scam");
+    const v = tokenVerdict({ ...base, listing: { state: "none" }, claimedName: long.slice(0, 256), claimedSymbol: null });
     expect(v.status).toBe("unknown");
     expect(v.reasons.join("|")).not.toMatch(/couldn.t check all of it/);
   });

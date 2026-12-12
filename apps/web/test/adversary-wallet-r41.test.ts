@@ -111,7 +111,8 @@ describe("round 41, defect 3: one token with a long name and a long symbol takes
   });
   it("a name and a symbol of 2048 characters each, read whole, is under 100 ms", () => {
     expect(best(name.slice(0, 2048), symbol.slice(0, 2048))).toBeLessThan(100);
-    expect(tokenVerdict({ ...base, claimedName: name.slice(0, 2048), claimedSymbol: "X" }).status).toBe("unknown");
+    // CHANGED (12 Dec, Joshua: names are read whole up to 256 characters): 2048 characters is now the too-long scam
+    expect(tokenVerdict({ ...base, claimedName: name.slice(0, 2048), claimedSymbol: "X" }).status).toBe("scam");
   });
   it("a name and a symbol of 4096 characters each is under 100 ms", () => {
     expect(symbol.length).toBe(4096);

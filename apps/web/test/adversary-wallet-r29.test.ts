@@ -59,7 +59,7 @@ describe("CLAIM right after an Arabic or Hebrew letter the table reads as I or L
 
 // ---- 3. a claim in the middle of a name of a few thousand characters ----
 // Spec: "a warm verdict takes under 100 ms per token for names up to a few thousand characters" and the scam rule above.
-// clipName keeps only the first and last 2048 characters of a name over 4096, so a USDC claim, or bait, between them is never
+// clipName keeps only the first and last characters of a name over the read-whole limit (256 since 12 Dec; 4096 when written), so a USDC claim, or bait, between them is never
 // read and the verdict is "unknown" (too long), not "scam". Token-2022 metadata has no length cap (wallet.ts shows 60 and
 // reads the whole name). Measured: a 5000-character name takes 2 to 3 ms (best of 3, warm), so reading it whole is cheap.
 // Controls: the same words at the end of the same-length name, and in the middle of a 1200-character name, are scams.

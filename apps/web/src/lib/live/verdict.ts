@@ -207,7 +207,14 @@ const unbracket = (w: string) =>
 /** A lone letter hyphened to a word is that word's first letter ("T-Bill", "C-Note"), not a letter on its own to glue to
  *  the word before ("USD T-Bill" is not USDT). A lone letter at the end stays one ("USD-C"). */
 const unhyphen = (w: string) => w.replace(/(?<![\p{L}\p{N}])(\p{L})-(?=\p{L}{2})/gu, "$1");
-const words = perVerdict((s: string) =>
+/** A word reader applied to each whitespace-separated piece apart, each piece read once per verdict: every step of
+ *  the readers below is per character or stops at whitespace, so the words are the same, and the many readings of one
+ *  long name, which differ in a few places, share the pieces they have in common. */
+const byPiece = (f: (s: string) => string[]) => {
+  const piece = perVerdict(f);
+  return perVerdict((s: string) => s.split(/\s+/).flatMap((p) => (p ? piece(p) : [])));
+};
+const words = byPiece((s: string) =>
   unhyphen(unbracket(plain(s))).split(/\s+/).flatMap((w) => fold(w).toUpperCase().split(/[^A-Z]+/)).map((w) => w.replace(/L/g, "I")).filter(Boolean));
 /** A brand with L read as I. Only the fixed brand and bait words pass through here, so the answers are kept. */
 const IL = (b: string) => ilSeen.get(b) ?? remember(ilSeen, b, b.replace(/L/g, "I"));
@@ -216,13 +223,13 @@ const AIRDROP = "AIRDROP";
 const CLAIM_ = "CIAIM";
 const BAIT_WORDS = [CLAIM_, AIRDROP];
 /** Only letters, digits and symbols as separators ("$CLAIM", "100Claim", "FREE-AIRDROP" read as their words). */
-const letterWords = perVerdict((s: string) =>
+const letterWords = byPiece((s: string) =>
   foldLetters(s).toUpperCase().split(/[^A-Z]+/).map((w) => w.replace(/L/g, "I")).filter(Boolean));
 /** Only letters as letters: every sign, digit and symbol separates, even one drawn like a letter ("U§S§D§C",
  *  "C∪L∪A∪I∪M"), the third way a name is read, so no sign can be both a letter in one reading and hide the claim in the
  *  others. Here the early look-alike step maps letters only, so a fullwidth or small-form sign ("＄", "﹩") is folded to
  *  its sign and separates ("US＄DC" reads as "US$DC"), as plain() would otherwise make it a letter. */
-const signWords = perVerdict((s: string) =>
+const signWords = byPiece((s: string) =>
   [...afterEarly([...s].map((c) => (/\p{L}/u.test(c) ? EARLY[c] ?? c : c)).join(""))]
     .map((c) => (/\p{L}/u.test(c) ? fold(c) : " ")).join("").toUpperCase().split(/[^A-Z]+/).map((w) => w.replace(/L/g, "I")).filter(Boolean));
 /** A right-to-left letter and the other letters beside it are drawn apart, so they are read as two words ("اCLAIM"). */
@@ -232,7 +239,7 @@ const RTL_BESIDE = new RegExp(`(${RTL_LETTER})(?=(?!${RTL_LETTER})[^\\s])|((?!${
 /** The fourth reading: each word without the signs and digits before its first letter ("$Cl4im", "10Cl4im") or the
  *  sentence marks after its end ("U S D 7!"), the rest read as the letters they imitate, and right-to-left letters
  *  apart from the letters beside them. */
-const trimWords = perVerdict((s: string) =>
+const trimWords = byPiece((s: string) =>
   // split before plain(), which reads an Arabic presentation form (ﺍ) as the Latin letter it imitates
   unhyphen(unbracket(plain(s.replace(RTL_BESIDE, "$1$2 "))))
     .split(/\s+/)
@@ -264,6 +271,13 @@ const signTexts = perVerdict((text: string) => {
   // with the dollar sign as the S it draws too, so a drawing beside it is read on its own ("[_]$|)C")
   add(shapes.replace(/\$/g, "S"));
   add(c.replace(DIGRAPH, (d) => DIGRAPH_ALT[d] ?? DIGRAPH_LETTER[d]!));
+  // The same drawings with I, l or 1 as the bar ("TetI-Ier", "l_lSDC", "AiI2drop"), only when one is drawn that way;
+  // also before lone letters are joined, which would take the hyphens of "-I-ether"
+  for (const from of new Set([c, composed(text)])) {
+    const bars = from.replace(/[Il1]/g, "|");
+    const barShapes = bars.replace(DIGRAPH, (d) => DIGRAPH_LETTER[d]!);
+    if (barShapes !== bars) add(barShapes);
+  }
   // The bars and exclamation marks are the separators also drawn like a letter (I): a reading without them, with every
   // other sign as the letter it imitates, so one sign as a letter and another as a separator cannot hide a claim
   // ("U$D|C", "Air|dr0p", "Cl|@im").
@@ -286,7 +300,7 @@ const DIGRAPH_LETTER: Record<string, string> = {
   "|\\|": "N", "/\\/": "N", "[\\]": "N", "<\\>": "N", "{\\}": "N", "//": "N",
   "/\\": "A", "|)": "D", "[)": "D", "|]": "D", "|}": "D", "|2": "R", "|?": "R", "/2": "R", "|_": "L", "()": "O", "[]": "O",
   "|>": "D", "|*": "D", "|D": "P", "[-": "E", "I)": "D", "l)": "D", "1)": "D", "I>": "D", "l>": "D", "1>": "D", "I]": "D", "l]": "D", "1]": "D", "I}": "D", "l}": "D", "1}": "D", "^^": "M", "|v|": "M",
-  "(V)": "M", "[V]": "M", "(\\/)": "M", "[\\/]": "M", "/_\\": "A",
+  "(V)": "M", "[V]": "M", "(\\/)": "M", "[\\/]": "M", "/_\\": "A", "/V": "N",
 };
 /** Signs drawn like two letters: read as D above, and as P in a reading of their own ("Air|>rop", "Airdro|>"). */
 const DIGRAPH_ALT: Record<string, string> = { "|>": "P", "|*": "P" };
@@ -296,7 +310,7 @@ const DIGRAPH = new RegExp(
 );
 /** Letters drawn as two or three others ("Clairn", "Airclrop", "USclC", "ClailVl", "ClaIVI"), each read as the one letter
  *  in a reading of its own, only when a name has that pair (one at a time, so "cl" as D cannot spoil "rn" as M). */
-const PAIR_LETTER: [RegExp, string][] = [[/rn/gi, "M"], [/[Il1|]V[Il1|]/g, "M"], [/V[Il1|]/g, "M"], [/cl/gi, "D"], [/vv/gi, "W"]];
+const PAIR_LETTER: [RegExp, string][] = [[/rn/gi, "M"], [/[Il1|]V[Il1|]/g, "M"], [/V[Il1|]/g, "M"], [/cl/gi, "D"], [/[cC][I1|]/g, "D"], [/vv/gi, "W"]];
 /** Whole words from i on, joined until at least n letters long. Bounded by n, so a long name costs linear time. */
 const joinFrom = (w: string[], i: number, n: number) => {
   let s = "";
@@ -397,7 +411,9 @@ const skeletonOf = (word: string) => {
 type Skeleton = { skeleton: string; soft: string; mixed: boolean };
 /** A skeleton with a letter that can stand for another: unknown ("?") or another script's letter. */
 const wildable = (w: Skeleton) => w.soft.includes("*");
-const wordSkeletons = perVerdict((text: string) => plain(text).split(/\s+/).map(skeletonOf));
+/** skeletonOf once per word per verdict: the many readings of one long name share most of their words. */
+const skeletonSeen = perVerdict(skeletonOf);
+const wordSkeletons = perVerdict((text: string) => plain(text).split(/\s+/).map(skeletonSeen));
 const stretchSkeletons = perVerdict((text: string) => plain(text).split(/[^\p{L}\p{N}]+|[0-9]+/u).map(skeletonOf));
 /** Skeletons of whole words from i on, joined until at least n letters long or `only` stops taking words, over at most
  *  2n + 2 words (signs between spaced letters are empty words), so a long name stays linear. */
@@ -565,7 +581,7 @@ const DOTTED = new RegExp(`${LABEL}\\.${TLD_END}`, "u");
 const MAX_NAME_PLAIN = 256;
 /** The longest name or symbol any check reads whole is twice this; a longer one is read at each end only, and is a scam.
  *  So one token is judged in bounded time. In characters (code points), not UTF-16 units. */
-const MAX_NAME_CHECK = 1024;
+const MAX_NAME_CHECK = 128;
 /** More characters than the checks read whole. */
 const overLong = (s: string | null | undefined) => {
   const raw = s ?? "";
@@ -929,7 +945,7 @@ export function tokenVerdict(t: VerdictInput): Verdict {
   }
 
   for (const m of verdictCaches) m.clear();
-  // shortcut: of a name longer than 2048 characters (any number of lines), only the first and last
+  // shortcut: of a name longer than 256 characters (any number of lines), only the first and last
   // MAX_NAME_CHECK characters are judged; such a name is never known (see below)
   const clip = clipName;
   const name = clip(t.claimedName ?? "");
