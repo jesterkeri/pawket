@@ -293,11 +293,12 @@ const signTexts = perVerdict((text: string) => {
   }
   return out;
 });
-/** The glyph readings of the name as written and of each sign reading, so a drawing the tables know and one they do
- *  not, in one name, are read together ("[_]S|)C": |) is D, [_] a letter unknown). */
+/** The glyph readings of the name as written, and each sign reading with its own glyph readings, all read with the
+ *  one-unknown-letter wildcard, so a drawing the tables know beside a drawing or a look-alike letter they do not, in
+ *  one name, are read together ("[_]S|)C": |) is D, [_] a letter unknown; "US|)Ͼ": |) is D, Ͼ a letter unknown). */
 const glyphTexts = perVerdict((text: string) => {
   const out = [...glyphReadings(text)];
-  for (const r of signTexts(text)) for (const g of glyphReadings(r)) if (!out.includes(g)) out.push(g);
+  for (const r of signTexts(text)) for (const g of [r, ...glyphReadings(r)]) if (!out.includes(g)) out.push(g);
   return out;
 });
 /** Letters drawn with two or three signs ("US|)C", "|_|SDC", "C|_AIM", "Tet|-|er", "Coi|\\|", "Air|>rop"), read as the
