@@ -10,7 +10,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { createCoinGecko, type FetchLike } from "@pawket/coingecko";
 import PrivacyPage from "../src/app/privacy/page";
-import { checkWallet, type SolanaRpc } from "../src/lib/live/wallet";
+import { checkWallet, type SolanaRpc } from "./wallet-genesis";
 
 const here = (rel: string) => fileURLToPath(new URL(rel, import.meta.url));
 const read = (abs: string) => readFileSync(abs, "utf8");

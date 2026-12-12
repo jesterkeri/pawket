@@ -14,7 +14,8 @@ import { ErrorNote } from "@/components/ui/bits";
 import { Alert, Check, Shield } from "@/components/ui/icons";
 import { MoneyProvider, useMoney } from "@/components/ui/money";
 import { billDate, clock } from "@/lib/format";
-import { getWallet, mockHideToken, type HomeState, type TokenStatus, type WalletPage, type WalletToken } from "@/lib/mock";
+import { getWallet as getSampleWallet, mockHideToken, type HomeState, type TokenStatus, type WalletPage, type WalletToken } from "@/lib/mock";
+import { getWallet, hideToken } from "@/lib/services/wallet";
 
 /* Your wallet (FRONTEND_SCOPE "Token safety + scam-token flag": the wallet notice). Anyone can send a
    token to any wallet, and fake tokens are how drainers find people: a fake USDC, or a token whose name
@@ -138,7 +139,8 @@ export function WalletPanel() {
   useEffect(() => {
     if (demo === "loading") return;
     let live = true;
-    getWallet({ state: demo ?? "ready" })
+    // the real check of the signed-in account's wallet; sample data only on an explicit preview link (?state=)
+    (demo ? getSampleWallet({ state: demo }) : getWallet())
       .then((d) => live && setData(d))
       .catch((e: Error) => live && setError(e.message));
     return () => {
@@ -154,9 +156,14 @@ export function WalletPanel() {
 
   const hide = async (ids: string[]) => {
     setBusy(true);
-    await Promise.all(ids.map((id) => mockHideToken(id)));
-    setHidden((h) => [...h, ...ids]);
-    setBusy(false);
+    try {
+      await Promise.all(ids.map((id) => (demo ? mockHideToken(id) : hideToken(id))));
+      setHidden((h) => [...h, ...ids]);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Pawket couldn’t hide that token. Try again.");
+    } finally {
+      setBusy(false);
+    }
   };
 
   return (
