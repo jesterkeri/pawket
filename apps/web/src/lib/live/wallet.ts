@@ -114,12 +114,15 @@ function parseMetaplex(base64: string): { name: string | null; symbol: string | 
 const FIELD_BYTES = 1028;
 /** How much of a pointed account is read: its header and two whole fields, with room before them. */
 const POINTED_BYTES = 4096;
-function parseInterfaceMetadata(base64: string, mint: string): { name: string | null; symbol: string | null } | null {
+/** { from }: the entry starts at `from` but runs past what was read, so it is read again from there (once). */
+function parseInterfaceMetadata(base64: string, mint: string): { name: string | null; symbol: string | null } | { from: number } | null {
   const b = Buffer.from(base64, "base64");
   const at = b.indexOf(TOKEN_METADATA_DISCRIMINATOR);
   if (at === -1) return null;
+  const cut = at > 0 ? { from: at } : null;
   let o = at + 8 + 4 + 32;
-  if (o + 32 > b.length || getAddressDecoder().decode(b.subarray(o, o + 32)) !== mint) return null;
+  if (o + 32 > b.length) return cut;
+  if (getAddressDecoder().decode(b.subarray(o, o + 32)) !== mint) return null;
   o += 32;
   // A field longer than FIELD_BYTES is over 256 characters (4 bytes at most each): its start is passed on whole, nothing
   // trimmed or removed (control signs shown as \ufffd), so the verdict finds it too long; nothing after it is read.
@@ -136,10 +139,10 @@ function parseInterfaceMetadata(base64: string, mint: string): { name: string | 
     return long ? s.replace(/[\u0000-\u001f\u007f]/g, "\ufffd") : clean(s);
   };
   const name = read();
-  if (name === undefined) return null;
+  if (name === undefined) return cut;
   if (long) return { name, symbol: null };
   const symbol = read();
-  return symbol === undefined ? null : { name, symbol };
+  return symbol === undefined ? cut : { name, symbol };
 }
 
 async function readHoldings(rpc: SolanaRpc, owner: Address): Promise<Holding[]> {
@@ -181,6 +184,20 @@ async function readMintFacts(rpc: SolanaRpc, mints: string[]): Promise<Map<strin
     // only the front of each: an account of any size costs the same, and holds the whole of any name the check reads
     const pointed = named.length ? (await timed(rpc.getMultipleAccounts(named, { encoding: "base64", dataSlice: { offset: 0, length: POINTED_BYTES } }).send())).value : [];
     const pointedAt = new Map(named.map((p, k) => [p as string, pointed[k]] as const));
+    // an entry for this mint that starts late and runs past that front is read again from where it starts: one more
+    // read of the same size, so it is read whole (its header and two whole fields fit in POINTED_BYTES)
+    const parsed = chunk.map((m, j) => {
+      const acc = pointers[j] ? pointedAt.get(pointers[j]) : null;
+      return acc ? parseInterfaceMetadata(acc.data[0], m) : null;
+    });
+    await Promise.all(
+      parsed.map(async (p, j) => {
+        if (!p || !("from" in p)) return;
+        const again = (await timed(rpc.getMultipleAccounts([pointers[j]!], { encoding: "base64", dataSlice: { offset: p.from, length: POINTED_BYTES } }).send())).value[0];
+        const q = again ? parseInterfaceMetadata(again.data[0], chunk[j]!) : null;
+        parsed[j] = q && !("from" in q) ? q : null;
+      }),
+    );
     chunk.forEach((m, j) => {
       const info = infos[j];
       const f: MintFacts = { mintAuthority: undefined, freezeAuthority: undefined, name: null, symbol: null, sources: [], extensions: [] };
@@ -207,12 +224,10 @@ async function readMintFacts(rpc: SolanaRpc, mints: string[]): Promise<Map<strin
           }
         }
       }
-      const pointer = pointers[j];
-      if (pointer) {
-        const acc = pointedAt.get(pointer);
-        const p = acc ? parseInterfaceMetadata(acc.data[0], m) : null;
+      if (pointers[j]) {
+        const p = parsed[j];
         // metadata the pointer names but that cannot be read as this mint's: unchecked, so never known
-        if (!p) f.extensions.push("unreadable");
+        if (!p || "from" in p) f.extensions.push("unreadable");
         else {
           f.name ??= p.name;
           f.symbol ??= p.symbol;

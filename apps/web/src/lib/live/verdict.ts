@@ -419,11 +419,12 @@ const skeletonOf = (word: string) => {
     const f = look(c);
     if (f && /^[A-Za-z]$/.test(f)) {
       skeleton += s === 0 ? f.toUpperCase().replace("L", "I") : f.toLowerCase().replace("l", "i");
-      // another script's letter may stand for a different one (ყ for D); a digit or sign only for its own (1 is I)
-      soft += s !== 0 && isLetter ? "*" : " ";
+      // another script's letter may stand for a different one (ყ for D); a digit or sign only for its own (1 is I).
+      // "+" marks a letter of an alphabet drawn like Latin's (LOOKALIKE_SCRIPTS), "*" any other wild one.
+      soft += s !== 0 && isLetter ? (s > 0 ? "+" : "*") : " ";
     } else if (letter) {
       skeleton += "?";
-      soft += "*";
+      soft += s >= 0 ? "+" : "*";
     }
   }
   // letters from two or more scripts in one word is itself a disguise (ՍЅԀⲦ), even with no Latin letter
@@ -431,7 +432,7 @@ const skeletonOf = (word: string) => {
 };
 type Skeleton = { skeleton: string; soft: string; mixed: boolean };
 /** A skeleton with a letter that can stand for another: unknown ("?") or another script's letter. */
-const wildable = (w: Skeleton) => w.soft.includes("*");
+const wildable = (w: Skeleton) => /[*+]/.test(w.soft);
 /** skeletonOf once per word per verdict: the many readings of one long name share most of their words. */
 const skeletonSeen = perVerdict(skeletonOf);
 const wordSkeletons = perVerdict((text: string) => plain(text).split(/\s+/).map(skeletonSeen));
@@ -493,23 +494,27 @@ const LOOKALIKE_SCRIPTS = ["Latin", "Greek", "Cyrillic", "Armenian", "Coptic", "
 );
 const scriptOf = (c: string) => scriptSeen.get(c) ?? remember(scriptSeen, c, LOOKALIKE_SCRIPTS.findIndex((r) => r.test(c)));
 const scriptSeen = new Map<string, number>();
-/** Some stretch of skeleton `w` matches a brand, with at most a quarter of its letters wild (unknown, or another
- *  script's letter that is not the brand's) and either one a Latin-script capital or the word mixing scripts. */
+/** Some stretch of skeleton `w` matches a brand, with at most half of its letters wild (unknown, or another script's
+ *  letter that is not the brand's) and at most a quarter wild outside the alphabets drawn like Latin's, and either one
+ *  a Latin-script capital or the word mixing scripts. */
 const matchesWild = ({ skeleton: w, soft, mixed }: Skeleton, brands: string[], atStart = false) =>
       brands.some((b) => {
         for (let i = 0; i + b.length <= w.length && (i === 0 || !atStart); i++) {
           let wild = 0;
+          let far = 0;
           let latin = 0;
           let k = 0;
           for (; k < b.length; k++) {
             const c = w[i + k]!;
             // an unknown letter, or another script's look-alike of a different letter (ყ is y, standing for D)
             if ((c === "?" ? c : c.toUpperCase()) !== b[k]) {
-              if (soft[i + k] !== "*" || ++wild * 4 > b.length) break;
+              const m = soft[i + k];
+              if ((m !== "*" && m !== "+") || ++wild * 2 > b.length || (m === "*" && ++far * 4 > b.length)) break;
             } else if (c === b[k]) latin++;
           }
-          // at most a quarter wild (one of USDC's four): 迷你SD卡 or 서울DC would need two, and are names, not claims
-          if (k === b.length && wild * 4 <= b.length && (latin > 0 || mixed)) return true;
+          // Look-alike letters no table lists (ƱSDϽ, two of USDC's four) are read as the brand's. Any other wild
+          // character, at most a quarter (one of USDC's four): 迷你SD卡 or 서울DC would need two, and are names, not claims.
+          if (k === b.length && wild * 2 <= b.length && far * 4 <= b.length && (latin > 0 || mixed)) return true;
         }
         return false;
       });
