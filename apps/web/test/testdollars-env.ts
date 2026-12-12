@@ -203,6 +203,8 @@ export const walletAccountOf = (vault: string | null): string | null => (vault ?
 /** A node's answer to a read of a wallet account newWallet made (a LazorKit v2 wallet: 8 bytes, the first its wallet
  *  discriminator), for RPC doubles; undefined for any other request. */
 export function walletAccountRead(method: string, params: unknown[], slot = 1): unknown {
+  // the vault of such a wallet, before anything funded it: not made yet (CHANGED, Codex deposit r3 P1: the vault is read too)
+  if (method === "getAccountInfo" && WALLET_ACCOUNTS.has(params[0] as string)) return { context: { slot }, value: null };
   if (method !== "getAccountInfo" || !ACCOUNTS.has(params[0] as string)) return undefined;
   const data = Buffer.from([LAZORKIT_WALLET_ACCOUNT, 0xff, 1, 0xfe, 1, 0, 0, 0]).toString("base64");
   return { context: { slot }, value: { data: [data, "base64"], executable: false, lamports: 690880, owner: LAZORKIT_PROGRAM.toBase58(), rentEpoch: 0, space: 8 } };
@@ -257,6 +259,19 @@ export function stubNode(rig: Rig, o: NodeOptions = {}) {
       const h = height();
       if (h === null) throw new Error("down");
       return { epoch: 0, slotIndex: slotNow(), slotsInEpoch: 432000, absoluteSlot: slotNow(), blockHeight: h, transactionCount: 1 };
+    }
+    if (method === "getAccountInfo") {
+      const cfg = (params[1] ?? {}) as { commitment?: string };
+      // a wallet's vault, read at confirmed commitment before a sign-up grant (is it one the wallet can spend from?)
+      if (cfg.commitment === "confirmed" && WALLET_ACCOUNTS.has(params[0] as string)) {
+        const v = rig.svm.getAccount(address(params[0] as string) as Address);
+        return {
+          context: { slot: slotNow() },
+          value: v.exists
+            ? { data: [Buffer.from(v.data).toString("base64"), "base64"], executable: false, lamports: Number(v.lamports), owner: v.programAddress, rentEpoch: 0, space: v.data.length }
+            : null,
+        };
+      }
     }
     const wallet = walletAccountRead(method, params, slotNow());
     if (wallet) return wallet;

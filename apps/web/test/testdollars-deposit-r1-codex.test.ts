@@ -93,9 +93,12 @@ describe("P0: ambiguous_simulation_like_rpc_failure_keeps_wallet_inbox_and_cap_r
     expect(await rows()).toHaveLength(0);
   });
 
+  // CHANGED (Codex deposit r3 P0): a refusal is a whole JSON-RPC error object, its message included
   it("preflightRefused reads only the structured answer", () => {
-    expect(preflightRefused({ code: -32002, data: { err: "AccountNotFound" } })).toBe(true);
-    expect(preflightRefused({ code: -32002, data: { err: { InstructionError: [1, "InvalidAccountData"] } } })).toBe(true);
+    const message = "Transaction simulation failed";
+    expect(preflightRefused({ code: -32002, message, data: { err: "AccountNotFound" } })).toBe(true);
+    expect(preflightRefused({ code: -32002, message, data: { err: { InstructionError: [1, "InvalidAccountData"] } } })).toBe(true);
+    expect(preflightRefused({ code: -32002, data: { err: "AccountNotFound" } })).toBe(false);
     expect(preflightRefused({ code: -32002, data: { err: "AlreadyProcessed" } })).toBe(false);
     expect(preflightRefused({ code: -32002, data: { err: { AlreadyProcessed: null } } })).toBe(false);
     expect(preflightRefused({ code: -32002, data: { err: "" } })).toBe(false);
@@ -155,11 +158,14 @@ describe("P1: signup_rejects_internal_and_unverified_addresses_without_consuming
   it("the real chain counts only an account LazorKit owns whose first byte is the wallet's", async () => {
     const account = Keypair.generate().publicKey;
     let value: unknown = null;
+    // CHANGED (Codex deposit r3 P1): the wallet's vault is read too, once the wallet account passes (not made yet here)
+    let vault: unknown = null;
     vi.stubGlobal("fetch", async (_u: unknown, init?: { body?: unknown }): Promise<Response> => {
       const req = JSON.parse(String(init?.body)) as { id: number; method: string; params: unknown[] };
       expect(req.method).toBe("getAccountInfo");
-      expect(req.params[0]).toBe(account.toBase58());
-      return new Response(JSON.stringify({ jsonrpc: "2.0", id: req.id, result: { context: { slot: 1 }, value } }), { status: 200, headers: { "content-type": "application/json" } });
+      const isVault = req.params[0] === lazorkitVault(account).toBase58();
+      if (!isVault) expect(req.params[0]).toBe(account.toBase58());
+      return new Response(JSON.stringify({ jsonrpc: "2.0", id: req.id, result: { context: { slot: 1 }, value: isVault ? vault : value } }), { status: 200, headers: { "content-type": "application/json" } });
     });
     const acct = (owner: string, first: number) => ({ data: [Buffer.from([first, 0, 0, 0, 0, 0, 0, 0]).toString("base64"), "base64"], executable: false, lamports: 690880, owner, rentEpoch: 0, space: 8 });
     const chain = rpcChain("http://127.0.0.1:1");
@@ -170,6 +176,16 @@ describe("P1: signup_rejects_internal_and_unverified_addresses_without_consuming
     value = acct("11111111111111111111111111111111", LAZORKIT_WALLET_ACCOUNT);
     expect(await chain.passkeyWallet(account)).toBe(false);
     value = null;
+    expect(await chain.passkeyWallet(account)).toBe(false);
+    // valid_owner_signature_for_a_nonspendable_vault_cannot_link_or_consume_signup_grant (Codex deposit r3 P1): the vault
+    // must be one the wallet can spend SOL from: not made yet, or a plain System account with no data
+    value = acct(LAZORKIT_PROGRAM.toBase58(), LAZORKIT_WALLET_ACCOUNT);
+    const plain = (owner: string, bytes: number) => ({ data: [Buffer.alloc(bytes).toString("base64"), "base64"], executable: false, lamports: 20_000_000, owner, rentEpoch: 0, space: bytes });
+    vault = plain("11111111111111111111111111111111", 0);
+    expect(await chain.passkeyWallet(account)).toBe(true);
+    vault = plain(LAZORKIT_PROGRAM.toBase58(), 0); // assigned to another program
+    expect(await chain.passkeyWallet(account)).toBe(false);
+    vault = plain("11111111111111111111111111111111", 8); // given data
     expect(await chain.passkeyWallet(account)).toBe(false);
   });
 });

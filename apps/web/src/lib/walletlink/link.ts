@@ -27,6 +27,11 @@ export type Verify = (p: { message: string; account: string; credentialId: strin
 
 export type LinkResult = { ok: true; data: Record<string, string> } | { ok: false; status: number; message: string };
 
+/** Thrown by a Verify whose node is not devnet: linking is not set up right on this server (not a passing fault). */
+export class NotDevnetError extends Error {
+  override name = "NotDevnetError";
+}
+
 export const LINK_MESSAGES = {
   unavailable: "Linking a wallet isn't set up on this server yet.",
   signedOut: "You're signed out. Sign in again to link your wallet.",
@@ -37,6 +42,8 @@ export const LINK_MESSAGES = {
   // also what a just-made wallet gets while the node has not seen it yet, so it says only what is known
   notProven: "Pawket couldn't confirm on the network that this passkey controls this wallet, so it wasn't linked. If you just made the wallet, wait a moment and try again.",
   expired: "That link request expired or was already used. Try again.",
+  // the account's current wallet has sign-up test dollars on the way: it keeps them until that settles
+  grantPending: "Your test dollars for your current wallet aren't confirmed yet, so your wallet can't change just now. Try again in a few minutes.",
   taken: "This wallet is already linked to another Pawket account. Sign in to that account, or set up a separate wallet for this one.",
   busy: "We couldn't link your wallet just now. Try again in a moment.",
 } as const;
@@ -110,7 +117,7 @@ export async function finishLink(deps: { store: LinkStore; verify: Verify }, use
   } catch (e) {
     // the chain could not be read: not verified
     logFailure("could not read the wallet's key", e);
-    return refuse(503, LINK_MESSAGES.busy);
+    return refuse(503, e instanceof Error && e.name === "NotDevnetError" ? LINK_MESSAGES.unavailable : LINK_MESSAGES.busy);
   }
   if (!proven) return refuse(403, LINK_MESSAGES.notProven);
   let outcome: string;
@@ -123,6 +130,7 @@ export async function finishLink(deps: { store: LinkStore; verify: Verify }, use
   if (outcome === "ok") return { ok: true, data: { address: w.address } };
   if (outcome === "taken") return refuse(409, LINK_MESSAGES.taken);
   if (outcome === "bad_challenge") return refuse(409, LINK_MESSAGES.expired);
+  if (outcome === "pending") return refuse(409, LINK_MESSAGES.grantPending);
   logFailure("unexpected answer from the database", new Error(outcome));
   return refuse(503, LINK_MESSAGES.busy);
 }

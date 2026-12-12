@@ -99,7 +99,8 @@ describe("P0: malformed_or_uncorrelated_preflight_reply_keeps_the_grant_reserved
 
   it("preflightRefused takes Solana's transaction errors, and nothing else", () => {
     for (const err of ["BlockhashNotFound", "InsufficientFundsForFee", "AccountNotFound", { InstructionError: [0, "InvalidAccountData"] }, { InstructionError: [2, { Custom: 6 }] }, { DuplicateInstruction: 1 }, { InsufficientFundsForRent: { account_index: 3 } }])
-      expect(preflightRefused({ code: -32002, data: { err } }), JSON.stringify(err)).toBe(true);
+      // CHANGED (Codex deposit r3 P0): a refusal is a whole JSON-RPC error object, its message included
+      expect(preflightRefused({ code: -32002, message: "Transaction simulation failed", data: { err } }), JSON.stringify(err)).toBe(true);
     for (const err of ["AlreadyProcessed", "", "Nope", { AlreadyProcessed: null }, { InstructionError: [0] }, { InstructionError: [-1, "X"] }, { InstructionError: [0, null] }, { DuplicateInstruction: "1" }, { InsufficientFundsForRent: {} }, { InstructionError: [0, "X"], extra: 1 }, [], 7])
       expect(preflightRefused({ code: -32002, data: { err } }), JSON.stringify(err)).toBe(false);
   });

@@ -293,6 +293,65 @@ describe("what is linked", () => {
   });
 });
 
+describe("Codex deposit r3", () => {
+  /** A sign-up grant reserved for `user` to `address` that may still land (claimed), as claim_signup_grant writes it. */
+  const reserve = (user: string, address: string) =>
+    db.query(
+      `insert into public.test_dollar_grants (kind, user_id, user_key, email_key, wallet, amount, signature, marker, request_id, last_valid_height, status)
+       values ('signup', $1::uuid, $1::uuid, md5($1::uuid::text), $2, 50000000, $3, $4, gen_random_uuid(), 1000, 'claimed') returning request_id`,
+      [user, address, ("s" + user).padEnd(88, "x").slice(0, 88), Keypair.generate().publicKey.toBase58()],
+    );
+
+  it("wallet_move_waits_for_its_pending_signup_grant_before_releasing_the_vault", async () => {
+    const a = await addUser(db);
+    const b = await addUser(db);
+    const v1 = wallet();
+    const v2 = wallet();
+    expect(await link(a, v1)).toMatchObject({ ok: true });
+    await reserve(a, v1.address);
+    // while the grant to V1 may still land, A keeps V1, and V1 is not free for anyone else
+    expect(await link(a, v2)).toEqual({ ok: false, status: 409, message: LINK_MESSAGES.grantPending });
+    expect(await linked(a)).toEqual({ address: v1.address, account: v1.account });
+    expect(await link(b, v1, v1.key)).toEqual({ ok: false, status: 409, message: LINK_MESSAGES.taken });
+    // the refusal used no challenge: the same proof links once the grant is settled
+    const s = await startLink(store(), a, { address: v2.address, account: v2.account });
+    const body = s.ok ? { address: v2.address, account: v2.account, nonce: s.data.nonce, credentialId: v2.key.credentialId, ...v2.key.signMessage(s.data.message!) } : {};
+    expect(await finishLink({ store: store(), verify }, a, body)).toEqual({ ok: false, status: 409, message: LINK_MESSAGES.grantPending });
+    await db.query("update public.test_dollar_grants set status = 'confirmed', confirmed_at = now() where user_key = $1", [a]);
+    expect(await finishLink({ store: store(), verify }, a, body)).toEqual({ ok: true, data: { address: v2.address } });
+    // a grant given back (released) frees a move too
+    const c = await addUser(db);
+    const v3 = wallet();
+    const v4 = wallet();
+    expect(await link(c, v3)).toMatchObject({ ok: true });
+    const r = await reserve(c, v3.address);
+    expect(await link(c, v4)).toMatchObject({ ok: false, message: LINK_MESSAGES.grantPending });
+    await db.query("select public.release_grant($1)", [(r.rows[0] as { request_id: string }).request_id]);
+    expect(await link(c, v4)).toMatchObject({ ok: true });
+  });
+
+  it("wallet_link_uses_wall_clock_for_issue_and_finish_across_lock_waits", async () => {
+    const user = await addUser(db);
+    const w = wallet();
+    // issued inside a transaction that waited a second first: stamped when issued, not when the transaction began
+    const issued = await db.transaction(async (tx) => {
+      await tx.query("select pg_sleep(1)");
+      const n = await tx.query<{ nonce: string }>("select public.wallet_link_challenge($1, $2) as nonce", [user, w.address]);
+      const t = await tx.query<{ late: boolean }>("select (created_at - now()) >= interval '900 milliseconds' as late from public.wallet_link_challenges where nonce = $1", [n.rows[0]!.nonce]);
+      return { nonce: n.rows[0]!.nonce, late: t.rows[0]!.late };
+    });
+    expect(issued.late).toBe(true);
+    // a finish whose transaction began just before the deadline and reaches the decision after it links nothing
+    await db.query("update public.wallet_link_challenges set created_at = clock_timestamp() - interval '5 minutes' + interval '1 second' where nonce = $1", [issued.nonce]);
+    const outcome = await db.transaction(async (tx) => {
+      await tx.query("select pg_sleep(1.5)");
+      return (await tx.query<{ o: string }>("select public.link_wallet($1, $2, $3, $4) as o", [user, w.address, w.account, issued.nonce])).rows[0]!.o;
+    });
+    expect(outcome).toBe("bad_challenge");
+    expect(await linked(user)).toBeNull();
+  }, 20_000);
+});
+
 describe("the real wiring", () => {
   it("checks against the chain with Pawket's relying party, its https origin and devnet, for the named wallet account", async () => {
     vi.resetModules();
@@ -305,7 +364,8 @@ describe("the real wiring", () => {
     // the node: wallet accounts newWallet made are LazorKit v2 wallets; any other account does not exist
     vi.stubGlobal("fetch", async (_u: unknown, init?: { body?: unknown }) => {
       const req = JSON.parse(String(init?.body)) as { id: unknown; method: string; params: unknown[] };
-      const result = walletAccountRead(req.method, req.params) ?? { context: { slot: 1 }, value: null };
+      // CHANGED (Codex deposit r3 P2): the link first checks the node is devnet
+      const result = req.method === "getGenesisHash" ? "EtWTRABZaYq6iMfeYKouRu166VU2xqa1wcaWoxPkrZBG" : (walletAccountRead(req.method, req.params) ?? { context: { slot: 1 }, value: null });
       return new Response(JSON.stringify({ jsonrpc: "2.0", id: req.id, result }), { headers: { "content-type": "application/json" } });
     });
     const { linkDeps } = await import("../src/lib/walletlink/server");
@@ -316,6 +376,51 @@ describe("the real wiring", () => {
     expect(calls[0]).toMatchObject({ wallet: w.account, credentialId: w.key.credentialId, rpId: RP_ID, origin: ORIGIN, cluster: "devnet", message: "m", ...signed });
     // a signature LazorKit accepts for an account that is no v2 wallet (a v1 one, say) does not verify
     expect(await deps.verify({ message: "m", account: Keypair.generate().publicKey.toBase58(), credentialId: w.key.credentialId, signed })).toBe(false);
+    vi.doUnmock("@lazorkit/wallet/core");
+    vi.unstubAllGlobals();
+  });
+
+  // Codex deposit r3: valid_owner_signature_for_a_nonspendable_vault_cannot_link_or_consume_signup_grant (P1) and
+  // wallet_link_refuses_a_nondevnet_rpc_even_when_the_program_addresses_match (P2)
+  it("refuses a vault its wallet cannot spend from, and a node that is not devnet, even with a valid owner signature", async () => {
+    vi.resetModules();
+    vi.doMock("@lazorkit/wallet/core", () => ({ verifyWalletMessage: async () => true }));
+    vi.stubEnv("NEXT_PUBLIC_WALLET_RP_ID", RP_ID);
+    vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "https://example.supabase.co");
+    vi.stubEnv("NEXT_PUBLIC_SUPABASE_ANON_KEY", "anon");
+    vi.stubEnv("SUPABASE_SERVICE_ROLE_KEY", "service");
+    let genesis = "EtWTRABZaYq6iMfeYKouRu166VU2xqa1wcaWoxPkrZBG";
+    let vault: unknown = null;
+    const w = wallet();
+    vi.stubGlobal("fetch", async (_u: unknown, init?: { body?: unknown }) => {
+      const req = JSON.parse(String(init?.body)) as { id: unknown; method: string; params: unknown[] };
+      const result =
+        req.method === "getGenesisHash" ? genesis
+        : req.params[0] === w.address ? { context: { slot: 1 }, value: vault }
+        : (walletAccountRead(req.method, req.params) ?? { context: { slot: 1 }, value: null });
+      return new Response(JSON.stringify({ jsonrpc: "2.0", id: req.id, result }), { headers: { "content-type": "application/json" } });
+    });
+    const { linkDeps } = await import("../src/lib/walletlink/server");
+    const deps = linkDeps(performance.now())!;
+    const signed = w.key.signMessage("m");
+    const check = () => deps.verify({ message: "m", account: w.account, credentialId: w.key.credentialId, signed });
+    const plain = (owner: string, bytes: number) => ({ data: [Buffer.alloc(bytes).toString("base64"), "base64"], executable: false, lamports: 1, owner, rentEpoch: 0, space: bytes });
+    expect(await check()).toBe(true); // not made yet
+    vault = plain("11111111111111111111111111111111", 0);
+    expect(await check()).toBe(true); // a plain account
+    vault = plain("TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA", 0);
+    expect(await check()).toBe(false); // assigned to another program
+    vault = plain("11111111111111111111111111111111", 16);
+    expect(await check()).toBe(false); // given data
+    vault = null;
+    genesis = "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d"; // mainnet's
+    await expect(check()).rejects.toThrow(/not devnet/);
+    // and the route says so in words: linking is not set up right here, not "busy"
+    const user = await addUser(db);
+    const s = await startLink(store(), user, { address: w.address, account: w.account });
+    const body = s.ok ? { address: w.address, account: w.account, nonce: s.data.nonce, credentialId: w.key.credentialId, ...w.key.signMessage(s.data.message!) } : {};
+    expect(await finishLink({ store: store(), verify: deps.verify }, user, body)).toEqual({ ok: false, status: 503, message: LINK_MESSAGES.unavailable });
+    expect(await linked(user)).toBeNull();
     vi.doUnmock("@lazorkit/wallet/core");
     vi.unstubAllGlobals();
   });

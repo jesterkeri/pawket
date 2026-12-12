@@ -156,9 +156,10 @@ describe("item 2: only a finalized marker is success", () => {
     const r = await grantSignupFor({ ...rig.deps(), chain: rpcChain("http://127.0.0.1:1") }, user);
     expect(r).toMatchObject({ ok: true, amount: "50000000" });
     // CHANGED (Codex deposit r1 P1): the wallet account's read (at confirmed, so a new wallet counts) is not a marker read
-    const walletReads = node.calls.filter((c) => c.method === "getAccountInfo" && c.params[0] === walletAccountOf(wallet));
-    expect(walletReads.map((c) => (c.params[1] as { commitment: string }).commitment)).toEqual(["confirmed"]);
-    const reads = node.calls.filter((c) => c.method === "getAccountInfo" && c.params[0] !== walletAccountOf(wallet));
+    // CHANGED (Codex deposit r3 P1): the wallet's vault is read once too, at confirmed, before the grant is reserved
+    const walletReads = node.calls.filter((c) => c.method === "getAccountInfo" && (c.params[0] === walletAccountOf(wallet) || c.params[0] === wallet));
+    expect(walletReads.map((c) => (c.params[1] as { commitment: string }).commitment)).toEqual(["confirmed", "confirmed"]);
+    const reads = node.calls.filter((c) => c.method === "getAccountInfo" && c.params[0] !== walletAccountOf(wallet) && c.params[0] !== wallet);
     expect(reads.length).toBeGreaterThan(1);
     for (const c of reads) expect((c.params[1] as { commitment: string }).commitment).toBe("finalized");
     for (const c of node.calls.filter((c) => c.method === "getEpochInfo")) expect(JSON.stringify(c.params)).toContain("finalized");

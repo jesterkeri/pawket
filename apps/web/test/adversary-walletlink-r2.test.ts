@@ -84,6 +84,8 @@ function addWalletAccount(programId: PublicKey, wallet: PublicKey, disc: number)
 function stubNode() {
   const wire = (a: Held) => ({ data: [a.data.toString("base64"), "base64"], executable: false, lamports: 1_000_000, owner: a.owner, rentEpoch: 0, space: a.data.length });
   const answer = (method: string, params: unknown[]): unknown => {
+    // CHANGED (Codex deposit r3 P2): the link first checks the node is devnet
+    if (method === "getGenesisHash") return "EtWTRABZaYq6iMfeYKouRu166VU2xqa1wcaWoxPkrZBG";
     if (method === "getProgramAccounts") {
       const [program, cfg] = params as [string, { filters?: { memcmp: { offset: number; bytes: string } }[] }];
       return accounts
