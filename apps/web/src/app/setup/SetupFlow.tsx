@@ -333,7 +333,7 @@ function WalletContent({
           </>
         ) : wallet.kind === "error" ? (
           <div className="space-y-3">
-            <ErrorNote>We couldn’t set up your wallet. {wallet.reason} Nothing was charged.</ErrorNote>
+            <ErrorNote>{wallet.reason}</ErrorNote>
             <Button variant="tonal" onClick={onRetry}>Try again</Button>
           </div>
         ) : (
