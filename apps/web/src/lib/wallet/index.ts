@@ -13,6 +13,9 @@ type Client = import("@lazorkit/wallet/core").LazorkitClient;
 
 // "create" lets the SDK make a new passkey if the user has none here; "connect" never does.
 let intent: "create" | "connect" = "connect";
+// Set when the device refused to make a passkey because it holds one LazorKit asked it to refuse (a passkey of this app
+// it has seen here, such as the last person's on a shared computer).
+let refusedAsKnown = false;
 let loaded: Promise<{ core: Core; client: Client }> | null = null;
 // Permanent: every passkey and wallet is bound to it. Never derive it from location.
 const RP_ID = process.env.NEXT_PUBLIC_WALLET_RP_ID || "localhost";
@@ -39,10 +42,10 @@ function setup() {
         close: () => base.close(),
         // No passkey found: create one only when the caller asked for a new wallet, and never
         // loop: after a failed wallet creation, stop and let the caller show the error.
-        noPasskey: async (ctx) =>
-          intent === "create" && !ctx.notice
-            ? { action: "create", name: ctx.suggestedName }
-            : { action: "not-now" },
+        noPasskey: async (ctx) => {
+          if (ctx.notice === "exists") refusedAsKnown = true;
+          return intent === "create" && !ctx.notice ? { action: "create", name: ctx.suggestedName } : { action: "not-now" };
+        },
       },
     });
     return { core, client };
@@ -58,6 +61,7 @@ async function run(wanted: "create" | "connect"): Promise<WalletResult> {
     return { ok: false, reason: e instanceof Error ? e.message : "The wallet could not start." };
   }
   intent = wanted;
+  refusedAsKnown = false;
   try {
     const wallet = await ctx.client.connect();
     const address = wallet.vaultPda ?? ctx.client.getState().address;
@@ -66,9 +70,18 @@ async function run(wanted: "create" | "connect"): Promise<WalletResult> {
     // proves (the server checks the passkey's signature against the key stored on chain for them)
     return { ok: true, address, account: wallet.smartWallet, credentialId: wallet.credentialId };
   } catch (e) {
+    if (refusedAsKnown) {
+      // forget the passkeys LazorKit has seen here, so the next try is not refused the same way
+      await disconnectWallet();
+      return { ok: false, reason: KNOWN_PASSKEY };
+    }
     return fail(ctx.core, e);
   }
 }
+
+/** Why a new passkey was not made when the device already held one this browser had seen. */
+export const KNOWN_PASSKEY =
+  "This device already has a Pawket passkey from an earlier sign-in, so it didn’t make a new one. Pawket has cleared that from this browser: press Try again to make yours.";
 
 /** First sign-in on this device: asks for a passkey and creates the wallet if none exists. */
 export const createWallet = (): Promise<WalletResult> => run("create");
