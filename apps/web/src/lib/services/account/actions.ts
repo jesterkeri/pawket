@@ -5,7 +5,7 @@ import { Connection, PublicKey, SystemProgram } from "@solana/web3.js";
 import { decodeProfile, profilePda } from "@pawket/pockets-client";
 import { saveProfile as saveStoredProfile, getProfile, type StoredProfile } from "@/lib/data/profile";
 import { getWalletAddress } from "@/lib/data/wallet";
-import { fail, ok, type Result } from "@/lib/data/shared";
+import { fail, ok, session, type Result } from "@/lib/data/shared";
 import { supabaseServer } from "@/lib/supabase/server";
 import { COUNTRIES, type CountryCode, type FundedPocket, type SessionUser } from "@/lib/mock";
 import { bpsToShares, indexesToOrder, orderToIndexes, sharesToBps, type Shares } from "./convert";
@@ -42,6 +42,9 @@ export type ChainProfile = { shares: Shares; order: FundedPocket[] };
  * SOLANA_RPC_URL (default: public devnet). Refuses a split that is not in whole percents (this app never writes one).
  */
 export async function readChainProfile(owner: string): Promise<Result<ChainProfile | null>> {
+  // a server action any browser can call: only for someone signed in, so it is no free way to Pawket's node
+  const s = await session();
+  if (!s.ok) return s;
   let key: PublicKey;
   try {
     key = new PublicKey(owner);

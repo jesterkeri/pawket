@@ -52,7 +52,7 @@ a real sign-in, not a mock.
 - If the database or the admin API cannot answer, the answer is "Demo accounts aren’t available right now. Try again in
   a few minutes." and no credentials are shown. A user whose slot cannot record it is removed again, and its
   credentials are never shown. Each slot keeps its user's address, so a user that was made but never recorded (its
-  creation answer was lost, or recording and removing it both failed) is removed by a later request (`demo_reap`, for
-  slots older than two minutes, demo-marked users only); its slot stays taken.
+  creation answer was lost, or recording and removing it both failed) is removed by a later request the limits allowed
+  (`demo_reap`, for slots older than two minutes, demo-marked users only); its slot stays taken.
 - The browser's roles (anon, authenticated) can neither call the demo functions nor read the table.
 - Every answer is plain English that is true for the person's situation. Comments describe the code as it is.

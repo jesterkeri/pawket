@@ -63,19 +63,6 @@ const logFailure = (what: string, e: unknown) =>
   console.error(`demo account: ${what}:`, e instanceof Error ? e.name : typeof e);
 
 export async function createDemoAccount(store: DemoStore, client: string | null, random?: (n: number) => Buffer): Promise<DemoResult> {
-  // users earlier requests made but never recorded; alongside the slot, so it adds no time, and its failure only logs
-  const reaping = store.reap().then(
-    () => {},
-    (e) => logFailure("could not remove abandoned users", e),
-  );
-  try {
-    return await make(store, client, random);
-  } finally {
-    await reaping;
-  }
-}
-
-async function make(store: DemoStore, client: string | null, random?: (n: number) => Buffer): Promise<DemoResult> {
   const { email, password } = newCredentials(random);
   let slot: number;
   try {
@@ -86,6 +73,20 @@ async function make(store: DemoStore, client: string | null, random?: (n: number
     logFailure("could not take a slot", e);
     return { ok: false, status: 503, message: DEMO_MESSAGES.unavailable };
   }
+  // users earlier requests made but never recorded: only once the limits allowed this one, alongside making its user,
+  // so it adds no time, and its failure only logs
+  const reaping = store.reap().then(
+    () => {},
+    (e) => logFailure("could not remove abandoned users", e),
+  );
+  try {
+    return await make(store, slot, email, password);
+  } finally {
+    await reaping;
+  }
+}
+
+async function make(store: DemoStore, slot: number, email: string, password: string): Promise<DemoResult> {
   let user: string;
   try {
     user = await store.createUser(email, password);
