@@ -112,7 +112,7 @@ const LOOKALIKE: Record<string, string> = {
   // signs and symbols drawn like a letter (not letters, so no wildcard reads them)
   "∆": "A", "∀": "A", "€": "E", "®": "R", "○": "O", "◯": "O", "⊙": "O", "₱": "P", "£": "L",
   "△": "A", "▲": "A", "∧": "A", "●": "O", "⚪": "O", "⚫": "O", "⭕": "O", "⬤": "O", "⊔": "U", "⨆": "U",
-  "▏": "I", "∟": "L", "└": "L", "♏": "M",
+  "▏": "I", "∟": "L", "└": "L", "♏": "M", "Ꮖ": "I", "ꮖ": "I", "Ⲁ": "A", "ⲁ": "A",
   // letters drawn like a Latin one turned or reversed
   "Я": "R", "я": "R", "Λ": "A", "Ꞁ": "L", "Ƨ": "S", "ƨ": "S", "Ц": "U", "ц": "U", "ꓷ": "D", "Ɔ": "C", "ɔ": "C",
   "У": "Y", "у": "Y", "Υ": "Y",
@@ -202,8 +202,11 @@ const foldMixed = (s: string) =>
 /** A bracketed word glued to another ("USD(Old)", "USD[v2]") is a word of its own, as it is with a space: its brackets
  *  are not the C an open bracket can draw. One letter between brackets is left alone ("(V)" can be a drawn M). */
 const unbracket = (w: string) => w.replace(/[(\[{<]([^()[\]{}<>\s]{2,})[)\]}>]/g, " $1 ");
+/** A lone letter hyphened to a word is that word's first letter ("T-Bill", "C-Note"), not a letter on its own to glue to
+ *  the word before ("USD T-Bill" is not USDT). A lone letter at the end stays one ("USD-C"). */
+const unhyphen = (w: string) => w.replace(/(?<![\p{L}\p{N}])(\p{L})-(?=\p{L}{2})/gu, "$1");
 const words = perVerdict((s: string) =>
-  unbracket(plain(s)).split(/\s+/).flatMap((w) => fold(w).toUpperCase().split(/[^A-Z]+/)).map((w) => w.replace(/L/g, "I")).filter(Boolean));
+  unhyphen(unbracket(plain(s))).split(/\s+/).flatMap((w) => fold(w).toUpperCase().split(/[^A-Z]+/)).map((w) => w.replace(/L/g, "I")).filter(Boolean));
 /** A brand with L read as I. Only the fixed brand and bait words pass through here, so the answers are kept. */
 const IL = (b: string) => ilSeen.get(b) ?? remember(ilSeen, b, b.replace(/L/g, "I"));
 const ilSeen = new Map<string, string>();
@@ -229,7 +232,7 @@ const RTL_BESIDE = new RegExp(`(${RTL_LETTER})(?=(?!${RTL_LETTER})[^\\s])|((?!${
  *  apart from the letters beside them. */
 const trimWords = perVerdict((s: string) =>
   // split before plain(), which reads an Arabic presentation form (ﺍ) as the Latin letter it imitates
-  unbracket(plain(s.replace(RTL_BESIDE, "$1$2 ")))
+  unhyphen(unbracket(plain(s.replace(RTL_BESIDE, "$1$2 "))))
     .split(/\s+/)
     // a sign left between letters is a word break, as in words()
     .flatMap((w) => fold(w.replace(/[!?.,;:]+$/, "").replace(/^[^\p{L}]+(?=\p{L})/u, "")).toUpperCase().split(/[^A-Z]+/))
@@ -238,7 +241,9 @@ const trimWords = perVerdict((s: string) =>
 /** The word lists every claim and bait check reads. The letter and sign readings read a right-to-left letter apart from
  *  what touches it, as it is drawn ("اUS$DC" shows US$DC beside the alef); the first keeps it joined, for a letter of
  *  those scripts standing in for a Latin one. */
-const wordLists = perVerdict((t: string) => {
+const wordLists = perVerdict((text: string) => {
+  // every reading splits at signs, so a lone letter hyphened to a word is joined to it first, for all of them
+  const t = unhyphen(text);
   const apart = t.replace(RTL_BESIDE, "$1$2 ");
   const lists = [words(t), letterWords(apart), signWords(apart), trimWords(t)];
   const c = composed(t); // once: a long name grows under NFKC, and every reading below starts from it
@@ -494,13 +499,15 @@ const gluedClaim = (text: string) =>
     for (const m of w.matchAll(/C[LI]AIM/g)) if (m.index! > 0 && !HONEST_CLAIM_PREFIX.test(w.slice(0, m.index))) return true;
     return false;
   });
+/** Words ending in AIR that a person reads as themselves before DROP ("Chair Drop", "Hairdrop"), not as an airdrop. */
+const HONEST_AIR = new Set(["HAIR", "CHAIR", "PAIR", "STAIR", "LAIR"]);
 const baitIn = (text: string) =>
   wordLists(text).some((w) =>
     // An airdrop anywhere inside one word ("FreeAirdrop") or ending one ("freeair drop"); a claim only at a word's start
     // ("Reclaim" is a word).
     // each way reads consecutive words joined, so a list without either word in all of them joined is passed over
     BAIT_WORDS.some((b) => joined(w).includes(b)) &&
-    w.some((x, i) => x.includes(AIRDROP) || endsInto(w, i, AIRDROP) || BAIT_WORDS.some((b) => joinFrom(w, i, b.length).startsWith(b))),
+    w.some((x, i) => (x.includes(AIRDROP) && !HONEST_AIR.has(x.slice(0, -4))) || (endsInto(w, i, AIRDROP) && !HONEST_AIR.has(x)) || BAIT_WORDS.some((b) => joinFrom(w, i, b.length).startsWith(b))),
   ) ||
   // A look-alike the table does not know ("ΛIRDROP", "ClΛim"), read as in wildClaim, in each stretch between
   // separators and ASCII digits (as letterWords splits it), and in each word with its signs dropped and its digits read
