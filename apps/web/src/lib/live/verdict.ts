@@ -111,6 +111,8 @@ const LOOKALIKE: Record<string, string> = {
   "@": "A", "(": "C", "^": "A", "#": "H", "[": "C", "<": "C", "{": "C",
   // signs and symbols drawn like a letter (not letters, so no wildcard reads them)
   "∆": "A", "∀": "A", "€": "E", "®": "R", "○": "O", "◯": "O", "⊙": "O", "₱": "P", "£": "L",
+  "△": "A", "▲": "A", "∧": "A", "●": "O", "⚪": "O", "⚫": "O", "⭕": "O", "⬤": "O", "⊔": "U", "⨆": "U",
+  "▏": "I", "∟": "L", "└": "L", "♏": "M",
   // letters drawn like a Latin one turned or reversed
   "Я": "R", "я": "R", "Λ": "A", "Ꞁ": "L", "Ƨ": "S", "ƨ": "S", "Ц": "U", "ц": "U", "ꓷ": "D", "Ɔ": "C", "ɔ": "C",
   "У": "Y", "у": "Y", "Υ": "Y",
@@ -197,8 +199,11 @@ const foldMixed = (s: string) =>
 /** Each word as its Latin capitals, look-alikes read as the letters they imitate, and a sign left between letters a
  *  word break: claimsIn joins split words back exactly ("U-S-D-C", "US.DC", "USD-C"), but "USD-Treasury" is two words,
  *  as "USD Treasury" is. I and L are one letter here ("CIaim", "Alrdrop"); no brand or bait word needs them apart. */
+/** A bracketed word glued to another ("USD(Old)", "USD[v2]") is a word of its own, as it is with a space: its brackets
+ *  are not the C an open bracket can draw. One letter between brackets is left alone ("(V)" can be a drawn M). */
+const unbracket = (w: string) => w.replace(/[(\[{<]([^()[\]{}<>\s]{2,})[)\]}>]/g, " $1 ");
 const words = perVerdict((s: string) =>
-  plain(s).split(/\s+/).flatMap((w) => fold(w).toUpperCase().split(/[^A-Z]+/)).map((w) => w.replace(/L/g, "I")).filter(Boolean));
+  unbracket(plain(s)).split(/\s+/).flatMap((w) => fold(w).toUpperCase().split(/[^A-Z]+/)).map((w) => w.replace(/L/g, "I")).filter(Boolean));
 /** A brand with L read as I. Only the fixed brand and bait words pass through here, so the answers are kept. */
 const IL = (b: string) => ilSeen.get(b) ?? remember(ilSeen, b, b.replace(/L/g, "I"));
 const ilSeen = new Map<string, string>();
@@ -224,7 +229,7 @@ const RTL_BESIDE = new RegExp(`(${RTL_LETTER})(?=(?!${RTL_LETTER})[^\\s])|((?!${
  *  apart from the letters beside them. */
 const trimWords = perVerdict((s: string) =>
   // split before plain(), which reads an Arabic presentation form (ﺍ) as the Latin letter it imitates
-  plain(s.replace(RTL_BESIDE, "$1$2 "))
+  unbracket(plain(s.replace(RTL_BESIDE, "$1$2 ")))
     .split(/\s+/)
     // a sign left between letters is a word break, as in words()
     .flatMap((w) => fold(w.replace(/[!?.,;:]+$/, "").replace(/^[^\p{L}]+(?=\p{L})/u, "")).toUpperCase().split(/[^A-Z]+/))
@@ -260,6 +265,7 @@ const DIGRAPH_LETTER: Record<string, string> = {
   "|\\|": "N", "/\\/": "N", "[\\]": "N", "<\\>": "N", "{\\}": "N", "//": "N",
   "/\\": "A", "|)": "D", "[)": "D", "|]": "D", "|}": "D", "|2": "R", "|?": "R", "/2": "R", "|_": "L", "()": "O", "[]": "O",
   "|>": "D", "|*": "D", "|D": "P", "[-": "E", "I)": "D", "l)": "D", "^^": "M", "|v|": "M",
+  "(V)": "M", "[V]": "M", "(\\/)": "M", "[\\/]": "M", "/_\\": "A",
 };
 /** Signs drawn like two letters: read as D above, and as P in a reading of their own ("Air|>rop", "Airdro|>"). */
 const DIGRAPH_ALT: Record<string, string> = { "|>": "P", "|*": "P" };
@@ -462,7 +468,8 @@ const bait = (text: string) =>
  *  the drawings of that shape a person reads as a letter are in DIGRAPH_LETTER ("I)", "^^"). A bar before an o is also
  *  read as one letter, in a reading of its own (P as "|o"). */
 const SIGN = String.raw`[!-\/:-@\[-\`{-~]`;
-const GLYPH_RUNS = [new RegExp(String.raw`(?:[IlVv1]*${SIGN})+[IlVv1]*`, "g"), /[|!]+[oO0]/g];
+// The second starts and ends on a sign, so a real letter beside a drawing stays a letter ("CLAI(V)" is CLAI and one more).
+const GLYPH_RUNS = [new RegExp(String.raw`(?:[IlVv1]*${SIGN})+[IlVv1]*`, "g"), new RegExp(String.raw`${SIGN}(?:[IlVv1]*${SIGN})*`, "g"), /[|!]+[oO0]/g];
 /** Stands for a glyph: no table knows it, so skeletonOf reads it as an unknown letter. */
 const GLYPH = "\u{F0000}";
 const glyphReadings = perVerdict((t: string) => {
@@ -470,7 +477,7 @@ const glyphReadings = perVerdict((t: string) => {
   const out: string[] = [];
   for (const re of GLYPH_RUNS) {
     const g = t.replace(re, (m) => {
-      if (re !== GLYPH_RUNS[0]) return m.length >= 2 ? GLYPH : m;
+      if (re === GLYPH_RUNS[2]) return m.length >= 2 ? GLYPH : m;
       const signs = m.replace(/[IlVv1]/g, "");
       return signs.length >= 2 && new Set(signs).size >= 2 ? GLYPH : m;
     });
