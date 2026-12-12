@@ -166,6 +166,9 @@ const EARLY: Record<string, string> = Object.fromEntries(
     ([k]) => /^\p{Mc}$/u.test(k) || (k.normalize("NFKD") !== k && !/^[A-Za-z]$/.test(k.normalize("NFKD").replace(/\p{M}/gu, ""))),
   ),
 );
+/** A run of trademark signs or superscript letters after other text starts a new word, as it reads: "USD Coin™" is
+ *  "USD Coin TM", not "USD CoinTM", while a name spelled in superscripts alone ("ᵁˢᴰᶜ") still reads "USDC". */
+const MARK_RUN = /(?<=[^\u2120\u2122\u02b0-\u02b8\u02e0-\u02e4\u1d2c-\u1d6a\u1d9b-\u1dbf\u2070-\u209c])(?=[\u2120\u2122\u02b0-\u02b8\u02e0-\u02e4\u1d2c-\u1d6a\u1d9b-\u1dbf\u2070-\u209c])/gu;
 /** Letters that draw nothing (Hangul fillers, the blank braille cell), removed like invisible format characters. */
 const BLANK_LETTERS = /[\u115f\u1160\u3164\uffa0\u2800]/g;
 /** Compatibility forms folded (fullwidth, ligatures), accents and invisible characters removed, and the
@@ -173,7 +176,7 @@ const BLANK_LETTERS = /[\u115f\u1160\u3164\uffa0\u2800]/g;
 const plain = (s: string) => {
   let p = plainSeen.get(s);
   if (p === undefined) {
-    p = afterEarly([...s].map((c) => EARLY[c] ?? c).join(""));
+    p = afterEarly([...s.replace(MARK_RUN, " ")].map((c) => EARLY[c] ?? c).join(""));
     plainSeen.set(s, p);
   }
   return p;
@@ -595,9 +598,9 @@ const LABEL = "(?<![\\p{L}\\p{N}\\p{So}-])(?!(?:mrs?|ms|mx|dr|st|jr|sr|prof|capt
 // A scheme ("abc://"): some letter in the run of scheme characters before "://" starts the run, or follows + . or -,
 // and has no letter or digit before it. Tried only where such a run starts, so "a.a.a.a" is read once, not from every dot.
 const LINK = new RegExp(`https?:|(?<![a-z0-9+.-])(?=[a-z0-9+.-]*:\\/\\/)(?:(?<![\\p{L}\\p{N}])[a-z]|[a-z0-9+.-]*?[+.-][a-z])|(?<![\\p{L}\\p{N}])www\\.|(?<![\\p{L}\\p{N}])t\\.me(?![\\p{L}\\p{N}])|${LABEL}\\.[a-z]{2,}\\/|${LABEL}\\.${TLD_END}`, "u");
-/** Characters outside plain printable ASCII, as written: fullwidth letters and ligatures count too. A line
- *  break is how wallet.ts joins the names different sources give, so it is not one. */
-const unusual = (text: string) => /[^\x20-\x7E\n]/.test(text);
+/** Characters outside plain printable ASCII, as written: fullwidth letters and ligatures count too, and so does a
+ *  line break. */
+const unusual = (text: string) => /[^\x20-\x7E]/.test(text);
 /** A web address disguised with digits, or with spaces on both sides of the dot ("sol . c0m"), read after
  *  foldMixed. A dot followed by a space only ends a sentence or an abbreviation ("Pepe Inc. To Moon", "Dr. Me"). */
 const DOTTED = new RegExp(`${LABEL}\\.${TLD_END}`, "u");
@@ -627,7 +630,7 @@ const readPart = (s: string | null | undefined) => {
   const raw = s ?? "";
   return overLong(raw) ? ends(raw).join(" ") : raw;
 };
-/** wallet.ts joins at most three sources' names, one per line; more lines than this make a name never known. */
+/** More lines than this in one name make it never known (a real name has one). */
 const MAX_SOURCES = 4;
 
 /** A character that expands to more than 4 once compatibility forms are expanded, with no Latin letter or digit in
