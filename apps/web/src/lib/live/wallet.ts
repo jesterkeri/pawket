@@ -110,6 +110,10 @@ function parseMetaplex(base64: string): { name: string | null; symbol: string | 
 /** Reads a token-metadata interface account (the one a Token-2022 metadata pointer may name): its entry's
  *  discriminator, a 4-byte length, the update authority (32), the mint (32), then length-prefixed name and symbol.
  *  Null unless it is that layout and describes `mint`, so another token's metadata cannot be borrowed. */
+/** 257 characters of 4 bytes: a field longer than this is too long for the verdict to read whole. */
+const FIELD_BYTES = 1028;
+/** How much of a pointed account is read: its header and two whole fields, with room before them. */
+const POINTED_BYTES = 4096;
 function parseInterfaceMetadata(base64: string, mint: string): { name: string | null; symbol: string | null } | null {
   const b = Buffer.from(base64, "base64");
   const at = b.indexOf(TOKEN_METADATA_DISCRIMINATOR);
@@ -117,16 +121,22 @@ function parseInterfaceMetadata(base64: string, mint: string): { name: string | 
   let o = at + 8 + 4 + 32;
   if (o + 32 > b.length || getAddressDecoder().decode(b.subarray(o, o + 32)) !== mint) return null;
   o += 32;
+  // A field longer than FIELD_BYTES is over 256 characters (4 bytes at most each): its start is read, which the verdict
+  // finds too long, and nothing after it is.
+  let long = false;
   const read = () => {
     if (o + 4 > b.length) return null;
     const len = b.readUInt32LE(o);
     o += 4;
-    if (len > 200 || o + len > b.length) return null;
-    const s = b.subarray(o, o + len).toString("utf8");
-    o += len;
+    const take = Math.min(len, FIELD_BYTES);
+    if (o + take > b.length) return null;
+    const s = b.subarray(o, o + take).toString("utf8");
+    o += take;
+    long = len > FIELD_BYTES;
     return s;
   };
   const name = read();
+  if (name !== null && long) return { name: clean(name), symbol: null };
   const symbol = name === null ? null : read();
   return name === null || symbol === null ? null : { name: clean(name), symbol: clean(symbol) };
 }
@@ -167,7 +177,8 @@ async function readMintFacts(rpc: SolanaRpc, mints: string[]): Promise<Map<strin
       return null;
     });
     const named = pointers.filter((p): p is Address => p !== null);
-    const pointed = named.length ? (await timed(rpc.getMultipleAccounts(named, { encoding: "base64" }).send())).value : [];
+    // only the front of each: an account of any size costs the same, and holds the whole of any name the check reads
+    const pointed = named.length ? (await timed(rpc.getMultipleAccounts(named, { encoding: "base64", dataSlice: { offset: 0, length: POINTED_BYTES } }).send())).value : [];
     const pointedAt = new Map(named.map((p, k) => [p as string, pointed[k]] as const));
     chunk.forEach((m, j) => {
       const info = infos[j];
