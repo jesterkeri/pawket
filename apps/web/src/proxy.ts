@@ -10,7 +10,7 @@ import { supabaseEnvOrNull } from "@/lib/supabase/env";
 
 /** Pages anyone may open, signed in or not. Every other page is for a signed-in person. */
 export function isPublicPath(path: string): boolean {
-  return path === "/" || path === "/signin" || path === "/signup" || /^\/(auth|pay|api)(\/|$)/.test(path) || path === "/actions.json";
+  return path === "/" || path === "/signin" || path === "/signup" || path === "/privacy" || /^\/(auth|pay|api)(\/|$)/.test(path) || path === "/actions.json";
 }
 
 export async function proxy(request: NextRequest) {
