@@ -157,7 +157,8 @@ export type Chain = {
   markerRent(): Promise<number>;
   /** Whether `wallet` is a LazorKit v2 wallet account (owned by its program, with its wallet discriminator) whose vault
    *  the wallet can spend from (see fundableVault), read at confirmed commitment, so a wallet made seconds ago counts.
-   *  Throws when the network cannot say. */
+   *  Throws when the network cannot say, an account it shows nothing at included (a linked wallet was proven on
+   *  chain, so a node that shows none there is behind). */
   passkeyWallet(wallet: PublicKey): Promise<boolean>;
   /** Submits and waits until the transaction's marker is FINALIZED. Throws NotSentError only if it certainly minted nothing;
    *  any other throw means the outcome is not known yet. `lastValidBlockHeight` is the one that came with the blockhash. */
@@ -272,7 +273,11 @@ export function rpcChain(rpcUrl: string, end = performance.now() + CHAIN_BUDGET_
     genesisHash: () => connection.getGenesisHash(),
     latestBlockhash: () => connection.getLatestBlockhash("confirmed"),
     markerRent: () => connection.getMinimumBalanceForRentExemption(1),
-    passkeyWallet: async (wallet) => (await walletFundable(connection, wallet)) === true,
+    passkeyWallet: async (wallet) => {
+      const fundable = await walletFundable(connection, wallet);
+      if (fundable === null) throw new Error("the wallet account is not visible yet");
+      return fundable;
+    },
     finalizedHeight,
     markerAt,
     async sendAndConfirm(tx, lastValidBlockHeight, marker) {

@@ -175,8 +175,10 @@ describe("P1: signup_rejects_internal_and_unverified_addresses_without_consuming
     expect(await chain.passkeyWallet(account)).toBe(false);
     value = acct("11111111111111111111111111111111", LAZORKIT_WALLET_ACCOUNT);
     expect(await chain.passkeyWallet(account)).toBe(false);
+    // CHANGED (adversary walletlink r9): no account seen is the network not able to say (a linked wallet was proven on
+    // chain), so it throws and the grant answers busy, still reserving nothing; it is never "not a passkey wallet"
     value = null;
-    expect(await chain.passkeyWallet(account)).toBe(false);
+    await expect(chain.passkeyWallet(account)).rejects.toThrow(/not visible/);
     // valid_owner_signature_for_a_nonspendable_vault_cannot_link_or_consume_signup_grant (Codex deposit r3 P1): the vault
     // must be one the wallet can spend SOL from: not made yet, or a plain System account with no data
     value = acct(LAZORKIT_PROGRAM.toBase58(), LAZORKIT_WALLET_ACCOUNT);
