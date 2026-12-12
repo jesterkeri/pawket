@@ -34,7 +34,8 @@ export const LINK_MESSAGES = {
   badRequest: "That request didn't look right. Reload the page and try again.",
   notPasskeyWallet: "That isn't a Pawket passkey wallet. Set up your wallet in Pawket, then try again.",
   tooMany: "Too many tries to link a wallet. Wait five minutes, then try again.",
-  notProven: "Your passkey's signature didn't match this wallet, so it wasn't linked. Try again.",
+  // also what a just-made wallet gets while the node has not seen it yet, so it says only what is known
+  notProven: "Pawket couldn't confirm on the network that this passkey controls this wallet, so it wasn't linked. If you just made the wallet, wait a moment and try again.",
   expired: "That link request expired or was already used. Try again.",
   taken: "This wallet is already linked to another Pawket account. Sign in to that account, or set up a separate wallet for this one.",
   busy: "We couldn't link your wallet just now. Try again in a moment.",
