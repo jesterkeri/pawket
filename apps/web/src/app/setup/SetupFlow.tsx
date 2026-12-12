@@ -138,7 +138,7 @@ function Overview({ done, email, onStart }: { done: boolean[]; email: string | n
           Set up Pawket
         </h1>
         <p className="enter mt-3 text-[15px] leading-relaxed text-muted" style={{ "--i": 2 } as React.CSSProperties}>
-          Three short steps. Your money stays in a wallet only you control. Pawket covers the network fee and can never move it.
+          Three short steps. Your money stays in a wallet only your passkey can sign for, and Pawket covers the network fee.
         </p>
         <ol className="enter mt-7 flex flex-col gap-[3px]" style={{ "--i": 3 } as React.CSSProperties}>
           {STEPS.map((s, i) => (
