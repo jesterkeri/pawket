@@ -35,7 +35,8 @@ and the proxy's matcher in `apps/web/src/proxy.ts` as it applies to the test-dol
   as a positive safe integer or a canonical decimal string; anything else proves nothing, and a blockhash whose last valid height is not real is not signed with. Signature
   history says nothing and is not used. Nothing is signed or reserved without a positive rent quote for the marker.
 - Sign-up: exactly 50, once per account, per wallet and per inbox (one inbox written several ways counts once for
-  Gmail, iCloud, Proton and Yandex; other providers' aliases are a documented residual), only to the vault linked to the
+  Gmail, iCloud, Proton and Yandex; other providers' aliases are a documented residual; two different inboxes never
+  count as one: elsewhere only invisible characters, spaces and quotes are dropped), only to the vault linked to the
   account (read by the account's id; nothing the request sends chooses where it goes), and at most 300 sign-up grants in any rolling 24 hours across everyone (unconfirmed ones count at
   any age; the refusal gives the wait in hours only when it is known).
 - The sign-up grant goes only to a passkey wallet the account proved it controls: the vault linked to the account,
