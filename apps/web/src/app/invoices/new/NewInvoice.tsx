@@ -2,7 +2,8 @@
 
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { useEffect, useId, useState, useSyncExternalStore } from "react";
+import { useEffect, useId, useState } from "react";
+import { useSessionUser } from "@/lib/services/account";
 import { Peek } from "@/components/brand/Peek";
 import { Button } from "@/components/ui/Button";
 import { DatePicker, todayStr } from "@/components/ui/DatePicker";
@@ -14,7 +15,7 @@ import { Close, Plus, Send } from "@/components/ui/icons";
 import { MoneyProvider } from "@/components/ui/money";
 import { isOn } from "@/lib/features";
 import { billDate, money, usdc } from "@/lib/format";
-import { AFFORD_CONTEXT, getInvoice, mockSaveInvoice, mockSession, type CurrencyCode, type Invoice, type InvoiceLine } from "@/lib/mock";
+import { AFFORD_CONTEXT, getInvoice, mockSaveInvoice, type CurrencyCode, type Invoice, type InvoiceLine } from "@/lib/mock";
 import { PayLink } from "../InvoiceSheet";
 
 type Row = { key: string; label: string; qty: string; price: string };
@@ -61,7 +62,6 @@ const fromInvoice = (i: Invoice): Draft => ({
 });
 const num = (s: string) => Number(s.replace(/[^\d.]/g, "")) || 0;
 const RATE = AFFORD_CONTEXT.rate.usdcToLocal;
-const noop = () => () => {};
 
 /* New invoice (and editing a draft): the form on the left with Pawket writing it, and on wide screens
    a live preview of what the client will see. Creating it gives a pay link, a QR code and a Blink. */
@@ -75,11 +75,8 @@ export function NewInvoice() {
   const [err, setErr] = useState<string | null>(null);
   const [tried, setTried] = useState(false);
   const [done, setDone] = useState<Invoice | null>(null);
-  const user = useSyncExternalStore(
-    noop,
-    () => mockSession.get().name,
-    () => "Ada Okafor",
-  );
+  // the sender is the account Supabase confirms (blank until it answers)
+  const user = useSessionUser()?.name ?? "";
   const uid = useId();
 
   useEffect(() => {

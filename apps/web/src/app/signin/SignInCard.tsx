@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { useSearchParams } from "next/navigation";
 import { CatHead, CatPaws } from "@/components/brand/PeekingCat";
@@ -96,7 +96,10 @@ export function SignInCard() {
 
   // An issued or typed password is never left behind: not when the page is hidden by a move inside the app (Next keeps
   // a hidden page's state for Back), not when the browser keeps the page for Back, and not after signing in.
+  // Each visit to the card; leaving starts a new one, so an answer that arrives after the judge left is dropped.
+  const visit = useRef(0);
   const forget = useCallback(() => {
+    visit.current++;
     setDemo(null);
     setSaved(null);
     setBusy(null);
@@ -114,25 +117,31 @@ export function SignInCard() {
   }, [forget]);
 
   const google = async () => {
+    const v = visit.current;
     setBusy("google");
     setError(null);
     const r = await signInWithGoogle(); // on success the browser leaves for Google and this never returns
+    if (v !== visit.current) return;
     setBusy(null);
     if (!r.ok) setError(r.reason);
   };
   const tryDemo = async () => {
+    const v = visit.current;
     setBusy("demo");
     setError(null);
     const r = await makeDemoAccount();
+    if (v !== visit.current) return; // the judge left while it was being made: its password is never shown
     setBusy(null);
     if (r.ok) setDemo(r.demo);
     else setError(r.reason);
   };
   const signIn = async (account: Demo | null) => {
     if (!account) return;
+    const v = visit.current;
     setBusy("signin");
     setError(null);
     const r = await signInWithPassword(account.email.trim(), account.password);
+    if (v !== visit.current) return;
     if (r.ok) {
       forget();
       // a full load that replaces this page in the history, so Back cannot bring the sign-in form back

@@ -17,7 +17,7 @@ import { StickyColumn } from "@/components/ui/StickyColumn";
 import { CheckCircle, ErrorNote } from "@/components/ui/bits";
 import { Auto, Check, ChevronRight, Cloud, Copy, Globe, Layers, Moon, Palette, SignOut, Sun, Swap } from "@/components/ui/icons";
 import { setShowUsd, useShowUsd } from "@/components/ui/money";
-import { signOut as endSession } from "@/lib/services/account";
+import { signOut as endSession, useSessionUser } from "@/lib/services/account";
 import { pinnedWeather } from "@/lib/preview";
 import {
   COUNTRIES,
@@ -54,6 +54,9 @@ export function MePanel() {
   const [sheet, setSheet] = useState<"country" | "order" | "pet" | null>(null);
   const [leaving, setLeaving] = useState(false);
   const [leaveError, setLeaveError] = useState<string | null>(null);
+  // who is signed in is the account Supabase confirms (blank until it answers), never the page data's user
+  const me = useSessionUser();
+  const who = { name: me?.name ?? "", email: me?.email ?? "" };
 
   useEffect(() => {
     if (demo === "loading") return;
@@ -113,7 +116,7 @@ export function MePanel() {
       <div className="mt-2 grid grid-cols-[minmax(0,1fr)] gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)] lg:items-start lg:gap-6">
         <StickyColumn className="grid gap-4">
           <Peek mood="preening" className="mt-14">
-            <Hero d={data} />
+            <Hero d={{ ...data, user: who }} />
           </Peek>
         </StickyColumn>
 
@@ -143,7 +146,7 @@ export function MePanel() {
             <Appearance i={0} n={4} />
             <WeatherSwitch i={1} n={4} />
             <About i={2} n={4} />
-            <SignOutRow i={3} n={4} email={data.user.email} busy={leaving} onSignOut={signOut} />
+            <SignOutRow i={3} n={4} email={who.email} busy={leaving} onSignOut={signOut} />
           </Group>
           {leaveError && <ErrorNote>{leaveError}</ErrorNote>}
           <p className="-mt-3 px-1 text-[12.5px] leading-relaxed text-muted">
@@ -519,7 +522,7 @@ function SignOutRow({ i, n, email, busy, onSignOut }: { i: number; n: number; em
       <span className="grid size-11 shrink-0 place-items-center rounded-full bg-error-soft text-error">
         <SignOut size={19} />
       </span>
-      <RowText title={busy ? "Signing out" : "Sign out"} line={`Signed in as ${email}`} />
+      <RowText title={busy ? "Signing out" : "Sign out"} line={`Signed in as ${email || "…"}`} />
     </button>
   );
 }

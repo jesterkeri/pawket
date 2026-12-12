@@ -14,8 +14,9 @@ a real sign-in, not a mock.
   password they saved. It offers no email sign-up or email link. A small line at the bottom of the card says demo
   accounts are for hackathon judges.
 - After signing in, the judge is the account Supabase confirms, everywhere: every sign-in (password or Google) goes to
-  `/auth/continue`, which sends a set-up account Home and any other to setup. The app shell, setup and Me show the
-  confirmed account (or nothing while it loads), never a made-up person. Sign out ends the Supabase session. A
+  `/auth/continue`, which sends a set-up account Home and any other to setup. Every signed-in page that names the
+  person (the app shell, setup, Me, the new-invoice preview) shows the confirmed account (or nothing while it loads),
+  never a made-up person. Sign out ends the Supabase session. A
   signed-in page asked for by someone Supabase says is signed out goes to `/signin`.
 - Each demo account is a real Supabase user, created by the server with the admin API (service role key, server only,
   never `NEXT_PUBLIC_`), already confirmed, and marked as a demo account (`app_metadata.demo`). The judge signs in with
@@ -25,8 +26,8 @@ a real sign-in, not a mock.
 - The password is a secret: shown only to the judge who asked for it, only in that answer, never stored by Pawket in
   readable form, never logged, never sent to analytics, never cached (`Cache-Control: no-store`). Logs name only the
   kind of failure, never the address or the password. The sign-in card forgets an issued or typed password when it is
-  hidden or left (a move inside the app, the browser keeping the page for Back) and once the judge has signed in, and
-  a sign-in replaces the page in the history.
+  hidden or left (a move inside the app, the browser keeping the page for Back) and once the judge has signed in, an
+  answer that arrives after the judge left is dropped, and a sign-in replaces the page in the history.
 - The judge is told to save the email and password, because password reset by email cannot work for a demo address.
   Nothing promises that a passkey stays on one device.
 - Limits, checked in the database before any user is made, one call at a time: at most 3 demo accounts per client
