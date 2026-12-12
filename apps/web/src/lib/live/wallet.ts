@@ -224,7 +224,12 @@ async function readMintFacts(rpc: SolanaRpc, mints: string[]): Promise<Map<strin
           // An extension the node names in a shape we can't read still counts, as one we can't check, and so
           // does a second tokenMetadata, which a real mint cannot have: its names are not read.
           const second = e?.extension === "tokenMetadata" && metadataSeen;
-          f.extensions.push(typeof e?.extension === "string" && !second ? e.extension : "unreadable");
+          const pause = e?.extension === "pausableConfig" ? obj(e.state) : null;
+          // a pause rule nobody holds: harmless while unpaused, and for good once paused
+          if (pause && pause.authority === null) {
+            if (pause.paused === true) f.extensions.push("pausedForGood");
+            else if (pause.paused !== false) f.extensions.push("unreadable");
+          } else f.extensions.push(typeof e?.extension === "string" && !second ? e.extension : "unreadable");
           const st = e?.extension === "tokenMetadata" && !second ? obj(e.state) : null;
           if (e?.extension === "tokenMetadata") metadataSeen = true;
           if (st) {

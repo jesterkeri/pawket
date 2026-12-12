@@ -16,9 +16,10 @@ reasons; `checkWallet` in `wallet.ts` reads the chain and CoinGecko and calls it
   the holder to claim something or announces an airdrop, whatever the listing says. Claim and airdrop bait is read in
   English only (the words "claim" and "airdrop", however disguised): the same bait in another language is a known limit
   (Joshua, 12 Dec), so such a token is not flagged by its name, and every other check still applies to it. A disguise that keeps such a
-  token from being a scam is P0. Look-alike letters Unicode's confusables table does not list are read as the brand's
-  when they are letters of an alphabet drawn like Latin's (Latin, Greek, Cyrillic and the like) and are at most half
-  its letters; any other unknown character at most a quarter, so names in other writing systems are not read as claims. A name or symbol too long for the checks to read whole (over 256 characters; real token names are far shorter, and the standard metadata caps a name at 32) is a
+  token from being a scam is P0. Look-alike letters are those Unicode's confusables table lists plus Pawket's own
+  additions (LOOKALIKE in verdict.ts, which a missed look-alike is added to); besides those, at most a quarter of a
+  brand's letters may be unknown (one of USDC's four), so names in other writing systems are not read as claims. Two or
+  more look-alikes neither table lists is a known limit. A name or symbol too long for the checks to read whole (over 256 characters; real token names are far shorter, and the standard metadata caps a name at 32) is a
   scam too, since its unread middle could hide a claim.
 - Ordinary real Solana token names, in any language, are not flagged as scams.
 - A name shaped like a web address (a real top-level domain, a scheme, www, t.me, a path) gets exactly one neutral
