@@ -51,20 +51,26 @@ export function SetupFlow() {
     if (r.ok) markDone(2);
   };
 
+  // A wallet made with other choices than the screen shows (the person went back and changed them) is not done.
+  const current = wallet.kind === "ready" && wallet.choices === choicesOf(country, order);
+  // Every way into the wallet step (Next, the step list) runs setup again when it has not run with these choices
+  // (setup is safe to repeat: the wallet is reused and nothing on chain is made twice). Never while it is running:
+  // Back and the step list are off then, so the choices cannot change under it.
+  const openWallet = () => {
+    setStep(2);
+    if (wallet.kind !== "working" && !current) createWallet();
+  };
+
   const next = () => {
     if (step === 0) {
       markDone(0);
       setStep(1);
     } else if (step === 1) {
       markDone(1);
-      setStep(2);
-      // Again when the person went back and changed their country or order after the wallet was made (setup is safe to
-      // repeat: the wallet is reused and nothing on chain is made twice). Never while it is running: Back and the step
-      // list are off then, so the choices cannot change under it.
-      if (wallet.kind === "idle" || wallet.kind === "error" || (wallet.kind === "ready" && wallet.choices !== choicesOf(country, order))) createWallet();
+      openWallet();
     } else if (step === 2) router.push("/home");
   };
-  const canNext = step === 0 ? !!country : step === 1 ? true : wallet.kind === "ready";
+  const canNext = step === 0 ? !!country : step === 1 ? true : current;
   // While the wallet is being made with the choices already given, they cannot be changed (a change would not be stored)
   const busy = wallet.kind === "working";
 
@@ -78,7 +84,7 @@ export function SetupFlow() {
         <Overview done={done} email={user?.email ?? null} onStart={() => setStep(done.indexOf(false) === -1 ? 2 : done.indexOf(false))} />
       ) : (
         <div className="flex min-w-0 flex-1 flex-col lg:flex-row">
-          <StepHero step={step} done={done} onJump={(i) => !busy && i <= done.lastIndexOf(true) + 1 && setStep(i)} />
+          <StepHero step={step} done={done} onJump={(i) => !busy && i <= done.lastIndexOf(true) + 1 && (i === 2 ? openWallet() : setStep(i))} />
 
           <div className="flex min-w-0 flex-1 flex-col">
             <div key={step} className="mx-auto w-full max-w-[560px] flex-1 px-4 pb-32 pt-5 lg:px-10 lg:pt-14">
