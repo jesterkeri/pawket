@@ -21,7 +21,7 @@ const str = (s: string) => {
 };
 /** A token-metadata interface account for `mint`, as a Token-2022 metadata pointer may name. */
 const interfaceAccount = (mint: string, name: string, symbol: string) =>
-  Buffer.concat([Buffer.from([112, 132, 90, 90, 11, 88, 157, 87]), Buffer.alloc(4), Buffer.alloc(32), Buffer.from(getAddressEncoder().encode(toAddress(mint))), str(name), str(symbol), str("")]).toString("base64");
+  Buffer.concat([Buffer.from([112, 132, 90, 90, 11, 88, 157, 87]), Buffer.alloc(4), Buffer.alloc(32), Buffer.from(getAddressEncoder().encode(toAddress(mint)) as Uint8Array), str(name), str(symbol), str("")]).toString("base64");
 /** A Metaplex metadata account: 65 bytes, then name and symbol. */
 const metaplexAccount = (name: string, symbol: string) => Buffer.concat([Buffer.alloc(65), str(name), str(symbol)]).toString("base64");
 
