@@ -23,7 +23,9 @@ export type Signed = { signature: string; clientDataJsonBase64: string; authenti
 
 /** True only when the passkey with `credentialId` on the wallet `account` signed `message` (the key read from chain), and
  *  `account` is a wallet of LazorKit's devnet v2 program (the program whose vault `address` is). */
-export type Verify = (p: { message: string; account: string; credentialId: string; signed: Signed }) => Promise<boolean>;
+/** true: the passkey controls the wallet; false: not shown; "unusable": it does, but the wallet is not one Pawket can
+ *  use (no v2 wallet, or a vault it cannot spend from). */
+export type Verify = (p: { message: string; account: string; credentialId: string; signed: Signed }) => Promise<boolean | "unusable">;
 
 export type LinkResult = { ok: true; data: Record<string, string> } | { ok: false; status: number; message: string };
 
@@ -47,6 +49,8 @@ export const LINK_MESSAGES = {
   vaultPending: "Test dollars sent to this wallet earlier aren't confirmed yet, so it can't be linked just now. Try again in a few minutes.",
   taken: "This wallet is already linked to another Pawket account. Sign in to that account, or set up a separate wallet for this one.",
   busy: "We couldn't link your wallet just now. Try again in a moment.",
+  // the passkey does control it, but it is no v2 wallet or its vault is not one it can spend from: waiting won't help
+  unusable: "This wallet can't be used with Pawket, so it wasn't linked. Set up a new wallet in Pawket, then try again.",
 } as const;
 
 /** The exact words the passkey signs. The challenge id ties them to one account (it was issued to it) and they name the
@@ -113,7 +117,7 @@ export async function finishLink(deps: { store: LinkStore; verify: Verify; settl
     logFailure("could not read the challenge", e);
     return refuse(503, LINK_MESSAGES.busy);
   }
-  let proven: boolean;
+  let proven: boolean | "unusable";
   try {
     proven = await deps.verify({ message: linkMessage(w.address, nonce), account: w.account, credentialId, signed: { signature, clientDataJsonBase64, authenticatorDataBase64 } });
   } catch (e) {
@@ -121,13 +125,15 @@ export async function finishLink(deps: { store: LinkStore; verify: Verify; settl
     logFailure("could not read the wallet's key", e);
     return refuse(503, e instanceof Error && e.name === "NotDevnetError" ? LINK_MESSAGES.unavailable : LINK_MESSAGES.busy);
   }
+  if (proven === "unusable") return refuse(409, LINK_MESSAGES.unusable);
   if (!proven) return refuse(403, LINK_MESSAGES.notProven);
   let outcome: string;
   try {
     outcome = await deps.store.link(userId, w.address, w.account, nonce);
-    // A vault held back by a deleted account's grant: settle old reservations (nothing else this person does would),
-    // then try once more; a grant that may still land keeps it held back.
-    if (outcome === "vault_pending" && deps.settle) {
+    // Held back by a grant that may still land (the account's own on its current vault, or a deleted account's on this
+    // one): settle old reservations from the chain (nothing else this person does would), then try once more; a grant
+    // that may still land keeps it held back.
+    if ((outcome === "pending" || outcome === "vault_pending") && deps.settle) {
       await deps.settle();
       outcome = await deps.store.link(userId, w.address, w.account, nonce);
     }

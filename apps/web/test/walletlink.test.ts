@@ -374,8 +374,9 @@ describe("the real wiring", () => {
     const signed = w.key.signMessage("m");
     expect(await deps.verify({ message: "m", account: w.account, credentialId: w.key.credentialId, signed })).toBe(true);
     expect(calls[0]).toMatchObject({ wallet: w.account, credentialId: w.key.credentialId, rpId: RP_ID, origin: ORIGIN, cluster: "devnet", message: "m", ...signed });
-    // a signature LazorKit accepts for an account that is no v2 wallet (a v1 one, say) does not verify
-    expect(await deps.verify({ message: "m", account: Keypair.generate().publicKey.toBase58(), credentialId: w.key.credentialId, signed })).toBe(false);
+    // a signature LazorKit accepts for an account that is no v2 wallet (a v1 one, say) does not link: CHANGED (adversary
+    // walletlink r7) from false to "unusable", so the person is told the wallet can't be used, not to wait
+    expect(await deps.verify({ message: "m", account: Keypair.generate().publicKey.toBase58(), credentialId: w.key.credentialId, signed })).toBe("unusable");
     vi.doUnmock("@lazorkit/wallet/core");
     vi.unstubAllGlobals();
   });
@@ -408,10 +409,11 @@ describe("the real wiring", () => {
     expect(await check()).toBe(true); // not made yet
     vault = plain("11111111111111111111111111111111", 0);
     expect(await check()).toBe(true); // a plain account
+    // CHANGED (adversary walletlink r7): "unusable", not false, so the refusal says the wallet can't be used
     vault = plain("TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA", 0);
-    expect(await check()).toBe(false); // assigned to another program
+    expect(await check()).toBe("unusable"); // assigned to another program
     vault = plain("11111111111111111111111111111111", 16);
-    expect(await check()).toBe(false); // given data
+    expect(await check()).toBe("unusable"); // given data
     vault = null;
     genesis = "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d"; // mainnet's
     await expect(check()).rejects.toThrow(/not devnet/);
