@@ -1,6 +1,8 @@
 // What a person sees. Plain English, no crypto words, no em dashes.
 export const MESSAGES = {
   signedOut: "You're signed out. Sign in again to get your test dollars.",
+  // the request names the account it was made for, and another one is signed in now (another tab signed in)
+  otherAccount: "You're now signed in to a different account, so no test dollars were sent. Reload the page to continue.",
   unavailable: "Test dollars aren't available right now. Try again later.",
   busy: "We couldn't send your test dollars just now. Try again in a moment.",
   // the send may or may not have reached the network: true either way, and asking again cannot mint twice
