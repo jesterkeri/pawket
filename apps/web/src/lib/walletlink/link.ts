@@ -23,12 +23,21 @@ export type Signed = { signature: string; clientDataJsonBase64: string; authenti
 
 /** True only when the passkey with `credentialId` on the wallet `account` signed `message` (the key read from chain), and
  *  `account` is a wallet of LazorKit's devnet v2 program (the program whose vault `address` is). */
-export type Verify = (p: { message: string; account: string; credentialId: string; signed: Signed }) => Promise<boolean>;
+/** true: the passkey controls the wallet; false: not shown; "unusable": it does, but the wallet is not one Pawket can
+ *  use (no v2 wallet, or a vault it cannot spend from). */
+export type Verify = (p: { message: string; account: string; credentialId: string; signed: Signed }) => Promise<boolean | "unusable">;
 
 export type LinkResult = { ok: true; data: Record<string, string> } | { ok: false; status: number; message: string };
 
+/** Thrown by a Verify whose node is not devnet: linking is not set up right on this server (not a passing fault). */
+export class NotDevnetError extends Error {
+  override name = "NotDevnetError";
+}
+
 export const LINK_MESSAGES = {
   unavailable: "Linking a wallet isn't set up on this server yet.",
+  // the request names the account it was made for, and another one is signed in now (another tab signed in)
+  otherAccount: "You're now signed in to a different account, so nothing was linked. Reload the page to continue.",
   signedOut: "You're signed out. Sign in again to link your wallet.",
   unreachable: "We can't check your sign-in right now. Try again in a moment.",
   badRequest: "That request didn't look right. Reload the page and try again.",
@@ -37,8 +46,13 @@ export const LINK_MESSAGES = {
   // also what a just-made wallet gets while the node has not seen it yet, so it says only what is known
   notProven: "Pawket couldn't confirm on the network that this passkey controls this wallet, so it wasn't linked. If you just made the wallet, wait a moment and try again.",
   expired: "That link request expired or was already used. Try again.",
+  // the account's current wallet has sign-up test dollars on the way: it keeps them until that settles
+  grantPending: "Your test dollars for your current wallet aren't confirmed yet, so your wallet can't change just now. Try again in a few minutes.",
+  vaultPending: "Test dollars sent to this wallet earlier aren't confirmed yet, so it can't be linked just now. Try again in a few minutes.",
   taken: "This wallet is already linked to another Pawket account. Sign in to that account, or set up a separate wallet for this one.",
   busy: "We couldn't link your wallet just now. Try again in a moment.",
+  // the passkey does control it, but it is no v2 wallet or its vault is not one it can spend from: waiting won't help
+  unusable: "This wallet can't be used with Pawket, so it wasn't linked. Set up a new wallet in Pawket, then try again.",
 } as const;
 
 /** The exact words the passkey signs. The challenge id ties them to one account (it was issued to it) and they name the
@@ -76,7 +90,11 @@ function logFailure(what: string, e: unknown) {
 }
 
 /** Step 1: a challenge for this account to link this vault. */
+/** A request that names the account it was made for (body.user) is refused when another account is signed in now. */
+const otherAccount = (userId: string, body: Record<string, unknown>) => body.user !== undefined && body.user !== userId;
+
 export async function startLink(store: LinkStore, userId: string, body: Record<string, unknown>): Promise<LinkResult> {
+  if (otherAccount(userId, body)) return refuse(409, LINK_MESSAGES.otherAccount);
   const w = wallet(body);
   if (!w) return refuse(400, LINK_MESSAGES.notPasskeyWallet);
   let nonce: string | null;
@@ -91,7 +109,9 @@ export async function startLink(store: LinkStore, userId: string, body: Record<s
 }
 
 /** Step 3: link the vault, if this account's passkey signed this account's challenge for it. */
-export async function finishLink(deps: { store: LinkStore; verify: Verify }, userId: string, body: Record<string, unknown>): Promise<LinkResult> {
+/** settle: settles old test-dollar reservations from the chain (testdollars/grant.ts settleStale), never throws. */
+export async function finishLink(deps: { store: LinkStore; verify: Verify; settle?: () => Promise<void> }, userId: string, body: Record<string, unknown>): Promise<LinkResult> {
+  if (otherAccount(userId, body)) return refuse(409, LINK_MESSAGES.otherAccount);
   const w = wallet(body);
   if (!w) return refuse(400, LINK_MESSAGES.notPasskeyWallet);
   const { nonce, credentialId, signature, clientDataJsonBase64, authenticatorDataBase64 } = body;
@@ -104,18 +124,26 @@ export async function finishLink(deps: { store: LinkStore; verify: Verify }, use
     logFailure("could not read the challenge", e);
     return refuse(503, LINK_MESSAGES.busy);
   }
-  let proven: boolean;
+  let proven: boolean | "unusable";
   try {
     proven = await deps.verify({ message: linkMessage(w.address, nonce), account: w.account, credentialId, signed: { signature, clientDataJsonBase64, authenticatorDataBase64 } });
   } catch (e) {
     // the chain could not be read: not verified
     logFailure("could not read the wallet's key", e);
-    return refuse(503, LINK_MESSAGES.busy);
+    return refuse(503, e instanceof Error && e.name === "NotDevnetError" ? LINK_MESSAGES.unavailable : LINK_MESSAGES.busy);
   }
+  if (proven === "unusable") return refuse(409, LINK_MESSAGES.unusable);
   if (!proven) return refuse(403, LINK_MESSAGES.notProven);
   let outcome: string;
   try {
     outcome = await deps.store.link(userId, w.address, w.account, nonce);
+    // Held back by a grant that may still land (the account's own on its current vault, or a deleted account's on this
+    // one): settle old reservations from the chain (nothing else this person does would), then try once more; a grant
+    // that may still land keeps it held back.
+    if ((outcome === "pending" || outcome === "vault_pending") && deps.settle) {
+      await deps.settle();
+      outcome = await deps.store.link(userId, w.address, w.account, nonce);
+    }
   } catch (e) {
     logFailure("could not save the link", e);
     return refuse(503, LINK_MESSAGES.busy);
@@ -123,6 +151,8 @@ export async function finishLink(deps: { store: LinkStore; verify: Verify }, use
   if (outcome === "ok") return { ok: true, data: { address: w.address } };
   if (outcome === "taken") return refuse(409, LINK_MESSAGES.taken);
   if (outcome === "bad_challenge") return refuse(409, LINK_MESSAGES.expired);
+  if (outcome === "pending") return refuse(409, LINK_MESSAGES.grantPending);
+  if (outcome === "vault_pending") return refuse(409, LINK_MESSAGES.vaultPending);
   logFailure("unexpected answer from the database", new Error(outcome));
   return refuse(503, LINK_MESSAGES.busy);
 }

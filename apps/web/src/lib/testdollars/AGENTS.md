@@ -25,20 +25,25 @@ and the proxy's matcher in `apps/web/src/proxy.ts` as it applies to the test-dol
   height AND the marker is absent at finalized commitment in a read at a slot at least where that height was seen
   (a transaction that was never submitted, or that the node's own preflight refused, is also given back). The
   preflight refusal is read only from the node's JSON-RPC answer itself: an HTTP 200, well-formed JSON-RPC 2.0 reply
-  carrying this send's own id and an error and no result, whose error is the preflight-failure code (-32002) with one
-  of Solana's own transaction errors (in a shape Solana gives) in its simulation result, other than AlreadyProcessed.
+  carrying this send's own id and an error and no result, whose error is a whole JSON-RPC error object (the
+  preflight-failure code -32002 and a text message) with one of Solana's own transaction errors in its simulation
+  result, in a shape Solana gives down to its inner instruction error (a named one, Custom with a u32, or BorshIoError
+  with text), other than AlreadyProcessed.
   Any other answer to a send, however it is worded, keeps the reservation. Heights and slots count as evidence only
-  when they are whole and not negative (a finalized height never past its slot, a last valid height above zero);
-  anything else proves nothing, and a blockhash whose last valid height is not real is not signed with. Signature
+  when they are whole and not negative (a finalized height never past its slot, a last valid height above zero, and a
+  marker read, present or absent, at a real slot no older than the height's); a stored last valid height is read only
+  as a positive safe integer or a canonical decimal string; anything else proves nothing, and a blockhash whose last valid height is not real is not signed with. Signature
   history says nothing and is not used. Nothing is signed or reserved without a positive rent quote for the marker.
 - Sign-up: exactly 50, once per account, per wallet and per inbox (one inbox written several ways counts once for
-  Gmail, iCloud, Proton and Yandex; other providers' aliases are a documented residual), only to the vault linked to the
+  Gmail, iCloud, Proton and Yandex; other providers' aliases are a documented residual; two different inboxes never
+  count as one: elsewhere only invisible characters, spaces and quotes are dropped), only to the vault linked to the
   account (read by the account's id; nothing the request sends chooses where it goes), and at most 300 sign-up grants in any rolling 24 hours across everyone (unconfirmed ones count at
   any age; the refusal gives the wait in hours only when it is known).
 - The sign-up grant goes only to a passkey wallet the account proved it controls: the vault linked to the account,
   with the LazorKit wallet account it was linked with (the SDK's `smartWallet`). The vault must be that account's vault
   (the program address for ["lk2:vault", account] under LazorKit's devnet v2 program) while the account exists on chain
-  as a LazorKit wallet (owned by that program, first byte 0x21, read at confirmed commitment). Anything else (a marker,
+  as a LazorKit wallet (owned by that program, first byte 0x21, read at confirmed commitment), and the vault, read at a
+  slot no older than that wallet read, is one the wallet can spend from. Anything else (a marker,
   the mint authority, a plain key, another wallet's vault) is refused before anything is reserved, so it costs the
   account nothing. One vault is linked to one account, so no account can use up another's grant by naming its wallet.
 - The sign-up grant also sends the wallet exactly 0.02 devnet SOL (`SIGNUP_DEPOSIT_LAMPORTS`) for its account deposits,

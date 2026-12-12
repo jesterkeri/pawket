@@ -4,9 +4,12 @@ import { Connection, PublicKey } from "@solana/web3.js";
 import { UNREACHABLE, session } from "@/lib/data/shared";
 import { readBody } from "@/lib/read-body";
 import { fetchWithin } from "@/lib/supabase/deadline";
-import { DEFAULT_RPC_URL, LAZORKIT_PROGRAM, LAZORKIT_WALLET_ACCOUNT } from "@/lib/testdollars/config";
+import { walletFundable } from "@/lib/testdollars/chain";
+import { DEFAULT_RPC_URL, DEVNET_GENESIS_HASH } from "@/lib/testdollars/config";
+import { settleDeps } from "@/lib/testdollars/deps";
+import { settleStale } from "@/lib/testdollars/grant";
 import { serviceRpc } from "@/lib/testdollars/store";
-import { LINK_MESSAGES, linkStoreOver, type LinkResult, type LinkStore, type Verify } from "./link";
+import { LINK_MESSAGES, NotDevnetError, linkStoreOver, type LinkResult, type LinkStore, type Verify } from "./link";
 
 /** All of one request's database and RPC calls end within this of its start, inside the platform's 60 s. */
 const BUDGET_MS = 45_000;
@@ -19,7 +22,7 @@ const MAX_BODY = 8192;
 const BODY_DEADLINE_MS = 1_500;
 
 /** Null unless the database key and the passkey relying party (NEXT_PUBLIC_WALLET_RP_ID, Pawket's own host) are set. */
-export function linkDeps(start: number): { store: LinkStore; verify: Verify } | null {
+export function linkDeps(start: number): { store: LinkStore; verify: Verify; settle: () => Promise<void> } | null {
   const rpId = process.env.NEXT_PUBLIC_WALLET_RP_ID?.trim();
   const rpc = serviceRpc(start + BUDGET_MS);
   if (!rpId || !rpc) return null;
@@ -32,13 +35,23 @@ export function linkDeps(start: number): { store: LinkStore; verify: Verify } | 
   // The page that asked for the signature must be Pawket's own (https on its host); a local build has no fixed port.
   const origin = rpId === "localhost" ? undefined : `https://${rpId}`;
   const verify: Verify = async ({ message, account, credentialId, signed }) => {
+    // LazorKit's program ids are picked by name ("devnet"): the node must really be devnet, or its accounts prove nothing
+    if ((await connection.getGenesisHash()) !== DEVNET_GENESIS_HASH) throw new NotDevnetError("the node is not devnet");
     if (!(await verifyWalletMessage({ connection, wallet: account, credentialId, rpId, origin, cluster: "devnet", message, ...signed }))) return false;
     // LazorKit also accepts a wallet of its older v1 program, whose vault is not the v2 one Pawket links: only a v2
-    // wallet account (owned by that program, its wallet discriminator first), as the grant requires too
-    const a = await connection.getAccountInfo(new PublicKey(account), "confirmed");
-    return a !== null && a.owner.equals(LAZORKIT_PROGRAM) && a.data.length > 0 && a.data[0] === LAZORKIT_WALLET_ACCOUNT;
+    // wallet account (owned by that program, its wallet discriminator first) whose vault it can spend from, as the
+    // grant requires too
+    const fundable = await walletFundable(connection, new PublicKey(account));
+    // no account seen there, just after LazorKit read it: a node behind the one it asked, so busy, never "unusable"
+    if (fundable === null) throw new Error("the wallet account is not visible yet");
+    return fundable || "unusable";
   };
-  return { store: linkStoreOver(rpc), verify };
+  // the grant's own settling, within this request's budget; it needs no mint key, so it works while new grants are off
+  const settle = async () => {
+    const d = settleDeps(start);
+    if (d) await settleStale(d);
+  };
+  return { store: linkStoreOver(rpc), verify, settle };
 }
 
 /** A route's answer: the signed-in user's id and their JSON object body, or the answer that refuses them. */

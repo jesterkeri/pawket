@@ -63,11 +63,22 @@ export function storeOver(rpc: Rpc): Store {
     async release(request) { await rpc("release_grant", { p_request: request }); },
     async staleGrants() {
       return rows(await rpc("stale_grants", {})).map((r) => ({
-        grantId: String(r.grant_id), requestId: String(r.request_id), signature: String(r.signature), marker: String(r.marker), lastValid: Number(r.last_valid_height),
+        grantId: String(r.grant_id), requestId: String(r.request_id), signature: String(r.signature), marker: String(r.marker), lastValid: storedHeight(r.last_valid_height),
       }));
     },
   };
 }
+
+/** A bigint column as PostgREST gives it (a JSON number, or a decimal string for a large one): a positive safe integer,
+ *  or NaN for anything else, which proves nothing (proveMarker keeps that grant reserved). */
+export const storedHeight = (v: unknown): number => {
+  if (typeof v === "number") return Number.isSafeInteger(v) && v > 0 ? v : NaN;
+  if (typeof v === "string" && /^[1-9][0-9]{0,15}$/.test(v)) {
+    const n = Number(v);
+    return Number.isSafeInteger(n) ? n : NaN;
+  }
+  return NaN;
+};
 
 /** All of one request's database calls end within this of the store being made (see deps.ts). */
 export const STORE_BUDGET_MS = 50_000;

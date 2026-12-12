@@ -45,6 +45,32 @@ const TX_ERRORS = new Set([
   "ResanitizationNeeded", "UnbalancedTransaction", "ProgramCacheHitMaxLimit", "CommitCancelled",
 ]);
 const isIndex = (n: unknown) => Number.isInteger(n) && (n as number) >= 0 && (n as number) <= 255;
+/** Solana's instruction errors without data (InstructionError in solana-sdk), as a node writes them. */
+const INSTRUCTION_ERRORS = new Set([
+  "GenericError", "InvalidArgument", "InvalidInstructionData", "InvalidAccountData", "AccountDataTooSmall", "InsufficientFunds",
+  "IncorrectProgramId", "MissingRequiredSignature", "AccountAlreadyInitialized", "UninitializedAccount", "UnbalancedInstruction",
+  "ModifiedProgramId", "ExternalAccountLamportSpend", "ExternalAccountDataModified", "ReadonlyLamportChange", "ReadonlyDataModified",
+  "DuplicateAccountIndex", "ExecutableModified", "RentEpochModified", "NotEnoughAccountKeys", "AccountDataSizeChanged",
+  "AccountNotExecutable", "AccountBorrowFailed", "AccountBorrowOutstanding", "DuplicateAccountOutOfSync", "InvalidError",
+  "ExecutableDataModified", "ExecutableLamportChange", "ExecutableAccountNotRentExempt", "UnsupportedProgramId", "CallDepth",
+  "MissingAccount", "ReentrancyNotAllowed", "MaxSeedLengthExceeded", "InvalidSeeds", "InvalidRealloc",
+  "ComputationalBudgetExceeded", "PrivilegeEscalation", "ProgramEnvironmentSetupFailure", "ProgramFailedToComplete",
+  "ProgramFailedToCompile", "Immutable", "IncorrectAuthority", "AccountNotRentExempt", "InvalidAccountOwner",
+  "ArithmeticOverflow", "UnsupportedSysvar", "IllegalOwner", "MaxAccountsDataAllocationsExceeded", "MaxAccountsExceeded",
+  "MaxInstructionTraceLengthExceeded", "BuiltinProgramsMustConsumeComputeUnits", "BorshIoError",
+]);
+/** An instruction error in a shape Solana gives: one of INSTRUCTION_ERRORS, Custom with a u32 code, or BorshIoError with
+ *  its text (older nodes). */
+const isInstructionError = (e: unknown): boolean => {
+  if (typeof e === "string") return INSTRUCTION_ERRORS.has(e);
+  if (typeof e !== "object" || e === null || Array.isArray(e)) return false;
+  const keys = Object.keys(e);
+  if (keys.length !== 1) return false;
+  const v = (e as Record<string, unknown>)[keys[0]!];
+  if (keys[0] === "Custom") return Number.isInteger(v) && (v as number) >= 0 && (v as number) <= 0xffffffff;
+  if (keys[0] === "BorshIoError") return typeof v === "string";
+  return false;
+};
 /** A transaction error in a shape Solana gives: one of TX_ERRORS, or one of its variants that carry data. */
 const isTxError = (err: unknown): boolean => {
   if (typeof err === "string") return TX_ERRORS.has(err);
@@ -54,7 +80,7 @@ const isTxError = (err: unknown): boolean => {
   const v = (err as Record<string, unknown>)[keys[0]!];
   switch (keys[0]) {
     case "InstructionError":
-      return Array.isArray(v) && v.length === 2 && isIndex(v[0]) && (typeof v[1] === "string" || (typeof v[1] === "object" && v[1] !== null && !Array.isArray(v[1])));
+      return Array.isArray(v) && v.length === 2 && isIndex(v[0]) && isInstructionError(v[1]);
     case "DuplicateInstruction":
       return isIndex(v);
     case "InsufficientFundsForRent":
@@ -69,9 +95,10 @@ const isTxError = (err: unknown): boolean => {
  *  failure code with the simulation's structured transaction error. Read from the node's JSON, never from message text.
  *  "AlreadyProcessed" means it is in a block, and anything less than this answer may mean it went out. */
 export const preflightRefused = (error: unknown): boolean => {
-  if (typeof error !== "object" || error === null) return false;
-  const { code, data } = error as { code?: unknown; data?: unknown };
-  if (code !== PREFLIGHT_FAILURE || typeof data !== "object" || data === null) return false;
+  if (typeof error !== "object" || error === null || Array.isArray(error)) return false;
+  // a whole JSON-RPC error object: its integer code, its text, and the simulation's data
+  const { code, message, data } = error as { code?: unknown; message?: unknown; data?: unknown };
+  if (code !== PREFLIGHT_FAILURE || typeof message !== "string" || typeof data !== "object" || data === null || Array.isArray(data)) return false;
   return isTxError((data as { err?: unknown }).err);
 };
 
@@ -83,6 +110,27 @@ export const sendReply = (status: number, body: unknown, id: string): { error: u
   if (b.jsonrpc !== "2.0" || b.id !== id || ("error" in b) === ("result" in b)) return null;
   return "error" in b ? { error: b.error } : { result: b.result };
 };
+
+type AccountView = { owner: PublicKey; data: Uint8Array; executable: boolean } | null;
+/** A LazorKit v2 wallet account: owned by its program, its wallet discriminator first. */
+export const isLazorkitWallet = (a: AccountView): boolean =>
+  a !== null && a.owner.equals(LAZORKIT_PROGRAM) && a.data.length > 0 && a.data[0] === LAZORKIT_WALLET_ACCOUNT;
+/** A vault its wallet can spend SOL from, as LazorKit's SDK checks it: not made yet (funding it makes a plain account),
+ *  or a plain System Program account with no data. One assigned to another program or given data cannot pay deposits. */
+export const fundableVault = (v: AccountView): boolean =>
+  v === null || (v.owner.equals(SystemProgram.programId) && v.data.length === 0 && !v.executable);
+/** Reads `wallet` and, when it is a LazorKit v2 wallet account, its vault: whether the vault can be funded for it.
+ *  null: the node shows no account there (not made, or not seen yet by this node), so it cannot say. The vault is read
+ *  at a slot no older than the wallet's (a vault missing from an older state proves nothing); a node that cannot
+ *  answer that new throws, so the caller answers busy. */
+export async function walletFundable(connection: Connection, wallet: PublicKey): Promise<boolean | null> {
+  const a = await connection.getAccountInfoAndContext(wallet, "confirmed");
+  if (a.value === null) return null;
+  if (!isLazorkitWallet(a.value)) return false;
+  const v = await connection.getAccountInfoAndContext(lazorkitVault(wallet), { commitment: "confirmed", minContextSlot: a.context.slot });
+  if (!(v.context.slot >= a.context.slot)) throw new Error("the vault read is older than the wallet read");
+  return fundableVault(v.value);
+}
 
 /** The vault (the address that holds the funds) of a LazorKit v2 wallet account. */
 export const lazorkitVault = (wallet: PublicKey): PublicKey =>
@@ -111,8 +159,10 @@ export type Chain = {
   latestBlockhash(): Promise<{ blockhash: string; lastValidBlockHeight: number }>;
   /** The rent-exempt minimum for a 1-byte account, asked of the network (never assumed). */
   markerRent(): Promise<number>;
-  /** Whether `wallet` is a LazorKit v2 wallet account (owned by its program, with its wallet discriminator), read at
-   *  confirmed commitment, so a wallet made seconds ago counts. Throws when the network cannot say. */
+  /** Whether `wallet` is a LazorKit v2 wallet account (owned by its program, with its wallet discriminator) whose vault
+   *  the wallet can spend from (see fundableVault), read at confirmed commitment, so a wallet made seconds ago counts.
+   *  Throws when the network cannot say, an account it shows nothing at included (a linked wallet was proven on
+   *  chain, so a node that shows none there is behind). */
   passkeyWallet(wallet: PublicKey): Promise<boolean>;
   /** Submits and waits until the transaction's marker is FINALIZED. Throws NotSentError only if it certainly minted nothing;
    *  any other throw means the outcome is not known yet. `lastValidBlockHeight` is the one that came with the blockhash. */
@@ -143,8 +193,11 @@ export async function proveMarker(chain: Pick<Chain, "finalizedHeight" | "marker
   // prove nothing, and neither does a stored last valid height that could not have come from a real blockhash.
   if (!isHeight(height) || !isHeight(slot) || height > slot) return "unknown";
   const read = await chain.markerAt(marker, slot);
+  // the read's own context first: a marker seen in a read that is not a real finalized one at that slot proves nothing,
+  // present or absent
+  if (!isHeight(read.slot) || read.slot < slot) return "unknown";
   if (read.exists === true) return "landed";
-  if (read.exists !== false || !isHeight(read.slot) || read.slot < slot) return "unknown";
+  if (read.exists !== false) return "unknown";
   return isHeight(lastValidBlockHeight) && lastValidBlockHeight > 0 && height > lastValidBlockHeight ? "expired" : "unknown";
 }
 
@@ -224,9 +277,10 @@ export function rpcChain(rpcUrl: string, end = performance.now() + CHAIN_BUDGET_
     genesisHash: () => connection.getGenesisHash(),
     latestBlockhash: () => connection.getLatestBlockhash("confirmed"),
     markerRent: () => connection.getMinimumBalanceForRentExemption(1),
-    async passkeyWallet(wallet) {
-      const a = await connection.getAccountInfo(wallet, "confirmed");
-      return a !== null && a.owner.equals(LAZORKIT_PROGRAM) && a.data.length > 0 && a.data[0] === LAZORKIT_WALLET_ACCOUNT;
+    passkeyWallet: async (wallet) => {
+      const fundable = await walletFundable(connection, wallet);
+      if (fundable === null) throw new Error("the wallet account is not visible yet");
+      return fundable;
     },
     finalizedHeight,
     markerAt,
