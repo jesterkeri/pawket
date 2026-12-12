@@ -6,7 +6,6 @@ import { QR } from "@/components/ui/QR";
 import { Button } from "@/components/ui/Button";
 import { Check, Copy, Send } from "@/components/ui/icons";
 import { ErrorNote } from "@/components/ui/bits";
-import { USDC_MINT_DEVNET } from "@/lib/mock";
 import { loadAccount } from "@/lib/services/account/actions";
 
 /* Receive USDC (Joshua, 6 Dec: "users can receive money from both invoices and address", then a
@@ -20,6 +19,8 @@ import { loadAccount } from "@/lib/services/account/actions";
    Everything settles as USDC on Solana. Money from the pay link or the address has no invoice saying
    what it was, so Pawket asks ("Money arrived" on Activity) before splitting it.
    Opens from the + menu, the round button in the sidebar, or any #receive link. */
+/** Pawket's dollar on devnet: the test dollar, the mint the pockets program and the wallet check take as USDC there. */
+const DOLLAR_MINT_DEVNET = "7VdixW1QYFxWnu54SoJBSZpgPcj5h7NFcSjxHRofRv9Z";
 const EVENT = "pawket:receive";
 export const openReceive = () => window.dispatchEvent(new Event(EVENT));
 
@@ -78,7 +79,7 @@ export function ReceiveSheet() {
         <div className="mt-3 flex flex-col items-center gap-4 rounded-[24px] bg-sunken/70 p-4 sm:flex-row sm:items-center">
           {address ? (
             // Solana Pay link for the address: wallets that scan it open a USDC payment to it
-            <QR value={`solana:${address}?spl-token=${USDC_MINT_DEVNET}&label=Pawket`} size={132} label="QR code for your wallet address" />
+            <QR value={`solana:${address}?spl-token=${DOLLAR_MINT_DEVNET}&label=Pawket`} size={132} label="QR code for your wallet address" />
           ) : (
             <div aria-hidden className="h-[132px] w-[132px] shrink-0 rounded-[16px] bg-sunken" />
           )}

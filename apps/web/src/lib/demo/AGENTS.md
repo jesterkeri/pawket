@@ -21,8 +21,10 @@ a real sign-in, not a mock.
   Me, the new-invoice preview) shows the confirmed account and its recorded wallet (or a quiet placeholder while it
   loads, or a plain reason), never a made-up person, wallet, pay link or join date. Sign out ends the Supabase session
   (everywhere when Supabase answers, and this browser's at least). A signed-in page asked for by someone Supabase says
-  is signed out goes to `/signin`. Out of scope: the locked "Soon" feature sheets (referrals, card, debts), which show
-  design samples marked as not yet available.
+  is signed out goes to `/signin`. The bell on every page tells only the
+  welcome until Home reads the account. Out of scope: the locked "Soon" feature sheets (referrals, card, debts), which
+  show design samples marked as not yet available, and the body of Home and the other money pages, which still show
+  sample data until they read the account (a feature of its own).
 - Each demo account is a real Supabase user, created by the server with the admin API (service role key, server only,
   never `NEXT_PUBLIC_`), already confirmed, and marked as a demo account (`app_metadata.demo`). The judge signs in with
   it on the page through Supabase's normal password sign-in; nothing about the session is faked.

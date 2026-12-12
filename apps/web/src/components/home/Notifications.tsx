@@ -13,17 +13,18 @@ type Item = { key: string; href: string; shape?: ShapeName; fill?: string; ink?:
 
 /* Things that need a look (unpaid invoices, the next bill, rate alerts, the weekly digest) live behind
    a bell at the top of Home, so the page itself stays calm. */
+/** The companion's welcome, the one item that holds for every account. */
+const WELCOME: Item = {
+  key: "pawket",
+  href: "/invoices/new",
+  avatar: true,
+  title: "Pawket",
+  line: `Send your first invoice, and when the money arrives I’ll show you where every dollar went.`,
+};
+
+/** The bell's items from the account's own summary. Not called until Home reads the account (see Notifications). */
 function itemsFor(d: HomeSummary, fmt: MoneyFmt): Item[] {
-  const out: Item[] = [];
-  // The companion: a welcome. What happened to the latest payment comes back here once Home reads the account's own
-  // activity; until then Home's summary is sample data, and the note must not tell a person about a payment they never had.
-  out.push({
-    key: "pawket",
-    href: "/invoices/new",
-    avatar: true,
-    title: "Pawket",
-    line: `Send your first invoice, and when the money arrives I’ll show you where every dollar went.`,
-  });
+  const out: Item[] = [WELCOME];
   if (d.arrived) {
     out.push({
       key: "arrived",
@@ -86,12 +87,15 @@ function itemsFor(d: HomeSummary, fmt: MoneyFmt): Item[] {
   return out;
 }
 
-export function Notifications({ data }: { data: HomeSummary }) {
+/** `data` is the summary to tell the person about. Home's summary is still sample data (it does not read the account
+ *  yet), so it is told only when `own` says the summary is the account's own; otherwise the bell holds just the welcome,
+ *  never a payment, invoice, bill or alert the person never had. */
+export function Notifications({ data, own = false }: { data: HomeSummary; own?: boolean }) {
   const [open, setOpen] = useState(false);
   const wrap = useRef<HTMLDivElement>(null);
   const id = useId();
   const fmt = useMoney();
-  const items = itemsFor(data, fmt);
+  const items = own ? itemsFor(data, fmt) : [WELCOME];
 
   useEffect(() => {
     if (!open) return;

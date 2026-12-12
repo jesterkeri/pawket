@@ -208,7 +208,8 @@ describe("P2: signup_with_slow_session_refresh_and_rpc_finishes_within_60_second
     // every other page and route still has its session kept fresh
     expect(runs("/home")).toBe(true);
     expect(runs("/pay/abc")).toBe(true);
-    expect(runs("/api/demo-account")).toBe(true);
+    // CHANGED (merge into wire/all): the demo route is left out of the proxy by its own spec, so the control is a page
+    expect(runs("/setup")).toBe(true);
     expect(runs("/api/test-dollarsx")).toBe(true);
   });
 });

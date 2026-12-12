@@ -9,6 +9,7 @@ export const SIGNIN_ERRORS = {
     "Sign-in did not finish. This happens if it was opened in another browser or tab, or took too long. Try again.",
   config: "Sign-in is not set up on this server yet. The site owner needs to add the Supabase settings.",
   failed: "Sign-in did not finish. Try again.",
+  account: "You’re signed in, but Pawket couldn’t load your account just now. Try again in a moment.",
   unreachable: "Pawket could not reach the sign-in service to finish signing you in. Check your connection and try again.",
 } as const;
 
