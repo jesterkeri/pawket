@@ -130,6 +130,15 @@ for (const start of [0x1f150, 0x1f170, 0x1f1e6]) {
 Object.assign(LOOKALIKE, { "Ⲧ": "T", "ⲧ": "T", "Դ": "D", "ᗞ": "D", "Ҫ": "C", "ҫ": "C", "⊂": "C", "§": "S", "¢": "C", "©": "C", "⊤": "T", "⟙": "T", "₵": "C", "₸": "T", "⋃": "U", "σ": "O", "ө": "O", "Ө": "O", "ո": "N", "ռ": "N", "Ɖ": "D", "𐐕": "C", "𐐽": "C" });
 // Canadian syllabics drawn like Latin capitals (ᑌᔕᗪᑕ reads USDC)
 Object.assign(LOOKALIKE, { "ᔕ": "S", "ᗪ": "D", "ᑕ": "C", "ᑎ": "N", "ᗩ": "A", "ᕼ": "H", "ᖇ": "R", "ᗷ": "B", "ᗰ": "M", "ᒪ": "L", "ᑭ": "P", "ᗯ": "W", "ᘔ": "Z", "ᓰ": "I" });
+// The CJK "fancy text" alphabet text generators print (ㄩ丂ᗪ匚 reads USDC, 卂丨尺ᗪ尺ㄖ卩 AIRDROP), and currency signs
+// drawn like a letter (U₴DC, ₳IRDROP, C₤AIM); the tables above win.
+for (const [c, l] of Object.entries({
+  "卂": "A", "乃": "B", "匚": "C", "乇": "E", "千": "F", "Ꮆ": "G", "卄": "H", "丨": "I", "ﾌ": "J", "Ҝ": "K", "ㄥ": "L",
+  "爪": "M", "几": "N", "ㄖ": "O", "卩": "P", "Ɋ": "Q", "尺": "R", "丂": "S", "ㄒ": "T", "ㄩ": "U", "ᐯ": "V", "山": "W",
+  "乂": "X", "ㄚ": "Y", "乙": "Z",
+  "₳": "A", "฿": "B", "₿": "B", "₡": "C", "₫": "D", "€": "E", "₣": "F", "₲": "G", "₴": "S", "₭": "K", "₤": "L", "£": "L",
+  "₥": "M", "₦": "N", "₱": "P", "₽": "P", "₮": "T", "₩": "W", "¥": "Y",
+})) LOOKALIKE[c] ??= l;
 // Unicode's own look-alikes (confusables.ts: ʋ is u, ∣ is l, ֆ is $); the tables above win.
 for (const [c, l] of CONFUSABLES.match(/../gu)!.map((p) => [...p])) LOOKALIKE[c!] ??= l!;
 // Latin letters with hooks, bars, strokes and tails (ɖ, ʂ, ʉ, ƈ), from their Unicode names; the tables above win.
