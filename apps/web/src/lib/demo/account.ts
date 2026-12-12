@@ -17,10 +17,11 @@ export const DEMO_CLIENT_WINDOW_S = 3600;
 /** The demo addresses' domain. No mail is ever sent to them: the accounts are created already confirmed. */
 export const DEMO_EMAIL_DOMAIN = "demo.pawket.app";
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-/** Longest wait for one database or admin call. Four of them one after another (the slot, the user, its record, and
- *  removing a user that could not be recorded) are 28 s, inside the route's 30 s; removing abandoned users runs
- *  alongside the first. */
+/** Longest wait for one database or admin call. One request makes them one after another (the slot, the user, its
+ *  record, asked again only while two more calls still fit in BUDGET_MS, and removing a user that could not be
+ *  recorded), so it ends within BUDGET_MS, inside the route's 30 s; removing abandoned users runs alongside. */
 const CALL_MS = 7_000;
+const BUDGET_MS = 28_000;
 /** A slot this old has no request still making its user (the route ends within 30 s). */
 const REAP_AFTER_S = 120;
 
@@ -70,6 +71,7 @@ const logFailure = (what: string, e: unknown) =>
   console.error(`demo account: ${what}:`, e instanceof Error ? e.name : typeof e);
 
 export async function createDemoAccount(store: DemoStore, client: string | null, random?: (n: number) => Buffer): Promise<DemoResult> {
+  const start = Date.now();
   const { email, password } = newCredentials(random);
   let slot: number;
   try {
@@ -87,13 +89,13 @@ export async function createDemoAccount(store: DemoStore, client: string | null,
     (e) => logFailure("could not remove abandoned users", e),
   );
   try {
-    return await make(store, slot, email, password);
+    return await make(store, slot, email, password, start);
   } finally {
     await reaping;
   }
 }
 
-async function make(store: DemoStore, slot: number, email: string, password: string): Promise<DemoResult> {
+async function make(store: DemoStore, slot: number, email: string, password: string, start: number): Promise<DemoResult> {
   let user: string;
   try {
     user = await store.createUser(email, password);
@@ -105,7 +107,8 @@ async function make(store: DemoStore, slot: number, email: string, password: str
   // A failed answer may hide a record that was made: asking again gives the same answer for the same user (the
   // slot records it: true; it does not: refused), so a lost reply is settled before the credentials are withheld.
   let recorded = false;
-  for (let i = 0; i < SET_USER_TRIES && !recorded; i++) {
+  // asked again only while it and a removal still fit in the request's time
+  for (let i = 0; i < SET_USER_TRIES && !recorded && (i === 0 || Date.now() - start + 2 * CALL_MS <= BUDGET_MS); i++) {
     try {
       await store.setUser(slot, user);
       recorded = true;

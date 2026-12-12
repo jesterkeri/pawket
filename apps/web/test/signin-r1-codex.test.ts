@@ -23,7 +23,7 @@ vi.mock("react", async (orig) => {
 });
 const ids = vi.hoisted(() => ({ next: [] as (string | null)[] }));
 vi.mock("@/lib/services/account/actions", () => ({
-  accountId: async () => ids.next.shift() ?? null,
+  accountId: async () => ({ id: ids.next.shift() ?? null }),
   loadAccount: async () => ({ ok: true, data: { address: null, profile: null } }),
 }));
 const auth = vi.hoisted(() => ({ cb: null as ((event: string) => void) | null }));

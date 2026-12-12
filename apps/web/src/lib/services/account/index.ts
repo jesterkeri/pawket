@@ -127,18 +127,26 @@ async function setUp(profile: Profile): Promise<WalletResult> {
   const wantedBps = sharesToBps(DEFAULT_SHARES);
   if (!country || !wantedOrder || !wantedBps) return { ok: false, reason: "Setting up your wallet didn’t work. Go back, check your choices, and try again." };
   // the account this attempt is for: each step that writes for it checks it is still the one signed in
-  const me = await accountId();
-  if (!me) return { ok: false, reason: "You’re signed out. Sign in again to continue." };
-  const stillMe = async () => (await accountId()) === me;
+  const who = await accountId();
+  if ("unreachable" in who) return { ok: false, reason: who.unreachable };
+  if (!who.id) return { ok: false, reason: "You’re signed out. Sign in again to continue." };
+  const me = who.id;
+  // the reason to stop, or null while the same account is signed in
+  const changed = async () => {
+    const now = await accountId();
+    return "unreachable" in now ? now.unreachable : now.id === me ? null : ACCOUNT_CHANGED;
+  };
 
   const wallet = await createPasskeyWallet();
   if (!wallet.ok) return wallet;
   const owner = wallet.address;
 
-  if (!(await stillMe())) return { ok: false, reason: ACCOUNT_CHANGED };
+  const before = await changed();
+  if (before) return { ok: false, reason: before };
   const linked = await linkWallet(wallet);
   if (linked) return { ok: false, reason: linked };
-  if (!(await stillMe())) return { ok: false, reason: ACCOUNT_CHANGED };
+  const after = await changed();
+  if (after) return { ok: false, reason: after };
 
   // Before the profile: the sign-up grant brings the devnet SOL the wallet pays the profile's account deposit with
   // (the wallet's relayer pays only the fee). It needs the linked wallet, and is sent once whatever the retries.

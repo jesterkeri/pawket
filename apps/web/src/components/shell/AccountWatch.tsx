@@ -15,10 +15,11 @@ export function AccountWatch() {
     let live = true;
     const check = () =>
       accountId().then(
-        (id) => {
-          if (!live) return;
-          if (first === undefined) first = id;
-          else if (id !== first) window.location.reload();
+        (a) => {
+          // an auth service that did not answer says nothing about who is signed in
+          if (!live || "unreachable" in a) return;
+          if (first === undefined) first = a.id;
+          else if (a.id !== first) window.location.reload();
         },
         () => {},
       );

@@ -5,7 +5,7 @@ import { Connection, PublicKey, SystemProgram } from "@solana/web3.js";
 import { decodeProfile, profilePda } from "@pawket/pockets-client";
 import { saveProfile as saveStoredProfile, getProfile, type StoredProfile } from "@/lib/data/profile";
 import { getWalletAddress } from "@/lib/data/wallet";
-import { fail, ok, session, type Result } from "@/lib/data/shared";
+import { SIGNED_OUT, fail, ok, session, type Result } from "@/lib/data/shared";
 import { supabaseServer } from "@/lib/supabase/server";
 import { COUNTRIES, type CountryCode, type FundedPocket, type SessionUser } from "@/lib/mock";
 import { bpsToShares, indexesToOrder, orderToIndexes, sharesToBps, type Shares } from "./convert";
@@ -36,10 +36,12 @@ export async function getSessionUser(): Promise<SessionUser | null> {
   }
 }
 
-/** The signed-in account's id, or null when signed out or unconfirmable: what a page or a setup attempt is bound to. */
-export async function accountId(): Promise<string | null> {
+/** The signed-in account's id (null when signed out), or why it could not be told: what a page or a setup attempt
+ *  is bound to. An auth service that did not answer is not a signed-out person. */
+export async function accountId(): Promise<{ id: string | null } | { unreachable: string }> {
   const s = await session();
-  return s.ok ? s.data.userId : null;
+  if (s.ok) return { id: s.data.userId };
+  return s.reason === SIGNED_OUT ? { id: null } : { unreachable: s.reason };
 }
 
 export type ChainProfile = { shares: Shares; order: FundedPocket[] };

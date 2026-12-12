@@ -3,8 +3,7 @@
 import { createDemoAccount, DEMO_MESSAGES, serviceDemoStore, type DemoResult } from "@/lib/demo/account";
 import { clientOf } from "@/lib/pay/handlers";
 
-// At most four calls of at most 7 s each one after another (the slot, the user, its record, removing an unrecorded
-// user): 28 s, inside this. Removing abandoned users runs alongside the second, only once the limits allowed the request.
+// Its calls (at most 7 s each, one after another) end within 28 s, inside this (see CALL_MS in lib/demo/account.ts). Removing abandoned users runs alongside the second, only once the limits allowed the request.
 export const maxDuration = 30;
 
 const NO_STORE = { "Cache-Control": "no-store" };
