@@ -71,7 +71,7 @@ const logFailure = (what: string, e: unknown) =>
   console.error(`demo account: ${what}:`, e instanceof Error ? e.name : typeof e);
 
 export async function createDemoAccount(store: DemoStore, client: string | null, random?: (n: number) => Buffer): Promise<DemoResult> {
-  const start = Date.now();
+  const start = performance.now(); // a monotonic clock: a wall clock stepped back cannot stretch the budget
   const { email, password } = newCredentials(random);
   let slot: number;
   try {
@@ -108,7 +108,7 @@ async function make(store: DemoStore, slot: number, email: string, password: str
   // slot records it: true; it does not: refused), so a lost reply is settled before the credentials are withheld.
   let recorded = false;
   // asked again only while it and a removal still fit in the request's time
-  for (let i = 0; i < SET_USER_TRIES && !recorded && (i === 0 || Date.now() - start + 2 * CALL_MS <= BUDGET_MS); i++) {
+  for (let i = 0; i < SET_USER_TRIES && !recorded && (i === 0 || performance.now() - start + 2 * CALL_MS <= BUDGET_MS); i++) {
     try {
       await store.setUser(slot, user);
       recorded = true;
