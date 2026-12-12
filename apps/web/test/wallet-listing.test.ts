@@ -2,7 +2,7 @@
 import { describe, expect, it } from "vitest";
 import { createCoinGecko, parseListing, type FetchLike } from "@pawket/coingecko";
 import { tokenVerdict, type VerdictInput } from "../src/lib/live/verdict";
-import { checkWallet, type SolanaRpc } from "../src/lib/live/wallet";
+import { checkWallet, type SolanaRpc } from "./wallet-genesis";
 
 const JUP = "JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN";
 const OWNER = "Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB";

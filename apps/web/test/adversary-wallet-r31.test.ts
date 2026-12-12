@@ -67,9 +67,15 @@ describe("the website caution on a long name", () => {
     const v = tokenVerdict({ ...unlisted, claimedName: "Pepe Token pepe.com" });
     expect(v.reasons).toContain(caution);
   });
+  // CHANGED (12 Dec, Joshua: names are read whole up to 256 characters): a 264-character name is now the too-long scam;
+  // the caution is checked on the longest name still read whole, ending in the address
   it.each([["pepe.com"], ["https://evil.xyz"], ["t.me/pepe"]])("a 264-character name ending in %s", (tail) => {
     const name = `${pad}${tail}`;
-    const v = tokenVerdict({ ...unlisted, claimedName: name });
+    expect(tokenVerdict({ ...unlisted, claimedName: name }).status).toBe("scam");
+    const whole = `${"Pepe Token ".repeat(23)}${tail}`.slice(-256);
+    expect([...whole].length).toBeLessThanOrEqual(256);
+    expect(whole.endsWith(tail)).toBe(true);
+    const v = tokenVerdict({ ...unlisted, claimedName: whole });
     expect(v.status).toBe("unknown");
     expect(v.reasons).toContain(caution);
   });

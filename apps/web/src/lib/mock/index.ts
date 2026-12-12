@@ -1675,7 +1675,8 @@ export type WalletToken = {
   valueLocal?: number;
   arrived?: string;
 };
-export type WalletPage = { address: string; currency: CurrencyCode; rate: number; checkedAt: string; tokens: WalletToken[] };
+/** rate: null when no exchange rate could be read; then no token has a local value. */
+export type WalletPage = { address: string; currency: CurrencyCode; rate: number | null; checkedAt: string; tokens: WalletToken[] };
 
 export async function getWallet(opts: { state?: HomeState } = {}): Promise<WalletPage> {
   await wait(650);

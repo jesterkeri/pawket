@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createCoinGecko, type FetchLike } from "@pawket/coingecko";
-import { checkWallet, type SolanaRpc } from "../src/lib/live/wallet";
+import { checkWallet, type SolanaRpc } from "./wallet-genesis";
 import { tokenVerdict, type VerdictInput } from "../src/lib/live/verdict";
 
 // Adversary round 25.
