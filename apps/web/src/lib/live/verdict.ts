@@ -108,7 +108,9 @@ const LOOKALIKE: Record<string, string> = {
   "Т": "T", "т": "T", "Τ": "T", "τ": "T", "ᴛ": "T", "Ŧ": "T", "ŧ": "T", "₮": "T", "7": "T",
   "Ս": "U", "υ": "U", "∪": "U", "ᴜ": "U",
   "Х": "X", "х": "X", "Χ": "X",
-  "@": "A", "(": "C", "^": "A", "#": "H",
+  "@": "A", "(": "C", "^": "A", "#": "H", "[": "C", "<": "C", "{": "C",
+  // signs and symbols drawn like a letter (not letters, so no wildcard reads them)
+  "∆": "A", "∀": "A", "€": "E", "®": "R", "○": "O", "◯": "O", "⊙": "O", "₱": "P", "£": "L",
   "У": "Y", "у": "Y", "Υ": "Y",
   "Տ": "S", "Ꭲ": "T", "Ⲥ": "C", "ⲥ": "C", "ᑌ": "U",
   "ɑ": "A", "Ɑ": "A", "ӏ": "I", "Ӏ": "I", "ս": "U", "օ": "O", "Օ": "O", "ꓲ": "I",
@@ -244,8 +246,10 @@ const wordLists = (t: string) => {
  *  letter in a fifth reading, only when a name has one. Longest first, so "|_|" is U before "|_" can be L. */
 const DIGRAPH_LETTER: Record<string, string> = {
   "|\\/|": "M", "/\\/\\": "M", "|_|": "U", "(_)": "U", "\\_/": "U", "|V|": "M", "/-\\": "A", "-|-": "T",
-  "|-|": "H", "]-[": "H", ")-(": "H", "}{": "H", "|\\|": "N", "/\\/": "N",
-  "/\\": "A", "|)": "D", "[)": "D", "|2": "R", "|_": "L", "()": "O", "[]": "O", "|>": "D", "|*": "D",
+  "|-|": "H", "]-[": "H", ")-(": "H", "}{": "H", "[-]": "H", "(-)": "H", ":-:": "H", "/-/": "H",
+  "|\\|": "N", "/\\/": "N", "[\\]": "N", "<\\>": "N", "{\\}": "N", "//": "N",
+  "/\\": "A", "|)": "D", "[)": "D", "|]": "D", "|}": "D", "|2": "R", "|?": "R", "/2": "R", "|_": "L", "()": "O", "[]": "O",
+  "|>": "D", "|*": "D", "|D": "P", "[-": "E",
 };
 /** Signs drawn like two letters: read as D above, and as P in a reading of their own ("Air|>rop", "Airdro|>"). */
 const DIGRAPH_ALT: Record<string, string> = { "|>": "P", "|*": "P" };
@@ -411,7 +415,16 @@ const matchesWild = ({ skeleton: w, soft, mixed }: Skeleton, brands: string[], a
 /** A claim or airdrop call starting at a word, even spelled across words ("Claim", "CLAIM_NOW", "Airdrops", "C L A I M"). */
 /** A capital after a small letter starts a word, as people read "FreeClaim" ("Free Claim"); "Reclaim" stays one word. */
 const camel = (s: string) => s.replace(/(\p{Ll})(\p{Lu})/gu, "$1 $2");
-const bait = (text: string) => baitIn(text) || (camel(text) !== text && baitIn(camel(text)));
+const bait = (text: string) => baitIn(text) || (camel(text) !== text && baitIn(camel(text))) || gluedClaim(text);
+/** A claim glued after other letters in one case ("FREECLAIM", "getclaim"), which camel() cannot split. The English words
+ *  with claim inside keep their prefixes ("Reclaim", "Unclaimed", "Disclaimer", "Counterclaim"), and the fourth letter
+ *  must be drawn as an I, not an L, so "cialm" inside a word ("SOCIALMEDIA") is no claim. */
+const HONEST_CLAIM_PREFIX = /^(?:UN|NON|SELF)?(?:RE|PRO|DE|AC|EX|DIS|COUNTER)?$/;
+const gluedClaim = (text: string) =>
+  fold(text).toUpperCase().split(/[^A-Z]+/).some((w) => {
+    for (const m of w.matchAll(/C[LI]AIM/g)) if (m.index! > 0 && !HONEST_CLAIM_PREFIX.test(w.slice(0, m.index))) return true;
+    return false;
+  });
 const baitIn = (text: string) =>
   wordLists(text).some((w) =>
     // An airdrop anywhere inside one word ("FreeAirdrop") or ending one ("freeair drop"); a claim only at a word's start
