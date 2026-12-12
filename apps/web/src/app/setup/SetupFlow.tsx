@@ -26,7 +26,9 @@ const STEPS = [
   { title: "Your wallet", short: "Your wallet", line: "Made for you on Solana. Only you control it, and there is no seed phrase.", Icon: Wallet },
 ];
 
-type WalletState = { kind: "idle" } | { kind: "working" } | { kind: "ready"; address: string } | { kind: "error"; reason: string };
+// `choices`: the country and order setup stored when the wallet became ready, so a change made after it is stored too
+type WalletState = { kind: "idle" } | { kind: "working" } | { kind: "ready"; address: string; choices: string } | { kind: "error"; reason: string };
+const choicesOf = (country: CountryOption | null, order: FundedPocket[]) => `${country?.code ?? ""}:${order.join(",")}`;
 
 export function SetupFlow() {
   const router = useRouter();
@@ -43,8 +45,9 @@ export function SetupFlow() {
   const createWallet = async () => {
     if (!country) return;
     setWallet({ kind: "working" });
+    const choices = choicesOf(country, order);
     const r = await createAccountWallet({ country: country.code, currency: country.currency, fundingOrder: order });
-    setWallet(r.ok ? { kind: "ready", address: r.address } : { kind: "error", reason: r.reason });
+    setWallet(r.ok ? { kind: "ready", address: r.address, choices } : { kind: "error", reason: r.reason });
     if (r.ok) markDone(2);
   };
 
@@ -55,7 +58,9 @@ export function SetupFlow() {
     } else if (step === 1) {
       markDone(1);
       setStep(2);
-      if (wallet.kind !== "ready") createWallet();
+      // Again when the person went back and changed their country or order after the wallet was made (setup is safe to
+      // repeat: the wallet is reused and nothing on chain is made twice); never while it is already running.
+      if (wallet.kind === "idle" || wallet.kind === "error" || (wallet.kind === "ready" && wallet.choices !== choicesOf(country, order))) createWallet();
     } else if (step === 2) router.push("/home");
   };
   const canNext = step === 0 ? !!country : step === 1 ? true : wallet.kind === "ready";
