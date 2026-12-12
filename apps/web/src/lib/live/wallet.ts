@@ -129,7 +129,14 @@ function parseInterfaceMetadata(base64: string, mint: string): { name: string | 
       break;
     }
   }
-  if (at === -1) return null;
+  if (at === -1) {
+    // an entry whose discriminator is cut by the end of what was read: read again from where it starts
+    for (let k = 7; k > 0; k--) {
+      const from = b.length - k;
+      if (from > 0 && b.subarray(from).equals(TOKEN_METADATA_DISCRIMINATOR.subarray(0, k))) return { from };
+    }
+    return null;
+  }
   const cut = at > 0 ? { from: at } : null;
   let o = at + 8 + 4 + 32;
   if (o + 32 > b.length) return cut;
