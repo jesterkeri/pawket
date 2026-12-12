@@ -1,7 +1,8 @@
 "use client";
 
-import { useState } from "react";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useCallback, useEffect, useState } from "react";
+import { flushSync } from "react-dom";
+import { useSearchParams } from "next/navigation";
 import { CatHead, CatPaws } from "@/components/brand/PeekingCat";
 import { Button } from "@/components/ui/Button";
 import { ErrorNote, Note } from "@/components/ui/bits";
@@ -82,14 +83,35 @@ export function SavedDemoForm({ value, busy, error, onChange, onSubmit, onBack }
   );
 }
 
+/** Where a successful sign-in goes: the server sends the person on to Home or setup (app/auth/continue). */
+export const AFTER_SIGNIN = "/auth/continue";
+
 export function SignInCard() {
-  const router = useRouter();
   const [busy, setBusy] = useState<"google" | "demo" | "signin" | null>(null);
   const [error, setError] = useState<string | null>(signinErrorMessage(useSearchParams().get("error")));
   const [demo, setDemo] = useState<Demo | null>(null);
   // a returning judge types the demo account they saved
   const [saved, setSaved] = useState<Demo | null>(null);
   const mood = error ? "oops" : busy ? "watching" : demo ? "happy" : "hello";
+
+  // An issued or typed password is never left behind: not when the page is hidden by a move inside the app (Next keeps
+  // a hidden page's state for Back), not when the browser keeps the page for Back, and not after signing in.
+  const forget = useCallback(() => {
+    setDemo(null);
+    setSaved(null);
+    setBusy(null);
+  }, []);
+  useEffect(() => {
+    const onHide = () => flushSync(forget);
+    const onShow = (e: PageTransitionEvent) => e.persisted && forget();
+    window.addEventListener("pagehide", onHide);
+    window.addEventListener("pageshow", onShow);
+    return () => {
+      window.removeEventListener("pagehide", onHide);
+      window.removeEventListener("pageshow", onShow);
+      forget();
+    };
+  }, [forget]);
 
   const google = async () => {
     setBusy("google");
@@ -112,7 +134,9 @@ export function SignInCard() {
     setError(null);
     const r = await signInWithPassword(account.email.trim(), account.password);
     if (r.ok) {
-      router.push("/setup");
+      forget();
+      // a full load that replaces this page in the history, so Back cannot bring the sign-in form back
+      window.location.replace(AFTER_SIGNIN);
       return;
     }
     setBusy(null);

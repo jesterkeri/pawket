@@ -17,6 +17,7 @@ import { StickyColumn } from "@/components/ui/StickyColumn";
 import { CheckCircle, ErrorNote } from "@/components/ui/bits";
 import { Auto, Check, ChevronRight, Cloud, Copy, Globe, Layers, Moon, Palette, SignOut, Sun, Swap } from "@/components/ui/icons";
 import { setShowUsd, useShowUsd } from "@/components/ui/money";
+import { signOut as endSession } from "@/lib/services/account";
 import { pinnedWeather } from "@/lib/preview";
 import {
   COUNTRIES,
@@ -24,7 +25,6 @@ import {
   getMe,
   getWeather,
   mockSaveCountry,
-  mockSignOut,
   type CountryCode,
   type HomeState,
   type MePage,
@@ -53,6 +53,7 @@ export function MePanel() {
   const [error, setError] = useState<string | null>(null);
   const [sheet, setSheet] = useState<"country" | "order" | "pet" | null>(null);
   const [leaving, setLeaving] = useState(false);
+  const [leaveError, setLeaveError] = useState<string | null>(null);
 
   useEffect(() => {
     if (demo === "loading") return;
@@ -82,8 +83,16 @@ export function MePanel() {
 
   const signOut = async () => {
     setLeaving(true);
-    await mockSignOut();
-    router.push("/signin");
+    setLeaveError(null);
+    try {
+      await endSession();
+    } catch (e) {
+      setLeaving(false);
+      setLeaveError(e instanceof Error ? e.message : "We could not sign you out. Try again.");
+      return;
+    }
+    // a full load, so no page of this account stays kept in memory for Back
+    window.location.replace("/signin");
   };
 
   if (error)
@@ -136,6 +145,7 @@ export function MePanel() {
             <About i={2} n={4} />
             <SignOutRow i={3} n={4} email={data.user.email} busy={leaving} onSignOut={signOut} />
           </Group>
+          {leaveError && <ErrorNote>{leaveError}</ErrorNote>}
           <p className="-mt-3 px-1 text-[12.5px] leading-relaxed text-muted">
             Only you can move the money in your wallet. Signing out closes Pawket on this device; your wallet and money stay where they are.
           </p>
@@ -509,7 +519,7 @@ function SignOutRow({ i, n, email, busy, onSignOut }: { i: number; n: number; em
       <span className="grid size-11 shrink-0 place-items-center rounded-full bg-error-soft text-error">
         <SignOut size={19} />
       </span>
-      <RowText title={busy ? "Signing out" : "Sign out"} line={`Signed in with Google as ${email}`} />
+      <RowText title={busy ? "Signing out" : "Sign out"} line={`Signed in as ${email}`} />
     </button>
   );
 }

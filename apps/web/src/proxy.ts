@@ -1,11 +1,17 @@
 // Next.js 16 calls this file "proxy" (it was "middleware"). It keeps the
 // Supabase session fresh: it refreshes an expiring token and writes the new
-// cookies to both the request and the response. Without Supabase settings it
-// does nothing.
+// cookies to both the request and the response. A signed-in page asked for by
+// someone Supabase says is signed out is sent to /signin. Without Supabase
+// settings it does nothing.
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 import { fetchWithTimeout } from "@/lib/supabase/deadline";
 import { supabaseEnvOrNull } from "@/lib/supabase/env";
+
+/** Pages anyone may open, signed in or not. Every other page is for a signed-in person. */
+export function isPublicPath(path: string): boolean {
+  return path === "/" || path === "/signin" || path === "/signup" || /^\/(auth|pay|api)(\/|$)/.test(path) || path === "/actions.json";
+}
 
 export async function proxy(request: NextRequest) {
   const env = supabaseEnvOrNull();
@@ -23,12 +29,22 @@ export async function proxy(request: NextRequest) {
       },
     },
   });
+  let signedOut = false;
   try {
     // getUser() checks the token with Supabase and refreshes it when needed.
-    await supabase.auth.getUser();
+    const { data, error } = await supabase.auth.getUser();
+    // An auth service that could not be reached, timed out or is rate-limiting is not a signed-out person.
+    const unsure = !!error && (error.name === "AuthRetryableFetchError" || !error.status || error.status === 408 || error.status === 429 || error.status >= 500);
+    signedOut = !data.user && !unsure;
   } catch (e) {
     // An unreachable Supabase must not take the whole site down.
     console.error("session refresh failed:", e instanceof Error ? e.message : String(e));
+  }
+  if (signedOut && !isPublicPath(request.nextUrl.pathname)) {
+    const away = NextResponse.redirect(new URL("/signin", request.url));
+    // keep what the refresh wrote (a cleared cookie for a session Supabase refused)
+    for (const c of response.cookies.getAll()) away.cookies.set(c);
+    return away;
   }
   return response;
 }

@@ -3,8 +3,8 @@
 import { NightSky } from "@/components/shell/NightSky";
 import { WeatherSky } from "@/components/shell/WeatherSky";
 import { OrderContent, segRadius } from "@/components/pockets/OrderList";
-import { useState, useSyncExternalStore, type ReactNode } from "react";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useState, type ReactNode } from "react";
+import { useRouter } from "next/navigation";
 import { CatTile } from "@/components/brand/TuxedoCat";
 import { Sidebar } from "@/components/shell/Sidebar";
 import { Button } from "@/components/ui/Button";
@@ -14,12 +14,11 @@ import { ArrowLeft, Check, Copy, Globe, Layers, Wallet } from "@/components/ui/i
 import {
   COUNTRIES,
   DEFAULT_FUNDING_ORDER,
-  mockCreateWallet,
-  mockSession,
   type CountryOption,
   type FundedPocket,
   type SessionUser,
 } from "@/lib/mock";
+import { createWallet as createAccountWallet, useSessionUser } from "@/lib/services/account";
 
 const STEPS = [
   { title: "Where do you live?", short: "Where you live", line: "We show your money in your own currency.", Icon: Globe },
@@ -29,16 +28,9 @@ const STEPS = [
 
 type WalletState = { kind: "idle" } | { kind: "working" } | { kind: "ready"; address: string } | { kind: "error"; reason: string };
 
-// sessionStorage is read without an effect (and without a hydration mismatch) through useSyncExternalStore.
-const noop = () => () => {};
-const FALLBACK: SessionUser = { name: "Ada Okafor", email: "ada.okafor@gmail.com" };
-let cached: SessionUser | null = null;
-const readUser = () => (cached ??= mockSession.get());
-
 export function SetupFlow() {
-  const fail = useSearchParams().get("fail");
   const router = useRouter();
-  const user = useSyncExternalStore(noop, readUser, () => FALLBACK);
+  const user = useSessionUser();
   const [step, setStep] = useState(-1); // -1 = overview
   const [done, setDone] = useState<boolean[]>([false, false, false]);
   const [country, setCountry] = useState<CountryOption | null>(null);
@@ -48,10 +40,10 @@ export function SetupFlow() {
   const markDone = (i: number) => setDone((d) => d.map((v, j) => (j === i ? true : v)));
 
   // Started by the button that opens the wallet step (and by Try again), never from an effect.
-  const createWallet = async (shouldFail: boolean) => {
+  const createWallet = async () => {
     if (!country) return;
     setWallet({ kind: "working" });
-    const r = await mockCreateWallet({ country: country.code, currency: country.currency, fundingOrder: order }, { fail: shouldFail });
+    const r = await createAccountWallet({ country: country.code, currency: country.currency, fundingOrder: order });
     setWallet(r.ok ? { kind: "ready", address: r.address } : { kind: "error", reason: r.reason });
     if (r.ok) markDone(2);
   };
@@ -63,7 +55,7 @@ export function SetupFlow() {
     } else if (step === 1) {
       markDone(1);
       setStep(2);
-      if (wallet.kind !== "ready") createWallet(fail === "wallet");
+      if (wallet.kind !== "ready") createWallet();
     } else if (step === 2) router.push("/home");
   };
   const canNext = step === 0 ? !!country : step === 1 ? true : wallet.kind === "ready";
@@ -72,7 +64,7 @@ export function SetupFlow() {
     <div className="wash flex min-h-dvh">
       <NightSky />
       <WeatherSky />
-      <Sidebar locked user={user} />
+      <Sidebar locked user={user ?? undefined} />
 
       {step < 0 ? (
         <Overview done={done} onStart={() => setStep(done.indexOf(false) === -1 ? 2 : done.indexOf(false))} />
@@ -84,7 +76,7 @@ export function SetupFlow() {
             <div key={step} className="mx-auto w-full max-w-[560px] flex-1 px-4 pb-32 pt-5 lg:px-10 lg:pt-14">
               {step === 0 && <CountryContent value={country} onChange={setCountry} />}
               {step === 1 && <OrderContent order={order} onChange={setOrder} />}
-              {step === 2 && <WalletContent user={user} wallet={wallet} country={country} onRetry={() => createWallet(false)} />}
+              {step === 2 && <WalletContent user={user} wallet={wallet} country={country} onRetry={createWallet} />}
             </div>
 
             {/* just the buttons, floating at the bottom (no bar behind them): Back left, the step's action right */}
@@ -257,7 +249,7 @@ function WalletContent({
   country,
   onRetry,
 }: {
-  user: SessionUser;
+  user: SessionUser | null;
   wallet: WalletState;
   country: CountryOption | null;
   onRetry: () => void;
@@ -265,9 +257,11 @@ function WalletContent({
   const [copied, setCopied] = useState(false);
   return (
     <div className="space-y-3">
-      <p className="px-1 text-[14px] text-muted">
-        Signed in as <span className="font-medium text-text">{user.email}</span>
-      </p>
+      {user && (
+        <p className="px-1 text-[14px] text-muted">
+          Signed in as <span className="font-medium text-text">{user.email}</span>
+        </p>
+      )}
       <Note>Your wallet is on Solana devnet with test money. Only you control it. Pawket covers the network fee and can never move your money.</Note>
 
       <div className="flex flex-col gap-[3px]">

@@ -51,9 +51,10 @@ async function requestTestDollars(): Promise<string | null> {
 }
 
 /**
- * Sets up the account. Safe to run again after any step fails: the passkey wallet is reused, the stored address and
- * settings are overwritten with the same values, the on-chain profile is made only if the chain does not have it,
- * and the sign-up test dollars are granted once by the server (a second ask is answered "already sent").
+ * Sets up the account. Safe to run again after any step fails: the passkey wallet is reused, the stored address is
+ * overwritten with the same value, the sign-up test dollars (and the devnet SOL for the profile's deposit) are granted
+ * once by the server (a second ask is answered "already sent"), the on-chain profile is made only if the chain does
+ * not have it, and the settings are overwritten with the same values.
  */
 export async function createWallet(profile: Profile): Promise<WalletResult> {
   const country = COUNTRIES.find((c) => c.code === profile.country);
@@ -67,6 +68,11 @@ export async function createWallet(profile: Profile): Promise<WalletResult> {
 
   const saved = await recordWallet(owner);
   if (!saved.ok) return { ok: false, reason: saved.reason };
+
+  // Before the profile: the sign-up grant brings the devnet SOL the wallet pays the profile's account deposit with
+  // (the wallet's relayer pays only the fee). It needs the stored address, and is sent once whatever the retries.
+  const dollars = await requestTestDollars();
+  if (dollars) return { ok: false, reason: dollars };
 
   // A profile already on chain is never made twice; if the chain has one it is the truth for what we store.
   const existing = await readChainProfile(owner);
@@ -96,9 +102,6 @@ export async function createWallet(profile: Profile): Promise<WalletResult> {
 
   const stored = await storeSetup({ country: country.code, fundingOrder: order, shares });
   if (!stored.ok) return { ok: false, reason: stored.reason };
-
-  const dollars = await requestTestDollars();
-  if (dollars) return { ok: false, reason: dollars };
   return { ok: true, address: owner };
 }
 

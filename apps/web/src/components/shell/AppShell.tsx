@@ -1,7 +1,7 @@
 "use client";
 
-import { useSyncExternalStore, type ReactNode } from "react";
-import { mockSession, type SessionUser } from "@/lib/mock";
+import type { ReactNode } from "react";
+import { useSessionUser } from "@/lib/services/account";
 import { NightSky } from "./NightSky";
 import { PageBell } from "./PageBell";
 import { ReceiveSheet } from "@/components/receive/ReceiveSheet";
@@ -9,14 +9,10 @@ import { WeatherSky } from "./WeatherSky";
 import { Sidebar, type NavKey } from "./Sidebar";
 import { TabBar } from "./TabBar";
 
-const noop = () => () => {};
-const FALLBACK: SessionUser = { name: "Ada Okafor", email: "ada.okafor@gmail.com" };
-let cached: SessionUser | null = null;
-const readUser = () => (cached ??= mockSession.get());
-
 /* Signed-in pages: the page wash, the desktop sidebar and the phone tab bar around the page. */
 export function AppShell({ active, children }: { active: NavKey; children: ReactNode }) {
-  const user = useSyncExternalStore(noop, readUser, () => FALLBACK);
+  // the account Supabase confirms; nothing is shown for it until the server answers
+  const user = useSessionUser() ?? undefined;
   return (
     <div className="wash flex min-h-dvh">
       <NightSky />

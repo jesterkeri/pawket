@@ -103,6 +103,7 @@ function storeWith(over: Partial<DemoStore> = {}) {
     createUser: async () => { calls.push("user"); return "7d4c1a52-6a2a-4c9e-9a51-6f0f6b9f2d11"; },
     setUser: async () => { calls.push("set"); },
     deleteUser: async () => { calls.push("delete"); },
+    reap: async () => 0,
     ...over,
   };
   return { store, calls };
@@ -251,5 +252,97 @@ describe("the session proxy", () => {
     expect(runs("/api/demo-account")).toBe(false);
     expect(runs("/signin")).toBe(true);
     expect(runs("/api/demo-accounts")).toBe(true);
+  });
+});
+
+describe("Codex demo r2", () => {
+  const ask = (headers: Record<string, string>) => POST(new Request("https://pawket-beta.vercel.app/api/demo-account", { method: "POST", headers }));
+
+  it("a request with neither Sec-Fetch-Site nor Origin is refused before any slot is taken", async () => {
+    vi.stubEnv("SUPABASE_SERVICE_ROLE_KEY", "");
+    const r = await ask({});
+    expect(r.status).toBe(403);
+    expect(await count()).toBe(0);
+  });
+
+  it("the slot keeps the address its user is made with, and the request also clears abandoned users", async () => {
+    let slotEmail = "";
+    let reaped = 0;
+    const { store } = storeWith({
+      takeSlot: async (c, email) => { slotEmail = email; return take(c); },
+      reap: async () => { reaped++; return 0; },
+    });
+    const r = await createDemoAccount(store, "203.0.113.5");
+    if (!r.ok) throw new Error(r.message);
+    expect(slotEmail).toBe(r.email);
+    expect(reaped).toBe(1);
+  });
+
+  it("a failing reap only logs: the account is still made", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const { store } = storeWith({ reap: async () => { throw new Error("db down"); } });
+    expect((await createDemoAccount(store, "203.0.113.5")).ok).toBe(true);
+  });
+
+  async function slotFor(email: string) {
+    return db.transaction(async (tx) => {
+      await tx.exec("set local role service_role");
+      const { rows } = await tx.query("select * from public.demo_take_slot($1, $2, $3, $4, $5)", ["198.51.100.9", 10, 3600, 100, email]);
+      return slotOf(rows[0]);
+    });
+  }
+  const reap = (after = 120) =>
+    db.transaction(async (tx) => {
+      await tx.exec("set local role service_role");
+      return (await tx.query<{ n: number }>("select public.demo_reap($1) n", [after])).rows[0]!.n;
+    });
+  const userAt = async (email: string, demo: boolean) =>
+    (await db.query<{ id: string }>("insert into auth.users (email, raw_app_meta_data) values ($1, $2) returning id", [email, JSON.stringify({ demo })])).rows[0]!.id;
+  const users = async () => (await db.query<{ email: string }>("select email from auth.users order by email")).rows.map((r) => r.email);
+
+  it("an abandoned demo user is removed once its slot is old enough; the slot stays taken; recorded, young and non-demo users stay", async () => {
+    await db.exec("delete from auth.users");
+    const abandoned = await slotFor("judge-aaaaaaaaaaaa@demo.pawket.app");
+    await userAt("judge-aaaaaaaaaaaa@demo.pawket.app", true);
+    const recorded = await slotFor("judge-bbbbbbbbbbbb@demo.pawket.app");
+    const b = await userAt("judge-bbbbbbbbbbbb@demo.pawket.app", true);
+    await slotFor("someone@example.com");
+    await userAt("someone@example.com", false);
+    if (abandoned.outcome !== "ok" || recorded.outcome !== "ok") throw new Error("no slot");
+    await db.query("update public.demo_accounts set user_id = $1 where id = $2", [b, recorded.slot]);
+    await db.query("update public.demo_accounts set created_at = created_at - interval '10 minutes'");
+    const young = await slotFor("judge-cccccccccccc@demo.pawket.app");
+    await userAt("judge-cccccccccccc@demo.pawket.app", true);
+    expect(young.outcome).toBe("ok");
+
+    expect(await reap()).toBe(1);
+    expect(await users()).toEqual(["judge-bbbbbbbbbbbb@demo.pawket.app", "judge-cccccccccccc@demo.pawket.app", "someone@example.com"]);
+    expect(await count()).toBe(4); // every slot stays taken
+    expect(await reap()).toBe(0); // and again changes nothing
+  });
+
+  it("reap refuses a wait short enough to catch a request still making its user", async () => {
+    await expect(reap(30)).rejects.toThrow(/bad arguments/);
+  });
+
+  it("the browser's roles cannot reap", async () => {
+    for (const role of ["anon", "authenticated"]) {
+      await expect(db.transaction(async (tx) => {
+        await tx.exec(`set local role ${role}`);
+        await tx.query("select public.demo_reap(120)");
+      })).rejects.toThrow(/permission denied/);
+    }
+  });
+
+  it("a slot is dated when it is admitted, after the lock, not when its transaction began", async () => {
+    const at = await db.transaction(async (tx) => {
+      await tx.exec("set local role service_role");
+      const began = (await tx.query<{ t: string }>("select now()::text t")).rows[0]!.t;
+      await tx.query("select pg_sleep(1.2)");
+      await tx.query("select * from public.demo_take_slot('203.0.113.7', 3, 3600, 100)");
+      await tx.exec("reset role");
+      return { began, created: (await tx.query<{ ok: boolean }>("select created_at > now() + interval '1 second' ok from public.demo_accounts")).rows[0]!.ok };
+    });
+    expect(at.created).toBe(true);
   });
 });

@@ -140,12 +140,13 @@ describe("createWallet (setup)", () => {
     expect(st.dollarCalls).toBe(0);
   });
 
-  it("a failed profile send fails with its reason, stores no settings and asks for no test dollars; retrying finishes", async () => {
+  // CHANGED (12 Dec): the test dollars, with the SOL for the profile's deposit, are asked for before the profile is sent.
+  it("a failed profile send fails with its reason and stores no settings, after the test dollars were asked for; retrying finishes", async () => {
     st.sendMode = "fail";
     const r = await createWallet({ ...profile, fundingOrder: [...profile.fundingOrder] });
     expect(r).toEqual({ ok: false, reason: "The wallet could not send that." });
     expect(st.tables.profiles).toBeUndefined();
-    expect(st.dollarCalls).toBe(0);
+    expect(st.dollarCalls).toBe(1);
     st.sendMode = "ok";
     expect(await createWallet({ ...profile, fundingOrder: [...profile.fundingOrder] })).toEqual({ ok: true, address: ADDR });
   });
@@ -177,11 +178,19 @@ describe("createWallet (setup)", () => {
     expect(st.sends).toBe(0);
   });
 
-  it("a failed settings store fails the setup (and does not ask for test dollars)", async () => {
+  // CHANGED (12 Dec): the test dollars come before the settings now, so they were already asked for.
+  it("a failed settings store fails the setup", async () => {
     st.failUpsert = "profiles";
     const r = await createWallet({ ...profile, fundingOrder: [...profile.fundingOrder] });
     expect(r.ok).toBe(false);
-    expect(st.dollarCalls).toBe(0);
+    expect(st.dollarCalls).toBe(1);
+  });
+
+  it("asks for the test dollars (which bring the deposit SOL) before the profile is sent; a retryable failure sends no profile", async () => {
+    st.dollars = "network";
+    expect((await createWallet({ ...profile, fundingOrder: [...profile.fundingOrder] })).ok).toBe(false);
+    expect(st.sends).toBe(0);
+    expect(st.tables.profiles).toBeUndefined();
   });
 
   it("refuses a malformed order or country before the passkey is touched", async () => {

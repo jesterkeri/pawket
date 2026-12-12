@@ -48,6 +48,7 @@ describe("every answer is true for the person's situation", () => {
     takeSlot: async () => ({ outcome, retryAfter }),
     createUser: async () => { throw new Error("must not be called"); },
     setUser: async () => { throw new Error("must not be called"); },
+    reap: async () => 0, // added with DemoStore.reap (Codex demo r2)
     deleteUser: async () => { throw new Error("must not be called"); }, // added with DemoStore.deleteUser (Codex demo r1)
   });
 

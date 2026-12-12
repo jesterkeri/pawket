@@ -1,7 +1,8 @@
 // Demo accounts for hackathon judges, who should not have to type their own email into an app they don't know.
 // Each one is a real, confirmed Supabase user with a random password, made by the server (the admin API, with the
 // service role key) after the limits in supabase/migrations/20261209130000_demo_accounts.sql allow it. The judge then
-// signs in with it on the normal form. Server only.
+// signs in with it on the normal form. Server only. supabase/migrations/20261212120000_demo_accounts_r2.sql keeps
+// each slot's address, so a user that was made but never recorded is removed later (demo_reap).
 import { randomBytes } from "node:crypto";
 import { createClient } from "@supabase/supabase-js";
 import { UNKNOWN_CLIENT } from "@/lib/pay/handlers";
@@ -16,9 +17,12 @@ export const DEMO_CLIENT_WINDOW_S = 3600;
 /** The demo addresses' domain. No mail is ever sent to them: the accounts are created already confirmed. */
 export const DEMO_EMAIL_DOMAIN = "demo.pawket.app";
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-/** Longest wait for one database or admin call. Four of them (the slot, the user, its record, and removing a user that
- *  could not be recorded) are 28 s, inside the route's 30 s. */
+/** Longest wait for one database or admin call. Four of them one after another (the slot, the user, its record, and
+ *  removing a user that could not be recorded) are 28 s, inside the route's 30 s; removing abandoned users runs
+ *  alongside the first. */
 const CALL_MS = 7_000;
+/** A slot this old has no request still making its user (the route ends within 30 s). */
+const REAP_AFTER_S = 120;
 
 export const DEMO_MESSAGES = {
   // the client is an address, which several people can share, and a request that failed still counts: so it is told
@@ -31,21 +35,25 @@ export const DEMO_MESSAGES = {
 
 export type Slot = { outcome: "ok"; slot: number } | { outcome: "client" | "day"; retryAfter: number };
 export type DemoStore = {
-  /** Takes one slot if both limits have room. Never given back. Throws if the database cannot answer. */
-  takeSlot(client: string): Promise<Slot>;
+  /** Takes one slot if both limits have room, keeping the address its user will be made with. Never given back.
+   *  Throws if the database cannot answer. */
+  takeSlot(client: string, email: string): Promise<Slot>;
   /** Creates a confirmed user marked as a demo account and returns its id. Throws on any failure. */
   createUser(email: string, password: string): Promise<string>;
   /** Records the user made for a slot. Throws on failure, and when the slot recorded nothing. */
   setUser(slot: number, user: string): Promise<void>;
   /** Removes a user. Throws on failure. */
   deleteUser(user: string): Promise<void>;
+  /** Removes the demo users of older slots that never recorded one, and answers how many. Throws on failure. */
+  reap(): Promise<number>;
 };
 export type DemoResult =
   | { ok: true; email: string; password: string }
   | { ok: false; status: number; message: string; retryAfter?: number };
 
-/** A fresh address and password: 48 random bits name the address, 144 make the password. The password ends with a
- *  symbol, a digit and both cases, so it meets any of Supabase's password-strength settings. */
+/** A fresh address and password: 48 random bits name the address. The password is 28 characters: 24 random base64url
+ *  characters (144 bits), then "-7Kq", so it holds a symbol, a digit, a lower and an upper case letter (Supabase's
+ *  character requirement, at its strictest). Length and leaked-password settings are the project's own. */
 export function newCredentials(random: (n: number) => Buffer = randomBytes) {
   return { email: `judge-${random(6).toString("hex")}@${DEMO_EMAIL_DOMAIN}`, password: `${random(18).toString("base64url")}-7Kq` };
 }
@@ -55,21 +63,34 @@ const logFailure = (what: string, e: unknown) =>
   console.error(`demo account: ${what}:`, e instanceof Error ? e.name : typeof e);
 
 export async function createDemoAccount(store: DemoStore, client: string | null, random?: (n: number) => Buffer): Promise<DemoResult> {
+  // users earlier requests made but never recorded; alongside the slot, so it adds no time, and its failure only logs
+  const reaping = store.reap().then(
+    () => {},
+    (e) => logFailure("could not remove abandoned users", e),
+  );
+  try {
+    return await make(store, client, random);
+  } finally {
+    await reaping;
+  }
+}
+
+async function make(store: DemoStore, client: string | null, random?: (n: number) => Buffer): Promise<DemoResult> {
+  const { email, password } = newCredentials(random);
   let slot: number;
   try {
-    const t = await store.takeSlot(client ?? UNKNOWN_CLIENT);
+    const t = await store.takeSlot(client ?? UNKNOWN_CLIENT, email);
     if (t.outcome !== "ok") return { ok: false, status: 429, message: DEMO_MESSAGES[t.outcome], retryAfter: t.retryAfter };
     slot = t.slot;
   } catch (e) {
     logFailure("could not take a slot", e);
     return { ok: false, status: 503, message: DEMO_MESSAGES.unavailable };
   }
-  const { email, password } = newCredentials(random);
   let user: string;
   try {
     user = await store.createUser(email, password);
   } catch (e) {
-    // the slot stays taken: a failure is never a way around the limits
+    // the slot stays taken: a failure is never a way around the limits. A user made despite the failure is reaped.
     logFailure("could not create the user", e);
     return { ok: false, status: 503, message: DEMO_MESSAGES.unavailable };
   }
@@ -77,7 +98,7 @@ export async function createDemoAccount(store: DemoStore, client: string | null,
     await store.setUser(slot, user);
   } catch (e) {
     // no credentials for an account its slot does not record: the user is removed, and the slot stays taken. If the
-    // removal fails too, the account is left with a password nobody was shown.
+    // removal fails too, a later request's reap removes it.
     logFailure("could not record the user on its slot", e);
     try {
       await store.deleteUser(user);
@@ -96,9 +117,9 @@ export function serviceDemoStore(): DemoStore | null {
   if (!env || !key) return null;
   const db = createClient(env.url, key, { auth: { persistSession: false, autoRefreshToken: false }, global: { fetch: fetchWithDeadline(CALL_MS) } });
   return {
-    async takeSlot(client) {
+    async takeSlot(client, email) {
       const { data, error } = await db.rpc("demo_take_slot", {
-        p_client_key: client, p_client_max: DEMO_CLIENT_MAX, p_client_window_s: DEMO_CLIENT_WINDOW_S, p_day_max: DEMO_DAY_MAX,
+        p_client_key: client, p_email: email, p_client_max: DEMO_CLIENT_MAX, p_client_window_s: DEMO_CLIENT_WINDOW_S, p_day_max: DEMO_DAY_MAX,
       });
       if (error) throw new Error(`demo_take_slot failed: ${error.code ?? "error"}`);
       return slotOf((data as unknown[] | null)?.[0]);
@@ -121,6 +142,11 @@ export function serviceDemoStore(): DemoStore | null {
     async deleteUser(user) {
       const { error } = await db.auth.admin.deleteUser(user);
       if (error) throw new Error(`deleteUser failed: ${error.code ?? "error"}`);
+    },
+    async reap() {
+      const { data, error } = await db.rpc("demo_reap", { p_after_s: REAP_AFTER_S });
+      if (error) throw new Error(`demo_reap failed: ${error.code ?? "error"}`);
+      return Number(data);
     },
   };
 }

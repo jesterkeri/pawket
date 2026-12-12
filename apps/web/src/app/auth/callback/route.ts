@@ -34,5 +34,5 @@ export async function GET(request: Request) {
     console.error("sign-in code exchange failed:", error.code ?? error.message);
     return back(exchangeErrorCode(error));
   }
-  return NextResponse.redirect(new URL("/home", url.origin));
+  return NextResponse.redirect(new URL("/auth/continue", url.origin));
 }
