@@ -11,7 +11,8 @@ const UNIT = BigInt(10 ** DECIMALS);
 export const SIGNUP_GRANT = BigInt(50) * UNIT;
 /** Devnet SOL sent with the sign-up grant, in the same all-or-nothing transaction (so once per account, like the test
  *  dollars): the new wallet pays the small account deposits for its pockets and invoices, which the wallet's relayer does
- *  not. 0.02 SOL covers the pockets and about six invoices. Payers on the pay page get none: the sponsor pays their fee. */
+ *  not. 0.02 SOL covers the pockets (about 0.0043 SOL) and about ten invoices (about 0.0014 SOL each). Payers on the
+ *  pay page get none: the sponsor pays their fee. */
 export const SIGNUP_DEPOSIT_LAMPORTS = 20_000_000;
 /** The most one pay-page grant may ever be: 1000 test dollars. */
 export const MAX_PAY_GRANT = BigInt(1000) * UNIT;
