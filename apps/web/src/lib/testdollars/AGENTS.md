@@ -22,10 +22,13 @@ in a new migration), and the proxy's matcher in `apps/web/src/proxy.ts` as it ap
   commitment. A reservation is given back only when the finalized block height is past the transaction's last valid
   height AND the marker is absent at finalized commitment in a read at a slot at least where that height was seen
   (a transaction that was never submitted, or that the node's own preflight refused, is also given back). The
-  preflight refusal is read only from the node's JSON-RPC answer itself: the preflight-failure code (-32002) with a
-  transaction error in its simulation result, other than AlreadyProcessed. Any other answer to a send, however it is
-  worded, keeps the reservation. Signature history says nothing and is not used. Nothing is signed or reserved without
-  a positive rent quote for the marker.
+  preflight refusal is read only from the node's JSON-RPC answer itself: an HTTP 200, well-formed JSON-RPC 2.0 reply
+  carrying this send's own id and an error and no result, whose error is the preflight-failure code (-32002) with one
+  of Solana's own transaction errors (in a shape Solana gives) in its simulation result, other than AlreadyProcessed.
+  Any other answer to a send, however it is worded, keeps the reservation. Heights and slots count as evidence only
+  when they are whole and not negative (a finalized height never past its slot, a last valid height above zero);
+  anything else proves nothing, and a blockhash whose last valid height is not real is not signed with. Signature
+  history says nothing and is not used. Nothing is signed or reserved without a positive rent quote for the marker.
 - Sign-up: exactly 50, once per account, per wallet and per inbox (one inbox written several ways counts once for
   Gmail, iCloud, Proton and Yandex; other providers' aliases are a documented residual), only to the account's own
   recorded wallet, and at most 300 sign-up grants in any rolling 24 hours across everyone (unconfirmed ones count at

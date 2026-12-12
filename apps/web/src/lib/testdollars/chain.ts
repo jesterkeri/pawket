@@ -32,6 +32,39 @@ export class NotSentError extends Error {}
 /** The JSON-RPC code a node answers when its preflight simulation of a sendTransaction failed: it forwarded nothing. */
 const PREFLIGHT_FAILURE = -32002;
 
+/** Solana's transaction errors without data (TransactionError in solana-sdk), as a node writes them; AlreadyProcessed
+ *  is left out on purpose (it means the transaction is in a block). */
+const TX_ERRORS = new Set([
+  "AccountInUse", "AccountLoadedTwice", "AccountNotFound", "ProgramAccountNotFound", "InsufficientFundsForFee",
+  "InvalidAccountForFee", "BlockhashNotFound", "CallChainTooDeep", "MissingSignatureForFee", "InvalidAccountIndex",
+  "SignatureFailure", "InvalidProgramForExecution", "SanitizeFailure", "ClusterMaintenance", "AccountBorrowOutstanding",
+  "WouldExceedMaxBlockCostLimit", "UnsupportedVersion", "InvalidWritableAccount", "WouldExceedMaxAccountCostLimit",
+  "WouldExceedAccountDataBlockLimit", "TooManyAccountLocks", "AddressLookupTableNotFound", "InvalidAddressLookupTableOwner",
+  "InvalidAddressLookupTableData", "InvalidAddressLookupTableIndex", "InvalidRentPayingAccount", "WouldExceedMaxVoteCostLimit",
+  "WouldExceedAccountDataTotalLimit", "MaxLoadedAccountsDataSizeExceeded", "InvalidLoadedAccountsDataSizeLimit",
+  "ResanitizationNeeded", "UnbalancedTransaction", "ProgramCacheHitMaxLimit", "CommitCancelled",
+]);
+const isIndex = (n: unknown) => Number.isInteger(n) && (n as number) >= 0 && (n as number) <= 255;
+/** A transaction error in a shape Solana gives: one of TX_ERRORS, or one of its variants that carry data. */
+const isTxError = (err: unknown): boolean => {
+  if (typeof err === "string") return TX_ERRORS.has(err);
+  if (typeof err !== "object" || err === null || Array.isArray(err)) return false;
+  const keys = Object.keys(err);
+  if (keys.length !== 1) return false;
+  const v = (err as Record<string, unknown>)[keys[0]!];
+  switch (keys[0]) {
+    case "InstructionError":
+      return Array.isArray(v) && v.length === 2 && isIndex(v[0]) && (typeof v[1] === "string" || (typeof v[1] === "object" && v[1] !== null && !Array.isArray(v[1])));
+    case "DuplicateInstruction":
+      return isIndex(v);
+    case "InsufficientFundsForRent":
+    case "ProgramExecutionTemporarilyRestricted":
+      return typeof v === "object" && v !== null && isIndex((v as { account_index?: unknown }).account_index);
+    default:
+      return false;
+  }
+};
+
 /** The node's own answer that its preflight simulation refused the transaction, so it never went out: the preflight
  *  failure code with the simulation's structured transaction error. Read from the node's JSON, never from message text.
  *  "AlreadyProcessed" means it is in a block, and anything less than this answer may mean it went out. */
@@ -39,9 +72,16 @@ export const preflightRefused = (error: unknown): boolean => {
   if (typeof error !== "object" || error === null) return false;
   const { code, data } = error as { code?: unknown; data?: unknown };
   if (code !== PREFLIGHT_FAILURE || typeof data !== "object" || data === null) return false;
-  const err = (data as { err?: unknown }).err;
-  if (typeof err === "string") return err !== "" && err !== "AlreadyProcessed";
-  return typeof err === "object" && err !== null && Object.keys(err).length === 1 && !("AlreadyProcessed" in err);
+  return isTxError((data as { err?: unknown }).err);
+};
+
+/** The node's answer to this send, read as a JSON-RPC 2.0 reply: its error only when the reply is well formed, carries
+ *  this request's id, and has an error and no result. Anything else is no answer at all. */
+export const sendReply = (status: number, body: unknown, id: string): { error: unknown } | { result: unknown } | null => {
+  if (status !== 200 || typeof body !== "object" || body === null || Array.isArray(body)) return null;
+  const b = body as Record<string, unknown>;
+  if (b.jsonrpc !== "2.0" || b.id !== id || ("error" in b) === ("result" in b)) return null;
+  return "error" in b ? { error: b.error } : { result: b.result };
 };
 
 /** The vault (the address that holds the funds) of a LazorKit v2 wallet account. */
@@ -99,12 +139,17 @@ export type Proof = "landed" | "expired" | "unknown";
  */
 export async function proveMarker(chain: Pick<Chain, "finalizedHeight" | "markerAt">, marker: PublicKey, lastValidBlockHeight: number): Promise<Proof> {
   const { height, slot } = await chain.finalizedHeight();
-  if (!Number.isFinite(height) || !Number.isFinite(slot)) return "unknown";
+  // A height and slot that cannot be real (not whole, negative, or a height past its slot: every block has its own slot)
+  // prove nothing, and neither does a stored last valid height that could not have come from a real blockhash.
+  if (!isHeight(height) || !isHeight(slot) || height > slot) return "unknown";
   const read = await chain.markerAt(marker, slot);
   if (read.exists === true) return "landed";
-  if (read.exists !== false || !Number.isFinite(read.slot) || read.slot < slot) return "unknown";
-  return height > lastValidBlockHeight ? "expired" : "unknown";
+  if (read.exists !== false || !isHeight(read.slot) || read.slot < slot) return "unknown";
+  return isHeight(lastValidBlockHeight) && lastValidBlockHeight > 0 && height > lastValidBlockHeight ? "expired" : "unknown";
 }
+
+/** A block height or slot as a real node gives one: a whole number, not negative. */
+export const isHeight = (n: unknown): n is number => Number.isSafeInteger(n) && (n as number) >= 0;
 
 /** The mint transaction, signed by the authority (who also pays the fee and the account rents). In order: fund the marker,
  *  create it (fails when it already exists), create the token account if needed, mint, and for a sign-up send the wallet
@@ -159,23 +204,21 @@ export function rpcChain(rpcUrl: string, end = performance.now() + CHAIN_BUDGET_
   // only proof that nothing went out.
   const rpcFetch = fetchWithin(end, RPC_TIMEOUT_MS);
   const send = async (raw: Buffer) => {
+    // an id of this send's own, so only the reply to it can say it was refused
+    const id = crypto.randomUUID();
     const res = await rpcFetch(rpcUrl, {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({
         jsonrpc: "2.0",
-        id: 1,
+        id,
         method: "sendTransaction",
         params: [raw.toString("base64"), { encoding: "base64", skipPreflight: false, preflightCommitment: "confirmed" }],
       }),
     });
-    const body: unknown = await res.json();
-    const error = typeof body === "object" && body !== null && "error" in body ? (body as { error: unknown }).error : undefined;
-    if (error !== undefined) {
-      if (preflightRefused(error)) throw new NotSentError("refused by the node's preflight");
-      throw new Error("the node did not take the transaction; it may still have gone out");
-    }
-    if (!res.ok || typeof (body as { result?: unknown } | null)?.result !== "string") throw new Error("the node gave no signature");
+    const reply = sendReply(res.status, await res.json().catch(() => null), id);
+    if (reply && "error" in reply && preflightRefused(reply.error)) throw new NotSentError("refused by the node's preflight");
+    if (!reply || !("result" in reply) || typeof reply.result !== "string") throw new Error("the node gave no clear answer; the transaction may have gone out");
   };
   return {
     genesisHash: () => connection.getGenesisHash(),

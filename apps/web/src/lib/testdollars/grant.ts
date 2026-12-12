@@ -10,7 +10,7 @@
 // retry can never pay twice. The authority's key is only ever used to sign; it
 // is never logged, returned or put in an error.
 import { Keypair, PublicKey } from "@solana/web3.js";
-import { NotSentError, buildMintTransaction, lazorkitVault, markerFor, proveMarker, type Chain, type Entitlement } from "./chain";
+import { NotSentError, buildMintTransaction, isHeight, lazorkitVault, markerFor, proveMarker, type Chain, type Entitlement } from "./chain";
 import { DEVNET_GENESIS_HASH, GLOBAL_DAILY_CAP, MAX_PAY_GRANT, SIGNUP_DEPOSIT_LAMPORTS, SIGNUP_GRANT } from "./config";
 import { MESSAGES } from "./messages";
 import type { Claim, Store } from "./store";
@@ -137,6 +137,8 @@ async function mint(
     if (!Number.isSafeInteger(rent) || rent <= 0) throw new Error("the node gave no rent quote");
     const latest = await deps.chain.latestBlockhash();
     lastValidBlockHeight = latest.lastValidBlockHeight;
+    // A last valid height that is not a real one is no blockhash to sign with (it would prove expiry too soon later).
+    if (!isHeight(lastValidBlockHeight) || lastValidBlockHeight <= 0) throw new Error("the node gave no usable blockhash");
     built = buildMintTransaction(deps.authority, owner, amount, latest.blockhash, marker, rent, depositLamports);
   } catch (e) {
     logFailure("could not build the grant", e);
