@@ -1,0 +1,179 @@
+// The public pay page, wired. A payer with any Solana browser wallet pays an invoice; Pawket's sponsor pays the network fee.
+// Runs in the browser: the wallet signs. The server side (reads, and the transaction from the pay API) is in actions.ts.
+import { Connection, Transaction } from "@solana/web3.js";
+import type { CctpChain, PayResult, PayToken } from "@/lib/mock";
+import { buildPayment, type BuiltPayment } from "./actions";
+import { PAY_MESSAGES } from "./messages";
+import { connect, installedWallets, signAndSend, type Connected } from "./wallets";
+
+export { getPayLink, getPublicInvoice } from "./actions";
+export type { PublicInvoiceView } from "./core";
+
+const RPC_URL = () => process.env.NEXT_PUBLIC_SOLANA_RPC_URL || "https://api.devnet.solana.com";
+const explorer = (sig: string) => `https://explorer.solana.com/tx/${sig}?cluster=devnet`;
+
+/* ------------------------------------------------------------- the payer's wallet */
+
+let current: Connected | null = null;
+
+/** Names of the Solana wallets installed in this browser that can pay on devnet. Empty when there are none. */
+export function listPayerWallets(): string[] {
+  return installedWallets().map((w) => w.name);
+}
+
+export type PayerWallet = { name: string; address: string; evm: false };
+export type ConnectResult = { ok: true; wallet: PayerWallet } | { ok: false; reason: string; cancelled?: boolean };
+
+/** Asks the named wallet to connect. The page keeps the result for showing "Paying from ...". */
+export async function connectPayerWallet(name: string): Promise<ConnectResult> {
+  const wallet = installedWallets().find((w) => w.name === name);
+  if (!wallet) return { ok: false, reason: PAY_MESSAGES.noWalletInstalled };
+  try {
+    const c = await connect(wallet);
+    if (!c) return { ok: false, reason: PAY_MESSAGES.walletNoAccount };
+    current = c;
+    return { ok: true, wallet: { name: wallet.name, address: c.account.address, evm: false } };
+  } catch (e) {
+    return rejected(e) ? { ok: false, cancelled: true, reason: PAY_MESSAGES.rejected } : { ok: false, reason: PAY_MESSAGES.walletFailed };
+  }
+}
+
+export function disconnectPayerWallet(): void {
+  current = null;
+}
+
+/** Test dollars for the connected wallet so it can pay this invoice (devnet only; exactly the invoice's amount, once). */
+export async function requestTestDollars(invoiceId: string, address?: string): Promise<{ ok: true } | { ok: false; reason: string }> {
+  const wallet = address ?? current?.account.address;
+  if (!wallet) return { ok: false, reason: PAY_MESSAGES.noWallet };
+  try {
+    const res = await fetch("/api/test-dollars/pay", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ invoiceId, wallet }) });
+    const body = (await res.json()) as { ok?: boolean; message?: string };
+    return body.ok ? { ok: true } : { ok: false, reason: body.message || PAY_MESSAGES.network };
+  } catch {
+    return { ok: false, reason: PAY_MESSAGES.network };
+  }
+}
+
+/* ------------------------------------------------------------- paying */
+
+function rejected(e: unknown): boolean {
+  const x = e as { code?: unknown; message?: unknown; name?: unknown } | null;
+  if (x?.code === 4001) return true;
+  return /reject|denied|declin|cancel|refus/i.test(`${String(x?.name ?? "")} ${String(x?.message ?? "")}`);
+}
+
+export type SignatureState = { err: unknown; confirmationStatus?: string } | null;
+export type PayDeps = {
+  wallet: Connected | null;
+  build: (id: string, account: string) => Promise<BuiltPayment>;
+  status: (signature: string) => Promise<SignatureState>;
+  blockhashValid: (blockhash: string) => Promise<boolean>;
+  sendRaw: (bytes: Uint8Array) => Promise<string>;
+  sleep: (ms: number) => Promise<void>;
+  now: () => number;
+  /** how long to watch for confirmation, and between looks */
+  waitMs: number;
+  pollMs: number;
+};
+
+class SendFailed extends Error {}
+
+const live = (): PayDeps => {
+  const conn = new Connection(RPC_URL(), "confirmed");
+  return {
+    wallet: current,
+    build: buildPayment,
+    status: async (sig) => (await conn.getSignatureStatuses([sig], { searchTransactionHistory: false })).value[0] ?? null,
+    blockhashValid: async (bh) => (await conn.isBlockhashValid(bh, { commitment: "confirmed" })).value,
+    sendRaw: (bytes) => conn.sendRawTransaction(bytes, { skipPreflight: false }),
+    sleep: (ms) => new Promise((r) => setTimeout(r, ms)),
+    now: () => Date.now(),
+    waitMs: 60_000,
+    pollMs: 1_500,
+  };
+};
+
+/**
+ * The client pays from their own wallet. Only the invoice's own dollars (USDC on Solana here) are taken; any other token, or USDC
+ * from another chain, answers a plain refusal and nothing is sent. The transaction is the one the pay API hands out, unchanged.
+ */
+export async function payInvoice(id: string, token: PayToken | { cctp: CctpChain }): Promise<PayResult> {
+  return payWith(live, id, token);
+}
+
+export async function payWith(makeDeps: () => PayDeps, id: string, token: PayToken | { cctp: CctpChain }): Promise<PayResult> {
+  if (typeof token === "object") return { ok: false, reason: PAY_MESSAGES.chainNotTaken };
+  if (token !== "USDC") return { ok: false, reason: PAY_MESSAGES.tokenNotTaken(token) };
+  let d: PayDeps;
+  try {
+    d = makeDeps();
+  } catch {
+    return { ok: false, reason: PAY_MESSAGES.network };
+  }
+  if (!d.wallet) return { ok: false, reason: PAY_MESSAGES.noWallet };
+
+  let built: BuiltPayment;
+  try {
+    built = await d.build(id, d.wallet.account.address);
+  } catch {
+    return { ok: false, reason: PAY_MESSAGES.network };
+  }
+  // The API's own words: already paid, cancelled, not enough dollars, too many requests, and so on.
+  if (!built.ok) return { ok: false, reason: built.reason };
+
+  let bytes: Uint8Array;
+  let blockhash: string;
+  try {
+    bytes = Uint8Array.from(atob(built.transaction), (c) => c.charCodeAt(0));
+    blockhash = Transaction.from(bytes).recentBlockhash ?? "";
+  } catch {
+    return { ok: false, reason: PAY_MESSAGES.badTransaction };
+  }
+
+  let signature: string;
+  try {
+    signature = await signAndSend(d.wallet, bytes, async (signed) => {
+      try {
+        return await d.sendRaw(signed);
+      } catch {
+        throw new SendFailed();
+      }
+    });
+  } catch (e) {
+    if (e instanceof SendFailed) return { ok: false, reason: PAY_MESSAGES.network };
+    return rejected(e) ? { ok: false, cancelled: true, reason: PAY_MESSAGES.rejected } : { ok: false, reason: PAY_MESSAGES.walletFailed };
+  }
+
+  const end = d.now() + d.waitMs;
+  let missedOnce = false;
+  while (d.now() < end) {
+    let s: SignatureState = null;
+    try {
+      s = await d.status(signature);
+    } catch {
+      s = null;
+    }
+    if (s?.err) return { ok: false, reason: PAY_MESSAGES.failedOnChain };
+    if (s && (s.confirmationStatus === "confirmed" || s.confirmationStatus === "finalized")) {
+      return { ok: true, txUrl: explorer(signature), paidAt: new Date(d.now()).toISOString() };
+    }
+    if (!s && blockhash) {
+      // Not seen. Once its blockhash is no longer valid, the transaction can never land: a last look, then it has expired.
+      let valid = true;
+      try {
+        valid = await d.blockhashValid(blockhash);
+      } catch {
+        valid = true;
+      }
+      if (!valid) {
+        if (missedOnce) return { ok: false, reason: PAY_MESSAGES.expired };
+        missedOnce = true;
+        await d.sleep(d.pollMs);
+        continue;
+      }
+    }
+    await d.sleep(d.pollMs);
+  }
+  return { ok: false, reason: PAY_MESSAGES.unconfirmed };
+}
