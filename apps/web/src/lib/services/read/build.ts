@@ -1,0 +1,344 @@
+import "server-only";
+import { U64_MAX, type PocketsEvent } from "@pawket/pockets-client";
+import type { ActivityTag } from "@/lib/data/activity-tags";
+import type { StoredInvoice } from "@/lib/data/invoices";
+import type { StoredProfile } from "@/lib/data/profile";
+import {
+  ARRIVAL_INFO,
+  DEFAULT_FUNDING_ORDER,
+  POCKET_INFO,
+  type ActivityPage,
+  type CurrencyCode,
+  type FundedPocket,
+  type HomeSummary,
+  type MePage,
+  type PocketKind,
+  type SplitPage,
+  type Transaction,
+} from "@/lib/mock";
+import type { HistoryItem, PocketsRead } from "./chain";
+
+// Pure composition: real inputs in, the screens' types out. No network here, so every rule is testable.
+
+export const KINDS: PocketKind[] = ["bills", "tax", "goals", "buffer", "spend"];
+const FUNDED: FundedPocket[] = ["bills", "tax", "goals", "buffer"];
+
+export type Rate = HomeSummary["rate"];
+
+export type Context = {
+  now: Date;
+  user: { name: string | null; email: string; createdAt: string | null };
+  stored: StoredProfile | null;
+  /** The saved wallet address, or null before one is created. */
+  wallet: string | null;
+  /** The profile on chain, or null before one is set up. */
+  pockets: PocketsRead | null;
+  history: HistoryItem[];
+  tags: ActivityTag[];
+  invoices: StoredInvoice[];
+  rate: Rate;
+  /** USDC price in the local currency at a time, by unix second, when CoinGecko had one. */
+  rateAt: (unixSeconds: number) => number | null;
+};
+
+const r2 = (n: number) => Math.round(n * 100) / 100;
+export const usdc = (base: bigint): number => Number(base) / 1e6;
+const money = (n: number) => r2(n).toLocaleString("en-US", { maximumFractionDigits: 2 });
+const short = (a: string) => `${a.slice(0, 4)}...${a.slice(-4)}`;
+const hex = (b: Uint8Array) => Array.from(b, (x) => x.toString(16).padStart(2, "0")).join("");
+const iso = (sec: number) => new Date(sec * 1000).toISOString();
+const monthKey = (d: Date) => d.getUTCFullYear() * 12 + d.getUTCMonth();
+const monthName = (d: Date, style: "long" | "short") => d.toLocaleDateString("en-US", { month: style, timeZone: "UTC" });
+
+export const currencyOf = (c: Context): CurrencyCode => c.stored?.currency ?? "USD";
+
+/* ---------------------------------------------------------------- profile, shares, order */
+
+function fundingOrder(c: Context): FundedPocket[] {
+  const chain = c.pockets?.profile.order;
+  if (chain && [...chain].sort().join() === "0,1,2,3") return chain.map((i) => FUNDED[i]);
+  const s = c.stored?.fundingOrder;
+  if (s && s.length === 4 && new Set(s).size === 4) return [...s];
+  return [...DEFAULT_FUNDING_ORDER];
+}
+
+/** Percent of each payment per pocket. Spend is what is left. No saved split yet means everything to Spend. */
+function shares(c: Context): Record<PocketKind, number> {
+  const bps = c.pockets?.profile.sharesBps;
+  const own = bps ? bps.map((b) => r2(b / 100)) : c.stored?.splitShares ? FUNDED.map((k) => c.stored!.splitShares![k]) : [0, 0, 0, 0];
+  const spend = r2(100 - own.reduce((a, b) => a + b, 0));
+  return { bills: own[0], tax: own[1], goals: own[2], buffer: own[3], spend };
+}
+
+function profileOf(c: Context): HomeSummary["profile"] {
+  const country = c.stored?.country ?? "OTHER";
+  const p: HomeSummary["profile"] = { country, currency: currencyOf(c), fundingOrder: fundingOrder(c) };
+  if (c.stored?.taxPercentOverride != null) p.taxPercentOverride = c.stored.taxPercentOverride;
+  return p;
+}
+
+/* ------------------------------------------------------------------------ transactions */
+
+const invoiceByHex = (c: Context) => new Map(c.invoices.map((i) => [i.id.replace(/-/g, "").toLowerCase(), i]));
+const kindOf = (i: number): PocketKind | undefined => KINDS[i];
+
+/** Every money event as the Activity screen shows it, newest first. */
+export function transactions(c: Context): Transaction[] {
+  const owner = c.pockets?.profile.owner.toBase58() ?? null;
+  const invs = invoiceByHex(c);
+  const tags = new Map(c.tags.map((t) => [t.signature, t]));
+  const out: Transaction[] = [];
+  for (const h of c.history) {
+    const t = toTransaction(h, c, owner, invs, tags.get(h.signature));
+    if (t) out.push(t);
+  }
+  return out;
+}
+
+function toTransaction(h: HistoryItem, c: Context, owner: string | null, invs: Map<string, StoredInvoice>, tag: ActivityTag | undefined): Transaction | null {
+  const e: PocketsEvent = h.event;
+  const rate = c.rateAt(h.blockTime) ?? c.rate.usdcToLocal;
+  const base = {
+    id: `${h.signature}:${h.index}`,
+    at: iso(h.blockTime),
+    rateAtTime: rate,
+    rateSource: "CoinGecko" as const,
+    txUrl: `https://explorer.solana.com/tx/${h.signature}?cluster=devnet`,
+  };
+  switch (e.name) {
+    case "PaymentSplit": {
+      const amountUsdc = usdc(e.amount);
+      const inv = e.invoice ? invs.get(hex(e.invoice)) : undefined;
+      const payer = e.payer.toBase58();
+      const sortedAs = tag?.sortedAs ?? undefined;
+      const unsorted = !e.invoice && !sortedAs;
+      const split: Partial<Record<PocketKind, number>> = {};
+      for (const [k, v] of [["bills", e.bills], ["tax", e.tax], ["goals", e.goals], ["buffer", e.buffer], ["spend", e.spend]] as const) if (v > 0n) split[k] = usdc(v);
+      return {
+        ...base,
+        direction: "in",
+        counterparty: inv ? inv.client.name : e.invoice ? "Invoice payment" : payer === owner ? "Your own wallet" : "An address Pawket doesn’t know",
+        detail: inv ? `Invoice ${inv.number}` : e.invoice ? "Invoice payment" : sortedAs ? ARRIVAL_INFO[sortedAs].label : "Sent straight to your address",
+        amountUsdc,
+        localAtTime: r2(amountUsdc * rate),
+        wallet: short(payer),
+        split,
+        ...(inv ? { invoiceId: inv.number } : {}),
+        ...(e.invoice ? {} : { via: "address" as const }),
+        ...(unsorted ? { unsorted: true } : {}),
+        ...(sortedAs ? { sortedAs } : {}),
+      };
+    }
+    case "Withdrawn": {
+      const amountUsdc = usdc(e.amount);
+      const to = e.to.toBase58();
+      const pocket = kindOf(e.pocket);
+      return {
+        ...base,
+        direction: "out",
+        counterparty: to === owner ? "Your wallet" : short(to),
+        detail: pocket ? `Sent from ${POCKET_INFO[pocket].name}` : "Sent from a pocket",
+        amountUsdc,
+        localAtTime: r2(amountUsdc * rate),
+        wallet: short(to),
+        ...(pocket ? { pocket } : {}),
+      };
+    }
+    case "Moved": {
+      const from = kindOf(e.from);
+      const to = kindOf(e.to);
+      if (!from || !to) return null;
+      const amountUsdc = usdc(e.amount);
+      return { ...base, direction: "move", counterparty: `${POCKET_INFO[from].name} to ${POCKET_INFO[to].name}`, detail: "Between your pockets", amountUsdc, localAtTime: r2(amountUsdc * rate), pocket: from, to };
+    }
+    case "GoalMoved": {
+      const p = kindOf(e.pocket);
+      if (!p) return null;
+      const amountUsdc = usdc(e.amount);
+      return {
+        ...base,
+        direction: "move",
+        counterparty: "A goal",
+        detail: e.intoGoal ? `From ${POCKET_INFO[p].name} into a goal` : `From a goal into ${POCKET_INFO[p].name}`,
+        amountUsdc,
+        localAtTime: r2(amountUsdc * rate),
+        pocket: e.intoGoal ? p : "goals",
+        to: e.intoGoal ? "goals" : p,
+      };
+    }
+    case "ProfileCreated":
+      // a quiet entry: nothing moved
+      return { ...base, direction: "move", counterparty: "Pockets set up", detail: "Your pockets are ready", amountUsdc: 0, localAtTime: 0, pocket: "spend", to: "spend" };
+    default:
+      return null;
+  }
+}
+
+/* ---------------------------------------------------------------------------- Home */
+
+const emptyPocket = (kind: PocketKind, share: number): HomeSummary["pockets"][number] => ({ kind, balanceUsdc: 0, localValue: 0, sharePercent: share });
+
+export function buildHome(c: Context): HomeSummary {
+  const sh = shares(c);
+  const bal = c.pockets?.profile.balances;
+  const pockets = KINDS.map((kind, i) => {
+    if (!bal) return emptyPocket(kind, sh[kind]);
+    const balanceUsdc = usdc(bal[i]);
+    const p: HomeSummary["pockets"][number] = { kind, balanceUsdc, localValue: r2(balanceUsdc * c.rate.usdcToLocal), sharePercent: sh[kind] };
+    const target = i === 0 || i === 3 ? c.pockets!.profile.targets[i] : U64_MAX;
+    if (target !== U64_MAX) {
+      p.targetUsdc = usdc(target);
+      p.targetLabel = "the target you set";
+    }
+    return p;
+  });
+  const availableUsdc = pockets[4].balanceUsdc;
+  const setAsideUsdc = r2(pockets.slice(0, 4).reduce((a, p) => a + p.balanceUsdc, 0));
+
+  const all = transactions(c);
+  const money_ = all.filter((t) => t.direction === "in" || t.direction === "out");
+  const received = all.filter((t) => t.direction === "in");
+
+  const today = c.now.toISOString().slice(0, 10);
+  const paid = new Set(c.history.flatMap((h) => (h.event.name === "PaymentSplit" && h.event.invoice ? [hex(h.event.invoice)] : [])));
+  const waiting = c.invoices.filter((i) => i.status === "waiting" && !paid.has(i.id.replace(/-/g, "").toLowerCase()));
+  const toUsdc = (i: StoredInvoice) => (i.currency === "USD" ? i.total : i.currency === currencyOf(c) ? i.total / c.rate.usdcToLocal : 0);
+  const waitingUsdc = r2(waiting.reduce((a, i) => a + toUsdc(i), 0));
+
+  const unsorted = received.filter((t) => t.unsorted);
+  const arrived: HomeSummary["arrived"] = unsorted.length
+    ? (() => {
+        const total = r2(unsorted.reduce((a, t) => a + t.amountUsdc, 0));
+        return { count: unsorted.length, id: unsorted[0].id, amountUsdc: total, amountLocal: r2(total * c.rate.usdcToLocal), at: unsorted[0].at };
+      })()
+    : null;
+
+  const latest = c.history.find((h) => h.event.name === "PaymentSplit");
+  const latestTx = received[0];
+
+  // received per month, oldest first, last six months ending now
+  const months: HomeSummary["moneyIn"]["months"] = [];
+  const nowKey = monthKey(c.now);
+  const perMonth = new Map<number, number>();
+  let year = 0;
+  for (const h of c.history) {
+    if (h.event.name !== "PaymentSplit") continue;
+    const d = new Date(h.blockTime * 1000);
+    perMonth.set(monthKey(d), (perMonth.get(monthKey(d)) ?? 0) + usdc(h.event.amount));
+    if (d.getUTCFullYear() === c.now.getUTCFullYear()) year += usdc(h.event.amount);
+  }
+  for (let back = 5; back >= 0; back--) {
+    const d = new Date(Date.UTC(c.now.getUTCFullYear(), c.now.getUTCMonth() - back, 1));
+    months.push({ label: monthName(d, "short"), usdc: r2(perMonth.get(monthKey(d)) ?? 0) });
+  }
+  const thisMonth = r2(perMonth.get(nowKey) ?? 0);
+  const lastMonth = perMonth.get(nowKey - 1) ?? 0;
+
+  return {
+    user: { firstName: firstName(c) },
+    profile: profileOf(c),
+    rate: c.rate,
+    availableUsdc,
+    availableLocal: r2(availableUsdc * c.rate.usdcToLocal),
+    setAsideUsdc,
+    setAsideLocal: r2(setAsideUsdc * c.rate.usdcToLocal),
+    companion: latest && latest.event.name === "PaymentSplit" && latestTx ? { text: companionText(latest.event, latestTx), at: iso(latest.blockTime), paymentId: latestTx.id } : null,
+    invoices: {
+      waiting: waiting.length,
+      overdue: waiting.filter((i) => i.dueDate < today).length,
+      waitingUsdc,
+      waitingLocal: r2(waitingUsdc * c.rate.usdcToLocal),
+    },
+    arrived,
+    // no real source yet: bill status (covered or short) is not worked out
+    nextBill: null,
+    billsLeftThisMonth: 0,
+    pockets,
+    goalAlert: null,
+    digest: null,
+    walletFlags: null,
+    recentActivity: money_.slice(0, 5).map((t) => ({ ...t, direction: t.direction as "in" | "out" })),
+    moneyIn: {
+      months,
+      thisMonthLabel: monthName(c.now, "long"),
+      thisMonthUsdc: thisMonth,
+      thisMonthLocal: r2(thisMonth * c.rate.usdcToLocal),
+      changePercent: lastMonth > 0 ? Math.round(((thisMonth - lastMonth) / lastMonth) * 100) : null,
+      year: c.now.getUTCFullYear(),
+      yearUsdc: r2(year),
+    },
+  };
+}
+
+function firstName(c: Context): string {
+  const n = (c.stored?.displayName ?? c.user.name ?? "").trim().split(/\s+/)[0];
+  return n || "there";
+}
+
+function companionText(e: Extract<PocketsEvent, { name: "PaymentSplit" }>, t: Transaction): string {
+  const from = t.invoiceId ? ` from ${t.counterparty}` : "";
+  const head = `You received ${money(usdc(e.amount))} USDC${from}.`;
+  const parts: string[] = [];
+  for (const [name, v] of [["Bills", e.bills], ["tax", e.tax], ["Goals", e.goals], ["Buffer", e.buffer]] as const) if (v > 0n) parts.push(`${parts.length ? name.toLowerCase() : `${name} took`} ${money(usdc(v))}`);
+  if (parts.length === 0) return `${head} All of it went to Spend.`;
+  const list = parts.length > 1 ? `${parts.slice(0, -1).join(", ")} and ${parts[parts.length - 1]}` : parts[0];
+  return `${head} ${list}, so ${money(usdc(e.spend))} went to Spend.`;
+}
+
+/* ---------------------------------------------------------------------------- Split */
+
+export function buildSplit(c: Context): SplitPage {
+  const latest = transactions(c).find((t) => t.direction === "in" && t.amountUsdc > 0);
+  return {
+    currency: currencyOf(c),
+    rate: c.rate.usdcToLocal,
+    shares: shares(c),
+    order: fundingOrder(c),
+    // before any payment arrives there is nothing to show: 0 USDC and no name or date
+    last: latest ? { usdc: latest.amountUsdc, from: latest.counterparty, at: latest.at.slice(0, 10) } : { usdc: 0, from: "", at: "" },
+  };
+}
+
+/* -------------------------------------------------------------------------- Activity */
+
+export function buildActivity(c: Context): ActivityPage {
+  const items = transactions(c);
+  const nowKey = monthKey(c.now);
+  const sum = (key: number, dir: "in" | "out") => items.filter((t) => t.direction === dir && monthKey(new Date(t.at)) === key).reduce((a, t) => a + t.amountUsdc, 0);
+  const inU = r2(sum(nowKey, "in"));
+  const outU = r2(sum(nowKey, "out"));
+  const keptU = r2(inU - outU);
+  const lastKept = sum(nowKey - 1, "in") - sum(nowKey - 1, "out");
+  const rate = c.rate.usdcToLocal;
+  const last = new Date(Date.UTC(c.now.getUTCFullYear(), c.now.getUTCMonth() - 1, 1));
+  return {
+    currency: currencyOf(c),
+    rate: c.rate,
+    month: {
+      label: monthName(c.now, "long"),
+      inUsdc: inU,
+      inLocal: r2(inU * rate),
+      outUsdc: outU,
+      outLocal: r2(outU * rate),
+      keptUsdc: keptU,
+      keptLocal: r2(keptU * rate),
+      keptChangePercent: lastKept > 0 ? Math.round(((keptU - lastKept) / lastKept) * 100) : null,
+      lastMonthLabel: monthName(last, "long"),
+    },
+    items,
+  };
+}
+
+/* ------------------------------------------------------------------------------- Me */
+
+export function buildMe(c: Context): MePage {
+  return {
+    user: { name: c.stored?.displayName ?? c.user.name ?? "", email: c.user.email },
+    profile: profileOf(c),
+    wallet: c.wallet ?? "",
+    network: "devnet",
+    // the account's creation date; empty when the auth service did not give one
+    joined: c.user.createdAt ? c.user.createdAt.slice(0, 10) : "",
+    rate: c.rate,
+  };
+}
