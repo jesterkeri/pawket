@@ -164,7 +164,7 @@ export function MePanel() {
           </Group>
           {leaveError && <ErrorNote>{leaveError}</ErrorNote>}
           <p className="-mt-3 px-1 text-[12.5px] leading-relaxed text-muted">
-            Only you can move the money in your wallet. Signing out signs you out of Pawket everywhere you’re signed in; your wallet and money stay where they are.
+            Only your passkey can sign for your wallet. Signing out signs you out of Pawket everywhere you’re signed in; your wallet and money stay where they are.
           </p>
         </div>
       </div>
@@ -241,7 +241,7 @@ function Hero({ d, wallet }: { d: MePage; wallet: WalletRead }) {
       </div>
 
       <ul className="mt-4 grid gap-1.5 text-[13px] text-on-tux-muted">
-        {["Only you can move your money", "No seed phrase to write down", "Network fees covered by Pawket"].map((t) => (
+        {["Only your passkey signs for your wallet", "No seed phrase to write down", "Network fees covered by Pawket"].map((t) => (
           <li key={t} className="flex items-center gap-2">
             <span className="grid size-[18px] place-items-center rounded-full bg-amber text-[#0b0b0c]">
               <Check size={11} />

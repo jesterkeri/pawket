@@ -299,7 +299,7 @@ function WalletContent({
           Signed in as <span className="font-medium text-text">{user.email}</span>
         </p>
       )}
-      <Note>Your wallet is on Solana devnet with test money. Only you control it. Pawket covers the network fee and can never move your money.</Note>
+      <Note>Your wallet is on Solana devnet with test money. Only your passkey can sign for it, and Pawket covers the network fee. While Pawket is on devnet, its team can still update its pockets program; it will be locked before any real money.</Note>
 
       <div className="flex flex-col gap-[3px]">
         {wallet.kind === "ready" ? (
