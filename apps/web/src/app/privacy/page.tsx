@@ -29,19 +29,27 @@ export default function PrivacyPage() {
           <strong>What you set up and save.</strong> Your wallet address, your pocket order and settings, and the
           invoices, bills, goals, notes, tags and hidden tokens you save, including any client or accountant details you
           type. They are stored in Pawket&apos;s database for your account. Anyone with an invoice&apos;s pay link can see
-          that invoice.
+          that invoice, with your display name, city and wallet address.
         </li>
         <li>
           <strong>Test dollars given once.</strong> So the free test dollars are given once per person, Pawket keeps a
-          one-way fingerprint of your email address and the wallet they were sent to, even after your account is deleted.
+          record of each sign-up gift: the wallet address it was sent to, your account id and a hash of your email
+          address. The record stays after your account is deleted.
         </li>
         <li>
-          <strong>Your connection, briefly.</strong> To limit how often demo accounts are made and payments are tried,
-          Pawket counts requests by the network address they come from and keeps that count for a short time.
+          <strong>Paying an invoice.</strong> If you take test dollars on an invoice&apos;s pay page to pay it, Pawket
+          records your wallet address and that invoice with the gift, and keeps the record.
         </li>
         <li>
-          <strong>Choices in your browser.</strong> Your pet, theme and how amounts are shown are kept in this
-          browser&apos;s own storage, not on Pawket&apos;s servers.
+          <strong>Your connection.</strong> To limit how often payments are tried, Pawket counts requests by the
+          network address they come from, the wallet and the invoice, and deletes each count when its window ends,
+          within minutes. When a demo account is made, Pawket records the network address it was asked from with that
+          demo account; that record is not deleted automatically.
+        </li>
+        <li>
+          <strong>Your browser.</strong> A sign-in cookie keeps you signed in. Your pet, theme, weather setting and
+          how amounts are shown are kept in this browser&apos;s own storage, not on Pawket&apos;s servers. The
+          passkey wallet also remembers your wallet in this browser.
         </li>
       </ul>
 
@@ -63,7 +71,11 @@ export default function PrivacyPage() {
         <li>Google, to sign you in, if you use Google.</li>
         <li>Supabase, which runs the sign-in and the database.</li>
         <li>Vercel, which hosts the app and, like any web host, sees the address your requests come from.</li>
-        <li>LazorKit, whose passkey wallet Pawket uses, and which pays network fees for your transactions.</li>
+        <li>LazorKit, whose passkey wallet Pawket uses, and whose service pays the network fees of your wallet&apos;s transactions.</li>
+        <li>
+          Pawket itself pays the network fee when someone pays an invoice from its pay page, so Pawket&apos;s server
+          sees the payer&apos;s wallet address.
+        </li>
         <li>The Solana devnet node Pawket reads and sends through, which sees your transactions, as the whole network does.</li>
         <li>CoinGecko, which Pawket asks about the tokens in your wallet. It gets the token addresses, not who you are.</li>
       </ul>
