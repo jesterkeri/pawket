@@ -30,7 +30,8 @@ applies to the wallet routes.
   grant and its grant eligibility are untouched. The first proven link wins; two at once cannot both win.
 - An account may move to another wallet it proves, except while its current vault has a sign-up grant that may still
   land (it is told so, and may try again once that settles); the vault it leaves can then be linked by whoever proves
-  control. A move and a sign-up reservation lock the same wallet row.
+  control. A move and a sign-up reservation lock the same wallet row. A vault whose account was deleted while a
+  sign-up grant to it may still land is not linked by anyone else until that grant settles.
 - Every refusal is plain English that is true for the person's situation, with no em dashes. A vault taken by another
   account says so and says what to do. No error text, address or key reaches a log.
 - Every request ends within 60 seconds (Vercel's limit) and never throws: the session check, the body read (size

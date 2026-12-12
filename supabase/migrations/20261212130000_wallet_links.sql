@@ -41,7 +41,8 @@ end $$;
 
 -- Link `p_address` (with its wallet account) to the account. Called only after the signature over the challenge was
 -- verified. outcome: ok | bad_challenge (not this account's, not this vault's, used, or older than 5 minutes) | taken
--- (the vault is another account's) | pending (the account's current vault has a sign-up grant that may still land).
+-- (the vault is another account's) | pending (the account's current vault has a sign-up grant that may still land) |
+-- vault_pending (a sign-up grant to this vault, for an account since deleted, may still land).
 -- The challenge is used only when the link is made: a refused link leaves it open. A link replaces the account's
 -- earlier one; the vault it leaves is free for whoever proves control of it, once no grant to it can still land.
 create function public.link_wallet(p_user_id uuid, p_address text, p_account text, p_nonce uuid) returns text
@@ -54,6 +55,12 @@ begin
    for update;
   if not found or v_created < clock_timestamp() - interval '5 minutes' then return 'bad_challenge'; end if;
   if exists (select 1 from public.wallets w where w.address = p_address and w.user_id <> p_user_id) then return 'taken'; end if;
+  -- A vault whose account was deleted keeps that account's grant row: while it may still land, nobody else links it.
+  if exists (
+    select 1 from public.test_dollar_grants g where g.kind = 'signup' and g.wallet = p_address and g.user_key <> p_user_id and g.status = 'claimed'
+  ) then
+    return 'vault_pending';
+  end if;
   -- The account's current link, locked as the sign-up reservation locks it (for share there): a reservation in progress
   -- finishes first, and is then seen below.
   select w.address into v_current from public.wallets w where w.user_id = p_user_id for update;

@@ -44,6 +44,7 @@ export const LINK_MESSAGES = {
   expired: "That link request expired or was already used. Try again.",
   // the account's current wallet has sign-up test dollars on the way: it keeps them until that settles
   grantPending: "Your test dollars for your current wallet aren't confirmed yet, so your wallet can't change just now. Try again in a few minutes.",
+  vaultPending: "Test dollars sent to this wallet earlier aren't confirmed yet, so it can't be linked just now. Try again in a few minutes.",
   taken: "This wallet is already linked to another Pawket account. Sign in to that account, or set up a separate wallet for this one.",
   busy: "We couldn't link your wallet just now. Try again in a moment.",
 } as const;
@@ -131,6 +132,7 @@ export async function finishLink(deps: { store: LinkStore; verify: Verify }, use
   if (outcome === "taken") return refuse(409, LINK_MESSAGES.taken);
   if (outcome === "bad_challenge") return refuse(409, LINK_MESSAGES.expired);
   if (outcome === "pending") return refuse(409, LINK_MESSAGES.grantPending);
+  if (outcome === "vault_pending") return refuse(409, LINK_MESSAGES.vaultPending);
   logFailure("unexpected answer from the database", new Error(outcome));
   return refuse(503, LINK_MESSAGES.busy);
 }
