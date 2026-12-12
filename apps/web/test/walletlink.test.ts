@@ -10,7 +10,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import { lazorkitVault } from "../src/lib/testdollars/chain";
 import { MESSAGES } from "../src/lib/testdollars/messages";
 import { LINK_MESSAGES, finishLink, linkMessage, linkStoreOver, startLink, type Signed, type Verify } from "../src/lib/walletlink/link";
-import { Rig, addUser, clearDb, freshDb, grantSignupFor, newWallet, pgRpc, walletAccountOf } from "./testdollars-env";
+import { Rig, addUser, clearDb, freshDb, grantSignupFor, newWallet, pgRpc, walletAccountOf, walletAccountRead } from "./testdollars-env";
 
 let db: PGlite;
 let rig: Rig;
@@ -171,6 +171,15 @@ describe("the challenge: this account, this vault, once, within 5 minutes", () =
     return { address: w.address, account: w.account, nonce: s.data.nonce, credentialId: w.key.credentialId, ...w.key.signMessage(s.data.message!) };
   }
 
+  it("a code this account was not given is refused before the chain is read", async () => {
+    const user = await addUser(db);
+    const w = wallet();
+    const seen = vi.fn(verify);
+    const body = { address: w.address, account: w.account, nonce: crypto.randomUUID(), credentialId: w.key.credentialId, ...w.key.signMessage("x") };
+    expect(await finishLink({ store: store(), verify: seen }, user, body)).toEqual({ ok: false, status: 409, message: LINK_MESSAGES.expired });
+    expect(seen).not.toHaveBeenCalled();
+  });
+
   it("used once", async () => {
     const user = await addUser(db);
     const w = wallet();
@@ -277,6 +286,7 @@ describe("what is linked", () => {
     expect(await asUser("insert into public.wallets (user_id, address, account) values ($1, $2, $3)", [user, w.address, w.account])).toMatch(/permission denied/);
     expect(await asUser("update public.wallets set address = $2 where user_id = $1", [user, w.address])).toMatch(/permission denied/);
     expect(await asUser("delete from public.wallets where user_id = $1", [user])).toMatch(/permission denied/);
+    expect(await asUser("truncate public.wallets", [])).toMatch(/permission denied/);
     expect(await asUser("select public.link_wallet($1, $2, $3, gen_random_uuid())", [user, w.address, w.account])).toMatch(/permission denied/);
     expect(await asUser("select public.wallet_link_challenge($1, $2)", [user, w.address])).toMatch(/permission denied/);
     expect(await asUser("select * from public.wallet_link_challenges", [])).toMatch(/permission denied/);
@@ -292,13 +302,22 @@ describe("the real wiring", () => {
     vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "https://example.supabase.co");
     vi.stubEnv("NEXT_PUBLIC_SUPABASE_ANON_KEY", "anon");
     vi.stubEnv("SUPABASE_SERVICE_ROLE_KEY", "service");
+    // the node: wallet accounts newWallet made are LazorKit v2 wallets; any other account does not exist
+    vi.stubGlobal("fetch", async (_u: unknown, init?: { body?: unknown }) => {
+      const req = JSON.parse(String(init?.body)) as { id: unknown; method: string; params: unknown[] };
+      const result = walletAccountRead(req.method, req.params) ?? { context: { slot: 1 }, value: null };
+      return new Response(JSON.stringify({ jsonrpc: "2.0", id: req.id, result }), { headers: { "content-type": "application/json" } });
+    });
     const { linkDeps } = await import("../src/lib/walletlink/server");
     const deps = linkDeps(performance.now())!;
     const w = wallet();
     const signed = w.key.signMessage("m");
     expect(await deps.verify({ message: "m", account: w.account, credentialId: w.key.credentialId, signed })).toBe(true);
     expect(calls[0]).toMatchObject({ wallet: w.account, credentialId: w.key.credentialId, rpId: RP_ID, origin: ORIGIN, cluster: "devnet", message: "m", ...signed });
+    // a signature LazorKit accepts for an account that is no v2 wallet (a v1 one, say) does not verify
+    expect(await deps.verify({ message: "m", account: Keypair.generate().publicKey.toBase58(), credentialId: w.key.credentialId, signed })).toBe(false);
     vi.doUnmock("@lazorkit/wallet/core");
+    vi.unstubAllGlobals();
   });
 
   it("is off, in words, without the relying party or the database key", async () => {

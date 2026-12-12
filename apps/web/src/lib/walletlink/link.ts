@@ -13,13 +13,16 @@ import { lazorkitVault } from "@/lib/testdollars/chain";
 export type LinkStore = {
   /** A new challenge id, or null when the account has too many open. */
   challenge(userId: string, address: string): Promise<string | null>;
+  /** Whether this account has this challenge open for this vault. */
+  isOpen(userId: string, address: string, nonce: string): Promise<boolean>;
   link(userId: string, address: string, account: string, nonce: string): Promise<string>;
 };
 
 /** What LazorKit's signMessage returns, as the browser sends it on. */
 export type Signed = { signature: string; clientDataJsonBase64: string; authenticatorDataBase64: string };
 
-/** True only when the passkey with `credentialId` on the wallet `account` signed `message` (the key read from chain). */
+/** True only when the passkey with `credentialId` on the wallet `account` signed `message` (the key read from chain), and
+ *  `account` is a wallet of LazorKit's devnet v2 program (the program whose vault `address` is). */
 export type Verify = (p: { message: string; account: string; credentialId: string; signed: Signed }) => Promise<boolean>;
 
 export type LinkResult = { ok: true; data: Record<string, string> } | { ok: false; status: number; message: string };
@@ -93,6 +96,13 @@ export async function finishLink(deps: { store: LinkStore; verify: Verify }, use
   const { nonce, credentialId, signature, clientDataJsonBase64, authenticatorDataBase64 } = body;
   if (typeof nonce !== "string" || !UUID.test(nonce) || !b64(credentialId, 1024) || !b64(signature, 128) || !b64(clientDataJsonBase64, 4096) || !b64(authenticatorDataBase64, 2048))
     return refuse(400, LINK_MESSAGES.badRequest);
+  // the challenge first: a code this account was not given costs no read of the chain
+  try {
+    if (!(await deps.store.isOpen(userId, w.address, nonce))) return refuse(409, LINK_MESSAGES.expired);
+  } catch (e) {
+    logFailure("could not read the challenge", e);
+    return refuse(503, LINK_MESSAGES.busy);
+  }
   let proven: boolean;
   try {
     proven = await deps.verify({ message: linkMessage(w.address, nonce), account: w.account, credentialId, signed: { signature, clientDataJsonBase64, authenticatorDataBase64 } });
@@ -122,6 +132,9 @@ export function linkStoreOver(rpc: (fn: string, args: Record<string, unknown>) =
     async challenge(userId, address) {
       const v = await rpc("wallet_link_challenge", { p_user_id: userId, p_address: address });
       return typeof v === "string" ? v : null;
+    },
+    async isOpen(userId, address, nonce) {
+      return (await rpc("wallet_link_open", { p_user_id: userId, p_address: address, p_nonce: nonce })) === true;
     },
     async link(userId, address, account, nonce) {
       const v = await rpc("link_wallet", { p_user_id: userId, p_address: address, p_account: account, p_nonce: nonce });

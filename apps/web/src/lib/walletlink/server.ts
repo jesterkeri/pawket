@@ -1,10 +1,10 @@
 // The real dependencies of a wallet link, from server environment variables. Server only.
 import { verifyWalletMessage } from "@lazorkit/wallet/core";
-import { Connection } from "@solana/web3.js";
+import { Connection, PublicKey } from "@solana/web3.js";
 import { UNREACHABLE, session } from "@/lib/data/shared";
 import { readBody } from "@/lib/read-body";
 import { fetchWithin } from "@/lib/supabase/deadline";
-import { DEFAULT_RPC_URL } from "@/lib/testdollars/config";
+import { DEFAULT_RPC_URL, LAZORKIT_PROGRAM, LAZORKIT_WALLET_ACCOUNT } from "@/lib/testdollars/config";
 import { serviceRpc } from "@/lib/testdollars/store";
 import { LINK_MESSAGES, linkStoreOver, type LinkResult, type LinkStore, type Verify } from "./link";
 
@@ -31,8 +31,13 @@ export function linkDeps(start: number): { store: LinkStore; verify: Verify } | 
   }
   // The page that asked for the signature must be Pawket's own (https on its host); a local build has no fixed port.
   const origin = rpId === "localhost" ? undefined : `https://${rpId}`;
-  const verify: Verify = ({ message, account, credentialId, signed }) =>
-    verifyWalletMessage({ connection, wallet: account, credentialId, rpId, origin, cluster: "devnet", message, ...signed });
+  const verify: Verify = async ({ message, account, credentialId, signed }) => {
+    if (!(await verifyWalletMessage({ connection, wallet: account, credentialId, rpId, origin, cluster: "devnet", message, ...signed }))) return false;
+    // LazorKit also accepts a wallet of its older v1 program, whose vault is not the v2 one Pawket links: only a v2
+    // wallet account (owned by that program, its wallet discriminator first), as the grant requires too
+    const a = await connection.getAccountInfo(new PublicKey(account), "confirmed");
+    return a !== null && a.owner.equals(LAZORKIT_PROGRAM) && a.data.length > 0 && a.data[0] === LAZORKIT_WALLET_ACCOUNT;
+  };
   return { store: linkStoreOver(rpc), verify };
 }
 

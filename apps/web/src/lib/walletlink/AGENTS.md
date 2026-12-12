@@ -11,12 +11,14 @@ applies to the wallet routes.
 ## Code Review Rules
 
 - A wallet row is written only by `link_wallet`, which only the service role can call, and only after the account's
-  passkey signed the account's challenge for that vault. A signed-in browser cannot insert, change or delete a wallet
-  row, or read or write challenges.
+  passkey signed the account's challenge for that vault. A signed-in browser can only read its own wallet row; it
+  cannot insert, change, delete or truncate one, or read or write challenges.
 - The proof is LazorKit's `verifyWalletMessage`: the signature is checked against the key stored on chain in an
   Owner authority of the named wallet account for the passkey's credential, never a key the request sends; under
   Pawket's relying party (`NEXT_PUBLIC_WALLET_RP_ID`) and, except on localhost, the page origin `https://<rpId>`; on
-  devnet. A chain that cannot be read is not a proof.
+  devnet; and the named wallet account must be a wallet of LazorKit's devnet v2 program (owned by it, its wallet
+  discriminator first), as the grant requires. A chain that cannot be read is not a proof. A challenge this account
+  does not have open is refused before the chain is read.
 - The signed words are `linkMessage(vault, challenge)`, built by the server from what it issued. A challenge belongs
   to one account and one vault, is used once (only when the link is made), and lasts 5 minutes. An account has at most
   5 open challenges.

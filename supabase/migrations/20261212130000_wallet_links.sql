@@ -6,7 +6,9 @@
 -- (their passkey finds the same wallet). Devnet only; nothing on chain changes.
 delete from public.wallets;
 
-revoke insert, update, delete on public.wallets from authenticated;
+-- read only, whatever Supabase's default privileges granted (insert, update, delete, truncate, references, trigger)
+revoke all on public.wallets from authenticated;
+grant select on public.wallets to authenticated;
 -- the LazorKit wallet account whose vault `address` is (the SDK's smartWallet); the grant is checked against it
 alter table public.wallets add column account text not null check (char_length(account) between 32 and 44);
 alter table public.wallets add constraint wallets_address_key unique (address);
@@ -61,6 +63,15 @@ begin
   return 'ok';
 end $$;
 
+-- Whether a challenge is open for this account and vault (checked before the chain is read, so a made-up code costs
+-- the server nothing). link_wallet checks it again under its lock.
+create function public.wallet_link_open(p_user_id uuid, p_address text, p_nonce uuid) returns boolean
+language sql stable security definer set search_path = '' as $$
+  select exists (select 1 from public.wallet_link_challenges c
+    where c.nonce = p_nonce and c.user_id = p_user_id and c.address = p_address and not c.used
+      and c.created_at >= now() - interval '5 minutes')
+$$;
+
 -- The account's linked vault and its wallet account, for the grant (no row when none is linked).
 create function public.test_dollar_link(p_user_id uuid) returns table (address text, account text)
 language sql stable security definer set search_path = '' as $$
@@ -70,7 +81,7 @@ $$;
 do $$
 declare f text;
 begin
-  foreach f in array array['wallet_link_challenge(uuid,text)', 'link_wallet(uuid,text,text,uuid)', 'test_dollar_link(uuid)']
+  foreach f in array array['wallet_link_challenge(uuid,text)', 'wallet_link_open(uuid,text,uuid)', 'link_wallet(uuid,text,text,uuid)', 'test_dollar_link(uuid)']
   loop
     execute format('revoke all on function public.%s from public, anon, authenticated', f);
     execute format('grant execute on function public.%s to service_role', f);
