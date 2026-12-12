@@ -121,24 +121,25 @@ function parseInterfaceMetadata(base64: string, mint: string): { name: string | 
   let o = at + 8 + 4 + 32;
   if (o + 32 > b.length || getAddressDecoder().decode(b.subarray(o, o + 32)) !== mint) return null;
   o += 32;
-  // A field longer than FIELD_BYTES is over 256 characters (4 bytes at most each): its start is read, which the verdict
-  // finds too long, and nothing after it is.
+  // A field longer than FIELD_BYTES is over 256 characters (4 bytes at most each): its start is passed on whole, nothing
+  // trimmed or removed (control signs shown as \ufffd), so the verdict finds it too long; nothing after it is read.
   let long = false;
   const read = () => {
-    if (o + 4 > b.length) return null;
+    if (o + 4 > b.length) return undefined;
     const len = b.readUInt32LE(o);
     o += 4;
     const take = Math.min(len, FIELD_BYTES);
-    if (o + take > b.length) return null;
+    if (o + take > b.length) return undefined;
     const s = b.subarray(o, o + take).toString("utf8");
     o += take;
     long = len > FIELD_BYTES;
-    return s;
+    return long ? s.replace(/[\u0000-\u001f\u007f]/g, "\ufffd") : clean(s);
   };
   const name = read();
-  if (name !== null && long) return { name: clean(name), symbol: null };
-  const symbol = name === null ? null : read();
-  return name === null || symbol === null ? null : { name: clean(name), symbol: clean(symbol) };
+  if (name === undefined) return null;
+  if (long) return { name, symbol: null };
+  const symbol = read();
+  return symbol === undefined ? null : { name, symbol };
 }
 
 async function readHoldings(rpc: SolanaRpc, owner: Address): Promise<Holding[]> {
