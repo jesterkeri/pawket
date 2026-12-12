@@ -57,7 +57,7 @@ describe("requests end in bounded time", () => {
     vi.useFakeTimers();
     vi.stubGlobal("fetch", hanging());
     const store = serviceStore()!;
-    const outcome = store.walletOf("00000000-0000-4000-8000-000000000000").then(() => "answered", () => "failed");
+    const outcome = store.linkOf("00000000-0000-4000-8000-000000000000").then(() => "answered", () => "failed");
     await vi.advanceTimersByTimeAsync(10 * 60_000);
     expect(await Promise.race([outcome, Promise.resolve("still waiting")])).not.toBe("still waiting");
   });

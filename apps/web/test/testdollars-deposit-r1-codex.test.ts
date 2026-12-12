@@ -10,7 +10,7 @@ import { lazorkitVault, markerFor, preflightRefused, rpcChain } from "../src/lib
 import { LAZORKIT_PROGRAM, LAZORKIT_WALLET_ACCOUNT } from "../src/lib/testdollars/config";
 import { grantForInvoice, grantSignup } from "../src/lib/testdollars/grant";
 import { MESSAGES } from "../src/lib/testdollars/messages";
-import { Rig, addInvoice, addUser, clearDb, freshDb, grantSignupFor, newWallet, stubNode, walletAccountOf } from "./testdollars-env";
+import { Rig, addInvoice, addUser, clearDb, freshDb, grantSignupFor, newWallet, stubNode, walletAccountOf, linkWallet } from "./testdollars-env";
 
 let db: PGlite;
 let rig: Rig;
@@ -131,14 +131,15 @@ describe("P1: signup_rejects_internal_and_unverified_addresses_without_consuming
     it(`${what} is refused before anything is reserved, and the grant stays for the real wallet`, async () => {
       const user = await addUser(db);
       const { recorded, account } = await make(user);
-      await db.query("insert into public.wallets (user_id, address) values ($1, $2)", [user, recorded]);
-      expect(await grantSignup(rig.deps(), user, account)).toEqual({ ok: false, status: 409, message: MESSAGES.notPasskeyWallet });
+      // CHANGED (wallet link): the account is stored with the link, as the server's link writes it
+      await linkWallet(db, user, recorded, typeof account === "string" ? account : Keypair.generate().publicKey.toBase58());
+      expect(await grantSignup(rig.deps(), user)).toEqual({ ok: false, status: 409, message: MESSAGES.notPasskeyWallet });
       expect(await rows()).toHaveLength(0);
       expect(rig.sends).toBe(0);
       // not consumed: once the account records its own passkey wallet, it gets its grant
       const wallet = newWallet();
-      await db.query("update public.wallets set address = $2 where user_id = $1", [user, wallet]);
-      expect(await grantSignup(rig.deps(), user, walletAccountOf(wallet))).toMatchObject({ ok: true });
+      await linkWallet(db, user, wallet);
+      expect(await grantSignup(rig.deps(), user)).toMatchObject({ ok: true });
       expect(rig.balance(wallet)).toBe(BigInt(50_000_000));
     });
   }
@@ -147,7 +148,7 @@ describe("P1: signup_rejects_internal_and_unverified_addresses_without_consuming
     const wallet = newWallet();
     const user = await addUser(db, wallet);
     const chain = { ...rig.chain, passkeyWallet: async () => { throw new Error("down"); } };
-    expect(await grantSignup({ ...rig.deps(), chain }, user, walletAccountOf(wallet))).toEqual({ ok: false, status: 503, message: MESSAGES.busy });
+    expect(await grantSignup({ ...rig.deps(), chain }, user)).toEqual({ ok: false, status: 503, message: MESSAGES.busy });
     expect(await rows()).toHaveLength(0);
   });
 

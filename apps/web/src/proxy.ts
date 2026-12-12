@@ -52,7 +52,8 @@ export async function proxy(request: NextRequest) {
 // The public pay routes (Solana Pay, Actions) never use a session, so they are left out: a made-up cookie there
 // must not cause a Supabase call before the route counts the request.
 export const config = {
-  // Not the test-dollar routes either: their 60-second budget starts when the handler does, so nothing may run before
-  // it. The sign-up route checks (and refreshes) the session itself, within that budget; the pay route needs none.
-  matcher: ["/((?!_next/static|_next/image|favicon.ico|icon.svg|api/pay/|api/actions/|api/demo-account$|api/test-dollars/|actions\\.json$|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico)$).*)"],
+  // Not the test-dollar or wallet-link routes either: their 60-second budget starts when the handler does, so nothing
+  // may run before it. The sign-up and link routes check (and refresh) the session themselves, within that budget; the
+  // pay route needs none.
+  matcher: ["/((?!_next/static|_next/image|favicon.ico|icon.svg|api/pay/|api/actions/|api/demo-account$|api/test-dollars/|api/wallet/|actions\\.json$|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico)$).*)"],
 };

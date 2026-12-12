@@ -7,7 +7,7 @@ import { SIGNUP_DEPOSIT_LAMPORTS } from "../src/lib/testdollars/config";
 import { markerFor } from "../src/lib/testdollars/chain";
 import { grantForInvoice } from "../src/lib/testdollars/grant";
 import { MESSAGES } from "../src/lib/testdollars/messages";
-import { Rig, addInvoice, addUser, clearDb, freshDb, newWallet, grantSignupFor } from "./testdollars-env";
+import { Rig, addInvoice, addUser, clearDb, freshDb, newWallet, grantSignupFor, linkWallet } from "./testdollars-env";
 
 let db: PGlite;
 let rig: Rig;
@@ -35,7 +35,9 @@ describe("the deposit never leaves the authority more than once per account, wal
 
   it("two accounts naming one wallet, concurrently: one deposit, one 50", async () => {
     const wallet = newWallet();
-    const [a, b] = [await addUser(db, wallet), await addUser(db, wallet)];
+    // CHANGED (wallet link): the database refuses a second account's link to a vault another account holds
+    const [a, b] = [await addUser(db, wallet), await addUser(db)];
+    await expect(linkWallet(db, b, wallet)).rejects.toThrow(/wallets_address_key/);
     await Promise.all([grantSignupFor(rig.deps(), a), grantSignupFor(rig.deps(), b)]);
     expect(lamportsOf(wallet)).toBe(DEP);
     expect(rig.supply()).toBe(BigInt(50_000_000));
@@ -69,7 +71,7 @@ describe("the SOL only goes to the account's recorded wallet, and only with the 
     expect(rig.supply()).toBe(BigInt(0));
     expect(rig.markerExists(await rig.markerOf({ kind: "signup", id: user }))).toBe(false);
     // and the account is not left reserved: a later fix of the wallet works
-    await db.query("update public.wallets set address = $1 where user_id = $2", [newWallet(), user]);
+    await linkWallet(db, user, newWallet());
     expect((await grantSignupFor(rig.deps(), user)).ok).toBe(true);
   });
 
@@ -130,7 +132,7 @@ describe("a wallet naming a marker address", () => {
   it("a wallet equal to its own once-only marker is refused, with nothing reserved or sent", async () => {
     const user = await addUser(db);
     const m = (await markerFor(rig.authority.publicKey, { kind: "signup", id: user })).address.toBase58();
-    await db.query("insert into public.wallets (user_id, address) values ($1, $2)", [user, m]);
+    await linkWallet(db, user, m);
     expect(await grantSignupFor(rig.deps(), user)).toEqual({ ok: false, status: 409, message: MESSAGES.notPasskeyWallet });
     expect(lamportsOf(m)).toBe(0);
     expect(rig.supply()).toBe(BigInt(0));

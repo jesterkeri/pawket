@@ -3,7 +3,7 @@ import type { PGlite } from "@electric-sql/pglite";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { MESSAGES } from "../src/lib/testdollars/messages";
-import { Rig, addUser, clearDb, freshDb, newWallet, grantSignupFor } from "./testdollars-env";
+import { Rig, addUser, clearDb, freshDb, newWallet, grantSignupFor, linkWallet } from "./testdollars-env";
 
 const session = vi.fn();
 vi.mock("@/lib/data/shared", () => ({ session: () => session(), UNREACHABLE: "Pawket can't reach its data service right now. Try again in a moment." }));
@@ -38,11 +38,11 @@ describe("a refusal that happens before anything is sent does not talk about sen
   it("a wallet changed between lookup and reservation is not described as changing 'while we were sending'", async () => {
     const user = await addUser(db, newWallet());
     const deps = rig.deps();
-    const real = deps.store.walletOf.bind(deps.store);
+    const real = deps.store.linkOf.bind(deps.store); // CHANGED: the grant reads the account's link
     // the account's wallet is replaced right after the server read it
-    deps.store.walletOf = async (id: string) => {
+    deps.store.linkOf = async (id: string) => {
       const seen = await real(id);
-      await db.query("update public.wallets set address = $1 where user_id = $2", [newWallet(), id]);
+      await linkWallet(db, id, newWallet());
       return seen;
     };
     const r = await grantSignupFor(deps, user);

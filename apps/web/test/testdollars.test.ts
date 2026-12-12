@@ -389,7 +389,8 @@ describe("the authority key", () => {
       // authority secret and test-dollar code stay inside the test-dollar files.
       // staging change: the demo accounts (lib/demo/account.ts) make confirmed users with it too, on the server only.
       const serviceOnly = (f.endsWith("/lib/pay/limits.ts") || f.endsWith("/lib/demo/account.ts")) && !/testdollars|TEST_DOLLAR_MINT_AUTHORITY_SECRET/.test(text);
-      expect(serviceOnly || f.includes("/lib/testdollars/") || f.includes("/app/api/test-dollars/"), f).toBe(true);
+      // CHANGED (wallet link): the link is server code that names the sign-up grant's wallet, beside it
+      expect(serviceOnly || f.includes("/lib/testdollars/") || f.includes("/app/api/test-dollars/") || f.includes("/lib/walletlink/") || f.includes("/app/api/wallet/"), f).toBe(true);
     }
     const env = readFileSync(join(__dirname, "../../../.env.example"), "utf8");
     expect(env).toMatch(/^TEST_DOLLAR_MINT_AUTHORITY_SECRET=$/m);
