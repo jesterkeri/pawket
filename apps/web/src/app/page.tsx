@@ -1,6 +1,6 @@
 import { redirect } from "next/navigation";
 
-// Until Home is built, the app opens on sign-in.
+// The site root sends each person where they belong, as a sign-in does: signed out to sign-in, set up to Home, else setup.
 export default function Index() {
-  redirect("/signin");
+  redirect("/auth/continue");
 }

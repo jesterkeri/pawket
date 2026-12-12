@@ -309,7 +309,8 @@ export async function mockSendEmailLink(email: string, opts: { fail?: boolean } 
   return { ok: true, email };
 }
 
-export type WalletResult = { ok: true; address: string } | { ok: false; reason: string };
+/** `account` is the passkey wallet's LazorKit wallet account (the SDK's smartWallet), whose vault `address` is. */
+export type WalletResult = { ok: true; address: string; account?: string } | { ok: false; reason: string };
 
 export async function mockCreateWallet(_profile: Profile, opts: { fail?: boolean } = {}): Promise<WalletResult> {
   await wait(1600);

@@ -58,13 +58,14 @@ export function MePanel() {
   // who is signed in is the account Supabase confirms (blank until it answers), never the page data's user
   const me = useSessionUser();
   const who = { name: me?.name ?? "", email: me?.email ?? "" };
-  // the account's own wallet address: undefined while it loads, null when it has none, never the mock's
-  const [address, setAddress] = useState<string | null | undefined>(undefined);
+  // the account's own wallet address: undefined while it loads, null when it has none, a reason when it could not be
+  // read; never the mock's
+  const [address, setAddress] = useState<WalletRead>(undefined);
   useEffect(() => {
     let live = true;
     loadAccount().then(
-      (r) => live && setAddress(r.ok ? r.data.address : null),
-      () => live && setAddress(null),
+      (r) => live && setAddress(r.ok ? r.data.address : { reason: r.reason }),
+      () => live && setAddress({ reason: "Pawket couldn’t load your wallet address. Try again in a moment." }),
     );
     return () => {
       live = false;
@@ -163,7 +164,7 @@ export function MePanel() {
           </Group>
           {leaveError && <ErrorNote>{leaveError}</ErrorNote>}
           <p className="-mt-3 px-1 text-[12.5px] leading-relaxed text-muted">
-            Only you can move the money in your wallet. Signing out closes Pawket on this device; your wallet and money stay where they are.
+            Only you can move the money in your wallet. Signing out signs you out of Pawket everywhere you’re signed in; your wallet and money stay where they are.
           </p>
         </div>
       </div>
@@ -191,8 +192,10 @@ export function MePanel() {
 
 /* ------------------------------------------------------------------- hero */
 
-/** `wallet` is the signed-in account's address: undefined while it loads, null when none could be read. */
-function Hero({ d, wallet }: { d: MePage; wallet: string | null | undefined }) {
+/** The signed-in account's wallet address: undefined while it loads, null when it has none, or why it could not be read. */
+type WalletRead = string | null | undefined | { reason: string };
+
+function Hero({ d, wallet }: { d: MePage; wallet: WalletRead }) {
   const [copied, setCopied] = useState(false);
   return (
     <section className="hero rounded-[28px] p-6 lg:p-7" aria-label="You">
@@ -203,11 +206,19 @@ function Hero({ d, wallet }: { d: MePage; wallet: string | null | undefined }) {
         <span className="min-w-0 flex-1">
           <span className="block text-[12px] text-on-tux-muted">Your wallet</span>
           <span className="num block text-[17px] font-semibold tracking-[-0.01em]">
-            {wallet ? short(wallet) : wallet === null ? <a href="/setup" className="underline underline-offset-2">Set up your wallet</a> : "…"}
+            {typeof wallet === "string" ? (
+              short(wallet)
+            ) : wallet === null ? (
+              <a href="/setup" className="underline underline-offset-2">Set up your wallet</a>
+            ) : wallet ? (
+              <span className="block text-[14px] font-normal leading-snug">{wallet.reason}</span>
+            ) : (
+              "…"
+            )}
           </span>
           <span className="block text-[12px] text-on-tux-muted">Solana devnet</span>
         </span>
-        {wallet && (
+        {typeof wallet === "string" && (
           <Button
             size="md"
             variant="onDark"

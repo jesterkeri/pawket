@@ -3,7 +3,7 @@
 These rules cover this directory, `apps/web/src/app/api/demo-account/route.ts`, `apps/web/src/app/signin/` (the sign-in
 card and page), `signInWithPassword` in `apps/web/src/lib/auth/session.ts`, where a sign-in goes
 (`apps/web/src/app/auth/continue/route.ts`, `apps/web/src/lib/auth/entry.ts`, the signed-out guard in
-`apps/web/src/proxy.ts`), the pages that name the signed-in person or show their wallet (the app shell and its Receive
+`apps/web/src/proxy.ts`, the site root `apps/web/src/app/page.tsx`), the pages that name the signed-in person or show their wallet (the app shell and its Receive
 sheet, setup, Home's greeting and Pawket note, Me, the new-invoice preview), and the migrations `supabase/migrations/20261209130000_demo_accounts.sql` and
 `20261212120000_demo_accounts_r2.sql`. Every bullet has a test in `apps/web/test/demo-account.test.ts`
 or `adversary-demo-*.test.ts`.
@@ -15,7 +15,7 @@ a real sign-in, not a mock.
   password they saved. It offers no email sign-up or email link. A small line at the bottom of the card says demo
   accounts are for hackathon judges.
 - After signing in, the judge is the account Supabase confirms, everywhere: every sign-in (password or Google) goes to
-  `/auth/continue`, which sends a set-up account Home and any other to setup; a signed-in person whose data could not
+  `/auth/continue`, which sends a set-up account Home and any other to setup (the site root goes there too); a signed-in person whose data could not
   be read is sent to `/signin` with an error that says so, never to the plain sign-in page. Every signed-in page that
   names the person or shows their wallet (the app shell and its Receive sheet, setup, Home's greeting and Pawket note,
   Me, the new-invoice preview) shows the confirmed account and its recorded wallet (or a quiet placeholder while it

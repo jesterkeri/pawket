@@ -32,11 +32,12 @@ export const FINAL_ANSWERS: readonly string[] = [
 ];
 const SIGNUP_CAP_PREFIX = "We've reached today's limit for new test dollar accounts.";
 
-/** Asks for the sign-up test dollars. Null when they are sent, already sent, or not on offer; a reason when trying again could help. */
-async function requestTestDollars(): Promise<string | null> {
+/** Asks for the sign-up test dollars, naming the passkey wallet's account (the server sends only to that account's vault,
+ *  the recorded wallet). Null when they are sent, already sent, or not on offer; a reason when trying again could help. */
+async function requestTestDollars(account: string | undefined): Promise<string | null> {
   let res: Response;
   try {
-    res = await fetch("/api/test-dollars/signup", { method: "POST" });
+    res = await fetch("/api/test-dollars/signup", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ wallet: account }) });
   } catch {
     return "Your wallet is ready, but we couldn't reach the service that sends test dollars. Try again.";
   }
@@ -71,7 +72,7 @@ export async function createWallet(profile: Profile): Promise<WalletResult> {
 
   // Before the profile: the sign-up grant brings the devnet SOL the wallet pays the profile's account deposit with
   // (the wallet's relayer pays only the fee). It needs the stored address, and is sent once whatever the retries.
-  const dollars = await requestTestDollars();
+  const dollars = await requestTestDollars(wallet.account);
   if (dollars) return { ok: false, reason: dollars };
 
   // A profile already on chain is never made twice; if the chain has one it is the truth for what we store.

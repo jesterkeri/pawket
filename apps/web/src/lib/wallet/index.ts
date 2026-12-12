@@ -61,7 +61,8 @@ async function run(wanted: "create" | "connect"): Promise<WalletResult> {
     const wallet = await ctx.client.connect();
     const address = wallet.vaultPda ?? ctx.client.getState().address;
     if (!address) return { ok: false, reason: "Your wallet was made but its address could not be read. Try again." };
-    return { ok: true, address };
+    // the wallet account the vault belongs to: the sign-up test dollars go only to a vault proven to be its
+    return { ok: true, address, account: wallet.smartWallet };
   } catch (e) {
     return fail(ctx.core, e);
   }

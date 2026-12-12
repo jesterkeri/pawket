@@ -6,7 +6,7 @@ import { CatTile } from "@/components/brand/TuxedoCat";
 import { Alert, Bell, Calendar, ChevronRight, Flag, Invoice, Spark } from "@/components/ui/icons";
 import { Shape, type ShapeName } from "@/components/ui/Shape";
 import { useMoney, type MoneyFmt } from "@/components/ui/money";
-import { billDate, clock } from "@/lib/format";
+import { billDate } from "@/lib/format";
 import type { HomeSummary } from "@/lib/mock";
 
 type Item = { key: string; href: string; shape?: ShapeName; fill?: string; ink?: string; Icon?: typeof Bell; avatar?: boolean; title: string; meta?: string; line: ReactNode; value?: string };
@@ -15,18 +15,15 @@ type Item = { key: string; href: string; shape?: ShapeName; fill?: string; ink?:
    a bell at the top of Home, so the page itself stays calm. */
 function itemsFor(d: HomeSummary, fmt: MoneyFmt): Item[] {
   const out: Item[] = [];
-  // the companion: what happened to the latest payment (or a welcome before the first one)
-  out.push(
-    d.companion
-      ? { key: "pawket", href: "/activity", avatar: true, title: "Pawket", meta: `Today, ${clock(d.companion.at)}`, line: d.companion.text }
-      : {
-          key: "pawket",
-          href: "/invoices/new",
-          avatar: true,
-          title: "Pawket",
-          line: `Send your first invoice, and when the money arrives I’ll show you where every dollar went.`,
-        },
-  );
+  // The companion: a welcome. What happened to the latest payment comes back here once Home reads the account's own
+  // activity; until then Home's summary is sample data, and the note must not tell a person about a payment they never had.
+  out.push({
+    key: "pawket",
+    href: "/invoices/new",
+    avatar: true,
+    title: "Pawket",
+    line: `Send your first invoice, and when the money arrives I’ll show you where every dollar went.`,
+  });
   if (d.arrived) {
     out.push({
       key: "arrived",

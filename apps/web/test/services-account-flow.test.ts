@@ -19,6 +19,7 @@ const st = {
   rpcDown: false,
   dollars: [] as { status: number; body: unknown }[] | "network",
   dollarCalls: 0,
+  dollarBodies: [] as unknown[],
   signOut: { ok: true } as { ok: true } | { ok: false; reason: string },
 };
 
@@ -64,7 +65,7 @@ vi.mock("../src/lib/wallet", () => {
     for (const i of ix) chain.send(i, [owner]);
   };
   return {
-    createWallet: async () => (st.walletCreate === "ok" ? { ok: true, address: owner.publicKey.toBase58() } : { ok: false, reason: "Passkey cancelled." }),
+    createWallet: async () => (st.walletCreate === "ok" ? { ok: true, address: owner.publicKey.toBase58(), account: WALLET_ACCOUNT } : { ok: false, reason: "Passkey cancelled." }),
     connectWallet: async () => ({ ok: true, address: st.connectAs }),
     signAndSend: async (ix: TransactionInstruction[]) => {
       st.sends++;
@@ -101,8 +102,10 @@ beforeEach(() => {
   st.dollars = [{ status: 200, body: { ok: true, amount: "50000000", signature: "s" } }];
   st.dollarCalls = 0;
   st.signOut = { ok: true };
-  vi.stubGlobal("fetch", async (url: string) => {
+  st.dollarBodies = [];
+  vi.stubGlobal("fetch", async (url: string, init?: { body?: unknown }) => {
     expect(url).toBe("/api/test-dollars/signup");
+    st.dollarBodies.push(JSON.parse(String(init?.body)));
     st.dollarCalls++;
     if (st.dollars === "network") throw new Error("offline");
     const a = st.dollars[Math.min(st.dollarCalls - 1, st.dollars.length - 1)]!;
@@ -110,7 +113,15 @@ beforeEach(() => {
   });
 });
 
+/** The passkey wallet's LazorKit account the fake wallet reports (any account name; the route checks it, not this). */
+const WALLET_ACCOUNT = "WaLLetAccount1111111111111111111111111111111";
+
 describe("createWallet (setup)", () => {
+  it("asks for the sign-up test dollars naming the passkey wallet's account (Codex deposit r1 P1)", async () => {
+    expect(await createWallet({ ...profile, fundingOrder: [...profile.fundingOrder] })).toMatchObject({ ok: true });
+    expect(st.dollarBodies).toEqual([{ wallet: WALLET_ACCOUNT }]);
+  });
+
   it("makes the wallet, stores it, makes the profile with the chosen order, stores settings, asks for test dollars", async () => {
     const r = await createWallet({ ...profile, fundingOrder: [...profile.fundingOrder] });
     expect(r).toEqual({ ok: true, address: ADDR });
