@@ -165,6 +165,8 @@ describe("personal data stored or sent is not covered", () => {
     expect(rows[0]).toMatchObject({ from_name: "Ada Obi", from_city: "Lagos" });
     expect(rows[0]).not.toHaveProperty("client_email");
     expect(src("app/pay/[id]/PayView.tsx")).toContain("{d.from.name}, {d.from.city}");
-    expect(sentenceWith("pay link"), "a signed-out visitor sees the issuer's name and city too").toMatch(/city/i);
+    // CHANGED (adversary privacy r3): nothing writes display_name or city, so a visitor sees the wallet, not a name
+    // and city; the page names what is really shown, and r3's test refuses the name and city claim while unwritten.
+    expect(sentenceWith("pay link"), "the page says what a signed-out visitor sees").toMatch(/wallet/i);
   });
 });

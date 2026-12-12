@@ -26,10 +26,10 @@ export default function PrivacyPage() {
           else: no contacts, no files, no mail. A demo account has a made-up address instead.
         </li>
         <li>
-          <strong>What you set up and save.</strong> Your wallet address, your pocket order and settings, and the
-          invoices, bills, goals, notes, tags and hidden tokens you save, including any client or accountant details you
-          type. They are stored in Pawket&apos;s database for your account. Anyone with an invoice&apos;s pay link can see
-          that invoice, with your display name, city and wallet address.
+          <strong>What you set up.</strong> Your wallet address, your country and currency, and your pocket order
+          and split are stored in Pawket&apos;s database for your account. So are the invoices you create, with the
+          client details you type, once creating invoices is switched on; other screens still show sample data and
+          save nothing. Anyone with an invoice&apos;s pay link can see that invoice and the wallet it pays to.
         </li>
         <li>
           <strong>Test dollars given once.</strong> So the free test dollars are given once per person, Pawket keeps a
@@ -73,16 +73,22 @@ export default function PrivacyPage() {
         <li>Google, to sign you in, if you use Google.</li>
         <li>Supabase, which runs the sign-in and the database, and sees the address your browser connects from.</li>
         <li>Vercel, which hosts the app and, like any web host, sees the address your requests come from.</li>
-        <li>LazorKit, whose passkey wallet Pawket uses, and whose service pays the network fees of your wallet&apos;s transactions.</li>
+        <li>
+          LazorKit, whose passkey wallet Pawket uses, and whose service pays the network fees of your wallet&apos;s
+          transactions. It sees the address your browser connects from.
+        </li>
         <li>
           Pawket itself pays the network fee when someone pays an invoice from its pay page, so Pawket&apos;s server
           sees the payer&apos;s wallet address.
         </li>
-        <li>The Solana devnet node Pawket reads and sends through, which sees your transactions, as the whole network does.</li>
-        <li>CoinGecko, which Pawket asks about the tokens in your wallet. It gets the token addresses, your local currency and the times of your payments, not who you are.</li>
+        <li>
+          The Solana devnet node Pawket reads and sends through, which sees your transactions, as the whole network
+          does, and the address your browser connects from.
+        </li>
+        <li>CoinGecko, which Pawket asks about the tokens in your wallet. It gets your local currency and the times of your payments, not who you are.</li>
         <li>
           Dialect&apos;s dial.to, if you share an invoice as a Blink link: opening that link sends dial.to the
-          invoice&apos;s id, amount and your display name.
+          invoice&apos;s id and amount.
         </li>
       </ul>
       <p className="mt-2">Pawket does not sell your data, show ads or use trackers.</p>
