@@ -266,23 +266,31 @@ const signTexts = perVerdict((text: string) => {
   const c = composed(unhyphen(text)); // once: a long name grows under NFKC, and every reading below starts from it
   const out: string[] = [];
   const add = (r: string) => r !== c && !out.includes(r) && out.push(r);
-  const shapes = c.replace(DIGRAPH, (d) => DIGRAPH_LETTER[d]!);
-  add(shapes);
-  // with the dollar sign as the S it draws too, so a drawing beside it is read on its own ("[_]$|)C")
-  add(shapes.replace(/\$/g, "S"));
-  add(c.replace(DIGRAPH, (d) => DIGRAPH_ALT[d] ?? DIGRAPH_LETTER[d]!));
-  // The same drawings with I, l or 1 as the bar ("TetI-Ier", "l_lSDC", "AiI2drop"), only when one is drawn that way;
-  // also before lone letters are joined, which would take the hyphens of "-I-ether"
-  for (const from of new Set([c, composed(text)])) {
-    const bars = from.replace(/[Il1]/g, "|");
-    const barShapes = bars.replace(DIGRAPH, (d) => DIGRAPH_LETTER[d]!);
-    if (barShapes !== bars) add(barShapes);
+  // The drawings are read in the name as written, and again with its accents and marks dropped and its look-alike
+  // letters and signs folded first ("US|\u0301)C", "ϲLAI|V|", "US∣)C": a mark on a sign, a look-alike beside a drawing,
+  // a look-alike bar), each with the unhyphenated and the whole text as its bars' source.
+  const folded = foldLetters(unhyphen(text));
+  // in the folded text's bar readings, a look-alike of I or l (the bar "∣", "│", "ǀ" among them) is a bar too
+  const foldBars = (t: string) => [...plain(t)].map((ch) => (ch > "\x7f" ? (/^[IL]$/.test(look(ch) ?? "") ? "|" : look(ch) ?? ch) : ch)).join("");
+  for (const [base, whole, barred] of [[c, composed(text), null], [folded, foldLetters(text), foldBars]] as const) {
+    const shapes = base.replace(DIGRAPH, (d) => DIGRAPH_LETTER[d]!);
+    add(shapes);
+    // with the dollar sign as the S it draws too, so a drawing beside it is read on its own ("[_]$|)C")
+    add(shapes.replace(/\$/g, "S"));
+    add(base.replace(DIGRAPH, (d) => DIGRAPH_ALT[d] ?? DIGRAPH_LETTER[d]!));
+    // The same drawings with I, l or 1 as the bar ("TetI-Ier", "l_lSDC", "AiI2drop"), only when one is drawn that way;
+    // also before lone letters are joined, which would take the hyphens of "-I-ether"
+    for (const from of new Set(barred ? [barred(unhyphen(text)), barred(text)] : [base, whole])) {
+      const bars = from.replace(/[Il1]/g, "|");
+      const barShapes = bars.replace(DIGRAPH, (d) => DIGRAPH_LETTER[d]!);
+      if (barShapes !== bars) add(barShapes);
+    }
+    // The bars and exclamation marks are the separators also drawn like a letter (I): a reading without them, with
+    // every other sign as the letter it imitates, so one sign as a letter and another as a separator cannot hide a
+    // claim ("U$D|C", "Air|dr0p", "Cl|@im").
+    add(base.replace(/[|!¦]/g, ""));
+    for (const [re, l] of PAIR_LETTER) add(base.replace(re, l));
   }
-  // The bars and exclamation marks are the separators also drawn like a letter (I): a reading without them, with every
-  // other sign as the letter it imitates, so one sign as a letter and another as a separator cannot hide a claim
-  // ("U$D|C", "Air|dr0p", "Cl|@im").
-  add(c.replace(/[|!¦]/g, ""));
-  for (const [re, l] of PAIR_LETTER) add(c.replace(re, l));
   return out;
 });
 /** The glyph readings of the name as written and of each sign reading, so a drawing the tables know and one they do
