@@ -6,8 +6,9 @@ import { PGlite } from "@electric-sql/pglite";
 import { Keypair } from "@solana/web3.js";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { markerFor, type Chain } from "../src/lib/testdollars/chain";
+
 import { grantSignup } from "../src/lib/testdollars/grant";
-import { Rig, addUser, clearDb, freshDb, newWallet } from "./testdollars-env";
+import { Rig, addUser, clearDb, freshDb, newWallet, walletAccountOf } from "./testdollars-env";
 
 const DIR = fileURLToPath(new URL("../../../supabase/migrations/", import.meta.url));
 const R3 = "20261209100000_test_dollars_r3.sql";
@@ -113,7 +114,9 @@ describe("Codex testdollars-r2 P1 (sweep fairness): a slow stale row does not ke
       ...deps.store,
       staleGrants: async () => (await deps.store.staleGrants()).sort((a, b) => Number(b.marker === slow) - Number(a.marker === slow)),
     };
-    const request = grantSignup({ ...deps, chain, store }, await addUser(db, newWallet()));
+    // the wallet account passed straight in (no extra wallet read), so the request's store calls are what they were
+    const w = newWallet();
+    const request = grantSignup({ ...deps, chain, store }, await addUser(db, w), walletAccountOf(w));
     // the three others are given back while the slow one is still waiting for the network
     let left: string[] = [];
     for (let i = 0; i < 60; i++) {

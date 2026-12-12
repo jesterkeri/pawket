@@ -4,8 +4,8 @@ import type { PGlite } from "@electric-sql/pglite";
 import { type Address, address } from "@solana/kit";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { SIGNUP_DEPOSIT_LAMPORTS } from "../src/lib/testdollars/config";
-import { grantForInvoice, grantSignup } from "../src/lib/testdollars/grant";
-import { Rig, addInvoice, addUser, clearDb, freshDb, newWallet } from "./testdollars-env";
+import { grantForInvoice } from "../src/lib/testdollars/grant";
+import { Rig, addInvoice, addUser, clearDb, freshDb, newWallet, grantSignupFor } from "./testdollars-env";
 
 let db: PGlite;
 let rig: Rig;
@@ -34,7 +34,7 @@ describe("the sign-up deposit", () => {
     const wallet = newWallet();
     const user = await addUser(db, wallet);
     const before = lamportsOf(wallet);
-    expect(await grantSignup(rig.deps(), user)).toMatchObject({ ok: true });
+    expect(await grantSignupFor(rig.deps(), user)).toMatchObject({ ok: true });
     expect(lamportsOf(wallet) - before).toBe(SIGNUP_DEPOSIT_LAMPORTS);
     expect(rig.sends).toBe(1);
   });
@@ -42,20 +42,20 @@ describe("the sign-up deposit", () => {
   it("is sent once per account: a repeat request sends no more SOL", async () => {
     const wallet = newWallet();
     const user = await addUser(db, wallet);
-    expect((await grantSignup(rig.deps(), user)).ok).toBe(true);
+    expect((await grantSignupFor(rig.deps(), user)).ok).toBe(true);
     const after = lamportsOf(wallet);
-    expect((await grantSignup(rig.deps(), user)).ok).toBe(false);
+    expect((await grantSignupFor(rig.deps(), user)).ok).toBe(false);
     expect(lamportsOf(wallet)).toBe(after);
   });
 
   it("a refused sign-up (no wallet recorded) sends none", async () => {
     const user = await addUser(db);
-    expect((await grantSignup(rig.deps(), user)).ok).toBe(false);
+    expect((await grantSignupFor(rig.deps(), user)).ok).toBe(false);
     expect(rig.sends).toBe(0);
   });
 
   it("the pay-page grant sends no SOL: the sponsor pays a payer's fee", async () => {
-    const wallet = newWallet(true);
+    const wallet = newWallet();
     const inv = await addInvoice(db, { total: "10" });
     const before = lamportsOf(wallet);
     expect(await grantForInvoice(rig.deps(), inv, wallet)).toMatchObject({ ok: true });

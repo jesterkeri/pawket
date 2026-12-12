@@ -6,8 +6,8 @@ import { getTransactionDecoder } from "@solana/kit";
 import { PublicKey } from "@solana/web3.js";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { buildMintTransaction, markerFor, rpcChain } from "../src/lib/testdollars/chain";
-import { grantSignup } from "../src/lib/testdollars/grant";
-import { Rig, addUser, clearDb, freshDb, newWallet, stubNode } from "./testdollars-env";
+
+import { Rig, addUser, clearDb, freshDb, newWallet, stubNode, grantSignupFor } from "./testdollars-env";
 
 let db: PGlite;
 let rig: Rig;
@@ -39,14 +39,14 @@ describe("a grant that may have minted is never paid twice, whatever the network
     stubNode(rig, { height: () => 5000, slot: () => 5150, readSlot: () => (replicaBehind ? 120 : null), finalized: () => !replicaBehind });
 
     // The person asks again. Their first 50 is on chain, so nothing more may be minted, and the row must not be given back.
-    await grantSignup({ ...rig.deps(), chain: rpcChain("http://127.0.0.1:1") }, user);
+    await grantSignupFor({ ...rig.deps(), chain: rpcChain("http://127.0.0.1:1") }, user);
     expect(rig.supply(), "a second 50 was minted after the first one landed").toBe(BigInt(50_000_000));
     expect((await db.query("select status from public.test_dollar_grants")).rows).toEqual([{ status: "claimed" }]);
 
     // Once the replica has caught up, the marker is seen and the grant is confirmed (never given back).
     replicaBehind = false;
     await db.query("update public.test_dollar_grants set checked_at = now() - interval '1 hour'");
-    await grantSignup({ ...rig.deps(), chain: rpcChain("http://127.0.0.1:1") }, user);
+    await grantSignupFor({ ...rig.deps(), chain: rpcChain("http://127.0.0.1:1") }, user);
     expect((await db.query("select status from public.test_dollar_grants")).rows).toEqual([{ status: "confirmed" }]);
     expect(rig.supply()).toBe(BigInt(50_000_000));
     expect(rig.balance(wallet)).toBe(BigInt(50_000_000));

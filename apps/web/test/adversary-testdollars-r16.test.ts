@@ -2,8 +2,8 @@
 import type { PGlite } from "@electric-sql/pglite";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { rpcChain } from "../src/lib/testdollars/chain";
-import { grantSignup } from "../src/lib/testdollars/grant";
-import { Rig, addUser, clearDb, freshDb, newWallet } from "./testdollars-env";
+
+import { Rig, addUser, clearDb, freshDb, newWallet, grantSignupFor } from "./testdollars-env";
 
 const jar = vi.hoisted(() => ({ session: {} as Record<string, unknown> }));
 vi.mock("next/headers", () => ({
@@ -41,7 +41,7 @@ describe("the sign-up route tells the truth when the auth service is down", () =
     vi.stubGlobal("fetch", async (): Promise<Response> => { throw new TypeError("fetch failed"); });
     vi.spyOn(console, "error").mockImplementation(() => {});
     const { POST } = await import("../src/app/api/test-dollars/signup/route");
-    const res = await POST();
+    const res = await POST(new Request("http://localhost/api/test-dollars/signup", { method: "POST" }));
     const body = (await res.json()) as { message: string };
     expect(`${res.status} ${body.message}`).not.toMatch(/^401 .*signed out/);
   }, 60_000);
@@ -60,7 +60,7 @@ describe("a send that never left the server is not reported as sent", () => {
     const deps = rig.deps();
     deps.chain = { ...rig.chain, sendAndConfirm: outOfTime.sendAndConfirm };
     vi.spyOn(console, "error").mockImplementation(() => {});
-    const r = await grantSignup(deps, user);
+    const r = await grantSignupFor(deps, user);
     expect(rig.supply(), "nothing was minted").toBe(BigInt(0));
     expect(r.ok).toBe(false);
     expect(r.ok ? "" : r.message).not.toMatch(/We sent your test dollars/);

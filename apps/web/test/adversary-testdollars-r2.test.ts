@@ -2,9 +2,9 @@
 import type { PGlite } from "@electric-sql/pglite";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Chain } from "../src/lib/testdollars/chain";
-import { grantForInvoice, grantSignup } from "../src/lib/testdollars/grant";
+import { grantForInvoice } from "../src/lib/testdollars/grant";
 import { serviceStore } from "../src/lib/testdollars/store";
-import { Rig, addInvoice, addUser, clearDb, freshDb, newWallet } from "./testdollars-env";
+import { Rig, addInvoice, addUser, clearDb, freshDb, newWallet, grantSignupFor } from "./testdollars-env";
 
 let db: PGlite;
 let rig: Rig;
@@ -31,14 +31,14 @@ describe("sign-up grant: once ever", () => {
     // setup change (r2 marker): the grants now have different signatures, so the pay-page one is really sent while the sign-up
     // one waits; the SVM would refuse the waiting one's older blockhash, which a live network still accepts for 150 blocks
     rig.svm.withBlockhashCheck(false);
-    const signup = grantSignup({ ...rig.deps(), chain: slow }, user);
+    const signup = grantSignupFor({ ...rig.deps(), chain: slow }, user);
     await inFlight;
     // same wallet and amount: (before the markers, the same transaction signature)
     await grantForInvoice(rig.deps(), invoice, wallet);
     release();
     expect((await signup).ok).toBe(true);
     // the sign-up grant landed, so asking again must be refused
-    const again = await grantSignup(rig.deps(), user);
+    const again = await grantSignupFor(rig.deps(), user);
     expect(again.ok).toBe(false);
     // ASSERTION CHANGED (r2 marker): the pay-page grant no longer shares the sign-up grant's signature, so both eligible grants land (50 + 50); the sign-up one is not cancelled and not repeated
     expect(rig.balance(wallet)).toBe(BigInt(100_000_000));

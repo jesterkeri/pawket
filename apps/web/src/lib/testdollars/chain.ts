@@ -1,7 +1,7 @@
 // The slice of the Solana network the grants need, so tests can run it against
 // an offline SPL Token program. Server only.
 import { createHash } from "node:crypto";
-import { Connection, Keypair, PublicKey, SendTransactionError, SystemProgram, Transaction } from "@solana/web3.js";
+import { Connection, Keypair, PublicKey, SystemProgram, Transaction } from "@solana/web3.js";
 import {
   ASSOCIATED_TOKEN_PROGRAM_ID,
   TOKEN_PROGRAM_ID,
@@ -11,7 +11,7 @@ import {
 } from "@solana/spl-token";
 import bs58 from "bs58";
 import { fetchWithin } from "@/lib/supabase/deadline";
-import { DECIMALS, TEST_DOLLAR_MINT } from "./config";
+import { DECIMALS, LAZORKIT_PROGRAM, LAZORKIT_VAULT_SEED, LAZORKIT_WALLET_ACCOUNT, TEST_DOLLAR_MINT } from "./config";
 
 /** Longest wait for one RPC request. */
 const RPC_TIMEOUT_MS = 15_000;
@@ -25,15 +25,28 @@ const SEND_MIN_MS = 2_000;
 const CONFIRM_DEADLINE_MS = 30_000;
 const POLL_MS = 1_000;
 
-/** Thrown only when a transaction certainly minted nothing: it never went out (rejected by the node's own
+/** Thrown only when a transaction certainly minted nothing: it never went out (refused by the node's own preflight
  *  simulation, or no time left to send), or its marker proves it can never land. Its reservation can be given back. */
 export class NotSentError extends Error {}
 
-/** The node ran the preflight simulation and refused the transaction, so it never went out. */
-const preflightRejected = (e: SendTransactionError) => {
-  const { message = "", logs = [] } = e.transactionError;
-  return /^Transaction simulation failed/.test(message) && !/already been processed|AlreadyProcessed/i.test(`${message}\n${logs.join("\n")}`);
+/** The JSON-RPC code a node answers when its preflight simulation of a sendTransaction failed: it forwarded nothing. */
+const PREFLIGHT_FAILURE = -32002;
+
+/** The node's own answer that its preflight simulation refused the transaction, so it never went out: the preflight
+ *  failure code with the simulation's structured transaction error. Read from the node's JSON, never from message text.
+ *  "AlreadyProcessed" means it is in a block, and anything less than this answer may mean it went out. */
+export const preflightRefused = (error: unknown): boolean => {
+  if (typeof error !== "object" || error === null) return false;
+  const { code, data } = error as { code?: unknown; data?: unknown };
+  if (code !== PREFLIGHT_FAILURE || typeof data !== "object" || data === null) return false;
+  const err = (data as { err?: unknown }).err;
+  if (typeof err === "string") return err !== "" && err !== "AlreadyProcessed";
+  return typeof err === "object" && err !== null && Object.keys(err).length === 1 && !("AlreadyProcessed" in err);
 };
+
+/** The vault (the address that holds the funds) of a LazorKit v2 wallet account. */
+export const lazorkitVault = (wallet: PublicKey): PublicKey =>
+  PublicKey.findProgramAddressSync([Buffer.from(LAZORKIT_VAULT_SEED), wallet.toBuffer()], LAZORKIT_PROGRAM)[0];
 
 export type Marker = { seed: string; address: PublicKey };
 export type Entitlement = { kind: "signup" | "invoice"; id: string };
@@ -58,6 +71,9 @@ export type Chain = {
   latestBlockhash(): Promise<{ blockhash: string; lastValidBlockHeight: number }>;
   /** The rent-exempt minimum for a 1-byte account, asked of the network (never assumed). */
   markerRent(): Promise<number>;
+  /** Whether `wallet` is a LazorKit v2 wallet account (owned by its program, with its wallet discriminator), read at
+   *  confirmed commitment, so a wallet made seconds ago counts. Throws when the network cannot say. */
+  passkeyWallet(wallet: PublicKey): Promise<boolean>;
   /** Submits and waits until the transaction's marker is FINALIZED. Throws NotSentError only if it certainly minted nothing;
    *  any other throw means the outcome is not known yet. `lastValidBlockHeight` is the one that came with the blockhash. */
   sendAndConfirm(tx: Transaction, lastValidBlockHeight: number, marker: PublicKey): Promise<void>;
@@ -139,24 +155,44 @@ export function rpcChain(rpcUrl: string, end = performance.now() + CHAIN_BUDGET_
     const a = r.value;
     return { exists: a !== null && a.owner.equals(SystemProgram.programId) && a.data.length === 1, slot: r.context.slot };
   };
+  // The JSON-RPC send by hand: web3.js wraps a send's error and drops its code and simulation result, which are the
+  // only proof that nothing went out.
+  const rpcFetch = fetchWithin(end, RPC_TIMEOUT_MS);
+  const send = async (raw: Buffer) => {
+    const res = await rpcFetch(rpcUrl, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        jsonrpc: "2.0",
+        id: 1,
+        method: "sendTransaction",
+        params: [raw.toString("base64"), { encoding: "base64", skipPreflight: false, preflightCommitment: "confirmed" }],
+      }),
+    });
+    const body: unknown = await res.json();
+    const error = typeof body === "object" && body !== null && "error" in body ? (body as { error: unknown }).error : undefined;
+    if (error !== undefined) {
+      if (preflightRefused(error)) throw new NotSentError("refused by the node's preflight");
+      throw new Error("the node did not take the transaction; it may still have gone out");
+    }
+    if (!res.ok || typeof (body as { result?: unknown } | null)?.result !== "string") throw new Error("the node gave no signature");
+  };
   return {
     genesisHash: () => connection.getGenesisHash(),
     latestBlockhash: () => connection.getLatestBlockhash("confirmed"),
     markerRent: () => connection.getMinimumBalanceForRentExemption(1),
+    async passkeyWallet(wallet) {
+      const a = await connection.getAccountInfo(wallet, "confirmed");
+      return a !== null && a.owner.equals(LAZORKIT_PROGRAM) && a.data.length > 0 && a.data[0] === LAZORKIT_WALLET_ACCOUNT;
+    },
     finalizedHeight,
     markerAt,
     async sendAndConfirm(tx, lastValidBlockHeight, marker) {
       // Too little time left to send and hear back: certainly not sent, so the reservation can be given back.
       if (end - performance.now() < SEND_MIN_MS) throw new NotSentError("out of time before sending");
-      try {
-        // Preflight on: a transaction the network rejects never lands.
-        await connection.sendRawTransaction(tx.serialize(), { skipPreflight: false });
-      } catch (e) {
-        // Only the node's own "simulation failed" answer means it was not submitted. A timeout, a dropped
-        // connection or any other error does not, and "already processed" means it is in a block.
-        if (e instanceof SendTransactionError && preflightRejected(e)) throw new NotSentError("rejected before sending");
-        throw e;
-      }
+      // Preflight on: a transaction the network rejects never lands. Only the node's preflight refusal (see
+      // preflightRefused) means it was not submitted; a timeout, a dropped connection or any other answer does not.
+      await send(tx.serialize());
       // Polled over plain requests (no websocket). Only the marker at finalized commitment says anything: success once
       // it exists, release once it provably never will (see proveMarker). A signature's status says neither.
       // A clock that never steps backwards, so the deadline holds whatever the wall clock does.

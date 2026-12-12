@@ -1,8 +1,8 @@
 // Adversary round 15 against test dollars. Each test states the rule it holds the code to.
 import type { PGlite } from "@electric-sql/pglite";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { grantSignup } from "../src/lib/testdollars/grant";
-import { Rig, addUser, clearDb, freshDb, newWallet } from "./testdollars-env";
+
+import { Rig, addUser, clearDb, freshDb, newWallet, grantSignupFor } from "./testdollars-env";
 
 let db: PGlite;
 let rig: Rig;
@@ -22,7 +22,7 @@ describe("once per inbox: Yandex delivers its alias domains and its dot/hyphen s
   ])("Yandex %s for one inbox earn one sign-up grant, not one each", async (_name, addresses) => {
     for (const email of addresses) {
       const user = await addUser(db, newWallet(), email);
-      await grantSignup(rig.deps(), user);
+      await grantSignupFor(rig.deps(), user);
     }
     expect(rig.supply()).toBeLessThanOrEqual(BigInt(50_000_000));
   });

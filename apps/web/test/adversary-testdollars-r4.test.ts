@@ -6,8 +6,8 @@ import type { PGlite } from "@electric-sql/pglite";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { rpcChain } from "../src/lib/testdollars/chain";
 import { MESSAGES } from "../src/lib/testdollars/messages";
-import { grantSignup } from "../src/lib/testdollars/grant";
-import { Rig, addUser, clearDb, freshDb, newWallet, stubNode } from "./testdollars-env";
+
+import { Rig, addUser, clearDb, freshDb, newWallet, stubNode, grantSignupFor } from "./testdollars-env";
 
 let db: PGlite;
 let rig: Rig;
@@ -22,8 +22,8 @@ describe("a grant that landed is never given back", () => {
     const user = await addUser(db, wallet);
     stubNode(rig, { height: () => 5000 });
     const deps = { ...rig.deps(), chain: rpcChain("http://127.0.0.1:1") };
-    await grantSignup(deps, user);
-    await grantSignup(deps, user);
+    await grantSignupFor(deps, user);
+    await grantSignupFor(deps, user);
     // the first request minted 50; a second request must never mint another 50
     expect(rig.balance(wallet) ?? BigInt(0)).toBeLessThanOrEqual(BigInt(50_000_000));
   }, 30_000);
@@ -39,7 +39,7 @@ describe("requests end in bounded time", () => {
     // runs until its chain budget ends; the budget is 4 s here instead of the real 40 s
     const deps = { ...rig.deps(), chain: rpcChain("http://127.0.0.1:1", performance.now() + 4_000) };
     const started = Date.now();
-    const done = grantSignup(deps, user);
+    const done = grantSignupFor(deps, user);
     const finished = await Promise.race([done.then(() => true), new Promise<boolean>((r) => setTimeout(() => r(false), 8_000))]);
     open = true; // lets the background poll end
     expect(finished, `still waiting after ${Date.now() - started} ms`).toBe(true);

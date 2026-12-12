@@ -10,7 +10,7 @@
 // retry can never pay twice. The authority's key is only ever used to sign; it
 // is never logged, returned or put in an error.
 import { Keypair, PublicKey } from "@solana/web3.js";
-import { NotSentError, buildMintTransaction, markerFor, proveMarker, type Chain, type Entitlement } from "./chain";
+import { NotSentError, buildMintTransaction, lazorkitVault, markerFor, proveMarker, type Chain, type Entitlement } from "./chain";
 import { DEVNET_GENESIS_HASH, GLOBAL_DAILY_CAP, MAX_PAY_GRANT, SIGNUP_DEPOSIT_LAMPORTS, SIGNUP_GRANT } from "./config";
 import { MESSAGES } from "./messages";
 import type { Claim, Store } from "./store";
@@ -133,6 +133,8 @@ async function mint(
     marker = await markerFor(deps.authority.publicKey, entitlement);
     // The rent comes from the network, never a constant; then the blockhash, so it is as fresh as possible.
     const rent = await deps.chain.markerRent();
+    // web3.js answers 0 when the node returns an error: no quote, so nothing is signed or reserved.
+    if (!Number.isSafeInteger(rent) || rent <= 0) throw new Error("the node gave no rent quote");
     const latest = await deps.chain.latestBlockhash();
     lastValidBlockHeight = latest.lastValidBlockHeight;
     built = buildMintTransaction(deps.authority, owner, amount, latest.blockhash, marker, rent, depositLamports);
@@ -173,7 +175,9 @@ async function mint(
 }
 
 /** The one-time 50 test dollars for a signed-in account, sent to the wallet recorded for it with its deposit of devnet SOL. */
-export async function grantSignup(deps: Deps, userId: string): Promise<GrantResult> {
+/** The signed-in user's sign-up grant, to their recorded wallet, which must be the vault of `wallet` (the LazorKit wallet
+ *  account their passkey wallet is, as the browser's SDK gives it): the account owns it and can spend from it. */
+export async function grantSignup(deps: Deps, userId: string, wallet: unknown): Promise<GrantResult> {
   if (!(await onDevnet(deps.chain))) return refuse(503, MESSAGES.unavailable);
   let address: string | null;
   try {
@@ -185,6 +189,17 @@ export async function grantSignup(deps: Deps, userId: string): Promise<GrantResu
   if (!address) return refuse(409, MESSAGES.noWallet);
   const owner = canonicalWallet(address);
   if (!owner) return refuse(409, MESSAGES.badWallet);
+  // A passkey wallet's vault, and nothing else (a marker, the authority, any other account): checked before anything
+  // is reserved, so an address that is not one costs the account nothing. The address itself is checked again against
+  // the wallet row under the reservation's lock.
+  const account = canonicalWallet(wallet);
+  if (!account || !lazorkitVault(account).equals(owner)) return refuse(409, MESSAGES.notPasskeyWallet);
+  try {
+    if (!(await deps.chain.passkeyWallet(account))) return refuse(409, MESSAGES.notPasskeyWallet);
+  } catch (e) {
+    logFailure("could not read the wallet account", e);
+    return refuse(503, MESSAGES.busy);
+  }
   return mint(deps, owner, SIGNUP_GRANT, { kind: "signup", id: userId }, (sig, marker, request, lastValid) => deps.store.claimSignup(userId, address, SIGNUP_GRANT, sig, marker, request, lastValid), {
     already_granted: MESSAGES.alreadySignup,
     pending: MESSAGES.pending,

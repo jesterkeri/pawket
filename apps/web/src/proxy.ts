@@ -34,5 +34,7 @@ export async function proxy(request: NextRequest) {
 }
 
 export const config = {
-  matcher: ["/((?!_next/static|_next/image|favicon.ico|icon.svg|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico)$).*)"],
+  // Not the test-dollar routes: their 60-second budget starts when the handler does, so nothing may run before it.
+  // The sign-up route checks (and refreshes) the session itself, within that budget; the pay route needs none.
+  matcher: ["/((?!_next/static|_next/image|favicon.ico|icon.svg|api/test-dollars/|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico)$).*)"],
 };

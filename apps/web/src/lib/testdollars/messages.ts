@@ -8,6 +8,7 @@ export const MESSAGES = {
   unreachable: "We can't check your sign-in right now. Try again in a moment.",
   badRequest: "That request didn't look right. Reload the page and try again.",
   badWallet: "That wallet address doesn't look right.",
+  notPasskeyWallet: "Test dollars go only to a Pawket passkey wallet. Set up your wallet in Pawket, then try again.",
   noWallet: "Finish setting up your wallet first, then you can get your test dollars.",
   // the wallet changed between reading it and reserving the grant: nothing was sent
   walletChanged: "Your wallet changed just now. Try again.",

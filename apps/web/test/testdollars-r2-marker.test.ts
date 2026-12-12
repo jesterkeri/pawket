@@ -9,9 +9,9 @@ import { FailedTransactionMetadata } from "litesvm";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { buildMintTransaction, markerFor, proveMarker, rpcChain, type Chain } from "../src/lib/testdollars/chain";
 import * as config from "../src/lib/testdollars/config";
-import { grantForInvoice, grantSignup } from "../src/lib/testdollars/grant";
+import { grantForInvoice } from "../src/lib/testdollars/grant";
 import { MESSAGES } from "../src/lib/testdollars/messages";
-import { Rig, addInvoice, addUser, clearDb, freshDb, newWallet, stubNode } from "./testdollars-env";
+import { Rig, addInvoice, addUser, clearDb, freshDb, newWallet, stubNode, grantSignupFor, walletAccountOf } from "./testdollars-env";
 
 let db: PGlite;
 let rig: Rig;
@@ -56,7 +56,7 @@ describe("item 1: the marker is created in the same transaction as the mint", ()
     let sent: Transaction | null = null;
     const deps = rig.deps();
     deps.chain = { ...rig.chain, sendAndConfirm: async (tx, lv, m) => { sent = tx; return rig.chain.sendAndConfirm(tx, lv, m); } };
-    expect((await grantSignup(deps, user)).ok).toBe(true);
+    expect((await grantSignupFor(deps, user)).ok).toBe(true);
     const tx = sent as unknown as Transaction;
     const marker = await markerFor(rig.authority.publicKey, { kind: "signup", id: user });
     expect(tx.instructions).toHaveLength(5);
@@ -81,7 +81,7 @@ describe("item 1: the marker is created in the same transaction as the mint", ()
     const deps = rig.deps();
     const min = await rig.chain.markerRent();
     deps.chain = { ...rig.chain, markerRent: async () => min + 4321, sendAndConfirm: async (tx, lv, m) => { sent = tx; return rig.chain.sendAndConfirm(tx, lv, m); } };
-    expect((await grantSignup(deps, user)).ok).toBe(true);
+    expect((await grantSignupFor(deps, user)).ok).toBe(true);
     expect(SystemInstruction.decodeTransfer((sent as unknown as Transaction).instructions[0]).lamports).toBe(BigInt(min + 4321));
     // and the real chain asks the node for exactly one byte
     const node = stubNode(rig);
@@ -92,7 +92,7 @@ describe("item 1: the marker is created in the same transaction as the mint", ()
   it("a second transaction for the same entitlement fails atomically and mints nothing", async () => {
     const wallet = newWallet();
     const user = await addUser(db, wallet);
-    expect((await grantSignup(rig.deps(), user)).ok).toBe(true);
+    expect((await grantSignupFor(rig.deps(), user)).ok).toBe(true);
     expect(rig.supply()).toBe(FIFTY);
     const marker = await markerFor(rig.authority.publicKey, { kind: "signup", id: user });
     // a different blockhash and amount, so it is a different transaction; same marker
@@ -110,7 +110,7 @@ describe("item 1: the marker is created in the same transaction as the mint", ()
     const marker = await markerFor(rig.authority.publicKey, { kind: "signup", id: user });
     rig.svm.airdrop(address(marker.address.toBase58()), lamports(BigInt(5_000_000)));
     expect(rig.markerExists(marker.address.toBase58())).toBe(false); // funded, but no data: not a marker
-    expect((await grantSignup(rig.deps(), user)).ok).toBe(true);
+    expect((await grantSignupFor(rig.deps(), user)).ok).toBe(true);
     expect(rig.balance(wallet)).toBe(FIFTY);
     expect(rig.markerExists(marker.address.toBase58())).toBe(true);
   });
@@ -120,7 +120,7 @@ describe("item 1: the marker is created in the same transaction as the mint", ()
     const inv = await addInvoice(db, { total: "50" });
     const user = await addUser(db, wallet);
     expect((await grantForInvoice(rig.deps(), inv.toUpperCase(), wallet)).ok).toBe(true);
-    expect((await grantSignup(rig.deps(), user)).ok).toBe(true);
+    expect((await grantSignupFor(rig.deps(), user)).ok).toBe(true);
     const [pay] = (await rows()).filter((r) => r.kind === "pay");
     const [sign] = (await rows()).filter((r) => r.kind === "signup");
     expect(pay.marker).toBe(await rig.markerOf({ kind: "invoice", id: inv }));
@@ -134,15 +134,15 @@ describe("item 2: only a finalized marker is success", () => {
     const wallet = newWallet();
     const user = await addUser(db, wallet);
     rig.finalized = false;
-    const first = await grantSignup(rig.deps(), user);
+    const first = await grantSignupFor(rig.deps(), user);
     expect(first).toEqual({ ok: false, status: 502, message: MESSAGES.unconfirmed });
     expect((await rows())[0].status).toBe("claimed");
-    expect(await grantSignup(rig.deps(), user)).toEqual({ ok: false, status: 409, message: MESSAGES.pending });
+    expect(await grantSignupFor(rig.deps(), user)).toEqual({ ok: false, status: 409, message: MESSAGES.pending });
     expect(rig.sends).toBe(1);
     // it becomes final; the sweep (5 minutes later) confirms it, and only then does the person hear "already received"
     rig.finalized = true;
     await aged();
-    expect(await grantSignup(rig.deps(), user)).toEqual({ ok: false, status: 409, message: MESSAGES.alreadySignup });
+    expect(await grantSignupFor(rig.deps(), user)).toEqual({ ok: false, status: 409, message: MESSAGES.alreadySignup });
     expect((await rows())[0].status).toBe("confirmed");
     expect(rig.supply()).toBe(FIFTY);
   });
@@ -153,9 +153,12 @@ describe("item 2: only a finalized marker is success", () => {
     let final = false;
     setTimeout(() => (final = true), 1_500);
     const node = stubNode(rig, { finalized: () => final, lastValid: () => 100_000 });
-    const r = await grantSignup({ ...rig.deps(), chain: rpcChain("http://127.0.0.1:1") }, user);
+    const r = await grantSignupFor({ ...rig.deps(), chain: rpcChain("http://127.0.0.1:1") }, user);
     expect(r).toMatchObject({ ok: true, amount: "50000000" });
-    const reads = node.calls.filter((c) => c.method === "getAccountInfo");
+    // CHANGED (Codex deposit r1 P1): the wallet account's read (at confirmed, so a new wallet counts) is not a marker read
+    const walletReads = node.calls.filter((c) => c.method === "getAccountInfo" && c.params[0] === walletAccountOf(wallet));
+    expect(walletReads.map((c) => (c.params[1] as { commitment: string }).commitment)).toEqual(["confirmed"]);
+    const reads = node.calls.filter((c) => c.method === "getAccountInfo" && c.params[0] !== walletAccountOf(wallet));
     expect(reads.length).toBeGreaterThan(1);
     for (const c of reads) expect((c.params[1] as { commitment: string }).commitment).toBe("finalized");
     for (const c of node.calls.filter((c) => c.method === "getEpochInfo")) expect(JSON.stringify(c.params)).toContain("finalized");
@@ -189,7 +192,7 @@ describe("item 3: a reservation is given back only when the height is past AND t
     const user = await addUser(db, wallet);
     await reserveUnsent(user, wallet, lastValid);
     rig.height = 1000;
-    await grantSignup(rig.deps(), await addUser(db, newWallet()));
+    await grantSignupFor(rig.deps(), await addUser(db, newWallet()));
     expect((await rows()).filter((r) => r.user_id === user)).toHaveLength(1);
   });
 
@@ -199,7 +202,7 @@ describe("item 3: a reservation is given back only when the height is past AND t
     await reserveUnsent(user, wallet, lastValid);
     rig.height = 5000;
     rig.readSlot = 4999;
-    await grantSignup(rig.deps(), await addUser(db, newWallet()));
+    await grantSignupFor(rig.deps(), await addUser(db, newWallet()));
     expect((await rows()).filter((r) => r.user_id === user)).toHaveLength(1);
     expect(rig.reads.at(-1)?.minSlot).toBe(5000); // the read asked for at least the slot the height was seen at
   });
@@ -209,9 +212,9 @@ describe("item 3: a reservation is given back only when the height is past AND t
     const user = await addUser(db, wallet);
     await reserveUnsent(user, wallet, lastValid);
     rig.height = 5000;
-    await grantSignup(rig.deps(), await addUser(db, newWallet()));
+    await grantSignupFor(rig.deps(), await addUser(db, newWallet()));
     expect((await rows()).filter((r) => r.user_id === user)).toHaveLength(0);
-    expect((await grantSignup(rig.deps(), user)).ok).toBe(true);
+    expect((await grantSignupFor(rig.deps(), user)).ok).toBe(true);
     expect(rig.balance(wallet)).toBe(FIFTY);
   });
 
@@ -221,7 +224,7 @@ describe("item 3: a reservation is given back only when the height is past AND t
     const { built } = await reserveUnsent(user, wallet, lastValid);
     rig.svm.sendTransaction(getTransactionDecoder().decode(built.tx.serialize()));
     rig.height = 5000;
-    await grantSignup(rig.deps(), await addUser(db, newWallet()));
+    await grantSignupFor(rig.deps(), await addUser(db, newWallet()));
     expect((await rows()).find((r) => r.user_id === user)?.status).toBe("confirmed");
   });
 
@@ -230,7 +233,8 @@ describe("item 3: a reservation is given back only when the height is past AND t
     expect("tip" in rig.chain).toBe(false);
     expect("HISTORY_CANARY" in config).toBe(false);
     const real = rpcChain("http://127.0.0.1:1");
-    expect(Object.keys(real).sort()).toEqual(["finalizedHeight", "genesisHash", "latestBlockhash", "markerAt", "markerRent", "sendAndConfirm"]);
+    // CHANGED (Codex deposit r1 P1): passkeyWallet added, a wallet account read, no history
+    expect(Object.keys(real).sort()).toEqual(["finalizedHeight", "genesisHash", "latestBlockhash", "markerAt", "markerRent", "passkeyWallet", "sendAndConfirm"]);
   });
 });
 
@@ -249,7 +253,7 @@ describe("item 7: distinct grants never share a signature", () => {
     expect((await store.claimSignup(user, wallet, FIFTY, a.signature, await m({ kind: "signup", id: user }))).outcome).toBe("ok");
     expect((await store.claimPay(inv, wallet, FIFTY, b.signature, await m({ kind: "invoice", id: inv }), config.MAX_PAY_GRANT, config.GLOBAL_DAILY_CAP)).outcome).toBe("ok");
     await db.query("truncate public.test_dollar_grants");
-    expect((await grantSignup(rig.deps(), user)).ok).toBe(true);
+    expect((await grantSignupFor(rig.deps(), user)).ok).toBe(true);
     expect((await grantForInvoice(rig.deps(), inv, wallet)).ok).toBe(true);
     expect(rig.balance(wallet)).toBe(BigInt(100_000_000));
   });
@@ -276,21 +280,21 @@ describe("item 10: finalized polling fits the budget, and every request ends and
     const user = await addUser(db, wallet);
     stubNode(rig, { finalized: () => false, lastValid: () => 100_000 });
     const t = Date.now();
-    const r = await grantSignup({ ...rig.deps(), chain: rpcChain("http://127.0.0.1:1", performance.now() + 3_000) }, user);
+    const r = await grantSignupFor({ ...rig.deps(), chain: rpcChain("http://127.0.0.1:1", performance.now() + 3_000) }, user);
     expect(Date.now() - t).toBeLessThan(8_000);
     expect(r).toEqual({ ok: false, status: 502, message: MESSAGES.unconfirmed });
     expect((await rows()).map((x) => x.status)).toEqual(["claimed"]);
     // later the marker is final and the sweep confirms it
     vi.unstubAllGlobals();
     await aged();
-    expect(await grantSignup(rig.deps(), user)).toEqual({ ok: false, status: 409, message: MESSAGES.alreadySignup });
+    expect(await grantSignupFor(rig.deps(), user)).toEqual({ ok: false, status: 409, message: MESSAGES.alreadySignup });
   }, 30_000);
 
   it("a chain that throws at every step still answers in words and never throws", async () => {
     const boom = async () => { throw new Error("boom"); };
-    const broken: Chain = { genesisHash: async () => rig.genesis, latestBlockhash: boom, markerRent: boom, sendAndConfirm: boom, finalizedHeight: boom, markerAt: boom };
+    const broken: Chain = { genesisHash: async () => rig.genesis, latestBlockhash: boom, markerRent: boom, passkeyWallet: boom, sendAndConfirm: boom, finalizedHeight: boom, markerAt: boom };
     const user = await addUser(db, newWallet());
-    expect(await grantSignup({ ...rig.deps(), chain: broken }, user)).toEqual({ ok: false, status: 503, message: MESSAGES.busy });
+    expect(await grantSignupFor({ ...rig.deps(), chain: broken }, user)).toEqual({ ok: false, status: 503, message: MESSAGES.busy });
     expect(await grantForInvoice({ ...rig.deps(), chain: broken }, await addInvoice(db), newWallet())).toEqual({ ok: false, status: 503, message: MESSAGES.busy });
     expect(await rows()).toHaveLength(0);
   });

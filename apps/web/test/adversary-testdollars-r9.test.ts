@@ -6,8 +6,8 @@ import bs58 from "bs58";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { rpcChain } from "../src/lib/testdollars/chain";
 import { DEVNET_GENESIS_HASH } from "../src/lib/testdollars/config";
-import { grantSignup } from "../src/lib/testdollars/grant";
-import { Rig, addUser, clearDb, freshDb, newWallet } from "./testdollars-env";
+
+import { Rig, addUser, clearDb, freshDb, newWallet, grantSignupFor, walletAccountRead } from "./testdollars-env";
 
 vi.mock("@/lib/data/shared", () => ({ session: async () => ({ ok: false, reason: "x" }) }));
 let injected: unknown = null;
@@ -40,6 +40,8 @@ describe("a grant that may have minted is never paid twice, whatever the node an
     vi.stubGlobal("fetch", async (_u: unknown, init?: { body?: unknown }): Promise<Response> => {
       const req = JSON.parse(String(init?.body));
       const answer = (m: string, p: unknown[]): unknown => {
+        if (walletAccountRead(m, p)) return walletAccountRead(m, p); // CHANGED (Codex deposit r1 P1): the wallet account exists
+        if (m === "getMinimumBalanceForRentExemption") return Number(rig.svm.minimumBalanceForRentExemption(BigInt(1))); // CHANGED (Codex deposit r1 P2): a node gives the rent; an error is no quote
         if (m === "getGenesisHash") return DEVNET_GENESIS_HASH;
         if (m === "getLatestBlockhash") {
           const blockhash = rig.svm.latestBlockhash();
@@ -69,12 +71,12 @@ describe("a grant that may have minted is never paid twice, whatever the node an
       return new Response(JSON.stringify(Array.isArray(req) ? req.map(one) : one(req)), { status: 200, headers: { "content-type": "application/json" } });
     });
     const deps = { ...rig.deps(), chain: rpcChain("http://127.0.0.1:1") };
-    expect((await grantSignup(deps, user)).ok).toBe(false); // sent and landed, but could not be confirmed
+    expect((await grantSignupFor(deps, user)).ok).toBe(false); // sent and landed, but could not be confirmed
     expect(raws.length).toBe(1);
     expect(rig.balance(wallet)).toBe(BigInt(50_000_000));
     honest = false;
     await db.query("update public.test_dollar_grants set created_at = now() - interval '6 minutes'");
-    await grantSignup(deps, user);
+    await grantSignupFor(deps, user);
     expect(rig.balance(wallet)).toBe(BigInt(50_000_000));
     expect(raws.length).toBe(1);
   }, 90_000);
