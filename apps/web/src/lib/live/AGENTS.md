@@ -13,7 +13,9 @@ reasons; `checkWallet` in `wallet.ts` reads the chain and CoinGecko and calls it
   Any disguised token shown as known is P0.
 - Scam: a name or symbol that claims to be USDC or USDT (by ticker or full name, through look-alike letters from any
   script, accents, invisible characters, fullwidth forms, separators, spacing or right-to-left tricks), or that tells
-  the holder to claim something or announces an airdrop, whatever the listing says. A disguise that keeps such a
+  the holder to claim something or announces an airdrop, whatever the listing says. Claim and airdrop bait is read in
+  English only (the words "claim" and "airdrop", however disguised): the same bait in another language is a known limit
+  (Joshua, 12 Dec), so such a token is not flagged by its name, and every other check still applies to it. A disguise that keeps such a
   token from being a scam is P0. A name or symbol too long for the checks to read whole (over 256 characters; real token names are far shorter, and the standard metadata caps a name at 32) is a
   scam too, since its unread middle could hide a claim.
 - Ordinary real Solana token names, in any language, are not flagged as scams.
