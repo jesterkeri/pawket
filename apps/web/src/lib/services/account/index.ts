@@ -1,0 +1,167 @@
+// Account service, browser side: setup, split and order changes, country, sign-out. Same names and return types as
+// the mock's (without the `mock` prefix). Anything that needs the passkey runs here; what must be stored goes through
+// the server actions in ./actions. Devnet only.
+import { initProfile, setSplit } from "@pawket/pockets-client";
+import { PublicKey } from "@solana/web3.js";
+import { connectWallet, createWallet as createPasskeyWallet, signAndSend } from "@/lib/wallet";
+import { signOut as authSignOut } from "@/lib/auth/session";
+import { COUNTRIES, type CountryCode, type CountryOption, type FundedPocket, type PocketKind, type Profile, type WalletResult } from "@/lib/mock";
+import { loadAccount, readChainProfile, recordWallet, storeCountry, storeSetup, storeSplit } from "./actions";
+import { DEFAULT_SHARES, orderToIndexes, sharesToBps, splitIsValid, type Shares } from "./convert";
+
+export { useSessionUser } from "./use-session-user";
+export { getSessionUser } from "./actions";
+
+type Fail = { ok: false; reason: string };
+const NOT_MADE = "We couldn’t change your split. Your old split still applies.";
+const sameShares = (a: Shares, b: Shares) => (["bills", "tax", "goals", "buffer"] as const).every((k) => a[k] === b[k]);
+
+/**
+ * Answers of the sign-up route that asking again cannot change: setup carries on without them. The wording is the
+ * route's own (the tests check it against the route's messages); this browser file may not import the server-only
+ * test dollar code.
+ */
+export const FINAL_ANSWERS: readonly string[] = [
+  "Test dollars aren't available right now. Try again later.",
+  "Test dollars were already sent to this account, its wallet or its email.",
+  "Your earlier test dollars aren't confirmed yet. Check your balance in a minute.",
+  "Test dollars for this wallet or email are still being confirmed. Try again in a few minutes.",
+  "Sign in with your Google account to get your test dollars.",
+  "We've reached today's limit for test dollars. Try again tomorrow.",
+  "Test dollars are busy right now. Try again in a few minutes.",
+];
+const SIGNUP_CAP_PREFIX = "We've reached today's limit for new test dollar accounts.";
+
+/** Asks for the sign-up test dollars. Null when they are sent, already sent, or not on offer; a reason when trying again could help. */
+async function requestTestDollars(): Promise<string | null> {
+  let res: Response;
+  try {
+    res = await fetch("/api/test-dollars/signup", { method: "POST" });
+  } catch {
+    return "Your wallet is ready, but we couldn't reach the service that sends test dollars. Try again.";
+  }
+  let body: { ok?: boolean; message?: string } | null = null;
+  try {
+    body = (await res.json()) as { ok?: boolean; message?: string };
+  } catch {}
+  if (res.ok && body?.ok) return null;
+  const message = typeof body?.message === "string" ? body.message : null;
+  if (message && (FINAL_ANSWERS.includes(message) || message.startsWith(SIGNUP_CAP_PREFIX))) return null;
+  return message ?? "Your wallet is ready, but we couldn't send your test dollars. Try again.";
+}
+
+/**
+ * Sets up the account. Safe to run again after any step fails: the passkey wallet is reused, the stored address and
+ * settings are overwritten with the same values, the on-chain profile is made only if the chain does not have it,
+ * and the sign-up test dollars are granted once by the server (a second ask is answered "already sent").
+ */
+export async function createWallet(profile: Profile): Promise<WalletResult> {
+  const country = COUNTRIES.find((c) => c.code === profile.country);
+  const wantedOrder = orderToIndexes(profile.fundingOrder);
+  const wantedBps = sharesToBps(DEFAULT_SHARES);
+  if (!country || !wantedOrder || !wantedBps) return { ok: false, reason: "Setting up your wallet didn’t work. Go back, check your choices, and try again." };
+
+  const wallet = await createPasskeyWallet();
+  if (!wallet.ok) return wallet;
+  const owner = wallet.address;
+
+  const saved = await recordWallet(owner);
+  if (!saved.ok) return { ok: false, reason: saved.reason };
+
+  // A profile already on chain is never made twice; if the chain has one it is the truth for what we store.
+  const existing = await readChainProfile(owner);
+  if (!existing.ok) return { ok: false, reason: existing.reason };
+  let shares: Shares = DEFAULT_SHARES;
+  let order: FundedPocket[] = profile.fundingOrder;
+  if (existing.data) {
+    shares = existing.data.shares;
+    order = existing.data.order;
+  } else {
+    let key: PublicKey;
+    try {
+      key = new PublicKey(owner);
+    } catch {
+      return { ok: false, reason: "Your wallet was made but its address could not be read. Try again." };
+    }
+    if (!splitIsValid(wantedBps, wantedOrder)) return { ok: false, reason: "Setting up your wallet didn’t work. Go back, check your choices, and try again." };
+    const sent = await signAndSend([initProfile({ payer: key, owner: key, cluster: "devnet", shares: wantedBps, order: wantedOrder })]);
+    if (!sent.ok) {
+      // the send may have landed even though we were told it failed: look before reporting
+      const again = await readChainProfile(owner);
+      if (!(again.ok && again.data)) return { ok: false, reason: sent.reason };
+      shares = again.data.shares;
+      order = again.data.order;
+    }
+  }
+
+  const stored = await storeSetup({ country: country.code, fundingOrder: order, shares });
+  if (!stored.ok) return { ok: false, reason: stored.reason };
+
+  const dollars = await requestTestDollars();
+  if (dollars) return { ok: false, reason: dollars };
+  return { ok: true, address: owner };
+}
+
+/** The passkey wallet for this account, or the reason there is none. It must be the wallet stored for the account. */
+async function ownWallet(): Promise<{ ok: true; owner: PublicKey; address: string } | Fail> {
+  const account = await loadAccount();
+  if (!account.ok) return { ok: false, reason: account.reason };
+  if (!account.data.address) return { ok: false, reason: "Finish setting up your wallet first." };
+  const w = await connectWallet();
+  if (!w.ok) return w;
+  if (w.address !== account.data.address) return { ok: false, reason: "That passkey isn’t the one for this account’s wallet. Choose the passkey you set up with." };
+  return { ok: true, owner: new PublicKey(w.address), address: w.address };
+}
+
+async function changeSplit(next: { shares?: Shares; order?: FundedPocket[] }, failReason: string): Promise<{ ok: true; shares: Shares; order: FundedPocket[] } | Fail> {
+  const w = await ownWallet();
+  if (!w.ok) return { ok: false, reason: w.reason };
+  const chain = await readChainProfile(w.address);
+  if (!chain.ok) return { ok: false, reason: failReason };
+  if (!chain.data) return { ok: false, reason: "Your pockets aren’t set up on the network yet. Finish setting up your wallet first." };
+  const shares = next.shares ?? chain.data.shares;
+  const order = next.order ?? chain.data.order;
+  const bps = sharesToBps(shares);
+  const idx = orderToIndexes(order);
+  if (!bps || !idx || !splitIsValid(bps, idx)) return { ok: false, reason: failReason };
+
+  // Unchanged on chain: skip the signature, just make sure it is stored.
+  const unchanged = sameShares(shares, chain.data.shares) && order.join() === chain.data.order.join();
+  if (!unchanged) {
+    const sent = await signAndSend([setSplit({ owner: w.owner, shares: bps, order: idx })]);
+    if (!sent.ok) return { ok: false, reason: sent.reason };
+  }
+  const stored = await storeSplit({ shares, fundingOrder: order });
+  if (!stored.ok) return { ok: false, reason: "Your change was made, but we couldn’t finish saving it. Try again." };
+  return { ok: true, shares, order };
+}
+
+/** Saves every pocket's share at once (percents; Spend is what is left). On chain first, then stored. */
+export async function saveSplit(shares: Record<PocketKind, number>): Promise<{ ok: true; shares: Record<PocketKind, number> } | Fail> {
+  const r = await changeSplit({ shares }, NOT_MADE);
+  return r.ok ? { ok: true, shares: r.shares } : r;
+}
+
+/** Saves the order pockets fill in. On chain first, then stored. */
+export async function saveFundingOrder(order: FundedPocket[]): Promise<{ ok: true; order: FundedPocket[] } | Fail> {
+  const r = await changeSplit({ order }, "We couldn’t save the new order. Your old order still applies.");
+  return r.ok ? { ok: true, order: r.order } : r;
+}
+
+/** Changes the country, which sets the tax rules and the currency amounts show in. */
+export async function saveCountry(code: CountryCode): Promise<{ ok: true; country: CountryOption } | Fail> {
+  const country = COUNTRIES.find((c) => c.code === code);
+  if (!country) return { ok: false, reason: "We couldn’t change your country. Nothing changed." };
+  const r = await storeCountry(code);
+  return r.ok ? { ok: true, country } : { ok: false, reason: r.reason };
+}
+
+/**
+ * Ends the session on this device; the wallet and its money stay where they are. The local session is always
+ * cleared. Throws (with a plain reason) only if even that failed, so the screen can stay put and say so.
+ */
+export async function signOut(): Promise<void> {
+  const r = await authSignOut();
+  if (!r.ok) throw new Error(r.reason);
+}
+
