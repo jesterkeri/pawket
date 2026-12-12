@@ -42,8 +42,8 @@ export default function PrivacyPage() {
         </li>
         <li>
           <strong>Your connection.</strong> To limit how often payments are tried, Pawket counts requests by the
-          network address they come from, the wallet and the invoice, and deletes each count when its window ends,
-          within minutes. When a demo account is made, Pawket records the network address it was asked from with that
+          network address they come from, the wallet and the invoice. A count whose window has ended is deleted the
+          next time anyone tries a payment. When a demo account is made, Pawket records the network address it was asked from with that
           demo account; that record is not deleted automatically.
         </li>
         <li>
@@ -63,13 +63,15 @@ export default function PrivacyPage() {
       <h2 className="mt-8 text-lg font-semibold">What is public</h2>
       <p className="mt-2">
         Your wallet address, your pockets and every payment are recorded on the public Solana devnet, where anyone can
-        read them. Your name and email are never written there.
+        read them. Each invoice you open is written there too, with its id and amount. That id is also the key to the
+        invoice&apos;s pay link, so anyone reading the network can open its pay page. Your name and email are never
+        written there.
       </p>
 
       <h2 className="mt-8 text-lg font-semibold">Who else sees what</h2>
       <ul className="mt-2 list-disc space-y-2 pl-5">
         <li>Google, to sign you in, if you use Google.</li>
-        <li>Supabase, which runs the sign-in and the database.</li>
+        <li>Supabase, which runs the sign-in and the database, and sees the address your browser connects from.</li>
         <li>Vercel, which hosts the app and, like any web host, sees the address your requests come from.</li>
         <li>LazorKit, whose passkey wallet Pawket uses, and whose service pays the network fees of your wallet&apos;s transactions.</li>
         <li>
@@ -77,7 +79,11 @@ export default function PrivacyPage() {
           sees the payer&apos;s wallet address.
         </li>
         <li>The Solana devnet node Pawket reads and sends through, which sees your transactions, as the whole network does.</li>
-        <li>CoinGecko, which Pawket asks about the tokens in your wallet. It gets the token addresses, not who you are.</li>
+        <li>CoinGecko, which Pawket asks about the tokens in your wallet. It gets the token addresses, your local currency and the times of your payments, not who you are.</li>
+        <li>
+          Dialect&apos;s dial.to, if you share an invoice as a Blink link: opening that link sends dial.to the
+          invoice&apos;s id, amount and your display name.
+        </li>
       </ul>
       <p className="mt-2">Pawket does not sell your data, show ads or use trackers.</p>
 
