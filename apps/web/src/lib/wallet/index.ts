@@ -20,6 +20,9 @@ let loaded: Promise<{ core: Core; client: Client }> | null = null;
 // Permanent: every passkey and wallet is bound to it. Never derive it from location.
 const RP_ID = process.env.NEXT_PUBLIC_WALLET_RP_ID || "localhost";
 
+/** Why the wallet did not start, in words (the SDK's own text is not for people). */
+const WALLET_START = "The wallet couldn't start. Check your connection and try again.";
+
 function setup() {
   if (typeof window === "undefined") throw new Error("The wallet only runs in the browser.");
   loaded ??= import("@lazorkit/wallet/core").then((core) => {
@@ -49,6 +52,10 @@ function setup() {
       },
     });
     return { core, client };
+  }).catch((e: unknown) => {
+    // a failed start (a dropped connection while loading, say) is tried again next time, not kept
+    loaded = null;
+    throw e;
   });
   return loaded;
 }
@@ -58,7 +65,7 @@ async function run(wanted: "create" | "connect"): Promise<WalletResult> {
   try {
     ctx = await setup();
   } catch (e) {
-    return { ok: false, reason: e instanceof Error ? e.message : "The wallet could not start." };
+    return { ok: false, reason: WALLET_START };
   }
   intent = wanted;
   refusedAsKnown = false;
@@ -113,7 +120,7 @@ export async function signMessage(message: string): Promise<{ ok: true; signed: 
   try {
     ctx = await setup();
   } catch (e) {
-    return { ok: false, reason: e instanceof Error ? e.message : "The wallet could not start." };
+    return { ok: false, reason: WALLET_START };
   }
   try {
     const r = await ctx.client.signMessage(message);
@@ -133,7 +140,7 @@ export async function signAndSend(instructions: TransactionInstruction[]): Promi
   try {
     ctx = await setup();
   } catch (e) {
-    return { ok: false, reason: e instanceof Error ? e.message : "The wallet could not start." };
+    return { ok: false, reason: WALLET_START };
   }
   try {
     const signature = await ctx.client.signAndSend({ instructions });

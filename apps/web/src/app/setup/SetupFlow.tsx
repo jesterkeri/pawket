@@ -53,7 +53,7 @@ export function SetupFlow() {
 
   // A wallet made with other choices than the screen shows (the person went back and changed them) is not done.
   const current = wallet.kind === "ready" && wallet.choices === choicesOf(country, order);
-  // Every way into the wallet step (Next, the step list) runs setup again when it has not run with these choices
+  // Every way into the wallet step (Next, the step list, Start on the overview) runs setup again when it has not run with these choices
   // (setup is safe to repeat: the wallet is reused and nothing on chain is made twice). Never while it is running:
   // Back and the step list are off then, so the choices cannot change under it.
   const openWallet = () => {
@@ -81,7 +81,7 @@ export function SetupFlow() {
       <Sidebar locked user={user ?? undefined} />
 
       {step < 0 ? (
-        <Overview done={done} email={user?.email ?? null} onStart={() => setStep(done.indexOf(false) === -1 ? 2 : done.indexOf(false))} />
+        <Overview done={done} email={user?.email ?? null} onStart={() => (done.indexOf(false) === -1 ? openWallet() : setStep(done.indexOf(false)))} />
       ) : (
         <div className="flex min-w-0 flex-1 flex-col lg:flex-row">
           <StepHero step={step} done={done} onJump={(i) => !busy && i <= done.lastIndexOf(true) + 1 && (i === 2 ? openWallet() : setStep(i))} />
