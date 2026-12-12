@@ -4,7 +4,7 @@
 import { Connection, PublicKey } from "@solana/web3.js";
 import { decodeProfile, profilePda } from "@pawket/pockets-client";
 import { saveProfile as saveStoredProfile, getProfile, type StoredProfile } from "@/lib/data/profile";
-import { getWalletAddress, saveWalletAddress } from "@/lib/data/wallet";
+import { getWalletAddress } from "@/lib/data/wallet";
 import { fail, ok, type Result } from "@/lib/data/shared";
 import { supabaseServer } from "@/lib/supabase/server";
 import { COUNTRIES, type CountryCode, type FundedPocket, type SessionUser } from "@/lib/mock";
@@ -72,10 +72,6 @@ export async function loadAccount(): Promise<Result<{ address: string | null; pr
   const p = await getProfile();
   if (!p.ok) return p;
   return ok({ address: a.data, profile: p.data });
-}
-
-export async function recordWallet(address: string): Promise<Result<{ address: string }>> {
-  return saveWalletAddress(address);
 }
 
 /** Stores the settings setup chose (and what the chain holds). Safe to repeat: it is an upsert. */

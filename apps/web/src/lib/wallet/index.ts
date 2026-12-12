@@ -61,8 +61,9 @@ async function run(wanted: "create" | "connect"): Promise<WalletResult> {
     const wallet = await ctx.client.connect();
     const address = wallet.vaultPda ?? ctx.client.getState().address;
     if (!address) return { ok: false, reason: "Your wallet was made but its address could not be read. Try again." };
-    // the wallet account the vault belongs to: the sign-up test dollars go only to a vault proven to be its
-    return { ok: true, address, account: wallet.smartWallet };
+    // the wallet account the vault belongs to, and this passkey's credential: what linking the wallet to the account
+    // proves (the server checks the passkey's signature against the key stored on chain for them)
+    return { ok: true, address, account: wallet.smartWallet, credentialId: wallet.credentialId };
   } catch (e) {
     return fail(ctx.core, e);
   }
@@ -73,6 +74,26 @@ export const createWallet = (): Promise<WalletResult> => run("create");
 
 /** Returning user: signs in with an existing passkey. Never creates a new one. */
 export const connectWallet = (): Promise<WalletResult> => run("connect");
+
+/** What the passkey's signature over a message is, as the server checks it (LazorKit's signMessage). */
+export type Signed = { signature: string; clientDataJsonBase64: string; authenticatorDataBase64: string };
+
+/** One passkey prompt: the connected wallet's passkey signs `message` (LazorKit signs it under its own message tag, so
+ *  the signature can never approve a transaction). */
+export async function signMessage(message: string): Promise<{ ok: true; signed: Signed } | { ok: false; reason: string }> {
+  let ctx;
+  try {
+    ctx = await setup();
+  } catch (e) {
+    return { ok: false, reason: e instanceof Error ? e.message : "The wallet could not start." };
+  }
+  try {
+    const r = await ctx.client.signMessage(message);
+    return { ok: true, signed: { signature: r.signature, clientDataJsonBase64: r.clientDataJsonBase64, authenticatorDataBase64: r.authenticatorDataBase64 } };
+  } catch (e) {
+    return fail(ctx.core, e);
+  }
+}
 
 /**
  * Executes `instructions` from the user's smart wallet. One passkey prompt; fees are paid by the

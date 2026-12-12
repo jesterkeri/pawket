@@ -3,10 +3,10 @@
 // the server actions in ./actions. Devnet only.
 import { initProfile, setSplit } from "@pawket/pockets-client";
 import { PublicKey } from "@solana/web3.js";
-import { connectWallet, createWallet as createPasskeyWallet, signAndSend } from "@/lib/wallet";
+import { connectWallet, createWallet as createPasskeyWallet, signAndSend, signMessage } from "@/lib/wallet";
 import { signOut as authSignOut } from "@/lib/auth/session";
 import { COUNTRIES, type CountryCode, type CountryOption, type FundedPocket, type PocketKind, type Profile, type WalletResult } from "@/lib/mock";
-import { loadAccount, readChainProfile, recordWallet, storeCountry, storeSetup, storeSplit } from "./actions";
+import { loadAccount, readChainProfile, storeCountry, storeSetup, storeSplit } from "./actions";
 import { DEFAULT_SHARES, orderToIndexes, sharesToBps, splitIsValid, type Shares } from "./convert";
 
 export { useSessionUser } from "./use-session-user";
@@ -32,12 +32,48 @@ export const FINAL_ANSWERS: readonly string[] = [
 ];
 const SIGNUP_CAP_PREFIX = "We've reached today's limit for new test dollar accounts.";
 
-/** Asks for the sign-up test dollars, naming the passkey wallet's account (the server sends only to that account's vault,
- *  the recorded wallet). Null when they are sent, already sent, or not on offer; a reason when trying again could help. */
-async function requestTestDollars(account: string | undefined): Promise<string | null> {
+/** A route's JSON answer: `ok` and its fields, or the route's own words (or ours when it gave none). */
+async function post(path: string, body: unknown, unreachable: string): Promise<{ ok: true; data: Record<string, unknown> } | { ok: false; reason: string }> {
   let res: Response;
   try {
-    res = await fetch("/api/test-dollars/signup", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ wallet: account }) });
+    res = await fetch(path, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+  } catch {
+    return { ok: false, reason: unreachable };
+  }
+  let data: Record<string, unknown> | null = null;
+  try {
+    data = (await res.json()) as Record<string, unknown>;
+  } catch {}
+  if (res.ok && data?.ok === true) return { ok: true, data };
+  return { ok: false, reason: typeof data?.message === "string" ? data.message : unreachable };
+}
+
+/**
+ * Links the passkey wallet to the signed-in account: the server issues words naming the wallet and a one-time code, the
+ * passkey signs them (one prompt), and the server checks the signature against the key stored on chain before it links
+ * (src/lib/walletlink on the server). A wallet already linked to this account is not asked again. Null when linked.
+ */
+async function linkWallet(w: { address: string; account?: string; credentialId?: string }): Promise<string | null> {
+  const current = await loadAccount();
+  if (current.ok && current.data.address === w.address) return null;
+  if (!w.account || !w.credentialId) return "Your wallet was made, but its details could not be read. Try again.";
+  const NO_LINK = "Your wallet is ready, but we couldn't link it to your account. Check your connection and try again.";
+  const start = await post("/api/wallet/link/start", { address: w.address, account: w.account }, NO_LINK);
+  if (!start.ok) return start.reason;
+  const { nonce, message } = start.data;
+  if (typeof nonce !== "string" || typeof message !== "string") return NO_LINK;
+  const signed = await signMessage(message);
+  if (!signed.ok) return signed.reason;
+  const done = await post("/api/wallet/link", { address: w.address, account: w.account, nonce, credentialId: w.credentialId, ...signed.signed }, NO_LINK);
+  return done.ok ? null : done.reason;
+}
+
+/** Asks for the sign-up test dollars (the server sends them only to the wallet linked to the account). Null when they
+ *  are sent, already sent, or not on offer; a reason when trying again could help. */
+async function requestTestDollars(): Promise<string | null> {
+  let res: Response;
+  try {
+    res = await fetch("/api/test-dollars/signup", { method: "POST" });
   } catch {
     return "Your wallet is ready, but we couldn't reach the service that sends test dollars. Try again.";
   }
@@ -52,8 +88,8 @@ async function requestTestDollars(account: string | undefined): Promise<string |
 }
 
 /**
- * Sets up the account. Safe to run again after any step fails: the passkey wallet is reused, the stored address is
- * overwritten with the same value, the sign-up test dollars (and the devnet SOL for the profile's deposit) are granted
+ * Sets up the account. Safe to run again after any step fails: the passkey wallet is reused, a wallet already linked
+ * to the account is not linked again (each link is a fresh proof), the sign-up test dollars (and the devnet SOL for the profile's deposit) are granted
  * once by the server (a second ask is answered "already sent"), the on-chain profile is made only if the chain does
  * not have it, and the settings are overwritten with the same values.
  */
@@ -77,12 +113,12 @@ async function setUp(profile: Profile): Promise<WalletResult> {
   if (!wallet.ok) return wallet;
   const owner = wallet.address;
 
-  const saved = await recordWallet(owner);
-  if (!saved.ok) return { ok: false, reason: saved.reason };
+  const linked = await linkWallet(wallet);
+  if (linked) return { ok: false, reason: linked };
 
   // Before the profile: the sign-up grant brings the devnet SOL the wallet pays the profile's account deposit with
-  // (the wallet's relayer pays only the fee). It needs the stored address, and is sent once whatever the retries.
-  const dollars = await requestTestDollars(wallet.account);
+  // (the wallet's relayer pays only the fee). It needs the linked wallet, and is sent once whatever the retries.
+  const dollars = await requestTestDollars();
   if (dollars) return { ok: false, reason: dollars };
 
   // A profile already on chain is never made twice; if the chain has one it is the truth for what we store.

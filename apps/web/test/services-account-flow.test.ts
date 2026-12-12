@@ -20,6 +20,13 @@ const st = {
   dollars: [] as { status: number; body: unknown }[] | "network",
   dollarCalls: 0,
   dollarBodies: [] as unknown[],
+  /** what the passkey was asked to sign, and the bodies the link routes got */
+  signed: [] as string[],
+  signFails: false,
+  linkStarts: [] as unknown[],
+  links: [] as Record<string, unknown>[],
+  /** the link route's answer; null links the wallet */
+  linkAnswer: null as null | { status: number; body: unknown },
   signOut: { ok: true } as { ok: true } | { ok: false; reason: string },
 };
 
@@ -65,7 +72,11 @@ vi.mock("../src/lib/wallet", () => {
     for (const i of ix) chain.send(i, [owner]);
   };
   return {
-    createWallet: async () => (st.walletCreate === "ok" ? { ok: true, address: owner.publicKey.toBase58(), account: WALLET_ACCOUNT } : { ok: false, reason: "Passkey cancelled." }),
+    createWallet: async () => (st.walletCreate === "ok" ? { ok: true, address: owner.publicKey.toBase58(), account: WALLET_ACCOUNT, credentialId: CREDENTIAL } : { ok: false, reason: "Passkey cancelled." }),
+    signMessage: async (message: string) => {
+      st.signed.push(message);
+      return st.signFails ? { ok: false, reason: "Passkey cancelled." } : { ok: true, signed: SIGNED };
+    },
     connectWallet: async () => ({ ok: true, address: st.connectAs }),
     signAndSend: async (ix: TransactionInstruction[]) => {
       st.sends++;
@@ -103,9 +114,26 @@ beforeEach(() => {
   st.dollarCalls = 0;
   st.signOut = { ok: true };
   st.dollarBodies = [];
+  st.signed = [];
+  st.signFails = false;
+  st.linkStarts = [];
+  st.links = [];
+  st.linkAnswer = null;
   vi.stubGlobal("fetch", async (url: string, init?: { body?: unknown }) => {
+    // the link routes, as the server answers them: a challenge, then the link (stored as the server stores it)
+    if (url === "/api/wallet/link/start") {
+      st.linkStarts.push(JSON.parse(String(init?.body)));
+      return respond(200, { ok: true, nonce: NONCE, message: WORDS });
+    }
+    if (url === "/api/wallet/link") {
+      const body = JSON.parse(String(init?.body)) as Record<string, unknown>;
+      st.links.push(body);
+      if (st.linkAnswer) return respond(st.linkAnswer.status, st.linkAnswer.body);
+      st.tables.wallets = { address: body.address };
+      return respond(200, { ok: true, address: body.address });
+    }
     expect(url).toBe("/api/test-dollars/signup");
-    st.dollarBodies.push(JSON.parse(String(init?.body)));
+    st.dollarBodies.push(init?.body ?? null);
     st.dollarCalls++;
     if (st.dollars === "network") throw new Error("offline");
     const a = st.dollars[Math.min(st.dollarCalls - 1, st.dollars.length - 1)]!;
@@ -115,11 +143,43 @@ beforeEach(() => {
 
 /** The passkey wallet's LazorKit account the fake wallet reports (any account name; the route checks it, not this). */
 const WALLET_ACCOUNT = "WaLLetAccount1111111111111111111111111111111";
+const CREDENTIAL = "Y3JlZGVudGlhbA==";
+const NONCE = "8a4b1c2d-0000-4000-8000-000000000001";
+const WORDS = `Pawket: link this wallet to your Pawket account.\nCode: ${NONCE}`;
+const SIGNED = { signature: "c2ln", clientDataJsonBase64: "Y2Q=", authenticatorDataBase64: "YWQ=" };
 
 describe("createWallet (setup)", () => {
-  it("asks for the sign-up test dollars naming the passkey wallet's account (Codex deposit r1 P1)", async () => {
+  // CHANGED (wallet link, Codex deposit r2 P1): the wallet is linked on proof first, and the test dollars request
+  // names nothing (the server sends them to the linked wallet).
+  it("links the wallet with the passkey's signature over the server's own words, then asks for the test dollars with no body", async () => {
     expect(await createWallet({ ...profile, fundingOrder: [...profile.fundingOrder] })).toMatchObject({ ok: true });
-    expect(st.dollarBodies).toEqual([{ wallet: WALLET_ACCOUNT }]);
+    expect(st.linkStarts).toEqual([{ address: ADDR, account: WALLET_ACCOUNT }]);
+    expect(st.signed).toEqual([WORDS]);
+    expect(st.links).toEqual([{ address: ADDR, account: WALLET_ACCOUNT, nonce: NONCE, credentialId: CREDENTIAL, ...SIGNED }]);
+    expect(st.dollarBodies).toEqual([null]);
+  });
+
+  it("a wallet already linked to the account is not signed for again", async () => {
+    await createWallet({ ...profile, fundingOrder: [...profile.fundingOrder] });
+    await createWallet({ ...profile, fundingOrder: [...profile.fundingOrder] });
+    expect(st.signed).toHaveLength(1);
+    expect(st.links).toHaveLength(1);
+  });
+
+  it("a wallet linked to another account stops setup with the server's words, and no test dollars are asked for", async () => {
+    const taken = "This wallet is already linked to another Pawket account. Sign in to that account, or set up a separate wallet for this one.";
+    st.linkAnswer = { status: 409, body: { ok: false, message: taken } };
+    expect(await createWallet({ ...profile, fundingOrder: [...profile.fundingOrder] })).toEqual({ ok: false, reason: taken });
+    expect(st.tables.wallets).toBeUndefined();
+    expect(st.dollarCalls).toBe(0);
+    expect(st.sends).toBe(0);
+  });
+
+  it("a cancelled signature stops setup before anything is linked or asked for", async () => {
+    st.signFails = true;
+    expect(await createWallet({ ...profile, fundingOrder: [...profile.fundingOrder] })).toEqual({ ok: false, reason: "Passkey cancelled." });
+    expect(st.links).toHaveLength(0);
+    expect(st.dollarCalls).toBe(0);
   });
 
   it("makes the wallet, stores it, makes the profile with the chosen order, stores settings, asks for test dollars", async () => {
