@@ -58,6 +58,16 @@ async function requestTestDollars(account: string | undefined): Promise<string |
  * not have it, and the settings are overwritten with the same values.
  */
 export async function createWallet(profile: Profile): Promise<WalletResult> {
+  // A server action whose request itself fails (offline, the host's 5xx) throws; setup awaits this with no catch, so
+  // it is turned into a reason here. Every step is safe to run again (the wallet, grant and profile are each made once).
+  try {
+    return await setUp(profile);
+  } catch {
+    return { ok: false, reason: "Pawket couldn’t finish setting up your wallet: the connection dropped. Check your connection and try again." };
+  }
+}
+
+async function setUp(profile: Profile): Promise<WalletResult> {
   const country = COUNTRIES.find((c) => c.code === profile.country);
   const wantedOrder = orderToIndexes(profile.fundingOrder);
   const wantedBps = sharesToBps(DEFAULT_SHARES);
