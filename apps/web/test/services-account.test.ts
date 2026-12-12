@@ -163,13 +163,22 @@ describe("stores", () => {
     expect(r2).toEqual({ ok: false, reason: WALLET_CHANGED });
     expect(fake.upserts).toHaveLength(0);
   });
+  // CHANGED (adversary sign-in r22): both now name the account (and, for a split, the wallet) they were made for
   it("storeSplit and storeCountry write only what they were given", async () => {
-    await storeSplit({ shares: DEFAULT_SHARES });
+    fake.tables.wallets = { address: "W1" };
+    await storeSplit({ shares: DEFAULT_SHARES, account: "u1", wallet: "W1" });
     expect(Object.keys(fake.upserts[0]!.row).sort()).toEqual(["split_shares", "user_id"]);
-    await storeCountry("IN");
+    await storeCountry("IN", "u1");
     expect(fake.upserts[1]!.row).toMatchObject({ country: "IN", currency: "INR" });
-    expect((await storeCountry("ZZ" as never)).ok).toBe(false);
-    expect((await storeSplit({})).ok).toBe(false);
+    expect((await storeCountry("ZZ" as never, "u1")).ok).toBe(false);
+    expect((await storeSplit({ account: "u1", wallet: "W1" })).ok).toBe(false);
+  });
+  it("storeSplit and storeCountry save nothing once another account is signed in", async () => {
+    fake.tables.wallets = { address: "W1" };
+    expect(await storeSplit({ shares: DEFAULT_SHARES, account: "someone-else", wallet: "W1" })).toEqual({ ok: false, reason: ACCOUNT_CHANGED });
+    expect(await storeSplit({ shares: DEFAULT_SHARES, account: "u1", wallet: "W2" })).toEqual({ ok: false, reason: WALLET_CHANGED });
+    expect(await storeCountry("IN", "someone-else")).toEqual({ ok: false, reason: ACCOUNT_CHANGED });
+    expect(fake.upserts).toHaveLength(0);
   });
   it("loadAccount returns the stored address and profile", async () => {
     fake.tables.wallets = { address: "7VdixW1QYFxWnu54SoJBSZpgPcj5h7NFcSjxHRofRv9Z" };

@@ -7,7 +7,7 @@ import { connectWallet, createWallet as createPasskeyWallet, disconnectWallet, s
 import { signOut as authSignOut } from "@/lib/auth/session";
 import { COUNTRIES, type CountryCode, type CountryOption, type FundedPocket, type PocketKind, type Profile, type WalletResult } from "@/lib/mock";
 import { accountId, loadAccount, readChainProfile, storeCountry, storeSetup, storeSplit } from "./actions";
-import { ACCOUNT_CHANGED } from "./messages";
+import { ACCOUNT_CHANGED, CHANGE_NOT_SAVED, WALLET_CHANGED } from "./messages";
 import { DEFAULT_SHARES, orderToIndexes, sharesToBps, splitIsValid, type Shares } from "./convert";
 
 export { useSessionUser } from "./use-session-user";
@@ -215,7 +215,16 @@ async function ownWallet(): Promise<{ ok: true; owner: PublicKey; address: strin
   return { ok: true, owner: new PublicKey(w.address), address: w.address };
 }
 
+/** The account signed in now, which a change is then saved for only, or why there is none. */
+async function startAccount(): Promise<{ ok: true; id: string } | Fail> {
+  const who = await accountId();
+  if ("unreachable" in who) return { ok: false, reason: who.unreachable };
+  return who.id ? { ok: true, id: who.id } : { ok: false, reason: "You’re signed out. Sign in again to continue." };
+}
+
 async function changeSplit(next: { shares?: Shares; order?: FundedPocket[] }, failReason: string): Promise<{ ok: true; shares: Shares; order: FundedPocket[] } | Fail> {
+  const me = await startAccount();
+  if (!me.ok) return me;
   const w = await ownWallet();
   if (!w.ok) return { ok: false, reason: w.reason };
   const chain = await readChainProfile(w.address);
@@ -233,7 +242,8 @@ async function changeSplit(next: { shares?: Shares; order?: FundedPocket[] }, fa
     const sent = await signAndSend([setSplit({ owner: w.owner, shares: bps, order: idx })]);
     if (!sent.ok) return { ok: false, reason: sent.reason };
   }
-  const stored = await storeSplit({ shares, fundingOrder: order });
+  const stored = await storeSplit({ shares, fundingOrder: order, account: me.id, wallet: w.address });
+  if (!stored.ok && (stored.reason === ACCOUNT_CHANGED || stored.reason === WALLET_CHANGED)) return { ok: false, reason: CHANGE_NOT_SAVED };
   if (!stored.ok) return { ok: false, reason: "Your change was made, but we couldn’t finish saving it. Try again." };
   return { ok: true, shares, order };
 }
@@ -254,8 +264,10 @@ export async function saveFundingOrder(order: FundedPocket[]): Promise<{ ok: tru
 export async function saveCountry(code: CountryCode): Promise<{ ok: true; country: CountryOption } | Fail> {
   const country = COUNTRIES.find((c) => c.code === code);
   if (!country) return { ok: false, reason: "We couldn’t change your country. Nothing changed." };
-  const r = await storeCountry(code);
-  return r.ok ? { ok: true, country } : { ok: false, reason: r.reason };
+  const me = await startAccount();
+  if (!me.ok) return me;
+  const r = await storeCountry(code, me.id);
+  return r.ok ? { ok: true, country } : { ok: false, reason: r.reason === ACCOUNT_CHANGED ? CHANGE_NOT_SAVED : r.reason };
 }
 
 /**

@@ -97,17 +97,24 @@ export async function storeSetup(input: { country: CountryCode; fundingOrder: Fu
   const c = COUNTRIES.find((x) => x.code === input.country);
   if (!c) return fail("We don't have that country yet.");
   if (!orderToIndexes(input.fundingOrder) || !sharesToBps(input.shares)) return fail(BAD_INPUT);
-  const s = await session();
-  if (!s.ok) return s;
-  if (s.data.userId !== input.account) return fail(ACCOUNT_CHANGED);
-  const w = await getWalletAddress();
-  if (!w.ok) return w;
-  if (w.data !== input.wallet) return fail(WALLET_CHANGED);
+  const b = await bound(input.account, input.wallet);
+  if (!b.ok) return b;
   return saveStoredProfile({ country: c.code, currency: c.currency, fundingOrder: input.fundingOrder, splitShares: input.shares });
 }
 
-/** Stores a split and/or order after the chain took it. */
-export async function storeSplit(input: { shares?: Shares; fundingOrder?: FundedPocket[] }): Promise<Result<StoredProfile>> {
+/** Null while `account` is the one signed in and, when given, `wallet` is its wallet: what a save is bound to. */
+async function bound(account: string, wallet?: string): Promise<Result<null>> {
+  const s = await session();
+  if (!s.ok) return s;
+  if (s.data.userId !== account) return fail(ACCOUNT_CHANGED);
+  if (wallet === undefined) return ok(null);
+  const w = await getWalletAddress();
+  if (!w.ok) return w;
+  return w.data === wallet ? ok(null) : fail(WALLET_CHANGED);
+}
+
+/** Stores a split and/or order after the chain took it, only for the account and wallet it was made for. */
+export async function storeSplit(input: { shares?: Shares; fundingOrder?: FundedPocket[]; account: string; wallet: string }): Promise<Result<StoredProfile>> {
   const patch: Partial<StoredProfile> = {};
   if (input.shares) {
     if (!sharesToBps(input.shares)) return fail(BAD_INPUT);
@@ -117,13 +124,17 @@ export async function storeSplit(input: { shares?: Shares; fundingOrder?: Funded
     if (!orderToIndexes(input.fundingOrder)) return fail(BAD_INPUT);
     patch.fundingOrder = input.fundingOrder;
   }
+  const b = await bound(input.account, input.wallet);
+  if (!b.ok) return b;
   return saveStoredProfile(patch);
 }
 
-/** Stores a new country (and its currency). */
-export async function storeCountry(code: CountryCode): Promise<Result<{ code: CountryCode }>> {
+/** Stores a new country (and its currency), only for the account it was chosen for. */
+export async function storeCountry(code: CountryCode, account: string): Promise<Result<{ code: CountryCode }>> {
   const c = COUNTRIES.find((x) => x.code === code);
   if (!c) return fail("We don't have that country yet.");
+  const b = await bound(account);
+  if (!b.ok) return b;
   const r = await saveStoredProfile({ country: c.code, currency: c.currency });
   return r.ok ? ok({ code: c.code }) : r;
 }
