@@ -30,6 +30,7 @@ describe("every answer is true for the person's situation", () => {
       takeSlot: (c) => take(c),
       createUser: async () => { throw new Error("admin API down"); },
       setUser: async () => { made++; },
+      deleteUser: async () => {}, // added with DemoStore.deleteUser (Codex demo r1)
     };
     for (let i = 0; i < 3; i++) expect(await createDemoAccount(store, "203.0.113.5")).toMatchObject({ ok: false, status: 503 });
     const r = await createDemoAccount(store, "203.0.113.5");

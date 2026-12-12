@@ -48,6 +48,7 @@ describe("every answer is true for the person's situation", () => {
     takeSlot: async () => ({ outcome, retryAfter }),
     createUser: async () => { throw new Error("must not be called"); },
     setUser: async () => { throw new Error("must not be called"); },
+    deleteUser: async () => { throw new Error("must not be called"); }, // added with DemoStore.deleteUser (Codex demo r1)
   });
 
   // The client key is an address (or /64, or the shared unknown client), so a first-time visitor behind a shared

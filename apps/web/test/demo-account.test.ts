@@ -8,7 +8,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vite
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: () => {} }), useSearchParams: () => new URLSearchParams() }));
 
 import { POST } from "../src/app/api/demo-account/route";
-import { SignInCard } from "../src/app/signin/SignInCard";
+import { SavedDemoForm, SignInCard } from "../src/app/signin/SignInCard";
 import {
   DEMO_CLIENT_MAX, DEMO_CLIENT_WINDOW_S, DEMO_DAY_MAX, DEMO_EMAIL_DOMAIN, DEMO_MESSAGES, createDemoAccount, newCredentials, slotOf, type DemoStore, type Slot,
 } from "../src/lib/demo/account";
@@ -102,6 +102,7 @@ function storeWith(over: Partial<DemoStore> = {}) {
     takeSlot: async (c) => { calls.push("slot"); return take(c); },
     createUser: async () => { calls.push("user"); return "7d4c1a52-6a2a-4c9e-9a51-6f0f6b9f2d11"; },
     setUser: async () => { calls.push("set"); },
+    deleteUser: async () => { calls.push("delete"); },
     ...over,
   };
   return { store, calls };
@@ -150,10 +151,26 @@ describe("making a demo account", () => {
     expect(await createDemoAccount(down.store, "203.0.113.5")).toEqual({ ok: false, status: 503, message: DEMO_MESSAGES.unavailable });
   });
 
-  it("a slot that cannot record its user still answers the working account", async () => {
+  // CHANGED (Codex demo r1): the old test asserted credentials were answered here, against the rule that a database
+  // failure shows none.
+  it("a slot that cannot record its user answers unavailable, shows no credentials and removes the user", async () => {
     vi.spyOn(console, "error").mockImplementation(() => {});
-    const { store } = storeWith({ setUser: async () => { throw new Error("db down"); } });
-    expect((await createDemoAccount(store, "203.0.113.5")).ok).toBe(true);
+    const { store, calls } = storeWith({ setUser: async () => { calls.push("set"); throw new Error("db down"); } });
+    expect(await createDemoAccount(store, "203.0.113.5")).toEqual({ ok: false, status: 503, message: DEMO_MESSAGES.unavailable });
+    expect(calls).toEqual(["slot", "user", "set", "delete"]);
+  });
+
+  it("an unrecorded user that cannot be removed still shows no credentials, and logs no secret", async () => {
+    const logged: string[] = [];
+    vi.spyOn(console, "error").mockImplementation((...a: unknown[]) => { logged.push(a.map(String).join(" ")); });
+    const { store } = storeWith({
+      setUser: async () => { throw new Error("db down"); },
+      deleteUser: async () => { throw new Error("admin down"); },
+    });
+    const r = await createDemoAccount(store, "203.0.113.5", (n) => Buffer.alloc(n, 0xcd));
+    expect(r).toEqual({ ok: false, status: 503, message: DEMO_MESSAGES.unavailable });
+    expect(logged.join("\n")).not.toContain("cdcdcd");
+    expect(logged.join("\n")).not.toMatch(/zc3N/);
   });
 
   it("credentials come from the random source: 48 bits name the address, 144 make the password", () => {
@@ -191,6 +208,39 @@ describe("the sign-in card", () => {
     expect(h).toContain("Try a demo account");
     expect(h).toContain("Demo accounts are for hackathon judges.");
     expect(h).not.toMatch(/Continue with email|sign-in link/i);
+    expect(h).toContain("I already have a demo account");
+  });
+
+  it("a returning judge can type the saved email and password into a real sign-in form", () => {
+    const h = renderToStaticMarkup(createElement(SavedDemoForm, {
+      value: { email: "", password: "" }, busy: false, error: null, onChange: () => {}, onSubmit: () => {}, onBack: () => {},
+    }));
+    expect(h).toMatch(/<input[^>]*type="email"[^>]*autoComplete="username"/);
+    expect(h).toMatch(/<input[^>]*type="password"[^>]*autoComplete="current-password"/);
+    expect(h).not.toMatch(/readOnly|hidden=""/);
+    expect(h).toContain(">Sign in<");
+  });
+});
+
+describe("only the sign-in page itself can ask (Codex demo r1)", () => {
+  const ask = (url: string, headers: Record<string, string>) => POST(new Request(url, { method: "POST", headers }));
+  beforeEach(() => { vi.stubEnv("SUPABASE_SERVICE_ROLE_KEY", ""); });
+  afterEach(() => { vi.unstubAllEnvs(); });
+
+  it("the browser's Sec-Fetch-Site decides: same-origin passes, same-site and cross-site are refused, whatever the Origin", async () => {
+    const page = "https://pawket-beta.vercel.app/api/demo-account";
+    expect((await ask(page, { "sec-fetch-site": "same-origin", origin: "https://pawket-beta.vercel.app" })).status).toBe(503);
+    expect((await ask(page, { "sec-fetch-site": "same-site", origin: "https://pawket-beta.vercel.app" })).status).toBe(403);
+    expect((await ask(page, { "sec-fetch-site": "cross-site", origin: "https://pawket-beta.vercel.app" })).status).toBe(403);
+    expect((await ask(page, { "sec-fetch-site": "none" })).status).toBe(403);
+  });
+
+  it("without it, the whole Origin must match: another scheme or a trusted-looking forwarded host is refused", async () => {
+    const page = "https://pawket-beta.vercel.app/api/demo-account";
+    expect((await ask(page, { origin: "https://pawket-beta.vercel.app" })).status).toBe(503);
+    expect((await ask(page, { origin: "http://pawket-beta.vercel.app" })).status).toBe(403);
+    expect((await ask(page, { origin: "https://pawket-beta.vercel.app:8443" })).status).toBe(403);
+    expect((await ask(page, { origin: "https://elsewhere.test", host: "elsewhere.test", "x-forwarded-host": "elsewhere.test" })).status).toBe(403);
   });
 });
 

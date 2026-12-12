@@ -10,11 +10,16 @@ import { POST } from "../src/app/api/demo-account/route";
 
 afterEach(() => { vi.restoreAllMocks(); vi.unstubAllEnvs(); });
 
-/** What a Next server answers for a page opened at http://192.168.1.20:3000: request.url says localhost, the browser said otherwise. */
+/** What a Next server answers for a page opened at http://192.168.1.20:3000: request.url says localhost, the browser said otherwise.
+ *  CHANGED (Codex demo r1, which found Host and forwarded-host untrustworthy): the request also carries the
+ *  Sec-Fetch-Site header every current browser sets, same-origin from the page itself and cross-site from another site. */
 const lanRequest = (origin: string) =>
   new Request("http://localhost:3000/api/demo-account", {
     method: "POST",
-    headers: { host: "192.168.1.20:3000", "x-forwarded-host": "192.168.1.20:3000", "x-forwarded-proto": "http", origin },
+    headers: {
+      host: "192.168.1.20:3000", "x-forwarded-host": "192.168.1.20:3000", "x-forwarded-proto": "http", origin,
+      "sec-fetch-site": origin === "http://192.168.1.20:3000" ? "same-origin" : "cross-site",
+    },
   });
 
 describe("only Pawket's own sign-in page can ask, and it is not refused", () => {
