@@ -111,6 +111,8 @@ const LOOKALIKE: Record<string, string> = {
   "@": "A", "(": "C", "^": "A", "#": "H", "[": "C", "<": "C", "{": "C",
   // signs and symbols drawn like a letter (not letters, so no wildcard reads them)
   "∆": "A", "∀": "A", "€": "E", "®": "R", "○": "O", "◯": "O", "⊙": "O", "₱": "P", "£": "L",
+  // letters drawn like a Latin one turned or reversed
+  "Я": "R", "я": "R", "Λ": "A", "Ꞁ": "L", "Ƨ": "S", "ƨ": "S", "Ц": "U", "ц": "U", "ꓷ": "D", "Ɔ": "C", "ɔ": "C",
   "У": "Y", "у": "Y", "Υ": "Y",
   "Տ": "S", "Ꭲ": "T", "Ⲥ": "C", "ⲥ": "C", "ᑌ": "U",
   "ɑ": "A", "Ɑ": "A", "ӏ": "I", "Ӏ": "I", "ս": "U", "օ": "O", "Օ": "O", "ꓲ": "I",
@@ -196,7 +198,12 @@ const foldMixed = (s: string) =>
  *  I and L are one letter here ("CIaim", "Alrdrop"); no brand or bait word needs them apart. */
 const words = perVerdict((s: string) =>
   plain(s).split(/\s+/).map((w) => fold(w).toUpperCase().replace(/[^A-Z]/g, "").replace(/L/g, "I")).filter(Boolean));
-const IL = (b: string) => b.replace(/L/g, "I");
+/** A brand with L read as I. Only the fixed brand and bait words pass through here, so the answers are kept. */
+const IL = (b: string) => ilSeen.get(b) ?? remember(ilSeen, b, b.replace(/L/g, "I"));
+const ilSeen = new Map<string, string>();
+const AIRDROP = "AIRDROP";
+const CLAIM_ = "CIAIM";
+const BAIT_WORDS = [CLAIM_, AIRDROP];
 /** Only letters, digits and symbols as separators ("$CLAIM", "100Claim", "FREE-AIRDROP" read as their words). */
 const letterWords = perVerdict((s: string) =>
   foldLetters(s).toUpperCase().split(/[^A-Z]+/).map((w) => w.replace(/L/g, "I")).filter(Boolean));
@@ -223,7 +230,7 @@ const trimWords = perVerdict((s: string) =>
 /** The word lists every claim and bait check reads. The letter and sign readings read a right-to-left letter apart from
  *  what touches it, as it is drawn ("اUS$DC" shows US$DC beside the alef); the first keeps it joined, for a letter of
  *  those scripts standing in for a Latin one. */
-const wordLists = (t: string) => {
+const wordLists = perVerdict((t: string) => {
   const apart = t.replace(RTL_BESIDE, "$1$2 ");
   const lists = [words(t), letterWords(apart), signWords(apart), trimWords(t)];
   const c = composed(t); // once: a long name grows under NFKC, and every reading below starts from it
@@ -241,7 +248,7 @@ const wordLists = (t: string) => {
     if (one !== c) lists.push(words(one));
   }
   return lists;
-};
+});
 /** Letters drawn with two or three signs ("US|)C", "|_|SDC", "C|_AIM", "Tet|-|er", "Coi|\\|", "Air|>rop"), read as the
  *  letter in a fifth reading, only when a name has one. Longest first, so "|_|" is U before "|_" can be L. */
 const DIGRAPH_LETTER: Record<string, string> = {
@@ -284,9 +291,9 @@ const endsInto = (w: string[], i: number, b: string) => {
 /** True when a name claims `brand`: inside one word ("USDC_v2"), or spelled exactly by whole words ("Official U S D C",
  *  "USD Coin"). A word that only starts the same way does not count ("USD Treasury" is not USDT). */
 const claims = (text: string, brands: string[]) =>
-  // Read four ways: with signs and digits as the letters they imitate ("U$DC", "Cl@im"), with ASCII ones as separators
-  // ("U|S|D|C"), with every sign as a separator ("U§S§D§C"), and with each word's leading signs dropped (trimWords).
-  wordLists(text).some((w) => claimsIn(w, brands)) || wildClaim(text, brands);
+  // Read in the word lists of wordLists (signs and digits as the letters they imitate, or as separators, or dropped, and
+  // the letters drawn with several signs), as wildClaim reads unknown letters, and with each glyph as an unknown letter.
+  wordLists(text).some((w) => claimsIn(w, brands)) || wildClaim(text, brands) || glyphReadings(text).some((g) => wildClaim(g, brands));
 const claimsIn = (w: string[], brands: string[]) => {
   // A word followed by single letters reads as one ("xU S D C", "TheUSD C"); a word of two letters or more does not
   // ("MUSD Token", "Focus DT", "Bonus DC", "USD to the Moon"). Only as many letters as the brand is long can matter, which
@@ -308,8 +315,13 @@ const claimsIn = (w: string[], brands: string[]) => {
     }
     return false;
   };
-  return brands.map(IL).some((b) => w.some((x, i) => x.includes(b) || spelled(i, b) || glued(i, b).includes(b) || endsInto(w, i, b)));
+  // every way below reads consecutive words joined, so a brand not inside all of them joined is not there
+  const all = joined(w);
+  return brands.map(IL).some((b) => all.includes(b) && w.some((x, i) => x.includes(b) || spelled(i, b) || glued(i, b).includes(b) || endsInto(w, i, b)));
 };
+/** A word list's words joined, kept for the list (each list is read for several brands). */
+const joined = (w: string[]) => joinedSeen.get(w) ?? (joinedSeen.set(w, w.join("")), joinedSeen.get(w)!);
+const joinedSeen = new WeakMap<string[], string>();
 /** A look-alike the table does not know is still a letter standing where a Latin one should be, and so is another
  *  script's look-alike of a different letter (ყ is y). Each word with such a letter is read with it as wild, and claims
  *  the brand if some stretch of it matches the brand with at most a quarter of its letters wild (one of USDC's four),
@@ -322,6 +334,11 @@ const skeletonOf = (word: string) => {
   let skeleton = "";
   let soft = "";
   for (const c of word) {
+    if (c === GLYPH) {
+      skeleton += "?";
+      soft += "*";
+      continue;
+    }
     if (c < "\x80") {
       if (/[A-Za-z]/.test(c)) {
         skeleton += c.toUpperCase().replace("L", "I");
@@ -354,6 +371,20 @@ const wordSkeletons = perVerdict((text: string) => plain(text).split(/\s+/).map(
 const stretchSkeletons = perVerdict((text: string) => plain(text).split(/[^\p{L}\p{N}]+|[0-9]+/u).map(skeletonOf));
 /** Skeletons of whole words from i on, joined until at least n letters long or `only` stops taking words, over at most
  *  2n + 2 words (signs between spaced letters are empty words), so a long name stays linear. */
+/** For each word, the index of the first wildable word at or after it: joinSkeletons(ws, i, n) reads words i to at most
+ *  i + 2n + 2, so with none of those wildable its result is not wildable and need not be built. */
+const nextWildOf = (ws: ReturnType<typeof skeletonOf>[]) => {
+  let next = nextWildSeen.get(ws);
+  if (!next) {
+    next = new Array<number>(ws.length + 1).fill(Infinity);
+    for (let k = ws.length - 1; k >= 0; k--) next[k] = wildable(ws[k]!) ? k : next[k + 1]!;
+    nextWildSeen.set(ws, next);
+  }
+  return next;
+};
+const nextWildSeen = new WeakMap<object, number[]>();
+/** joinSkeletons(ws, i, n) could be wildable. */
+const wildWithin = (ws: ReturnType<typeof skeletonOf>[], i: number, n: number) => nextWildOf(ws)[i]! <= i + 2 * n + 2;
 const joinSkeletons = (ws: ReturnType<typeof skeletonOf>[], i: number, n: number, only = (_: ReturnType<typeof skeletonOf>) => true) => {
   let skeleton = ws[i]!.skeleton;
   let soft = ws[i]!.soft;
@@ -377,8 +408,11 @@ const wildClaim = (text: string, brands: string[]) => {
       short.some((b) => {
         // read across words as claimsIn reads them: whole words spelling the brand exactly ("US ყC", "U Sყ C"), or a
         // word with single letters after it ("USყ C")
-        const spelled = joinSkeletons(words, i, b.length);
-        if (spelled.skeleton.length === b.length && wildable(spelled) && matchesWild(spelled, [b], true)) return true;
+        if (wildWithin(words, i, b.length)) {
+          const spelled = joinSkeletons(words, i, b.length);
+          if (spelled.skeleton.length === b.length && wildable(spelled) && matchesWild(spelled, [b], true)) return true;
+        }
+        if (!wildWithin(words, i, w.skeleton.length + b.length)) return false;
         const glued = joinSkeletons(words, i, w.skeleton.length + b.length, (x) => x.skeleton.length === 1);
         return glued.skeleton.length > w.skeleton.length && wildable(glued) && matchesWild(glued, [b]);
       }),
@@ -415,7 +449,26 @@ const matchesWild = ({ skeleton: w, soft, mixed }: Skeleton, brands: string[], a
 /** A claim or airdrop call starting at a word, even spelled across words ("Claim", "CLAIM_NOW", "Airdrops", "C L A I M"). */
 /** A capital after a small letter starts a word, as people read "FreeClaim" ("Free Claim"); "Reclaim" stays one word. */
 const camel = (s: string) => s.replace(/(\p{Ll})(\p{Lu})/gu, "$1 $2");
-const bait = (text: string) => baitIn(text) || (camel(text) !== text && baitIn(camel(text))) || gluedClaim(text);
+const bait = (text: string) =>
+  baitIn(text) || (camel(text) !== text && baitIn(camel(text))) || gluedClaim(text) ||
+  glyphReadings(text).some((g) => wordSkeletons(g).some((w) => wildable(w) && (matchesWild(w, [AIRDROP]) || matchesWild(w, [CLAIM_], true))));
+/** A letter drawn with several ASCII signs that no table lists ("[_]SDC", "US(|C", "USI)C", "Clai/V\\", "Tet|=|er",
+ *  "Clai^^"): a run of two or more signs, with the bar and stroke letters beside them (I l 1 V v), is one letter, read as
+ *  an unknown one (wild, as wildClaim reads them, so at most a quarter of a brand). A single sign is punctuation
+ *  ("USD+", "USD/SOL", "Mr.Pepe"). A bar before an o is also read as one letter, in a reading of its own (P as "|o"). */
+const SIGN = String.raw`[!-\/:-@\[-\`{-~]`;
+const GLYPH_RUNS = [new RegExp(String.raw`(?:[IlVv1]*${SIGN})+[IlVv1]*`, "g"), /[|!]+[oO0]/g];
+/** Stands for a glyph: no table knows it, so skeletonOf reads it as an unknown letter. */
+const GLYPH = "\u{F0000}";
+const glyphReadings = perVerdict((t: string) => {
+  if (!/[!-/:-@[-`{-~]/.test(t)) return [];
+  const out: string[] = [];
+  for (const re of GLYPH_RUNS) {
+    const g = t.replace(re, (m) => (m.length >= 2 ? GLYPH : m));
+    if (g !== t && !out.includes(g)) out.push(g);
+  }
+  return out;
+});
 /** A claim glued after other letters in one case ("FREECLAIM", "getclaim"), which camel() cannot split. The English words
  *  with claim inside keep their prefixes ("Reclaim", "Unclaimed", "Disclaimer", "Counterclaim"), and the fourth letter
  *  must be drawn as an I, not an L, so "cialm" inside a word ("SOCIALMEDIA") is no claim. */
@@ -429,15 +482,18 @@ const baitIn = (text: string) =>
   wordLists(text).some((w) =>
     // An airdrop anywhere inside one word ("FreeAirdrop") or ending one ("freeair drop"); a claim only at a word's start
     // ("Reclaim" is a word).
-    w.some((x, i) => x.includes(IL("AIRDROP")) || endsInto(w, i, IL("AIRDROP")) || ["CLAIM", "AIRDROP"].map(IL).some((b) => joinFrom(w, i, b.length).startsWith(b))),
+    // each way reads consecutive words joined, so a list without either word in all of them joined is passed over
+    BAIT_WORDS.some((b) => joined(w).includes(b)) &&
+    w.some((x, i) => x.includes(AIRDROP) || endsInto(w, i, AIRDROP) || BAIT_WORDS.some((b) => joinFrom(w, i, b.length).startsWith(b))),
   ) ||
   // A look-alike the table does not know ("ΛIRDROP", "ClΛim"), read as in wildClaim, in each stretch between
   // separators and ASCII digits (as letterWords splits it), and in each word with its signs dropped and its digits read
   // as the letters they imitate, joined with the words after it ("ΛIRD-R0P", "ΛIRD ROP", "ClΛ im").
-  stretchSkeletons(text).some((w) => wildable(w) && (matchesWild(w, [IL("AIRDROP")]) || matchesWild(w, [IL("CLAIM")], true))) ||
+  stretchSkeletons(text).some((w) => wildable(w) && (matchesWild(w, [AIRDROP]) || matchesWild(w, [CLAIM_], true))) ||
   wordSkeletons(text).some((w, i, ws) => {
-    const j = joinSkeletons(ws, i, w.skeleton.length + IL("AIRDROP").length - 1);
-    return wildable(j) && (matchesWild(j, [IL("AIRDROP")]) || matchesWild(j, [IL("CLAIM")], true));
+    if (!wildWithin(ws, i, w.skeleton.length + AIRDROP.length - 1)) return false;
+    const j = joinSkeletons(ws, i, w.skeleton.length + AIRDROP.length - 1);
+    return wildable(j) && (matchesWild(j, [AIRDROP]) || matchesWild(j, [CLAIM_], true));
   });
 /** Top-level domains: every real one, country and generic, in any script (tlds.ts). A dotted name
  *  ending in anything else ("Mr.Pepe", "Dr.Doge") is a name, not an address, and gets no caution.
@@ -465,8 +521,15 @@ const unusual = (text: string) => /[^\x20-\x7E\n]/.test(text);
 const DOTTED = new RegExp(`${LABEL}\\.${TLD_END}`, "u");
 /** Longer than any real token's name and symbol together: a longer pair is never known, and is told why. */
 const MAX_NAME_PLAIN = 256;
-/** The longest name or symbol any check reads, so one token is judged in bounded time. */
-const MAX_NAME_CHECK = 2048;
+/** The longest name or symbol any check reads whole is twice this; a longer one is read at each end only, and is a scam.
+ *  So one token is judged in bounded time. In characters (code points), not UTF-16 units. */
+const MAX_NAME_CHECK = 1024;
+/** More characters than the checks read whole. */
+const overLong = (s: string | null | undefined) => {
+  const raw = s ?? "";
+  // a UTF-16 unit count of at most the limit is at most that many characters too
+  return raw.length > 2 * MAX_NAME_CHECK && [...raw].length > 2 * MAX_NAME_CHECK;
+};
 /** wallet.ts joins at most three sources' names, one per line; more lines than this make a name never known. */
 const MAX_SOURCES = 4;
 
@@ -482,7 +545,11 @@ const shrink = (l: string) =>
   });
 /** A name cut to its first and last MAX_NAME_CHECK characters, every line in them kept (a longer one is
  *  a scam, as tokenVerdict flags it). */
-const clipName = (raw: string) => shrink(raw.length > 2 * MAX_NAME_CHECK ? `${raw.slice(0, MAX_NAME_CHECK)} ${raw.slice(-MAX_NAME_CHECK)}` : raw);
+const clipName = (raw: string) => {
+  if (!overLong(raw)) return shrink(raw);
+  const c = [...raw];
+  return shrink(`${c.slice(0, MAX_NAME_CHECK).join("")} ${c.slice(-MAX_NAME_CHECK).join("")}`);
+};
 
 /** A name as stored, and when it holds a direction mark (overrides, embeddings, isolates), also reversed whole, with each
  *  stretch after \u202e or \u2067 reversed in place ("\u202eCDSU" and "US\u202eCD" both show USDC), and in the order a
@@ -820,7 +887,7 @@ export function tokenVerdict(t: VerdictInput): Verdict {
   }
 
   for (const m of verdictCaches) m.clear();
-  // shortcut: of a name longer than a few thousand characters (any number of lines), only the first and last
+  // shortcut: of a name longer than 2048 characters (any number of lines), only the first and last
   // MAX_NAME_CHECK characters are judged; such a name is never known (see below)
   const clip = clipName;
   const name = clip(t.claimedName ?? "");
@@ -860,7 +927,7 @@ export function tokenVerdict(t: VerdictInput): Verdict {
     flag("CoinGecko flags it as a honeypot: you can buy it but not sell it.", "CoinGecko flags it as a honeypot");
   }
   // A name or symbol longer than the checks read keeps its middle unread, where a claim could hide: that alone is a sign.
-  if ((t.claimedName ?? "").length > 2 * MAX_NAME_CHECK || (t.claimedSymbol ?? "").length > 2 * MAX_NAME_CHECK) {
+  if (overLong(t.claimedName) || overLong(t.claimedSymbol)) {
     flag("Its name is too long to check: a common way to hide a scam.", "Its name is too long for us to read all of it, so it could hide a claim");
   }
   if (scam.length > 0) return { status: "scam", line, reasons: scam };
