@@ -188,6 +188,8 @@ describe("createWallet (setup)", () => {
     expect(await createWallet({ ...profile, fundingOrder: [...profile.fundingOrder] })).toEqual({ ok: false, reason: "Passkey cancelled." });
     expect(st.links).toHaveLength(0);
     expect(st.dollarCalls).toBe(0);
+    // the wallet is forgotten here, so trying again asks for a passkey (one left connected by someone else, say)
+    expect(st.disconnects).toBe(1);
   });
 
   it("makes the wallet, stores it, makes the profile with the chosen order, stores settings, asks for test dollars", async () => {

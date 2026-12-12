@@ -66,7 +66,12 @@ async function linkWallet(w: { address: string; account?: string; credentialId?:
   const { nonce, message } = start.data;
   if (typeof nonce !== "string" || typeof message !== "string") return NO_LINK;
   const signed = await signMessage(message);
-  if (!signed.ok) return signed.reason;
+  if (!signed.ok) {
+    // perhaps a wallet left connected here by someone else, whose passkey this person cannot use: forget it, so trying
+    // again asks for a passkey instead of this wallet's
+    await disconnectWallet();
+    return signed.reason;
+  }
   const done = await post("/api/wallet/link", { address: w.address, account: w.account, nonce, credentialId: w.credentialId, ...signed.signed }, NO_LINK);
   if (done.ok) return null;
   if (done.status === 409 && done.reason.startsWith(TAKEN)) {

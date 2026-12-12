@@ -14,6 +14,8 @@ type Client = import("@lazorkit/wallet/core").LazorkitClient;
 // "create" lets the SDK make a new passkey if the user has none here; "connect" never does.
 let intent: "create" | "connect" = "connect";
 let loaded: Promise<{ core: Core; client: Client }> | null = null;
+// Permanent: every passkey and wallet is bound to it. Never derive it from location.
+const RP_ID = process.env.NEXT_PUBLIC_WALLET_RP_ID || "localhost";
 
 function setup() {
   if (typeof window === "undefined") throw new Error("The wallet only runs in the browser.");
@@ -22,8 +24,7 @@ function setup() {
     const base = core.builtinEmbeddedUi();
     const client = core.createLazorkitClient({
       mode: "embedded",
-      // Permanent: every passkey and wallet is bound to it. Never derive it from location.
-      rpId: process.env.NEXT_PUBLIC_WALLET_RP_ID || "localhost",
+      rpId: RP_ID,
       appName: "Pawket",
       cluster: "devnet",
       rpcUrl: process.env.NEXT_PUBLIC_SOLANA_RPC_URL || "https://api.devnet.solana.com",
@@ -75,12 +76,15 @@ export const createWallet = (): Promise<WalletResult> => run("create");
 /** Returning user: signs in with an existing passkey. Never creates a new one. */
 export const connectWallet = (): Promise<WalletResult> => run("connect");
 
-/** Forgets the wallet this browser keeps connected (LazorKit stores it across reloads), so the next person to set up
- *  here is asked for a passkey instead of getting this one. The passkey and the wallet itself stay. Best effort. */
+/** Forgets what LazorKit keeps in this browser for the next person here (a shared computer): the connected wallet (kept
+ *  across reloads), the passkeys it has seen (which it would ask the device to refuse when a new one is made), passkeys
+ *  still waiting for their wallet, and its stored keys. The passkeys and wallets themselves stay. Best effort. */
 export async function disconnectWallet(): Promise<void> {
   try {
     const ctx = await setup();
     await ctx.client.disconnect();
+    ctx.core.forgetEmbeddedDevice(RP_ID);
+    await ctx.core.forgetStoredKeys();
   } catch {
     // nothing stored, or the SDK could not load: there is nothing to forget
   }
