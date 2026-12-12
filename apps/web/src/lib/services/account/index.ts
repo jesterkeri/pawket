@@ -92,10 +92,11 @@ async function linkWallet(w: { address: string; account?: string; credentialId?:
 /** Asks for the sign-up test dollars (the server sends them only to the wallet linked to the account). `stop`: a reason
  *  when trying again now could help. `refused`: the route's answer when they were not sent now and setup carries on
  *  (the wallet may already hold what the next step needs); setup names it if that step then fails. */
-async function requestTestDollars(): Promise<{ stop: string | null; refused: string | null }> {
+/** `me`: the account setup is for, named so the server sends nothing for another account signed in meanwhile. */
+async function requestTestDollars(me: string): Promise<{ stop: string | null; refused: string | null }> {
   let res: Response;
   try {
-    res = await fetch("/api/test-dollars/signup", { method: "POST" });
+    res = await fetch("/api/test-dollars/signup", { method: "POST", headers: { "x-pawket-account": me } });
   } catch {
     return { stop: "Your wallet is ready, but we couldn't reach the service that sends test dollars. Try again.", refused: null };
   }
@@ -138,7 +139,9 @@ async function setUp(profile: Profile): Promise<WalletResult> {
   // the reason to stop, or null while the same account is signed in
   const changed = async () => {
     const now = await accountId();
-    return "unreachable" in now ? now.unreachable : now.id === me ? null : ACCOUNT_CHANGED;
+    if ("unreachable" in now) return now.unreachable;
+    if (!now.id) return "You’re signed out. Sign in again to continue.";
+    return now.id === me ? null : ACCOUNT_CHANGED;
   };
 
   const wallet = await createPasskeyWallet();
@@ -152,7 +155,7 @@ async function setUp(profile: Profile): Promise<WalletResult> {
 
   // Before the profile: the sign-up grant brings the devnet SOL the wallet pays the profile's account deposit with
   // (the wallet's relayer pays only the fee). It needs the linked wallet, and is sent once whatever the retries.
-  const dollars = await requestTestDollars();
+  const dollars = await requestTestDollars(me);
   if (dollars.stop) return { ok: false, reason: dollars.stop };
   // the profile's deposit is paid with what the sign-up test dollars bring: when they were not sent now, a failed
   // profile send says so, in the route's words
