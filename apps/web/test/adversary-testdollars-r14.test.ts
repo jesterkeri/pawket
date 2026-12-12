@@ -68,7 +68,7 @@ describe("the sign-up route ends within 60 seconds, session check included", () 
     const t0 = Date.now();
     let done = false;
     let status = 0;
-    const p = POST().then((r) => { status = r.status; }).finally(() => { done = true; });
+    const p = POST(new Request("http://localhost/api/test-dollars/signup", { method: "POST" })).then((r) => { status = r.status; }).finally(() => { done = true; });
     for (let i = 0; i < 600 && !done; i++) await vi.advanceTimersByTimeAsync(500);
     await p;
     const ms = Date.now() - t0;

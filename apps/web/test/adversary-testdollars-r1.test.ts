@@ -2,9 +2,9 @@
 import type { PGlite } from "@electric-sql/pglite";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { rpcChain } from "../src/lib/testdollars/chain";
-import { grantSignup } from "../src/lib/testdollars/grant";
+
 import { storeOver } from "../src/lib/testdollars/store";
-import { Rig, addUser, clearDb, freshDb, newWallet, pgRpc } from "./testdollars-env";
+import { Rig, addUser, clearDb, freshDb, newWallet, pgRpc, grantSignupFor } from "./testdollars-env";
 
 const web3 = vi.hoisted(() => ({ confirm: null as null | (() => Promise<unknown>) }));
 vi.mock("@solana/web3.js", async (orig) => {
@@ -35,10 +35,10 @@ describe("sign-up grant: once ever", () => {
   it("deleting the account and creating a new one with the same wallet does not earn a second grant", async () => {
     const wallet = newWallet();
     const first = await addUser(db, wallet);
-    expect((await grantSignup(rig.deps(), first)).ok).toBe(true);
+    expect((await grantSignupFor(rig.deps(), first)).ok).toBe(true);
     await db.query("delete from auth.users where id = $1", [first]);
     const second = await addUser(db, wallet);
-    const r = await grantSignup(rig.deps(), second);
+    const r = await grantSignupFor(rig.deps(), second);
     expect(r.ok).toBe(false);
     expect(rig.balance(wallet)).toBe(BigInt(50_000_000));
   });
@@ -55,10 +55,10 @@ describe("a failure before sending can be asked for again", () => {
       if (fn === "claim_signup_grant" && lose) { lose = false; throw new Error("timeout after write"); }
       return out;
     };
-    const first = await grantSignup({ ...rig.deps(), store: storeOver(flaky) }, user);
+    const first = await grantSignupFor({ ...rig.deps(), store: storeOver(flaky) }, user);
     expect(first.ok).toBe(false);
     expect(rig.sends).toBe(0); // nothing was sent, so the user must be able to try again
-    const retry = await grantSignup(rig.deps(), user);
+    const retry = await grantSignupFor(rig.deps(), user);
     expect(retry.ok).toBe(true);
     expect(rig.balance(wallet)).toBe(BigInt(50_000_000));
   });
@@ -68,8 +68,8 @@ describe("a failure before sending can be asked for again", () => {
     const user = await addUser(db, wallet);
     web3.confirm = async () => ({ value: { err: { InstructionError: [1, "Custom"] } } });
     const deps = { ...rig.deps(), chain: rpcChain("http://unused.invalid") };
-    expect((await grantSignup(deps, user)).ok).toBe(false);
-    const retry = await grantSignup(rig.deps(), user);
+    expect((await grantSignupFor(deps, user)).ok).toBe(false);
+    const retry = await grantSignupFor(rig.deps(), user);
     expect(retry.ok).toBe(true);
   });
 });

@@ -13,7 +13,7 @@ export async function supabaseServer() {
     cookies: {
       getAll: () => store.getAll(),
       setAll: (toSet) => {
-        // Server components cannot set cookies; the proxy refreshes the session instead.
+        // Server components cannot set cookies (the proxy refreshes the session for pages); route handlers can.
         try {
           for (const { name, value, options } of toSet) store.set(name, value, options);
         } catch {}

@@ -6,10 +6,10 @@ import type { PGlite } from "@electric-sql/pglite";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { NotSentError } from "../src/lib/testdollars/chain";
 import { GLOBAL_DAILY_CAP, MAX_PAY_GRANT, SIGNUP_GRANT, readSettings } from "../src/lib/testdollars/config";
-import { grantForInvoice, grantSignup, parseAuthority } from "../src/lib/testdollars/grant";
+import { grantForInvoice, parseAuthority } from "../src/lib/testdollars/grant";
 import { MESSAGES } from "../src/lib/testdollars/messages";
 import { storeOver } from "../src/lib/testdollars/store";
-import { Rig, addInvoice, addUser, clearDb, freshDb, newWallet, pgRpc } from "./testdollars-env";
+import { Rig, addInvoice, addUser, clearDb, freshDb, newWallet, pgRpc, grantSignupFor } from "./testdollars-env";
 
 let db: PGlite;
 let rig: Rig;
@@ -41,7 +41,7 @@ describe("sign-up grant", () => {
   it("an account without an email (an anonymous sign-in) gets nothing, so once per email cannot be skipped", async () => {
     const wallet = newWallet();
     const user = await addUser(db, wallet, null);
-    const r = await grantSignup(rig.deps(), user);
+    const r = await grantSignupFor(rig.deps(), user);
     expect(r.ok).toBe(false);
     expect(rig.balance(wallet)).toBeNull();
   });
@@ -50,7 +50,7 @@ describe("sign-up grant", () => {
     const wallet = newWallet();
     const other = newWallet();
     const user = await addUser(db, wallet);
-    const r = await grantSignup(rig.deps(), user);
+    const r = await grantSignupFor(rig.deps(), user);
     expect(r).toMatchObject({ ok: true, amount: "50000000" });
     expect(rig.balance(wallet)).toBe(BigInt(50_000_000));
     expect(rig.balance(other)).toBeNull();
@@ -62,17 +62,17 @@ describe("sign-up grant", () => {
   });
 
   it("works for a smart-wallet (program) address", async () => {
-    const wallet = newWallet(true);
+    const wallet = newWallet();
     const user = await addUser(db, wallet);
-    expect((await grantSignup(rig.deps(), user)).ok).toBe(true);
+    expect((await grantSignupFor(rig.deps(), user)).ok).toBe(true);
     expect(rig.balance(wallet)).toBe(BigInt(50_000_000));
   });
 
   it("a repeat request is refused and mints nothing more", async () => {
     const wallet = newWallet();
     const user = await addUser(db, wallet);
-    expect((await grantSignup(rig.deps(), user)).ok).toBe(true);
-    const again = await grantSignup(rig.deps(), user);
+    expect((await grantSignupFor(rig.deps(), user)).ok).toBe(true);
+    const again = await grantSignupFor(rig.deps(), user);
     expect(again).toEqual({ ok: false, status: 409, message: MESSAGES.alreadySignup });
     expect(rig.balance(wallet)).toBe(BigInt(50_000_000));
     expect(rig.supply()).toBe(BigInt(50_000_000));
@@ -82,7 +82,7 @@ describe("sign-up grant", () => {
   it("concurrent requests mint exactly once", async () => {
     const wallet = newWallet();
     const user = await addUser(db, wallet);
-    const results = await Promise.all(Array.from({ length: 8 }, () => grantSignup(rig.deps(), user)));
+    const results = await Promise.all(Array.from({ length: 8 }, () => grantSignupFor(rig.deps(), user)));
     expect(results.filter((r) => r.ok)).toHaveLength(1);
     expect(rig.balance(wallet)).toBe(BigInt(50_000_000));
     expect(rig.supply()).toBe(BigInt(50_000_000));
@@ -92,7 +92,7 @@ describe("sign-up grant", () => {
 
   it("an account with no wallet recorded gets nothing", async () => {
     const user = await addUser(db);
-    expect(await grantSignup(rig.deps(), user)).toEqual({ ok: false, status: 409, message: MESSAGES.noWallet });
+    expect(await grantSignupFor(rig.deps(), user)).toEqual({ ok: false, status: 409, message: MESSAGES.noWallet });
     expect(rig.supply()).toBe(BigInt(0));
     expect(await grants()).toHaveLength(0);
   });
@@ -109,9 +109,9 @@ describe("sign-up grant", () => {
     const wallet = newWallet();
     const user = await addUser(db, wallet);
     rig.failNextSend = new Error("socket hang up");
-    const r = await grantSignup(rig.deps(), user);
+    const r = await grantSignupFor(rig.deps(), user);
     expect(r).toMatchObject({ ok: false, status: 502 });
-    const retry = await grantSignup(rig.deps(), user);
+    const retry = await grantSignupFor(rig.deps(), user);
     expect(retry).toMatchObject({ ok: false, status: 409 });
     expect(rig.sends).toBe(1);
     expect(((await grants())[0] as { status: string }).status).toBe("claimed");
@@ -121,9 +121,9 @@ describe("sign-up grant", () => {
     const wallet = newWallet();
     const user = await addUser(db, wallet);
     rig.failNextSend = new NotSentError("rejected");
-    expect(await grantSignup(rig.deps(), user)).toMatchObject({ ok: false, status: 503 });
+    expect(await grantSignupFor(rig.deps(), user)).toMatchObject({ ok: false, status: 503 });
     expect(await grants()).toHaveLength(0);
-    expect((await grantSignup(rig.deps(), user)).ok).toBe(true);
+    expect((await grantSignupFor(rig.deps(), user)).ok).toBe(true);
     expect(rig.balance(wallet)).toBe(BigInt(50_000_000));
   });
 });
@@ -166,7 +166,7 @@ describe("pay-page grant", () => {
   const ok = (r: unknown) => expect(r).toMatchObject({ ok: true });
 
   it("mints exactly the invoice amount to the client's wallet", async () => {
-    const wallet = newWallet(true);
+    const wallet = newWallet();
     const inv = await addInvoice(db, { total: "125.50" });
     const r = await grantForInvoice(rig.deps(), inv, wallet);
     expect(r).toMatchObject({ ok: true, amount: "125500000" });
@@ -269,7 +269,7 @@ describe("pay-page grant", () => {
 
   it("sign-up grants do not count against the pay-page cap or the wallet limit", async () => {
     const wallet = newWallet();
-    ok(await grantSignup(rig.deps(), await addUser(db, wallet)));
+    ok(await grantSignupFor(rig.deps(), await addUser(db, wallet)));
     ok(await grantForInvoice(rig.deps(), await addInvoice(db), wallet));
   });
 
@@ -306,7 +306,7 @@ describe("devnet guards", () => {
     const wallet = newWallet();
     const user = await addUser(db, wallet);
     const inv = await addInvoice(db);
-    expect(await grantSignup(rig.deps(), user)).toEqual({ ok: false, status: 503, message: MESSAGES.unavailable });
+    expect(await grantSignupFor(rig.deps(), user)).toEqual({ ok: false, status: 503, message: MESSAGES.unavailable });
     expect(await grantForInvoice(rig.deps(), inv, wallet)).toEqual({ ok: false, status: 503, message: MESSAGES.unavailable });
     expect(rig.sends).toBe(0);
     expect(rig.supply()).toBe(BigInt(0));
@@ -318,7 +318,7 @@ describe("devnet guards", () => {
       throw new Error("down");
     };
     vi.spyOn(console, "error").mockImplementation(() => {});
-    expect(await grantSignup(rig.deps(), await addUser(db, newWallet()))).toMatchObject({ ok: false, status: 503 });
+    expect(await grantSignupFor(rig.deps(), await addUser(db, newWallet()))).toMatchObject({ ok: false, status: 503 });
     expect(rig.sends).toBe(0);
   });
 
@@ -354,19 +354,19 @@ describe("the authority key", () => {
     const outputs: unknown[] = [];
 
     rig.failNextSend = leaky();
-    outputs.push(await grantSignup(rig.deps(), await addUser(db, newWallet())));
+    outputs.push(await grantSignupFor(rig.deps(), await addUser(db, newWallet())));
     rig.failNextSend = new NotSentError(secret);
-    outputs.push(await grantSignup(rig.deps(), await addUser(db, newWallet())));
+    outputs.push(await grantSignupFor(rig.deps(), await addUser(db, newWallet())));
     rig.chain.genesisHash = async () => {
       throw leaky();
     };
-    outputs.push(await grantSignup(rig.deps(), await addUser(db, newWallet())));
+    outputs.push(await grantSignupFor(rig.deps(), await addUser(db, newWallet())));
     outputs.push(await grantForInvoice(rig.deps(), await addInvoice(db), newWallet()));
     const brokenDb = rig.deps(async () => {
       throw leaky();
     });
     rig.chain.genesisHash = async () => rig.genesis;
-    outputs.push(await grantSignup(brokenDb, await addUser(db, newWallet())));
+    outputs.push(await grantSignupFor(brokenDb, await addUser(db, newWallet())));
     outputs.push(await grantForInvoice(brokenDb, await addInvoice(db), newWallet()));
 
     const everything = JSON.stringify(outputs) + logged.join("\n");
@@ -419,9 +419,9 @@ describe("the sweep settles old reservations from the chain", () => {
       if (fn === "confirm_grant") throw new Error("connection reset");
       return real(fn, args);
     });
-    expect((await grantSignup({ ...rig.deps(), store: noConfirm }, user)).ok).toBe(true);
+    expect((await grantSignupFor({ ...rig.deps(), store: noConfirm }, user)).ok).toBe(true);
     await db.query("update public.test_dollar_grants set created_at = now() - interval '6 minutes'");
-    const again = await grantSignup(rig.deps(), user);
+    const again = await grantSignupFor(rig.deps(), user);
     expect(again.ok).toBe(false);
     expect(rig.balance(wallet)).toBe(BigInt(50_000_000));
     const { rows } = await db.query<{ status: string }>("select status from public.test_dollar_grants");
@@ -432,12 +432,12 @@ describe("the sweep settles old reservations from the chain", () => {
     const wallet = newWallet();
     const user = await addUser(db, wallet);
     rig.failNextSend = new Error("timeout"); // ambiguous: kept
-    await grantSignup(rig.deps(), user);
+    await grantSignupFor(rig.deps(), user);
     await db.query("update public.test_dollar_grants set created_at = now() - interval '6 minutes'");
     // setup change (r2 marker): a node that cannot say is one whose finalized read fails
     const unclear = { ...rig.deps(), chain: { ...rig.chain, finalizedHeight: async () => { throw new Error("node down"); } } };
     vi.spyOn(console, "error").mockImplementation(() => {});
-    expect((await grantSignup(unclear, user)).ok).toBe(false);
+    expect((await grantSignupFor(unclear, user)).ok).toBe(false);
     const { rows } = await db.query("select 1 from public.test_dollar_grants where status = 'claimed'");
     expect(rows).toHaveLength(1);
   });

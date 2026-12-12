@@ -10,9 +10,9 @@ import { address, getTransactionDecoder, lamports, type Address } from "@solana/
 import { AccountLayout, ASSOCIATED_TOKEN_PROGRAM_ID, MintLayout, TOKEN_PROGRAM_ID, getAssociatedTokenAddressSync } from "@solana/spl-token";
 import { Keypair, PublicKey, SystemProgram, Transaction } from "@solana/web3.js";
 import { FailedTransactionMetadata, LiteSVM } from "litesvm";
-import { NotSentError, markerFor, type Chain, type Entitlement } from "../src/lib/testdollars/chain";
-import { DEVNET_GENESIS_HASH, TEST_DOLLAR_MINT } from "../src/lib/testdollars/config";
-import type { Deps } from "../src/lib/testdollars/grant";
+import { NotSentError, lazorkitVault, markerFor, type Chain, type Entitlement } from "../src/lib/testdollars/chain";
+import { DEVNET_GENESIS_HASH, LAZORKIT_PROGRAM, LAZORKIT_WALLET_ACCOUNT, TEST_DOLLAR_MINT } from "../src/lib/testdollars/config";
+import { grantSignup, type Deps } from "../src/lib/testdollars/grant";
 import { storeOver, type Rpc } from "../src/lib/testdollars/store";
 
 const MIGRATIONS = fileURLToPath(new URL("../../../supabase/migrations/", import.meta.url));
@@ -118,6 +118,8 @@ export class Rig {
     },
     // the rent-exempt minimum for a 1-byte account, from the SVM's own rent rules
     markerRent: async () => Number(this.svm.minimumBalanceForRentExemption(BigInt(1))),
+    // the wallet accounts newWallet made exist; nothing else is one
+    passkeyWallet: async (wallet) => ACCOUNTS.has(wallet.toBase58()),
     // the SVM is always current, so its slot is its height
     finalizedHeight: async () => ({ height: this.height, slot: this.height }),
     // the marker account at finalized commitment: it exists once the transaction ran, and only once that is final
@@ -172,11 +174,40 @@ export class Rig {
   }
 }
 
-/** A fresh wallet address. `offCurve` gives a program address, like a smart wallet's. */
-export function newWallet(offCurve = false): string {
-  if (!offCurve) return Keypair.generate().publicKey.toBase58();
-  const [pda] = PublicKey.findProgramAddressSync([Buffer.from("smart-wallet"), Keypair.generate().publicKey.toBuffer()], Keypair.generate().publicKey);
-  return pda.toBase58();
+/** The LazorKit wallet accounts newWallet made, by their vault. The rig's chain and the stub node say these exist. */
+const WALLET_ACCOUNTS = new Map<string, string>();
+const ACCOUNTS = new Set<string>();
+
+/** A fresh wallet address: the vault of a new LazorKit wallet account (a program address), as Pawket's passkey wallets
+ *  are and as a sign-up grant requires. */
+export function newWallet(): string {
+  const account = Keypair.generate().publicKey;
+  const vault = lazorkitVault(account).toBase58();
+  WALLET_ACCOUNTS.set(vault, account.toBase58());
+  ACCOUNTS.add(account.toBase58());
+  return vault;
+}
+
+/** The wallet account behind a vault newWallet made, or null. */
+export const walletAccountOf = (vault: string | null): string | null => (vault ? (WALLET_ACCOUNTS.get(vault) ?? null) : null);
+
+/** A node's answer to a read of a wallet account newWallet made (a LazorKit v2 wallet: 8 bytes, the first its wallet
+ *  discriminator), for RPC doubles; undefined for any other request. */
+export function walletAccountRead(method: string, params: unknown[], slot = 1): unknown {
+  if (method !== "getAccountInfo" || !ACCOUNTS.has(params[0] as string)) return undefined;
+  const data = Buffer.from([LAZORKIT_WALLET_ACCOUNT, 0xff, 1, 0xfe, 1, 0, 0, 0]).toString("base64");
+  return { context: { slot }, value: { data: [data, "base64"], executable: false, lamports: 690880, owner: LAZORKIT_PROGRAM.toBase58(), rentEpoch: 0, space: 8 } };
+}
+
+/** A sign-up grant as the browser asks for it: with the wallet account behind the user's recorded wallet. */
+export async function grantSignupFor(deps: Deps, userId: string) {
+  let recorded: string | null = null;
+  try {
+    recorded = await deps.store.walletOf(userId);
+  } catch {
+    // the grant reads it again and answers for itself
+  }
+  return grantSignup(deps, userId, walletAccountOf(recorded) ?? undefined);
 }
 
 export type NodeOptions = {
@@ -226,6 +257,8 @@ export function stubNode(rig: Rig, o: NodeOptions = {}) {
       if (h === null) throw new Error("down");
       return { epoch: 0, slotIndex: slotNow(), slotsInEpoch: 432000, absoluteSlot: slotNow(), blockHeight: h, transactionCount: 1 };
     }
+    const wallet = walletAccountRead(method, params, slotNow());
+    if (wallet) return wallet;
     if (method === "getAccountInfo") {
       const cfg = (params[1] ?? {}) as { commitment?: string; minContextSlot?: number };
       if (cfg.commitment !== "finalized") throw new Error("only finalized reads are acceptable");

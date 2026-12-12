@@ -2,8 +2,8 @@
 import type { PGlite } from "@electric-sql/pglite";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { markerFor, type Chain } from "../src/lib/testdollars/chain";
-import { grantSignup } from "../src/lib/testdollars/grant";
-import { Rig, addUser, clearDb, freshDb, newWallet } from "./testdollars-env";
+
+import { Rig, addUser, clearDb, freshDb, newWallet, grantSignupFor } from "./testdollars-env";
 
 let db: PGlite;
 let rig: Rig;
@@ -39,7 +39,7 @@ describe("comments the code must not contradict", () => {
     };
     const requester = await addUser(db, newWallet());
     const started = performance.now();
-    await grantSignup({ ...rig.deps(), chain: slow }, requester);
+    await grantSignupFor({ ...rig.deps(), chain: slow }, requester);
     expect(sweepEnded).not.toBeNull();
     expect((sweepEnded as unknown as number) - started).toBeLessThanOrEqual(8_000 + 500);
   }, 40_000);
