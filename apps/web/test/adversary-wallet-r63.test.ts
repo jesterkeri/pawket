@@ -67,9 +67,11 @@ const named = (mint: string, name: string, symbol: string): SolanaRpc => {
   } as unknown as SolanaRpc;
 };
 describe("on devnet Circle's own devnet USDC is not told it 'isn't Circle's'", () => {
-  it("control: the mint is flagged, since only Pawket's test dollars are verified there", async () => {
+  // CHANGED (Codex wallet r3, P1): Circle's devnet USDC is Circle's verified mint, so it is verified, not flagged; its line
+  // says Pawket's pockets use the test dollars instead
+  it("the mint is verified as Circle's devnet USDC", async () => {
     const r = await checkWallet(OWNER, { currency: "NGN", network: "devnet", rpc: named(CIRCLE_DEVNET_USDC, "USDC", "USDC"), cg: cg(), now: () => NOW });
-    expect(r.ok && r.data.tokens[0]!.status).toBe("scam");
+    expect(r.ok && r.data.tokens[0]!.status).toBe("verified");
   });
   it("the line it is shown does not say the token is not Circle's", async () => {
     const r = await checkWallet(OWNER, { currency: "NGN", network: "devnet", rpc: named(CIRCLE_DEVNET_USDC, "USDC", "USDC"), cg: cg(), now: () => NOW });

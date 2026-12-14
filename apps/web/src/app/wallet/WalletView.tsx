@@ -32,6 +32,7 @@ const STATUS: Record<TokenStatus, { label: string; short: string; chip: string }
 
 function Hero({ d, flagged, onHideAll, busy }: { d: WalletPage; flagged: WalletToken[]; onHideAll: () => void; busy: boolean }) {
   const scams = flagged.filter((t) => t.status === "scam").length;
+  const unchecked = flagged.length - scams;
   return (
     <section className="hero rounded-[28px] p-6 lg:p-7" aria-label="Wallet check" aria-live="polite">
       <p className="text-[15px] font-medium text-on-tux-muted">Checked today at {clock(d.checkedAt)}</p>
@@ -40,7 +41,14 @@ function Hero({ d, flagged, onHideAll, busy }: { d: WalletPage; flagged: WalletT
       </p>
       <p className="mt-2 text-[13.5px] leading-snug text-on-tux-muted">
         {flagged.length
-          ? "Don’t open their links, and don’t try to sell or swap them: that’s how these tokens empty wallets. Hiding them is safe."
+          ? // a scam is said to be one; an unknown token is only one Pawket could not check, never called a drainer
+            [
+              scams ? `${scams === 1 ? "One looks" : `${scams} look`} like a scam: don’t open ${scams === 1 ? "its" : "their"} links or try to sell or swap ${scams === 1 ? "it" : "them"}, since that’s how scam tokens empty wallets.` : "",
+              unchecked ? `${unchecked === 1 ? "One" : unchecked} Pawket couldn’t check, so ${unchecked === 1 ? "it isn’t" : "they aren’t"} known to be safe or a scam. Be careful with ${unchecked === 1 ? "it" : "them"}.` : "",
+              flagged.length === 1 ? "Hiding it is safe." : "Hiding them is safe.",
+            ]
+              .filter(Boolean)
+              .join(" ")
           : // only the tokens shown (hidden ones are left out), and passing the checks is not a promise of safety
             "No token shown here looks like a scam to Pawket’s checks. That isn’t a promise a token is safe."}
       </p>
@@ -215,7 +223,7 @@ export function WalletPanel() {
               <InfoNote label="How tokens are checked">
                 <span className="grid gap-2">
                   <span className="block">Anyone can send a token to any wallet, without asking. Most are harmless junk; some are bait.</span>
-                  <span className="block">Pawket checks each one: is it the verified mint, and on the main network, does CoinGecko list it and does anyone trade it. CoinGecko has no test-network data, so on the test network no other token can show as known. A copy of USDC from a different mint is worth nothing.</span>
+                  <span className="block">Pawket checks each one: is it the verified mint, and on the main network, does CoinGecko list it and does anyone trade it (CoinGecko is asked about 25 tokens a check at most; any past that stay unchecked). CoinGecko has no test-network data, so on the test network no other token can show as known. A copy of USDC from a different mint is worth nothing.</span>
                   <span className="block">Hiding a token only removes it from your view. Nothing is signed or sent, and your money isn’t touched.</span>
                 </span>
               </InfoNote>

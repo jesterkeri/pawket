@@ -31,6 +31,10 @@ export const USDC_MINT = {
 } as const;
 export type Network = keyof typeof USDC_MINT;
 
+/** Circle's own devnet USDC (developers.circle.com, USDC contract addresses): verified as Circle's, though Pawket's
+ *  pockets hold Pawket's test dollars on devnet instead. */
+export const CIRCLE_DEVNET_USDC_MINT = "4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU";
+
 /** Tether's USDT mint. Pawket accepts USDT for payments; it keeps a freeze authority,
  *  so it is verified by its mint, like USDC. No official devnet USDT exists. */
 export const TETHER_USDT_MINT: Partial<Record<Network, string>> = {
@@ -987,6 +991,9 @@ export function tokenVerdict(t: VerdictInput): Verdict {
       : "Pawket test dollars, the stand-in for USDC while Pawket is in testing. Your pockets hold this.";
     return { status: "verified", line, reasons: [] };
   }
+  if (t.network === "devnet" && t.mint === CIRCLE_DEVNET_USDC_MINT) {
+    return { status: "verified", line: "Circle’s devnet USDC, the verified mint. Pawket’s pockets use Pawket test dollars instead, so they don’t hold this.", reasons: [] };
+  }
   if (typeof t.mint === "string" && t.mint === TETHER_USDT_MINT[t.network]) {
     return { status: "verified", line: "Tether’s USDT, the verified mint.", reasons: [] };
   }
@@ -997,9 +1004,9 @@ export function tokenVerdict(t: VerdictInput): Verdict {
   const clip = clipName;
   const name = clip(t.claimedName ?? "");
   const symbol = clip(t.claimedSymbol ?? "");
-  // counted only past MAX_SOURCES, so an over-long name costs no more
+  // counted only up to MAX_SOURCES, and of an over-long field only in the part the verdict reads, so it costs no more
   const lines = (s: string | null | undefined) => {
-    const x = s ?? "";
+    const x = overLong(s ?? "") ? clip(s ?? "") : (s ?? "");
     let n = 1;
     for (let i = x.indexOf("\n"); i !== -1 && n <= MAX_SOURCES; i = x.indexOf("\n", i + 1)) n++;
     return n;

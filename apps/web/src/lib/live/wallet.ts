@@ -144,7 +144,7 @@ function parseInterfaceMetadata(
   mint: string,
   start = 0,
   flawedBefore = false,
-): { name: string | null; symbol: string | null; flawed: boolean; reach?: number } | { from: number; flawed: boolean } | null {
+): { name: string | null; symbol: string | null; flawed: boolean; reach?: number; later: Named[] } | { from: number; flawed: boolean } | null {
   const b = Buffer.from(base64, "base64");
   // a slice shorter than asked for is the end of the account; a full one may have more after it
   const more = b.length >= POINTED_BYTES;
@@ -198,6 +198,12 @@ function parseInterfaceMetadata(
       long = flen > FIELD_BYTES;
       return long ? str.replace(/[\u0000-\u001f\u007f]/g, "\ufffd") : clean(str);
     };
+    // A second entry for this mint later in the list could hold another name: which one is real is not known, so the
+    // token is unchecked, and every later entry's name and symbol are judged too (a scam in any of them is found)
+    const done = (r: { name: string | null; symbol: string | null; flawed: boolean }) => {
+      const l = laterFor(b, mint, end, start);
+      return { ...r, flawed: r.flawed || l.flawed, later: l.sources, ...(reach !== undefined ? { reach } : {}) };
+    };
     const name = read();
     if (name === undefined) return cut(o);
     if (name === false) {
@@ -205,52 +211,126 @@ function parseInterfaceMetadata(
       o = end;
       continue;
     }
-    if (typeof name === "object" && name !== null) return { name: name.part, symbol: null, flawed: true };
+    if (typeof name === "object" && name !== null) return done({ name: name.part, symbol: null, flawed: true });
     const symbol = long ? null : read();
     if (symbol === undefined) return cut(o);
-    if (symbol === false) return { name, symbol: null, flawed: true };
-    if (typeof symbol === "object" && symbol !== null) return { name, symbol: symbol.part, flawed: true };
-    // a second entry for this mint later in the list could hold another name: which one is real is not known, so unchecked
-    return { name, symbol, flawed: flawed || againFor(b, mint, end, start), ...(reach !== undefined ? { reach } : {}) };
+    if (symbol === false) return done({ name, symbol: null, flawed: true });
+    if (typeof symbol === "object" && symbol !== null) return done({ name, symbol: symbol.part, flawed: true });
+    // the rest of a well-formed entry: a length-prefixed uri, then a counted list of key and value strings, all inside
+    // the entry; an entry that stops short of them, or whose tail lies past what was read, is not known to be well formed
+    if (!long && framedTail(b, at, end) !== true) flawed = true;
+    return done({ name, symbol, flawed });
   }
   return null;
 }
 
-/** Whether another metadata entry for `mint` starts at or after byte `from` of what was read (headers only). */
-function againFor(b: Buffer, mint: string, from: number, start: number): boolean {
+type Named = { name: string | null; symbol: string | null };
+
+/** true: the uri and additional metadata after the symbol at `at` are framed inside the entry ending at `end`; false:
+ *  they are not; undefined: they run past what was read, so it is not known. */
+function framedTail(b: Buffer, at: number, end: number): boolean | undefined {
+  const u32 = (q: number) => (q + 4 > end ? false : q + 4 > b.length ? undefined : b.readUInt32LE(q));
+  const uri = u32(at);
+  if (typeof uri !== "number") return uri;
+  let q = at + 4 + uri;
+  const count = u32(q);
+  if (typeof count !== "number") return count;
+  q += 4;
+  // each key and each value is a length-prefixed string; the list cannot hold more than its entry's bytes allow
+  for (let i = 0; i < count * 2; i++) {
+    const n = u32(q);
+    if (typeof n !== "number") return n;
+    q += 4 + n;
+    if (q > end) return false;
+  }
+  return q <= end;
+}
+
+/** Every other metadata entry for `mint` that starts at or after byte `from` of what was read (inside the first
+ *  POINTED_BYTES): `flawed` if there is one (or one may be, its header cut by the read), and the name and symbol each
+ *  holds, as far as they are inside the entry and the read, so a claim in any of them is judged. */
+function laterFor(b: Buffer, mint: string, from: number, start: number): { flawed: boolean; sources: Named[] } {
+  const sources: Named[] = [];
+  let flawed = false;
   for (let q = from; start + q < POINTED_BYTES && q < b.length; ) {
     // an entry that starts inside the first 4 KB but is cut by the read could be one for this mint: unchecked, unless it is padding
-    if (q + 8 > b.length) return b.subarray(q).some((x) => x !== 0);
+    if (q + 8 > b.length) return { flawed: flawed || b.subarray(q).some((x) => x !== 0), sources };
     const type = b.subarray(q, q + 8);
-    if (type.equals(ZERO_DISCRIMINATOR)) return false;
+    if (type.equals(ZERO_DISCRIMINATOR)) break;
     if (type.equals(TOKEN_METADATA_DISCRIMINATOR)) {
-      if (q + 76 > b.length) return true;
-      if (getAddressDecoder().decode(b.subarray(q + 44, q + 76)) === mint) return true;
+      if (q + 76 > b.length) return { flawed: true, sources };
+      if (getAddressDecoder().decode(b.subarray(q + 44, q + 76)) === mint) {
+        flawed = true;
+        const lim = Math.min(q + 12 + b.readUInt32LE(q + 8), b.length);
+        let at = q + 76;
+        const field = (): string | null => {
+          if (at + 4 > lim) return null;
+          const n = b.readUInt32LE(at);
+          at += 4;
+          const s = partial(b.subarray(at, Math.min(at + Math.min(n, FIELD_BYTES), lim)));
+          at += n;
+          return s;
+        };
+        const name = field();
+        sources.push({ name, symbol: name === null ? null : field() });
+      }
     }
     // another kind of entry whose length is cut: whatever follows it starts past what was read
-    if (q + 12 > b.length) return false;
+    if (q + 12 > b.length) break;
     q += 12 + b.readUInt32LE(q + 8);
   }
-  return false;
+  return { flawed, sources };
 }
 
 async function readHoldings(rpc: SolanaRpc, owner: Address): Promise<Holding[]> {
   const byMint = new Map<string, number>();
+  // accounts the node sent as raw bytes (it had no parser for them): their balance in base units, by mint
+  const raw = new Map<string, bigint>();
   for (const programId of [TOKEN_PROGRAM, TOKEN_2022_PROGRAM]) {
     const res = await timed(rpc.getTokenAccountsByOwner(owner, { programId: toAddress(programId) }, { encoding: "jsonParsed" }).send());
     for (const acc of res.value) {
-      // one account the node did not parse is passed over, so it cannot end the check for every other token
-      // shortcut: that account is not shown (its mint is not read from raw bytes); read it if nodes ever send one
-      const info = obj(obj(obj(obj(acc?.account)?.data)?.parsed)?.info);
+      const data = obj(acc?.account)?.data;
+      if (Array.isArray(data)) {
+        // the base64 fallback: the SPL account layout is read from its bytes (mint 0..32, owner 32..64, amount 64..72,
+        // state at 108). Bytes that are not a token account of this owner are no holding, and do not end the check
+        const r = rawAccount(data, owner);
+        if (r) raw.set(r.mint, (raw.get(r.mint) ?? 0n) + r.amount);
+        continue;
+      }
+      const info = obj(obj(obj(data)?.parsed)?.info);
       const mint = info?.mint;
-      // so is one whose mint is not an address: it cannot be read, and must not end the check for the rest
+      // one whose mint is not an address cannot be read, and must not end the check for the rest
       if (typeof mint !== "string" || !isAddress(mint)) continue;
       const amount = Number(obj(info?.tokenAmount)?.uiAmountString);
       if (!Number.isFinite(amount) || amount <= 0) continue;
       byMint.set(mint, (byMint.get(mint) ?? 0) + amount);
     }
   }
+  if (raw.size) {
+    // their decimals, from each mint's own bytes (byte 44 of the mint layout); a mint that cannot be read leaves a holding
+    // that cannot be shown, so the check says Solana didn't answer rather than leave it out
+    const mints = [...raw.keys()];
+    const accs = (await timed(rpc.getMultipleAccounts(mints.map((m) => toAddress(m)), { encoding: "base64", dataSlice: { offset: 44, length: 1 } }).send())).value;
+    mints.forEach((m, k) => {
+      const d = accs[k] ? Buffer.from(accs[k]!.data[0], "base64")[0] : undefined;
+      if (d === undefined) throw new Error("a held token's mint could not be read");
+      const amount = Number(raw.get(m)!) / 10 ** d;
+      if (Number.isFinite(amount) && amount > 0) byMint.set(m, (byMint.get(m) ?? 0) + amount);
+    });
+  }
   return [...byMint].map(([mint, amount]) => ({ mint, amount }));
+}
+
+/** A token account from its raw bytes, when they are one this owner holds with a balance; null otherwise. */
+function rawAccount(data: unknown[], owner: Address): { mint: string; amount: bigint } | null {
+  if (data[1] !== "base64" || typeof data[0] !== "string") return null;
+  const b = Buffer.from(data[0], "base64");
+  // 165 bytes is the account layout (Token-2022 adds extensions after it); state 1 is initialized, 2 frozen
+  if (b.length < 165 || (b[108] !== 1 && b[108] !== 2)) return null;
+  const dec = getAddressDecoder();
+  if (dec.decode(b.subarray(32, 64)) !== owner) return null;
+  const amount = b.readBigUInt64LE(64);
+  return amount > 0n ? { mint: dec.decode(b.subarray(0, 32)), amount } : null;
 }
 
 async function readMintFacts(rpc: SolanaRpc, mints: string[]): Promise<Map<string, MintFacts>> {
@@ -381,7 +461,7 @@ async function readMintFacts(rpc: SolanaRpc, mints: string[]): Promise<Map<strin
           if (p.flawed) f.extensions.push("unreadableName");
           f.name ??= p.name;
           f.symbol ??= p.symbol;
-          f.sources.push({ name: p.name, symbol: p.symbol });
+          f.sources.push({ name: p.name, symbol: p.symbol }, ...p.later);
         }
       }
       const meta = metaAccounts[j];

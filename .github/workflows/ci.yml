@@ -72,4 +72,4 @@ jobs:
     env:
       SPEED: >-
         adversary-wallet-r8 adversary-wallet-r9 adversary-wallet-r11 adversary-wallet-r16 adversary-wallet-r20
-        adversary-wallet-r35 adversary-wallet-r41 adversary-wallet-r47 wallet-r1-codex
+        adversary-wallet-r35 adversary-wallet-r41 adversary-wallet-r47 wallet-r1-codex wallet-r3-codex
