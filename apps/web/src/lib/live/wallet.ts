@@ -83,6 +83,8 @@ const clean = (s: string | null | undefined): string | null => {
   const t = s.replace(/[\u0000-\u001f\u007f]/g, "").trim();
   return t === "" ? null : t;
 };
+/** The part of a field a record does hold: control signs shown as \ufffd, so it is judged as it would show. */
+const partial = (bytes: Buffer): string | null => clean(bytes.toString("utf8").replace(/[\u0000-\u001f\u007f]/g, "\ufffd"));
 const cap = (s: string | null, max: number) => (s === null ? null : [...s.slice(0, 2 * max)].slice(0, max).join(""));
 
 const shortMint = (m: string) => `${m.slice(0, 4)}…${m.slice(-4)}`;
@@ -102,16 +104,21 @@ function parseMetaplex(base64: string): { name: string | null; symbol: string | 
     const len = b.readUInt32LE(o);
     o += 4;
     const take = Math.min(len, FIELD_BYTES);
-    if (o + take > b.length) return (flawed = true), null;
+    // a field that runs past the record: what it does hold is still judged, and nothing after it is read
+    if (o + take > b.length) {
+      flawed = true;
+      long = true;
+      return partial(b.subarray(o, b.length));
+    }
     const s = b.subarray(o, o + take).toString("utf8");
     o += take;
     long = len > FIELD_BYTES;
     return s;
   };
   const name = read();
-  if (long) return { name: name!.replace(/[\u0000-\u001f\u007f]/g, "\ufffd"), symbol: null, flawed };
+  if (long) return { name: name === null ? null : name.replace(/[\u0000-\u001f\u007f]/g, "\ufffd"), symbol: null, flawed };
   const symbol = name === null ? null : read();
-  if (long) return { name: clean(name), symbol: symbol!.replace(/[\u0000-\u001f\u007f]/g, "\ufffd"), flawed };
+  if (long) return { name: clean(name), symbol: symbol === null ? null : symbol.replace(/[\u0000-\u001f\u007f]/g, "\ufffd"), flawed };
   return { name: clean(name), symbol: clean(symbol), flawed };
 }
 
@@ -175,14 +182,17 @@ function parseInterfaceMetadata(
     let at = o + 76;
     let long = false;
     // a string, or undefined: it runs past what was read (read again from the entry), or false: past its entry
-    const read = (): string | null | undefined | false => {
+    // a string; undefined: it runs past what was read (read again from the entry); false: there is no field at all;
+    // { part }: the field runs past its entry or the account, and `part` is what it does hold (judged, unchecked)
+    const read = (): string | null | undefined | false | { part: string | null } => {
       if (at + 4 > end) return false;
       if (at + 4 > b.length) return more ? undefined : false;
       const flen = b.readUInt32LE(at);
       at += 4;
-      if (at + flen > end) return false;
       const take = Math.min(flen, FIELD_BYTES);
-      if (at + take > b.length) return more ? undefined : false;
+      const held = (to: number) => ({ part: partial(b.subarray(at, Math.min(to, b.length, at + FIELD_BYTES))) });
+      if (at + flen > end) return held(end);
+      if (at + take > b.length) return more ? undefined : held(b.length);
       const str = b.subarray(at, at + take).toString("utf8");
       at += take;
       long = flen > FIELD_BYTES;
@@ -195,9 +205,11 @@ function parseInterfaceMetadata(
       o = end;
       continue;
     }
+    if (typeof name === "object" && name !== null) return { name: name.part, symbol: null, flawed: true };
     const symbol = long ? null : read();
     if (symbol === undefined) return cut(o);
     if (symbol === false) return { name, symbol: null, flawed: true };
+    if (typeof symbol === "object" && symbol !== null) return { name, symbol: symbol.part, flawed: true };
     return { name, symbol, flawed, ...(reach !== undefined ? { reach } : {}) };
   }
   return null;
@@ -234,11 +246,18 @@ async function readMintFacts(rpc: SolanaRpc, mints: string[]): Promise<Map<strin
     const metaAccounts = (await timed(rpc.getMultipleAccounts(pdas, { encoding: "base64" }).send())).value;
     // A Token-2022 metadata pointer naming an account other than the mint: that account is read too (one batch)
     const infos = chunk.map((_, j) => obj(obj(obj(mintAccounts[j]?.data)?.parsed)?.info));
+    // a metadata pointer in a shape that cannot be read (no state, an address that is not one) may hide the account
+    // holding the token's name, so that token is unchecked, never known; an unset one (null) or one naming the mint
+    // itself points nowhere else
+    const badPointer = new Set<number>();
     const pointers = chunk.map((m, j) => {
       for (const ext of Array.isArray(infos[j]?.extensions) ? (infos[j]!.extensions as unknown[]) : []) {
         const e = obj(ext);
-        const to = e?.extension === "metadataPointer" ? obj(e.state)?.metadataAddress : undefined;
+        if (e?.extension !== "metadataPointer") continue;
+        const st = obj(e.state);
+        const to = st?.metadataAddress;
         if (typeof to === "string" && to !== m && isAddress(to)) return to;
+        if (!st || (to !== null && to !== m)) badPointer.add(j);
       }
       return null;
     });
@@ -278,7 +297,7 @@ async function readMintFacts(rpc: SolanaRpc, mints: string[]): Promise<Map<strin
           (r) => r.value[0],
           () => null,
         );
-        if (!last) parsed[j] = null;
+        if (!last) parsed[j] = { ...p, flawed: true };
         else if (Buffer.from(last.data[0], "base64").length < 1) parsed[j] = { ...p, flawed: true };
       }),
     );
@@ -308,6 +327,8 @@ async function readMintFacts(rpc: SolanaRpc, mints: string[]): Promise<Map<strin
           // the mint's own metadata in a shape that holds no name or symbol to read: unchecked, never known
           if (e?.extension === "tokenMetadata" && !second && !st) f.extensions.push("unreadable");
           if (e?.extension === "tokenMetadata") metadataSeen = true;
+          // a name or symbol that is not text cannot be read: unchecked, never known
+          if (st && (typeof st.name !== "string" || typeof st.symbol !== "string")) f.extensions.push("unreadable");
           if (st) {
             f.name = clean(typeof st.name === "string" ? st.name : null);
             f.symbol = clean(typeof st.symbol === "string" ? st.symbol : null);
@@ -315,6 +336,7 @@ async function readMintFacts(rpc: SolanaRpc, mints: string[]): Promise<Map<strin
           }
         }
       }
+      if (badPointer.has(j)) f.extensions.push("unreadable");
       if (pointers[j]) {
         const p = parsed[j];
         // metadata the pointer names but that cannot be read as this mint's: unchecked, so never known
