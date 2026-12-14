@@ -42,6 +42,8 @@ reasons; `checkWallet` in `wallet.ts` reads the chain and CoinGecko and calls it
 - Known limits that leave a token unknown, never known (to fix after 15 Dec): a later metadata entry for the same mint
   is read only as far as the first 4 KB of the pointed account (a list that runs past 4 KB leaves the token unchecked); CoinGecko's listing name and symbol are read only when
   its token info names a coin (mainnet only).
+- Known limit (to fix after 15 Dec, Codex wallet round 6): a Token-2022 Scaled UI Amount holding whose display amount the
+  node rounds to zero is left out of the list (whether a token is held is read from that display amount).
 - Known limits (to fix after 15 Dec, Codex wallet round 5): a field over 256 characters is judged on its first 2 KB, so
   a claim only at its far end gives no reason of its own (the token is still a scam, by its length); "Tokens checked"
   counts the rows shown, so it drops by one after a reload once a token is hidden.

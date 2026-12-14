@@ -11,19 +11,19 @@ import type { WalletPage } from "@/lib/mock";
 export type WalletActionResult<T> = { ok: true; data: T } | { ok: false; reason: string };
 
 const NO_WALLET = "You don’t have a wallet yet. Set it up from Home, then check back here.";
-const NO_PROFILE = "Finish setting up Pawket first, then your wallet check will show here.";
 
 /** The signed-in user's wallet, checked now, with the tokens they hid left out. */
 export async function loadWallet(): Promise<WalletActionResult<WalletPage>> {
   const addr = await getWalletAddress();
   if (!addr.ok) return { ok: false, reason: addr.reason };
   if (!addr.data) return { ok: false, reason: NO_WALLET };
+  // the profile only gives the currency values are shown in: without it (setup not finished, or not readable just now)
+  // the wallet is still checked, in US dollars
   const profile = await getProfile();
-  if (!profile.ok) return { ok: false, reason: profile.reason };
-  if (!profile.data) return { ok: false, reason: NO_PROFILE };
+  const currency = profile.ok && profile.data ? profile.data.currency : "USD";
   const hidden = await listHiddenTokens();
   if (!hidden.ok) return { ok: false, reason: hidden.reason };
-  const checked = await checkWallet(addr.data, { currency: profile.data.currency });
+  const checked = await checkWallet(addr.data, { currency });
   if (!checked.ok) return { ok: false, reason: checked.error.message };
   const skip = new Set(hidden.data);
   // only tokens still held count as hidden, so "N hidden" is true of this wallet

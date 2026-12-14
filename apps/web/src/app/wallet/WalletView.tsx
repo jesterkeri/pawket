@@ -101,7 +101,7 @@ function TokenRow({ t, i, n, onHide }: { t: WalletToken; i: number; n: number; o
           <span className="block text-[12px] text-muted">{t.valueLocal != null ? fmt.short(t.valueLocal) : "No price"}</span>
         </span>
       </div>
-      {t.status === "verified" && t.line && <p className="mt-2 text-[12.5px] leading-snug text-muted">{t.line}</p>}
+      {(t.status === "verified" || t.status === "known") && t.line && <p className="mt-2 text-[12.5px] leading-snug text-muted">{t.line}</p>}
       {t.reasons && bad && (
         <ul className="mt-2 grid gap-1 text-[12.5px] leading-snug text-muted">
           {t.reasons.map((r) => (

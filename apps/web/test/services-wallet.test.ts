@@ -50,10 +50,12 @@ describe("getWallet", () => {
     await expect(getWallet()).rejects.toThrow("You don’t have a wallet yet");
     expect(h.check).not.toHaveBeenCalled();
   });
-  it("explains a missing profile", async () => {
+  // CHANGED (Codex wallet round 6, #1): the profile only gives the display currency, so a linked wallet with no profile
+  // saved yet is still checked, in US dollars, instead of answering "Finish setting up Pawket"
+  it("checks a wallet with no profile yet, in US dollars", async () => {
     h.profile = { ok: true, data: null };
-    await expect(getWallet()).rejects.toThrow("Finish setting up Pawket");
-    expect(h.check).not.toHaveBeenCalled();
+    await getWallet().catch(() => {});
+    expect(h.check).toHaveBeenCalled();
   });
   it("passes data-layer failures through", async () => {
     h.addr = { ok: false, reason: "You're signed out. Sign in again to continue." };

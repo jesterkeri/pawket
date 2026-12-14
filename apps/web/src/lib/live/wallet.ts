@@ -257,8 +257,9 @@ function laterFor(b: Buffer, mint: string, from: number, start: number): { flawe
   let flawed = false;
   let q = from;
   for (; start + q < POINTED_BYTES && q < b.length; ) {
-    // an entry that starts inside the first 4 KB but is cut by the read could be one for this mint: unchecked, unless it is padding
-    if (q + 8 > b.length) return { flawed: flawed || b.subarray(q).some((x) => x !== 0), sources };
+    // an entry that starts inside the first 4 KB but is cut by the read could be one for this mint: unchecked, unless it
+    // is padding at the account's end (a short read); cut by a full read, even zeros may be the start of another entry
+    if (q + 8 > b.length) return { flawed: flawed || b.length >= POINTED_BYTES || b.subarray(q).some((x) => x !== 0), sources };
     const type = b.subarray(q, q + 8);
     if (type.equals(ZERO_DISCRIMINATOR)) return { flawed, sources };
     if (type.equals(TOKEN_METADATA_DISCRIMINATOR)) {
