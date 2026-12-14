@@ -42,12 +42,13 @@ export async function loadSplit(): Promise<ReadResult<SplitPage>> {
 
 const ACTIVITY_LOOKUP = { max: 40, names: ["PaymentSplit", "Withdrawn", "Moved", "GoalMoved"] } as const;
 
-/** Activity: this month and last (the summary compares them), at least a page, and back to `month` (YYYY-MM) when given. */
+/** Activity: the same six months Home reads (so whatever Home or the bell names is here, and every Money in bar's month),
+ *  at least a page, and back to `month` (YYYY-MM) when given. */
 export async function loadActivity(month?: string): Promise<ReadResult<ActivityPage>> {
   const m = typeof month === "string" ? MONTH.exec(month) : null;
   const history = (now: Date) => {
     const asked = m ? Date.UTC(Number(m[1]), Number(m[2]) - 1, 1) / 1000 : Infinity;
-    return { since: Math.min(monthStart(now, 1), asked), min: PAGE, cap: HISTORY_CAP };
+    return { since: Math.min(monthStart(now, 5), asked), min: PAGE, cap: HISTORY_CAP };
   };
   return read({ history, tags: true, invoices: true, lookup: ACTIVITY_LOOKUP }, buildActivity);
 }

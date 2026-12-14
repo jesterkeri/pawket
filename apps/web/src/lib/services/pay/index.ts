@@ -90,7 +90,8 @@ export type SignatureState = { err: unknown; confirmationStatus?: string } | nul
 export type PayDeps = {
   wallet: Connected | null;
   build: (id: string, account: string) => Promise<BuiltPayment>;
-  status: (signature: string) => Promise<SignatureState>;
+  /** `history`: search the node's whole history, not only its last couple of minutes (slower; for the final looks). */
+  status: (signature: string, history?: boolean) => Promise<SignatureState>;
   blockhashValid: (blockhash: string) => Promise<boolean>;
   sendRaw: (bytes: Uint8Array) => Promise<string>;
   sleep: (ms: number) => Promise<void>;
@@ -154,7 +155,7 @@ const live = (): PayDeps => {
   return {
     wallet: current,
     build: buildPayment,
-    status: async (sig) => (await conn.getSignatureStatuses([sig], { searchTransactionHistory: false })).value[0] ?? null,
+    status: async (sig, history) => (await conn.getSignatureStatuses([sig], { searchTransactionHistory: !!history })).value[0] ?? null,
     blockhashValid: async (bh) => (await conn.isBlockhashValid(bh, { commitment: "confirmed" })).value,
     sendRaw: (bytes) => conn.sendRawTransaction(bytes, { skipPreflight: false }),
     sleep: (ms) => new Promise((r) => setTimeout(r, ms)),
@@ -266,7 +267,8 @@ export async function payWith(makeDeps: () => PayDeps, id: string, token: PayTok
   // one last look: the page may have slept past its deadline (a closed lid) while the payment landed
   let last: SignatureState | undefined;
   try {
-    last = await within(d.status(signature));
+    // with history: after a long sleep the payment can be older than the node's recent cache
+    last = await within(d.status(signature, true));
     if (turnedDown(last)) return { ok: false, reason: PAY_MESSAGES.failedOnChain };
     if (settled(last) && !last!.err) return { ok: true, txUrl: explorer(signature), paidAt: new Date(d.now()).toISOString() };
   } catch {
@@ -278,7 +280,7 @@ export async function payWith(makeDeps: () => PayDeps, id: string, token: PayTok
     try {
       // it may have landed just before its blockhash died: one more look after, and only then is it expired
       if (!(await within(d.blockhashValid(blockhash)))) {
-        const after = await within(d.status(signature));
+        const after = await within(d.status(signature, true));
         if (after === null) return { ok: false, reason: PAY_MESSAGES.expired };
         if (turnedDown(after)) return { ok: false, reason: PAY_MESSAGES.failedOnChain };
         if (settled(after) && !after.err) return { ok: true, txUrl: explorer(signature), paidAt: new Date(d.now()).toISOString() };
