@@ -5,7 +5,7 @@ import { PGlite } from "@electric-sql/pglite";
 import { Keypair } from "@solana/web3.js";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { storeOver } from "../src/lib/testdollars/store";
-import { pgRpc } from "./testdollars-env";
+import { pgRpc, linkWallet } from "./testdollars-env";
 
 const DIR = fileURLToPath(new URL("../../../supabase/migrations/", import.meta.url));
 const key = () => Keypair.generate().publicKey.toBase58();
@@ -67,7 +67,8 @@ describe("comments and notes the code must not contradict", () => {
     const wA = key(), wB = key();
     const a = (await db.query<{ id: string }>("insert into auth.users (email) values ('first@example.com') returning id")).rows[0].id;
     const b = (await db.query<{ id: string }>("insert into auth.users (email) values ('second@example.com') returning id")).rows[0].id;
-    await db.query("insert into public.wallets (user_id, address) values ($1,$2),($3,$4)", [a, wA, b, wB]);
+    await linkWallet(db, a, wA);
+    await linkWallet(db, b, wB);
     const store = storeOver(pgRpc(db));
     const s = sig();
     expect((await store.claimSignup(a, wA, BigInt(50_000_000), s, key(), crypto.randomUUID(), 5)).outcome).toBe("ok");

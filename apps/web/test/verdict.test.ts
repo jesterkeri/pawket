@@ -75,5 +75,8 @@ describe("tokenVerdict: USDT and the approved wording", () => {
     expect(tokenVerdict({ ...base, claimedSymbol: "USDT" }).line).toBe("Looks like USDT, but it isn’t Tether’s.");
     expect(tokenVerdict({ ...base, claimedSymbol: "USDC" }).line).toBe("Looks like USDC, but it isn’t Circle’s.");
     expect(tokenVerdict({ ...base, claimedName: "Claim 500 SOL at sol-rewards.click" }).line).toBe("Its name is a link: a common trick to empty wallets.");
+    // a claim with no link is told as it is (adversary wallet r39 suspicion: "Claim" was called a link)
+    expect(tokenVerdict({ ...base, claimedName: "Claim" }).line).toBe("Its name tells you to claim something: a common trick to empty wallets.");
+    expect(tokenVerdict({ ...base, claimedName: "Free Airdrop" }).reasons).toContain("The name tells you to claim something or announces an airdrop");
   });
 });

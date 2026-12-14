@@ -5,8 +5,8 @@ import bs58 from "bs58";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { rpcChain } from "../src/lib/testdollars/chain";
 import { DEVNET_GENESIS_HASH } from "../src/lib/testdollars/config";
-import { grantSignup } from "../src/lib/testdollars/grant";
-import { Rig, addUser, clearDb, freshDb, newWallet } from "./testdollars-env";
+
+import { Rig, addUser, clearDb, freshDb, newWallet, grantSignupFor, walletAccountRead } from "./testdollars-env";
 
 let db: PGlite;
 let rig: Rig;
@@ -24,6 +24,8 @@ describe("a grant that may have minted is never paid twice, whatever the node do
       const req = JSON.parse(String(init?.body));
       const one = (r: { id: number; method: string; params?: unknown[] }) => {
         const p = r.params ?? [];
+        if (walletAccountRead(r.method, r.params ?? [])) return { jsonrpc: "2.0", id: r.id, result: walletAccountRead(r.method, r.params ?? []) }; // CHANGED (Codex deposit r1 P1)
+        if (r.method === "getMinimumBalanceForRentExemption") return { jsonrpc: "2.0", id: r.id, result: Number(rig.svm.minimumBalanceForRentExemption(BigInt(1))) }; // CHANGED (Codex deposit r1 P2)
         if (r.method === "getGenesisHash") return { jsonrpc: "2.0", id: r.id, result: DEVNET_GENESIS_HASH };
         if (r.method === "getLatestBlockhash") {
           const blockhash = rig.svm.latestBlockhash();
@@ -48,14 +50,14 @@ describe("a grant that may have minted is never paid twice, whatever the node do
       return new Response(JSON.stringify(Array.isArray(req) ? req.map(one) : one(req)), { status: 200, headers: { "content-type": "application/json" } });
     });
     const deps = { ...rig.deps(), chain: rpcChain("http://127.0.0.1:1") };
-    const first = await grantSignup(deps, user);
+    const first = await grantSignupFor(deps, user);
     expect(first.ok).toBe(false);
     expect(landed.length).toBe(1);
     const sig = bs58.encode(Transaction.from(landed[0]).signature as Uint8Array);
     // the first transaction is in a block, so its reservation must still stand and a second request must mint nothing
     const { rows } = await db.query("select signature from public.test_dollar_grants");
     expect(rows.map((r) => (r as { signature: string }).signature)).toEqual([sig]);
-    const second = await grantSignup(deps, user);
+    const second = await grantSignupFor(deps, user);
     expect(second.ok).toBe(false);
     expect(landed.length).toBe(1);
   });
@@ -69,6 +71,8 @@ describe("a grant whose transaction certainly minted nothing can be asked for ag
     vi.stubGlobal("fetch", async (_u: unknown, init?: { body?: unknown }): Promise<Response> => {
       const req = JSON.parse(String(init?.body));
       const one = (r: { id: number; method: string; params?: unknown[] }) => {
+        if (walletAccountRead(r.method, r.params ?? [])) return { jsonrpc: "2.0", id: r.id, result: walletAccountRead(r.method, r.params ?? []) }; // CHANGED (Codex deposit r1 P1)
+        if (r.method === "getMinimumBalanceForRentExemption") return { jsonrpc: "2.0", id: r.id, result: Number(rig.svm.minimumBalanceForRentExemption(BigInt(1))) }; // CHANGED (Codex deposit r1 P2)
         if (r.method === "getGenesisHash") return { jsonrpc: "2.0", id: r.id, result: DEVNET_GENESIS_HASH };
         if (r.method === "getLatestBlockhash") {
           const blockhash = rig.svm.latestBlockhash();
@@ -85,7 +89,7 @@ describe("a grant whose transaction certainly minted nothing can be asked for ag
       return new Response(JSON.stringify(Array.isArray(req) ? req.map(one) : one(req)), { status: 200, headers: { "content-type": "application/json" } });
     });
     const deps = { ...rig.deps(), chain: rpcChain("http://127.0.0.1:1") };
-    const first = await grantSignup(deps, user);
+    const first = await grantSignupFor(deps, user);
     expect(first.ok).toBe(false);
     expect(sends).toBe(1);
     // nothing was sent, so nothing may stay reserved and the person must not be told to wait

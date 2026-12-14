@@ -9,6 +9,9 @@ import { exchangeErrorCode, signinUrl, thrownExchangeErrorCode, upstreamErrorCod
 import { supabaseEnvOrNull } from "@/lib/supabase/env";
 import { supabaseServer } from "@/lib/supabase/server";
 
+// One code exchange of at most 10 s (lib/supabase/deadline.ts), after the proxy's own: inside this.
+export const maxDuration = 60;
+
 export async function GET(request: Request) {
   const url = new URL(request.url);
   const back = (code: SigninErrorCode) => NextResponse.redirect(signinUrl(url.origin, code));
@@ -34,5 +37,5 @@ export async function GET(request: Request) {
     console.error("sign-in code exchange failed:", error.code ?? error.message);
     return back(exchangeErrorCode(error));
   }
-  return NextResponse.redirect(new URL("/home", url.origin));
+  return NextResponse.redirect(new URL("/auth/continue", url.origin));
 }

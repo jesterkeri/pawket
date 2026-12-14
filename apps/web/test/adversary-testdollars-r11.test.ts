@@ -6,8 +6,8 @@ import { getTransactionDecoder } from "@solana/kit";
 import { PublicKey } from "@solana/web3.js";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { buildMintTransaction, markerFor, rpcChain } from "../src/lib/testdollars/chain";
-import { grantSignup } from "../src/lib/testdollars/grant";
-import { Rig, addUser, clearDb, freshDb, newWallet, stubNode } from "./testdollars-env";
+
+import { Rig, addUser, clearDb, freshDb, newWallet, stubNode, grantSignupFor } from "./testdollars-env";
 
 let db: PGlite;
 let rig: Rig;
@@ -37,7 +37,7 @@ describe("a grant that may have minted is never paid twice, whatever the node's 
     const node = stubNode(rig, { height: () => 5000 });
 
     // The person asks again. The first 50 is on chain, so nothing may be sent for a second one.
-    const again = await grantSignup({ ...rig.deps(), chain: rpcChain("http://127.0.0.1:1") }, user);
+    const again = await grantSignupFor({ ...rig.deps(), chain: rpcChain("http://127.0.0.1:1") }, user);
     expect(again.ok).toBe(false);
     expect(rig.supply(), "a second 50 was minted after the first one landed").toBe(BigInt(50_000_000));
     expect(rig.balance(wallet)).toBe(BigInt(50_000_000));

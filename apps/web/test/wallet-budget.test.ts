@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createCoinGecko, type FetchLike } from "@pawket/coingecko";
 import { getAddressDecoder } from "@solana/kit";
-import { checkWallet, type SolanaRpc } from "../src/lib/live/wallet";
+import { checkWallet, type SolanaRpc } from "./wallet-genesis";
 
 // The CoinGecko lookups have a time budget, so a slow API cannot hold the whole wallet check.
 const OWNER = "Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB";

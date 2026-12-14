@@ -4,9 +4,9 @@ import { Keypair } from "@solana/web3.js";
 import bs58 from "bs58";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { rpcChain } from "../src/lib/testdollars/chain";
-import { grantSignup } from "../src/lib/testdollars/grant";
+
 import { storeOver } from "../src/lib/testdollars/store";
-import { Rig, addUser, clearDb, freshDb, newWallet, pgRpc, stubNode } from "./testdollars-env";
+import { Rig, addUser, clearDb, freshDb, newWallet, pgRpc, stubNode, grantSignupFor } from "./testdollars-env";
 
 const session = vi.fn();
 vi.mock("@/lib/data/shared", () => ({ session: () => session() }));
@@ -24,7 +24,7 @@ describe("once per person: one per email, ever", () => {
     const aliases = ["tester@gmail.com", "tester+a@gmail.com", "tester+b@gmail.com", "t.ester@gmail.com", "tester@googlemail.com"];
     for (const email of aliases) {
       const user = await addUser(db, newWallet(), email);
-      await grantSignup(rig.deps(), user);
+      await grantSignupFor(rig.deps(), user);
     }
     // one person, one inbox: at most one 50
     expect(rig.supply()).toBeLessThanOrEqual(BigInt(50_000_000));
@@ -45,11 +45,11 @@ describe("a grant whose reservation never landed can be asked for again", () => 
       }
       return real(fn, args);
     });
-    const first = await grantSignup({ ...rig.deps(), store: slow }, user);
+    const first = await grantSignupFor({ ...rig.deps(), store: slow }, user);
     expect(first.ok).toBe(false);
     await late;
     // nothing was ever sent, so the person must still be able to get their 50
-    const again = await grantSignup(rig.deps(), user);
+    const again = await grantSignupFor(rig.deps(), user);
     expect(again.ok, JSON.stringify(again)).toBe(true);
     expect(rig.balance(wallet)).toBe(BigInt(50_000_000));
   });
@@ -64,8 +64,8 @@ describe("a grant that may have minted is never paid twice", () => {
     let height = 10;
     stubNode(rig, { height: () => (height += 5000), sendAnswer: bogus });
     const deps = { ...rig.deps(), chain: rpcChain("http://127.0.0.1:1") };
-    await grantSignup(deps, user);
-    await grantSignup(deps, user);
+    await grantSignupFor(deps, user);
+    await grantSignupFor(deps, user);
     expect(rig.balance(wallet) ?? BigInt(0)).toBeLessThanOrEqual(BigInt(50_000_000));
   }, 30_000);
 });
@@ -82,7 +82,7 @@ describe("unhandled exceptions", () => {
     vi.stubEnv("NEXT_PUBLIC_SUPABASE_ANON_KEY", "anon-sentinel");
     vi.stubEnv("SUPABASE_SERVICE_ROLE_KEY", "service-sentinel");
     const { POST } = await import("../src/app/api/test-dollars/signup/route");
-    const res = await POST();
+    const res = await POST(new Request("http://localhost/api/test-dollars/signup", { method: "POST" }));
     expect(res.status).toBe(503);
   });
 });

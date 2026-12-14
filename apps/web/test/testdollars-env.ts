@@ -10,9 +10,9 @@ import { address, getTransactionDecoder, lamports, type Address } from "@solana/
 import { AccountLayout, ASSOCIATED_TOKEN_PROGRAM_ID, MintLayout, TOKEN_PROGRAM_ID, getAssociatedTokenAddressSync } from "@solana/spl-token";
 import { Keypair, PublicKey, SystemProgram, Transaction } from "@solana/web3.js";
 import { FailedTransactionMetadata, LiteSVM } from "litesvm";
-import { NotSentError, markerFor, type Chain, type Entitlement } from "../src/lib/testdollars/chain";
-import { DEVNET_GENESIS_HASH, TEST_DOLLAR_MINT } from "../src/lib/testdollars/config";
-import type { Deps } from "../src/lib/testdollars/grant";
+import { NotSentError, lazorkitVault, markerFor, type Chain, type Entitlement } from "../src/lib/testdollars/chain";
+import { DEVNET_GENESIS_HASH, LAZORKIT_PROGRAM, LAZORKIT_WALLET_ACCOUNT, TEST_DOLLAR_MINT } from "../src/lib/testdollars/config";
+import { grantSignup, type Deps } from "../src/lib/testdollars/grant";
 import { storeOver, type Rpc } from "../src/lib/testdollars/store";
 
 const MIGRATIONS = fileURLToPath(new URL("../../../supabase/migrations/", import.meta.url));
@@ -23,7 +23,7 @@ export async function freshDb(): Promise<PGlite> {
   await db.exec(`
     create role anon nologin; create role authenticated nologin; create role service_role nologin;
     create schema auth;
-    create table auth.users (id uuid primary key default gen_random_uuid(), email text);
+    create table auth.users (id uuid primary key default gen_random_uuid(), email text, raw_app_meta_data jsonb);
     create function auth.uid() returns uuid language sql stable as $$ select null::uuid $$;
     grant usage on schema public to anon, authenticated, service_role;
     grant usage on schema auth to anon, authenticated, service_role;
@@ -57,8 +57,17 @@ export function pgRpc(db: PGlite, role = "service_role"): Rpc {
 
 export async function addUser(db: PGlite, wallet?: string, email: string | null = `${crypto.randomUUID()}@example.com`): Promise<string> {
   const { rows } = await db.query<{ id: string }>("insert into auth.users (email) values ($1) returning id", [email]);
-  if (wallet) await db.query("insert into public.wallets (user_id, address) values ($1, $2)", [rows[0].id, wallet]);
+  if (wallet) await linkWallet(db, rows[0].id, wallet);
   return rows[0].id;
+}
+
+/** The account's linked wallet, as the server's link writes it (walletlink): the vault, and its wallet account (any
+ *  other key for an address newWallet did not make). Replaces the account's earlier link. */
+export async function linkWallet(db: PGlite, userId: string, address: string, account = walletAccountOf(address) ?? Keypair.generate().publicKey.toBase58()): Promise<void> {
+  await db.query(
+    "insert into public.wallets (user_id, address, account) values ($1, $2, $3) on conflict (user_id) do update set address = excluded.address, account = excluded.account",
+    [userId, address, account],
+  );
 }
 
 export async function addInvoice(db: PGlite, o: { total?: string; currency?: string; status?: string } = {}): Promise<string> {
@@ -118,6 +127,8 @@ export class Rig {
     },
     // the rent-exempt minimum for a 1-byte account, from the SVM's own rent rules
     markerRent: async () => Number(this.svm.minimumBalanceForRentExemption(BigInt(1))),
+    // the wallet accounts newWallet made exist; nothing else is one
+    passkeyWallet: async (wallet) => ACCOUNTS.has(wallet.toBase58()),
     // the SVM is always current, so its slot is its height
     finalizedHeight: async () => ({ height: this.height, slot: this.height }),
     // the marker account at finalized commitment: it exists once the transaction ran, and only once that is final
@@ -172,12 +183,35 @@ export class Rig {
   }
 }
 
-/** A fresh wallet address. `offCurve` gives a program address, like a smart wallet's. */
-export function newWallet(offCurve = false): string {
-  if (!offCurve) return Keypair.generate().publicKey.toBase58();
-  const [pda] = PublicKey.findProgramAddressSync([Buffer.from("smart-wallet"), Keypair.generate().publicKey.toBuffer()], Keypair.generate().publicKey);
-  return pda.toBase58();
+/** The LazorKit wallet accounts newWallet made, by their vault. The rig's chain and the stub node say these exist. */
+const WALLET_ACCOUNTS = new Map<string, string>();
+const ACCOUNTS = new Set<string>();
+
+/** A fresh wallet address: the vault of a new LazorKit wallet account (a program address), as Pawket's passkey wallets
+ *  are and as a sign-up grant requires. */
+export function newWallet(): string {
+  const account = Keypair.generate().publicKey;
+  const vault = lazorkitVault(account).toBase58();
+  WALLET_ACCOUNTS.set(vault, account.toBase58());
+  ACCOUNTS.add(account.toBase58());
+  return vault;
 }
+
+/** The wallet account behind a vault newWallet made, or null. */
+export const walletAccountOf = (vault: string | null): string | null => (vault ? (WALLET_ACCOUNTS.get(vault) ?? null) : null);
+
+/** A node's answer to a read of a wallet account newWallet made (a LazorKit v2 wallet: 8 bytes, the first its wallet
+ *  discriminator), for RPC doubles; undefined for any other request. */
+export function walletAccountRead(method: string, params: unknown[], slot = 1): unknown {
+  // the vault of such a wallet, before anything funded it: not made yet (CHANGED, Codex deposit r3 P1: the vault is read too)
+  if (method === "getAccountInfo" && WALLET_ACCOUNTS.has(params[0] as string)) return { context: { slot }, value: null };
+  if (method !== "getAccountInfo" || !ACCOUNTS.has(params[0] as string)) return undefined;
+  const data = Buffer.from([LAZORKIT_WALLET_ACCOUNT, 0xff, 1, 0xfe, 1, 0, 0, 0]).toString("base64");
+  return { context: { slot }, value: { data: [data, "base64"], executable: false, lamports: 690880, owner: LAZORKIT_PROGRAM.toBase58(), rentEpoch: 0, space: 8 } };
+}
+
+/** A sign-up grant as the browser asks for it (the wallet is the account's link, read by the grant itself). */
+export const grantSignupFor = (deps: Deps, userId: string) => grantSignup(deps, userId);
 
 export type NodeOptions = {
   /** finalized block height, or null when the node does not answer for it */
@@ -226,6 +260,21 @@ export function stubNode(rig: Rig, o: NodeOptions = {}) {
       if (h === null) throw new Error("down");
       return { epoch: 0, slotIndex: slotNow(), slotsInEpoch: 432000, absoluteSlot: slotNow(), blockHeight: h, transactionCount: 1 };
     }
+    if (method === "getAccountInfo") {
+      const cfg = (params[1] ?? {}) as { commitment?: string };
+      // a wallet's vault, read at confirmed commitment before a sign-up grant (is it one the wallet can spend from?)
+      if (cfg.commitment === "confirmed" && WALLET_ACCOUNTS.has(params[0] as string)) {
+        const v = rig.svm.getAccount(address(params[0] as string) as Address);
+        return {
+          context: { slot: slotNow() },
+          value: v.exists
+            ? { data: [Buffer.from(v.data).toString("base64"), "base64"], executable: false, lamports: Number(v.lamports), owner: v.programAddress, rentEpoch: 0, space: v.data.length }
+            : null,
+        };
+      }
+    }
+    const wallet = walletAccountRead(method, params, slotNow());
+    if (wallet) return wallet;
     if (method === "getAccountInfo") {
       const cfg = (params[1] ?? {}) as { commitment?: string; minContextSlot?: number };
       if (cfg.commitment !== "finalized") throw new Error("only finalized reads are acceptable");

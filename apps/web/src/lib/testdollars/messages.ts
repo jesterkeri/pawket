@@ -1,6 +1,8 @@
 // What a person sees. Plain English, no crypto words, no em dashes.
 export const MESSAGES = {
   signedOut: "You're signed out. Sign in again to get your test dollars.",
+  // the request names the account it was made for, and another one is signed in now (another tab signed in)
+  otherAccount: "You're now signed in to a different account, so no test dollars were sent. Reload the page to continue.",
   unavailable: "Test dollars aren't available right now. Try again later.",
   busy: "We couldn't send your test dollars just now. Try again in a moment.",
   // the send may or may not have reached the network: true either way, and asking again cannot mint twice
@@ -8,6 +10,7 @@ export const MESSAGES = {
   unreachable: "We can't check your sign-in right now. Try again in a moment.",
   badRequest: "That request didn't look right. Reload the page and try again.",
   badWallet: "That wallet address doesn't look right.",
+  notPasskeyWallet: "Test dollars go only to a Pawket passkey wallet. Set up your wallet in Pawket, then try again.",
   noWallet: "Finish setting up your wallet first, then you can get your test dollars.",
   // the wallet changed between reading it and reserving the grant: nothing was sent
   walletChanged: "Your wallet changed just now. Try again.",

@@ -42,8 +42,8 @@ export function OrderContent({ order, onChange }: { order: FundedPocket[]; onCha
         </span>
       </div>
       <p className="mt-4 px-1 text-[14px] leading-relaxed text-muted" aria-live="polite">
-        Drag to change the order. Your next payment fills <span className="font-medium text-text">{names[0]}</span> first, then{" "}
-        {names.slice(1, -1).join(", ")} and {names[names.length - 1]}.
+        Drag to change the order. Your pockets are listed in this order: <span className="font-medium text-text">{names[0]}</span>,{" "}
+        {names.slice(1, -1).join(", ")} and {names[names.length - 1]}. The order doesn&apos;t change how a payment is split.
       </p>
     </div>
   );

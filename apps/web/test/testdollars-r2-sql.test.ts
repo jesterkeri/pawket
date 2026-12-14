@@ -7,10 +7,10 @@ import { Keypair, PublicKey } from "@solana/web3.js";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { markerFor, type Chain } from "../src/lib/testdollars/chain";
 import { GLOBAL_DAILY_CAP, MAX_PAY_GRANT } from "../src/lib/testdollars/config";
-import { grantForInvoice, grantSignup } from "../src/lib/testdollars/grant";
+import { grantForInvoice } from "../src/lib/testdollars/grant";
 import { MESSAGES } from "../src/lib/testdollars/messages";
 import { storeOver } from "../src/lib/testdollars/store";
-import { Rig, addInvoice, addUser, clearDb, freshDb, newWallet, pgRpc } from "./testdollars-env";
+import { Rig, addInvoice, addUser, clearDb, freshDb, newWallet, pgRpc, grantSignupFor } from "./testdollars-env";
 
 let db: PGlite;
 let rig: Rig;
@@ -88,7 +88,7 @@ describe("item 4: the sweep rotates through stale reservations, checked_at order
     rig.height = 5000;
     let freed = false;
     for (let request = 0; request < 8 && !freed; request++) {
-      await grantSignup(rig.deps(), await addUser(db, newWallet())); // every request sweeps one batch
+      await grantSignupFor(rig.deps(), await addUser(db, newWallet())); // every request sweeps one batch
       freed = (await rows()).every((r) => r.marker !== recoverable.marker);
     }
     expect(freed).toBe(true);
@@ -121,7 +121,7 @@ describe("item 4: the sweep rotates through stale reservations, checked_at order
       }
       return real(fn, args);
     });
-    await grantSignup({ ...rig.deps(), chain, store }, await addUser(db, newWallet()));
+    await grantSignupFor({ ...rig.deps(), chain, store }, await addUser(db, newWallet()));
     const left = (await rows()).map((r) => r.marker);
     expect(left).toContain(bad.marker); // could not be proven: kept
     expect(left).toContain(failingRelease.marker); // release failed: kept for the next sweep
@@ -178,7 +178,7 @@ describe("item 5: limits", () => {
   });
 
   describe("sign-up grants share a cap of 300 per rolling 24 hours", () => {
-    const signup = async () => grantSignup(rig.deps(), await addUser(db, newWallet()));
+    const signup = async () => grantSignupFor(rig.deps(), await addUser(db, newWallet()));
 
     it("299 in the window leaves room, 300 does not, and the answer says how long when every one of them is confirmed", async () => {
       await seedSignups(299, { status: "confirmed", confirmedHoursAgo: 20 });
@@ -218,9 +218,9 @@ describe("item 5: limits", () => {
     it("someone who already has a grant hears that, not the cap; pay grants do not count toward it", async () => {
       const wallet = newWallet();
       const user = await addUser(db, wallet);
-      expect((await grantSignup(rig.deps(), user)).ok).toBe(true);
+      expect((await grantSignupFor(rig.deps(), user)).ok).toBe(true);
       await seedSignups(299, { status: "confirmed", confirmedHoursAgo: 1 });
-      expect(await grantSignup(rig.deps(), user)).toEqual({ ok: false, status: 409, message: MESSAGES.alreadySignup });
+      expect(await grantSignupFor(rig.deps(), user)).toEqual({ ok: false, status: 409, message: MESSAGES.alreadySignup });
       await seedPay(50, { status: "confirmed", confirmedHoursAgo: 1 });
       expect(await signup()).toMatchObject({ ok: false, message: expect.stringContaining("Try again") }); // 300 sign-ups now
     });
@@ -282,7 +282,7 @@ describe("item 6: the wallet row and the invoice row are locked during the reser
     const user = await addUser(db, newWallet());
     const inv = await addInvoice(db, { total: "5" });
     const [a, b] = await Promise.all([
-      Promise.all(Array.from({ length: 6 }, () => grantSignup(rig.deps(), user))),
+      Promise.all(Array.from({ length: 6 }, () => grantSignupFor(rig.deps(), user))),
       Promise.all(Array.from({ length: 6 }, () => grantForInvoice(rig.deps(), inv, newWallet()))),
     ]);
     expect(a.filter((r) => r.ok)).toHaveLength(1);

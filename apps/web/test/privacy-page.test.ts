@@ -16,3 +16,11 @@ describe("privacy page", () => {
     expect(html).not.toMatch(/never holds your money|can never move|only you can move/i);
   });
 });
+
+describe("privacy page is public", () => {
+  it("opens signed out (Google's consent screen links to it)", async () => {
+    const { isPublicPath } = await import("../src/proxy");
+    expect(isPublicPath("/privacy")).toBe(true);
+    expect(isPublicPath("/privacy-anything")).toBe(false);
+  });
+});

@@ -7,8 +7,21 @@ export const TEST_DOLLAR_MINT = new PublicKey("7VdixW1QYFxWnu54SoJBSZpgPcj5h7NFc
 export const DECIMALS = 6;
 const UNIT = BigInt(10 ** DECIMALS);
 
-/** Every amount below is an integer count of base units (millionths of a test dollar). */
+/** Test-dollar amounts here (SIGNUP_GRANT, MAX_PAY_GRANT, GLOBAL_DAILY_CAP) are integer counts of base units (millionths
+ *  of a test dollar). SIGNUP_DEPOSIT_LAMPORTS is devnet SOL, in lamports (billionths of a SOL). */
 export const SIGNUP_GRANT = BigInt(50) * UNIT;
+/** Devnet SOL sent with the sign-up grant, in the same all-or-nothing transaction (so once per account, like the test
+ *  dollars): the new wallet pays the small account deposits for its pockets and invoices, which the wallet's relayer does
+ *  not. 0.02 SOL covers the pockets (about 0.0043 SOL) and about ten invoices (about 0.0014 SOL each). Payers on the
+ *  pay page get none: the sponsor pays their fee. */
+export const SIGNUP_DEPOSIT_LAMPORTS = 20_000_000; // lamports: 0.02 SOL
+/** LazorKit's v2 wallet program on devnet (the passkey wallets Pawket makes, @lazorkit/wallet 4.0.0-next.1). A sign-up
+ *  grant goes only to the vault of a wallet account of this program: its address is the program address for
+ *  ["lk2:vault", wallet], and the wallet account's first byte is LAZORKIT_WALLET_ACCOUNT. Both checked against the SDK's
+ *  own findVaultPda and against wallets on devnet. */
+export const LAZORKIT_PROGRAM = new PublicKey("57bTNWqtYTJbWuLWASKo6GqUTAK6oFDUR5c6hEc6V8nv");
+export const LAZORKIT_VAULT_SEED = "lk2:vault";
+export const LAZORKIT_WALLET_ACCOUNT = 0x21;
 /** The most one pay-page grant may ever be: 1000 test dollars. */
 export const MAX_PAY_GRANT = BigInt(1000) * UNIT;
 /** The most the pay-page route gives out in any 24 hours, across everyone: 20,000 test dollars. */

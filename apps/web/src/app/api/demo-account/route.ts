@@ -3,31 +3,27 @@
 import { createDemoAccount, DEMO_MESSAGES, serviceDemoStore, type DemoResult } from "@/lib/demo/account";
 import { clientOf } from "@/lib/pay/handlers";
 
-// Three calls of at most 8 s each (the slot, the user, its record): 24 s, inside this.
+// Its calls (at most 7 s each, one after another) end within 28 s, inside this (see CALL_MS in lib/demo/account.ts). Removing abandoned users runs alongside the second, only once the limits allowed the request.
 export const maxDuration = 30;
 
 const NO_STORE = { "Cache-Control": "no-store" };
-const hostOf = (url: string) => {
-  try {
-    return new URL(url).host.toLowerCase();
-  } catch {
-    return "";
-  }
-};
-const ownHosts = (request: Request) =>
-  new Set(
-    [new URL(request.url).host, request.headers.get("host"), request.headers.get("x-forwarded-host")?.split(",")[0]]
-      .map((h) => h?.trim().toLowerCase())
-      .filter((h): h is string => !!h),
-  );
+
+/** Only Pawket's own pages, shown by a browser: another site cannot make accounts through a visitor's browser, and a
+ *  request with no sign of where it came from takes no slot. Sec-Fetch-Site is set by the browser, never by a page, and
+ *  is "same-origin" only for a request from a page with exactly this scheme, host and port, whatever address the
+ *  server was started with. A browser that does not send it must send an Origin equal, whole (scheme, host and port),
+ *  to this request's own URL. Host and forwarded-host headers are never trusted. A script outside a browser can write
+ *  any of these headers; the per-network and daily limits are what hold it. */
+function fromOwnPage(request: Request): boolean {
+  const site = request.headers.get("sec-fetch-site");
+  if (site !== null) return site === "same-origin";
+  const origin = request.headers.get("origin");
+  return origin !== null && origin === new URL(request.url).origin;
+}
 
 export async function POST(request: Request) {
-  // only the sign-in page itself: another site cannot make accounts through a visitor's browser. The page's origin is the
-  // host the browser asked for (Host, or the host's x-forwarded-host behind a proxy), which can differ from the address
-  // the server was started with; a page on another site cannot set either header on a browser request.
-  const origin = request.headers.get("origin");
-  if (origin !== null && !ownHosts(request).has(hostOf(origin))) {
-    return Response.json({ message: "Demo accounts can only be made from Pawket’s sign-in page." }, { status: 403, headers: NO_STORE });
+  if (!fromOwnPage(request)) {
+    return Response.json({ message: "Demo accounts can only be made from Pawket’s sign-in page, in a browser." }, { status: 403, headers: NO_STORE });
   }
   const store = serviceDemoStore();
   const r: DemoResult = store

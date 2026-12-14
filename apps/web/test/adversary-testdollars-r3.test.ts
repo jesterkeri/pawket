@@ -2,9 +2,9 @@
 import type { PGlite } from "@electric-sql/pglite";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import type { Chain } from "../src/lib/testdollars/chain";
-import { grantForInvoice, grantSignup } from "../src/lib/testdollars/grant";
+import { grantForInvoice } from "../src/lib/testdollars/grant";
 import { storeOver } from "../src/lib/testdollars/store";
-import { Rig, addInvoice, addUser, clearDb, freshDb, newWallet, pgRpc } from "./testdollars-env";
+import { Rig, addInvoice, addUser, clearDb, freshDb, newWallet, pgRpc, grantSignupFor } from "./testdollars-env";
 
 let db: PGlite;
 let rig: Rig;
@@ -27,15 +27,15 @@ describe("one request can never cancel another's grant", () => {
     const wallet = newWallet();
     const user = await addUser(db, wallet);
     const g = gated(rig);
-    const first = grantSignup({ ...rig.deps(), chain: g.chain }, user);
+    const first = grantSignupFor({ ...rig.deps(), chain: g.chain }, user);
     await g.inFlight;
     // same account, same blockhash, same wallet: the same transaction signature; the database is briefly unreachable
     const real = pgRpc(db);
     const down = storeOver(async (fn, args) => { if (fn === "claim_signup_grant") throw new Error("timeout"); return real(fn, args); });
-    await grantSignup({ ...rig.deps(), store: down }, user);
+    await grantSignupFor({ ...rig.deps(), store: down }, user);
     g.open();
     expect((await first).ok).toBe(true);
-    const again = await grantSignup(rig.deps(), user);
+    const again = await grantSignupFor(rig.deps(), user);
     expect(again.ok).toBe(false);
     expect(rig.balance(wallet)).toBe(BigInt(50_000_000));
   });

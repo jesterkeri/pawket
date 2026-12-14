@@ -33,7 +33,7 @@ describe("POST /api/test-dollars/signup", () => {
   it("is refused when signed out, and mints nothing", async () => {
     session.mockResolvedValue({ ok: false, reason: "You're signed out. Sign in again to continue." });
     const { POST } = await import("../src/app/api/test-dollars/signup/route");
-    const res = await POST();
+    const res = await POST(new Request("http://localhost/api/test-dollars/signup", { method: "POST" }));
     expect(res.status).toBe(401);
     expect(await res.json()).toEqual({ ok: false, message: "You're signed out. Sign in again to get your test dollars." });
     expect(rig.supply()).toBe(BigInt(0));
@@ -44,11 +44,13 @@ describe("POST /api/test-dollars/signup", () => {
     const user = await env.addUser(rig.db, wallet);
     session.mockResolvedValue({ ok: true, data: { userId: user } });
     const { POST } = await import("../src/app/api/test-dollars/signup/route");
-    const res = await POST();
+    // CHANGED (Codex deposit r1 P1): the browser names its passkey wallet's account, whose vault is the recorded wallet
+    const ask = () => new Request("http://localhost/api/test-dollars/signup", { method: "POST", body: JSON.stringify({ wallet: env.walletAccountOf(wallet) }) });
+    const res = await POST(ask());
     expect(res.status).toBe(200);
     expect(await res.json()).toMatchObject({ ok: true, amount: "50000000" });
     expect(rig.balance(wallet)).toBe(BigInt(50_000_000));
-    const again = await POST();
+    const again = await POST(ask());
     expect(again.status).toBe(409);
     expect(rig.supply()).toBe(BigInt(50_000_000));
   });
@@ -57,7 +59,7 @@ describe("POST /api/test-dollars/signup", () => {
     session.mockResolvedValue({ ok: true, data: { userId: "u" } });
     injected = null;
     const { POST } = await import("../src/app/api/test-dollars/signup/route");
-    const res = await POST();
+    const res = await POST(new Request("http://localhost/api/test-dollars/signup", { method: "POST" }));
     expect(res.status).toBe(503);
   });
 });
@@ -112,7 +114,7 @@ describe("POST /api/test-dollars/pay", () => {
     session.mockResolvedValue({ ok: false, reason: "You're signed out. Sign in again to continue." });
     rig.genesis = "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d";
     const { POST } = await import("../src/app/api/test-dollars/signup/route");
-    expect((await POST()).status).toBe(503);
+    expect((await POST(new Request("http://localhost/api/test-dollars/signup", { method: "POST" }))).status).toBe(503);
   });
 
   it("is unavailable when not configured, and when the RPC is not devnet", async () => {

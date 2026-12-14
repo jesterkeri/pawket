@@ -16,12 +16,14 @@ import { ChevronRight, Moon, Send, Sun } from "@/components/ui/icons";
 import { longDate, money } from "@/lib/format";
 import { getHome, type HomeState, type HomeSummary } from "@/lib/mock";
 import { effectiveHour } from "@/lib/preview";
+import { useSessionUser } from "@/lib/services/account/use-session-user";
 
 const noop = () => () => {};
 const hourNow = () => effectiveHour();
 
 /* Greeting and date come from the device clock, so they render after hydration. */
-function Greeting({ name, children }: { name: string; children?: React.ReactNode }) {
+/** `name` is null until the signed-in account has answered: a quiet bar holds its place, never a made-up name. */
+function Greeting({ name, children }: { name: string | null; children?: React.ReactNode }) {
   const hour = useSyncExternalStore(noop, hourNow, () => -1);
   const part = hour < 0 ? "Hello" : hour < 12 ? "Good morning" : hour < 17 ? "Good afternoon" : "Good evening";
   const today = useSyncExternalStore(noop, () => longDate(new Date()), () => "");
@@ -29,7 +31,8 @@ function Greeting({ name, children }: { name: string; children?: React.ReactNode
     <header className="enter relative z-20 flex items-start justify-between gap-3" style={{ "--i": 0 } as React.CSSProperties}>
       <div className="min-w-0">
       <h1 className="text-[34px] font-medium leading-[1.08] tracking-[-0.035em] lg:text-[40px]">
-        {part}, {name}{" "}
+        {part},{" "}
+        {name ?? <span aria-hidden className="inline-block h-[0.7em] w-[3.5em] rounded-full bg-sunken align-baseline" />}{" "}
         {hour >= 0 &&
           (hour >= 17 || hour < 5 ? (
             <Moon size={30} className="inline-block -translate-y-1 text-muted" />
@@ -81,6 +84,7 @@ function Skeleton() {
 }
 
 export function HomeView() {
+  const me = useSessionUser();
   const params = useSearchParams();
   const demo = params.get("state") as HomeState | "loading" | null;
   const [attempt, setAttempt] = useState(0);
@@ -109,7 +113,7 @@ export function HomeView() {
   return (
     <MoneyProvider currency={data?.profile.currency ?? "NGN"} rate={data?.rate.usdcToLocal ?? 1}>
     <main className="mx-auto w-full max-w-[1180px] px-4 pt-10 lg:px-10 lg:pt-12">
-      <Greeting name={data?.user.firstName ?? "Ada"}>
+      <Greeting name={me ? me.name.split(" ")[0] || me.name : null}>
         {/* Send money lives here on desktop, top right next to the bell (Joshua, 7 Dec), not in the sidebar;
             phones use the + button */}
         <Link

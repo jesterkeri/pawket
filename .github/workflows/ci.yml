@@ -1,0 +1,75 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  program:
+    name: Pockets program (build + Rust tests)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Solana CLI 3.1.10
+        run: |
+          sh -c "$(curl -sSfL https://release.anza.xyz/v3.1.10/install)"
+          echo "$HOME/.local/share/solana/install/active_release/bin" >> "$GITHUB_PATH"
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            ~/.cache/solana
+            target
+            programs/pockets/tests/fixtures/wallet/target
+          key: cargo-${{ runner.os }}-${{ hashFiles('Cargo.lock', 'programs/pockets/tests/fixtures/wallet/Cargo.lock', 'rust-toolchain.toml') }}
+      - name: Build the program
+        run: cargo build-sbf --manifest-path programs/pockets/Cargo.toml --sbf-out-dir target/deploy
+      # A stand-in smart wallet that some program tests call (target/deploy/wallet.so).
+      - name: Build the test wallet program
+        run: cargo build-sbf --manifest-path programs/pockets/tests/fixtures/wallet/Cargo.toml --sbf-out-dir target/deploy
+      # The Rust tests load target/deploy/pockets.so and wallet.so, so they run after both builds.
+      - name: Rust tests
+        run: cargo test
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pockets-so
+          path: target/deploy/pockets.so
+          if-no-files-found: error
+
+  web:
+    name: Web and packages (typecheck, lint, tests)
+    needs: program
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - uses: actions/download-artifact@v4
+        with:
+          name: pockets-so
+          path: target/deploy
+      - run: pnpm install --frozen-lockfile
+      # Next generates LayoutProps and route types that tsc needs.
+      - run: pnpm --filter web exec next typegen
+      - run: pnpm --filter web exec tsc --noEmit -p .
+      - run: pnpm lint
+      - name: Package tests
+        run: pnpm --filter "./packages/*" test
+      # The wallet check's speed tests time a warm verdict against the rule's 100 ms, so they run alone,
+      # after the rest, rather than beside three other test workers on the same CPU.
+      - name: Web tests
+        run: pnpm --filter web exec vitest run --maxWorkers=4 $(printf -- '--exclude test/%s.test.ts ' $SPEED)
+      - name: Web speed tests (one at a time)
+        run: pnpm --filter web exec vitest run --maxWorkers=1 $(printf 'test/%s.test.ts ' $SPEED)
+    env:
+      SPEED: >-
+        adversary-wallet-r8 adversary-wallet-r9 adversary-wallet-r11 adversary-wallet-r16 adversary-wallet-r20
+        adversary-wallet-r35 adversary-wallet-r41 adversary-wallet-r47 wallet-r1-codex wallet-r3-codex

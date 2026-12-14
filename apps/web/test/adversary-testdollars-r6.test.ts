@@ -3,9 +3,9 @@ import type { PGlite } from "@electric-sql/pglite";
 import { getTransactionDecoder } from "@solana/kit";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { NotSentError, rpcChain } from "../src/lib/testdollars/chain";
-import { grantForInvoice, grantSignup } from "../src/lib/testdollars/grant";
+import { grantForInvoice } from "../src/lib/testdollars/grant";
 import { storeOver } from "../src/lib/testdollars/store";
-import { Rig, addInvoice, addUser, clearDb, freshDb, newWallet, pgRpc, stubNode } from "./testdollars-env";
+import { Rig, addInvoice, addUser, clearDb, freshDb, newWallet, pgRpc, stubNode, grantSignupFor } from "./testdollars-env";
 
 let db: PGlite;
 let rig: Rig;
@@ -23,13 +23,13 @@ describe("a grant that may have minted is never paid twice, whatever the node do
     // setup change (r2 marker): the transaction is accepted but queued (not final), and the request's chain budget is 3 s
     let latest = 0;
     const node = stubNode(rig, { height: () => 600, hold: true, lastValid: () => (++latest === 1 ? 1000 : 400) });
-    await grantSignup({ ...rig.deps(), chain: rpcChain("http://127.0.0.1:1", performance.now() + 3_000) }, user);
+    await grantSignupFor({ ...rig.deps(), chain: rpcChain("http://127.0.0.1:1", performance.now() + 3_000) }, user);
     vi.unstubAllGlobals();
     // the queued transaction was still valid, so the leader lands it a moment later
     rig.svm.sendTransaction(getTransactionDecoder().decode(node.queued[0]));
     rig.svm.expireBlockhash();
     // the person asks again
-    await grantSignup(rig.deps(), user);
+    await grantSignupFor(rig.deps(), user);
     expect(rig.balance(wallet) ?? BigInt(0)).toBeLessThanOrEqual(BigInt(50_000_000));
     expect(await db.query("select 1 from public.test_dollar_grants")).toMatchObject({ rows: [expect.anything()] });
   }, 30_000);
@@ -45,12 +45,12 @@ describe("a grant whose transaction certainly minted nothing can be asked for ag
       return real(fn, args);
     });
     rig.failNextSend = new NotSentError("rejected");
-    await grantSignup({ ...rig.deps(), store: flaky }, user);
+    await grantSignupFor({ ...rig.deps(), store: flaky }, user);
     // (setup, added with the fix) the person comes back after the sweep's 5 minutes: before then nobody can
     // tell from outside that the first request sent nothing
     await db.query("update public.test_dollar_grants set created_at = now() - interval '6 minutes'");
     // nothing was ever minted, so the person must be able to get their 50 once the database is back
-    const again = await grantSignup(rig.deps(), user);
+    const again = await grantSignupFor(rig.deps(), user);
     expect(again.ok, JSON.stringify(again)).toBe(true);
     expect(rig.balance(wallet)).toBe(BigInt(50_000_000));
   });
@@ -77,7 +77,7 @@ describe("once per person: one per inbox, however it is written", () => {
     const aliases = ["tester@gmail.com", "tester@gmail.com.", "Tester@GMAIL.COM"];
     for (const email of aliases) {
       const user = await addUser(db, newWallet(), email);
-      await grantSignup(rig.deps(), user);
+      await grantSignupFor(rig.deps(), user);
     }
     expect(rig.supply()).toBeLessThanOrEqual(BigInt(50_000_000));
   });
@@ -88,7 +88,7 @@ describe("once per person: whitespace, quotes and invisible characters do not ma
     const aliases = ["tester@gmail.com", "\ttester@gmail.com", "tester@gmail.com ", "\"tester\"@gmail.com", "tes​ter@gmail.com"];
     for (const email of aliases) {
       const user = await addUser(db, newWallet(), email);
-      await grantSignup(rig.deps(), user);
+      await grantSignupFor(rig.deps(), user);
     }
     expect(rig.supply()).toBeLessThanOrEqual(BigInt(50_000_000));
   });

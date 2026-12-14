@@ -3,8 +3,8 @@ import type { PGlite } from "@electric-sql/pglite";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { rpcChain } from "../src/lib/testdollars/chain";
 import { DEVNET_GENESIS_HASH } from "../src/lib/testdollars/config";
-import { grantForInvoice, grantSignup } from "../src/lib/testdollars/grant";
-import { Rig, addInvoice, addUser, clearDb, freshDb, newWallet } from "./testdollars-env";
+import { grantForInvoice } from "../src/lib/testdollars/grant";
+import { Rig, addInvoice, addUser, clearDb, freshDb, newWallet, grantSignupFor } from "./testdollars-env";
 
 let db: PGlite;
 let rig: Rig;
@@ -51,7 +51,7 @@ describe("requests end in bounded time", () => {
   it("the sign-up grant answers within 60 seconds against a slow node", async () => {
     const user = await addUser(db, newWallet());
     slowNode();
-    const ms = await elapsed(() => grantSignup({ ...rig.deps(), chain: rpcChain("http://127.0.0.1:1") }, user));
+    const ms = await elapsed(() => grantSignupFor({ ...rig.deps(), chain: rpcChain("http://127.0.0.1:1") }, user));
     expect(ms, "the request ran this many milliseconds").toBeLessThanOrEqual(60_000);
   }, 60_000);
 
@@ -68,7 +68,7 @@ describe("requests end in bounded time", () => {
       await new Promise((r) => setTimeout(r, SLOW_MS));
       return new Response("slow down", { status: 429 });
     });
-    const ms = await elapsed(() => grantSignup({ ...rig.deps(), chain: rpcChain("http://127.0.0.1:1") }, user));
+    const ms = await elapsed(() => grantSignupFor({ ...rig.deps(), chain: rpcChain("http://127.0.0.1:1") }, user));
     expect(ms, "the request ran this many milliseconds").toBeLessThanOrEqual(60_000);
   }, 60_000);
 });

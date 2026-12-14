@@ -26,9 +26,14 @@ export function CopyButton({ text, label, done = "Copied", variant = "tonal" }: 
       variant={variant}
       icon={ok ? <Check size={15} /> : <Copy size={16} />}
       onClick={() => {
-        navigator.clipboard?.writeText(text);
-        setOk(true);
-        setTimeout(() => setOk(false), 1600);
+        // "Copied" only once the browser has copied it (it may refuse, or have no clipboard off https)
+        navigator.clipboard?.writeText(text).then(
+          () => {
+            setOk(true);
+            setTimeout(() => setOk(false), 1600);
+          },
+          () => setOk(false),
+        );
       }}
     >
       {ok ? done : label}

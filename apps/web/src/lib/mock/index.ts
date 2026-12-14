@@ -309,7 +309,8 @@ export async function mockSendEmailLink(email: string, opts: { fail?: boolean } 
   return { ok: true, email };
 }
 
-export type WalletResult = { ok: true; address: string } | { ok: false; reason: string };
+/** `account` is the passkey wallet's LazorKit wallet account (the SDK's smartWallet), whose vault `address` is. */
+export type WalletResult = { ok: true; address: string; account?: string; credentialId?: string } | { ok: false; reason: string };
 
 export async function mockCreateWallet(_profile: Profile, opts: { fail?: boolean } = {}): Promise<WalletResult> {
   await wait(1600);
@@ -1674,7 +1675,9 @@ export type WalletToken = {
   valueLocal?: number;
   arrived?: string;
 };
-export type WalletPage = { address: string; currency: CurrencyCode; rate: number; checkedAt: string; tokens: WalletToken[] };
+/** rate: null when no exchange rate could be read; then no token has a local value. */
+/** `hidden`: held tokens the person hid (left out of `tokens`), so they can be shown again after a reload. */
+export type WalletPage = { address: string; currency: CurrencyCode; rate: number | null; checkedAt: string; tokens: WalletToken[]; hidden?: string[] };
 
 export async function getWallet(opts: { state?: HomeState } = {}): Promise<WalletPage> {
   await wait(650);

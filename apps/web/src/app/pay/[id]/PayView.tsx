@@ -411,7 +411,7 @@ export function PayPanel({
 
       <ul className="mt-4 grid gap-1.5 text-[12.5px] text-muted">
         <li className="flex items-center gap-2">
-          <Lock size={13} /> Goes straight to {first}’s own wallet. Pawket never holds the money.
+          <Lock size={13} /> Goes straight into {first}’s pockets on Solana.
         </li>
         <li className="flex items-center gap-2">
           <Check size={13} /> {evm ? `Network fees covered by Pawket on Solana; ${chain} charges its own small gas fee.` : "Network fee covered by Pawket."}

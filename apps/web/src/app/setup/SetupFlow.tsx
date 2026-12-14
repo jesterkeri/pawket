@@ -3,8 +3,8 @@
 import { NightSky } from "@/components/shell/NightSky";
 import { WeatherSky } from "@/components/shell/WeatherSky";
 import { OrderContent, segRadius } from "@/components/pockets/OrderList";
-import { useState, useSyncExternalStore, type ReactNode } from "react";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useState, type ReactNode } from "react";
+import { useRouter } from "next/navigation";
 import { CatTile } from "@/components/brand/TuxedoCat";
 import { Sidebar } from "@/components/shell/Sidebar";
 import { Button } from "@/components/ui/Button";
@@ -14,31 +14,25 @@ import { ArrowLeft, Check, Copy, Globe, Layers, Wallet } from "@/components/ui/i
 import {
   COUNTRIES,
   DEFAULT_FUNDING_ORDER,
-  mockCreateWallet,
-  mockSession,
   type CountryOption,
   type FundedPocket,
   type SessionUser,
 } from "@/lib/mock";
+import { createWallet as createAccountWallet, signOut as endSession, useSessionUser } from "@/lib/services/account";
 
 const STEPS = [
   { title: "Where do you live?", short: "Where you live", line: "We show your money in your own currency.", Icon: Globe },
   { title: "How should your pockets be listed?", short: "Pocket order", line: "Each pocket takes its own share of every payment. This is the order you’ll see them in. Spend gets what’s left.", Icon: Layers },
-  { title: "Your wallet", short: "Your wallet", line: "Made for you on Solana. Only you control it, and there is no seed phrase.", Icon: Wallet },
+  { title: "Your wallet", short: "Your wallet", line: "Made for you on Solana. Only your passkey signs for it, and there is no seed phrase.", Icon: Wallet },
 ];
 
-type WalletState = { kind: "idle" } | { kind: "working" } | { kind: "ready"; address: string } | { kind: "error"; reason: string };
-
-// sessionStorage is read without an effect (and without a hydration mismatch) through useSyncExternalStore.
-const noop = () => () => {};
-const FALLBACK: SessionUser = { name: "Ada Okafor", email: "ada.okafor@gmail.com" };
-let cached: SessionUser | null = null;
-const readUser = () => (cached ??= mockSession.get());
+// `choices`: the country and order setup stored when the wallet became ready, so a change made after it is stored too
+type WalletState = { kind: "idle" } | { kind: "working" } | { kind: "ready"; address: string; choices: string } | { kind: "error"; reason: string };
+const choicesOf = (country: CountryOption | null, order: FundedPocket[]) => `${country?.code ?? ""}:${order.join(",")}`;
 
 export function SetupFlow() {
-  const fail = useSearchParams().get("fail");
   const router = useRouter();
-  const user = useSyncExternalStore(noop, readUser, () => FALLBACK);
+  const user = useSessionUser();
   const [step, setStep] = useState(-1); // -1 = overview
   const [done, setDone] = useState<boolean[]>([false, false, false]);
   const [country, setCountry] = useState<CountryOption | null>(null);
@@ -48,12 +42,23 @@ export function SetupFlow() {
   const markDone = (i: number) => setDone((d) => d.map((v, j) => (j === i ? true : v)));
 
   // Started by the button that opens the wallet step (and by Try again), never from an effect.
-  const createWallet = async (shouldFail: boolean) => {
+  const createWallet = async () => {
     if (!country) return;
     setWallet({ kind: "working" });
-    const r = await mockCreateWallet({ country: country.code, currency: country.currency, fundingOrder: order }, { fail: shouldFail });
-    setWallet(r.ok ? { kind: "ready", address: r.address } : { kind: "error", reason: r.reason });
+    const choices = choicesOf(country, order);
+    const r = await createAccountWallet({ country: country.code, currency: country.currency, fundingOrder: order });
+    setWallet(r.ok ? { kind: "ready", address: r.address, choices } : { kind: "error", reason: r.reason });
     if (r.ok) markDone(2);
+  };
+
+  // A wallet made with other choices than the screen shows (the person went back and changed them) is not done.
+  const current = wallet.kind === "ready" && wallet.choices === choicesOf(country, order);
+  // Every way into the wallet step (Next, the step list, Start on the overview) runs setup again when it has not run with these choices
+  // (setup is safe to repeat: the wallet is reused and nothing on chain is made twice). Never while it is running:
+  // Back and the step list are off then, so the choices cannot change under it.
+  const openWallet = () => {
+    setStep(2);
+    if (wallet.kind !== "working" && !current) createWallet();
   };
 
   const next = () => {
@@ -62,35 +67,36 @@ export function SetupFlow() {
       setStep(1);
     } else if (step === 1) {
       markDone(1);
-      setStep(2);
-      if (wallet.kind !== "ready") createWallet(fail === "wallet");
+      openWallet();
     } else if (step === 2) router.push("/home");
   };
-  const canNext = step === 0 ? !!country : step === 1 ? true : wallet.kind === "ready";
+  const canNext = step === 0 ? !!country : step === 1 ? true : current;
+  // While the wallet is being made with the choices already given, they cannot be changed (a change would not be stored)
+  const busy = wallet.kind === "working";
 
   return (
     <div className="wash flex min-h-dvh">
       <NightSky />
       <WeatherSky />
-      <Sidebar locked user={user} />
+      <Sidebar locked user={user ?? undefined} />
 
       {step < 0 ? (
-        <Overview done={done} onStart={() => setStep(done.indexOf(false) === -1 ? 2 : done.indexOf(false))} />
+        <Overview done={done} email={user?.email ?? null} onStart={() => (done.indexOf(false) === -1 ? openWallet() : setStep(done.indexOf(false)))} />
       ) : (
         <div className="flex min-w-0 flex-1 flex-col lg:flex-row">
-          <StepHero step={step} done={done} onJump={(i) => i <= done.lastIndexOf(true) + 1 && setStep(i)} />
+          <StepHero step={step} done={done} onJump={(i) => !busy && i <= done.lastIndexOf(true) + 1 && (i === 2 ? openWallet() : setStep(i))} />
 
           <div className="flex min-w-0 flex-1 flex-col">
             <div key={step} className="mx-auto w-full max-w-[560px] flex-1 px-4 pb-32 pt-5 lg:px-10 lg:pt-14">
               {step === 0 && <CountryContent value={country} onChange={setCountry} />}
               {step === 1 && <OrderContent order={order} onChange={setOrder} />}
-              {step === 2 && <WalletContent user={user} wallet={wallet} country={country} onRetry={() => createWallet(false)} />}
+              {step === 2 && <WalletContent user={user} wallet={wallet} country={country} onRetry={createWallet} />}
             </div>
 
             {/* just the buttons, floating at the bottom (no bar behind them): Back left, the step's action right */}
             <div className="pointer-events-none sticky bottom-0 z-10 mt-auto px-4 pb-4 pt-3 lg:px-10 lg:pb-6">
               <div className="mx-auto flex w-full max-w-[560px] items-center justify-between gap-3 [&>*]:pointer-events-auto">
-                <Button variant="tonal" icon={<ArrowLeft />} onClick={() => setStep(step - 1)} className="shadow-[var(--shadow-float)]">
+                <Button variant="tonal" icon={<ArrowLeft />} onClick={() => setStep(step - 1)} disabled={busy} className="shadow-[var(--shadow-float)]">
                   Back
                 </Button>
                 <Button onClick={next} disabled={!canNext} className="min-w-[132px] shadow-[var(--shadow-float)]">
@@ -107,7 +113,23 @@ export function SetupFlow() {
 
 /* ---------------------------------------------------------------- overview */
 
-function Overview({ done, onStart }: { done: boolean[]; onStart: () => void }) {
+function Overview({ done, email, onStart }: { done: boolean[]; email: string | null; onStart: () => void }) {
+  const [leaving, setLeaving] = useState(false);
+  const [leaveError, setLeaveError] = useState<string | null>(null);
+  // Me (where Sign out lives) opens only after setup, so a person sent here by someone else's unfinished account can
+  // leave from here
+  const signOut = async () => {
+    setLeaving(true);
+    setLeaveError(null);
+    try {
+      await endSession();
+    } catch (e) {
+      setLeaving(false);
+      setLeaveError(e instanceof Error ? e.message : "We could not sign you out. Try again.");
+      return;
+    }
+    window.location.replace("/signin");
+  };
   return (
     <main className="flex-1 px-4 pb-10 pt-10 lg:px-16 lg:pt-20">
       <div className="mx-auto max-w-[520px] lg:mx-0">
@@ -116,7 +138,7 @@ function Overview({ done, onStart }: { done: boolean[]; onStart: () => void }) {
           Set up Pawket
         </h1>
         <p className="enter mt-3 text-[15px] leading-relaxed text-muted" style={{ "--i": 2 } as React.CSSProperties}>
-          Three short steps. Your money stays in a wallet only you control. Pawket covers the network fee and can never move it.
+          Three short steps. Your money stays in a wallet only your passkey can sign for, and Pawket covers the network fee.
         </p>
         <ol className="enter mt-7 flex flex-col gap-[3px]" style={{ "--i": 3 } as React.CSSProperties}>
           {STEPS.map((s, i) => (
@@ -132,6 +154,13 @@ function Overview({ done, onStart }: { done: boolean[]; onStart: () => void }) {
         <Button onClick={onStart} className="enter mt-6 min-w-[132px]" style={{ "--i": 4 } as React.CSSProperties}>
           Start
         </Button>
+        <p className="enter mt-6 text-[13px] text-muted" style={{ "--i": 5 } as React.CSSProperties}>
+          {email ? <>Signed in as {email}. </> : null}Not you?{" "}
+          <button type="button" onClick={signOut} disabled={leaving} className="font-medium text-ink underline underline-offset-2 disabled:opacity-60">
+            {leaving ? "Signing out" : "Sign out"}
+          </button>
+        </p>
+        {leaveError ? <div className="mt-3"><ErrorNote>{leaveError}</ErrorNote></div> : null}
       </div>
     </main>
   );
@@ -257,7 +286,7 @@ function WalletContent({
   country,
   onRetry,
 }: {
-  user: SessionUser;
+  user: SessionUser | null;
   wallet: WalletState;
   country: CountryOption | null;
   onRetry: () => void;
@@ -265,10 +294,12 @@ function WalletContent({
   const [copied, setCopied] = useState(false);
   return (
     <div className="space-y-3">
-      <p className="px-1 text-[14px] text-muted">
-        Signed in as <span className="font-medium text-text">{user.email}</span>
-      </p>
-      <Note>Your wallet is on Solana devnet with test money. Only you control it. Pawket covers the network fee and can never move your money.</Note>
+      {user && (
+        <p className="px-1 text-[14px] text-muted">
+          Signed in as <span className="font-medium text-text">{user.email}</span>
+        </p>
+      )}
+      <Note>Your wallet is on Solana devnet with test money. Only your passkey can sign for it, and Pawket covers the network fee. While Pawket is on devnet, its team can still update its pockets program; it will be locked before any real money.</Note>
 
       <div className="flex flex-col gap-[3px]">
         {wallet.kind === "ready" ? (
@@ -283,9 +314,14 @@ function WalletContent({
                 variant="tonal"
                 icon={copied ? <Check size={15} /> : <Copy size={16} />}
                 onClick={() => {
-                  navigator.clipboard?.writeText(wallet.address);
-                  setCopied(true);
-                  setTimeout(() => setCopied(false), 1500);
+                  // "Copied" only once the browser has copied it (it may refuse, or have no clipboard off https)
+                  navigator.clipboard?.writeText(wallet.address).then(
+                    () => {
+                      setCopied(true);
+                      setTimeout(() => setCopied(false), 1500);
+                    },
+                    () => setCopied(false),
+                  );
                 }}
               >
                 {copied ? "Copied" : "Copy"}
@@ -297,7 +333,7 @@ function WalletContent({
           </>
         ) : wallet.kind === "error" ? (
           <div className="space-y-3">
-            <ErrorNote>We couldn’t set up your wallet. {wallet.reason} Nothing was charged.</ErrorNote>
+            <ErrorNote>{wallet.reason}</ErrorNote>
             <Button variant="tonal" onClick={onRetry}>Try again</Button>
           </div>
         ) : (

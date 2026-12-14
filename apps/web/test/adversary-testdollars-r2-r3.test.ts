@@ -2,9 +2,9 @@
 import type { PGlite } from "@electric-sql/pglite";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { markerFor, type Chain } from "../src/lib/testdollars/chain";
-import { grantSignup } from "../src/lib/testdollars/grant";
+
 import { storeOver, type Rpc } from "../src/lib/testdollars/store";
-import { Rig, addUser, clearDb, freshDb, newWallet, pgRpc } from "./testdollars-env";
+import { Rig, addUser, clearDb, freshDb, newWallet, pgRpc, grantSignupFor, linkWallet } from "./testdollars-env";
 
 let db: PGlite;
 let rig: Rig;
@@ -45,7 +45,7 @@ describe("comments the code must not contradict", () => {
     };
     const requester = await addUser(db, newWallet());
     const started = performance.now();
-    await grantSignup({ chain, store: storeOver(slowDb), authority: rig.authority }, requester);
+    await grantSignupFor({ chain, store: storeOver(slowDb), authority: rig.authority }, requester);
     expect(sweepEnded).not.toBeNull();
     expect((sweepEnded as unknown as number) - started).toBeLessThanOrEqual(8_000 + 500);
   }, 60_000);
@@ -63,9 +63,11 @@ describe("answers true for the person's real situation", () => {
     const c = await rig.deps().store.claimSignup(first, wallet, BigInt(50_000_000), sig(), marker.address.toBase58(), crypto.randomUUID(), 1_000_000);
     expect(c.outcome).toBe("ok");
     const second = await addUser(db);
-    // the second account records the very same wallet (the wallets table only has a primary key on the account)
-    await db.query("insert into public.wallets (user_id, address) values ($1, $2)", [second, wallet]);
-    const r = await grantSignup(rig.deps(), second);
+    // CHANGED (wallet link): one vault belongs to one account, so the second account links it only after the first
+    // moved to another wallet while its grant to this one is still unconfirmed
+    await linkWallet(db, first, newWallet());
+    await linkWallet(db, second, wallet);
+    const r = await grantSignupFor(rig.deps(), second);
     expect(r.ok).toBe(false);
     if (r.ok) return;
     expect(rig.supply()).toBe(BigInt(0));

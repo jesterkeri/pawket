@@ -6,9 +6,9 @@ import bs58 from "bs58";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { NotSentError, rpcChain } from "../src/lib/testdollars/chain";
 import { DEVNET_GENESIS_HASH } from "../src/lib/testdollars/config";
-import { grantSignup } from "../src/lib/testdollars/grant";
+
 import { storeOver } from "../src/lib/testdollars/store";
-import { Rig, addUser, clearDb, freshDb, newWallet, pgRpc } from "./testdollars-env";
+import { Rig, addUser, clearDb, freshDb, newWallet, pgRpc, grantSignupFor, walletAccountRead } from "./testdollars-env";
 
 let db: PGlite;
 let rig: Rig;
@@ -27,6 +27,8 @@ describe("a grant that may have minted is never paid twice, whatever the network
     vi.stubGlobal("fetch", async (_u: unknown, init?: { body?: unknown }): Promise<Response> => {
       const req = JSON.parse(String(init?.body));
       const answer = (m: string, p: unknown[]): unknown => {
+        if (walletAccountRead(m, p)) return walletAccountRead(m, p); // CHANGED (Codex deposit r1 P1): the wallet account exists
+        if (m === "getMinimumBalanceForRentExemption") return Number(rig.svm.minimumBalanceForRentExemption(BigInt(1))); // CHANGED (Codex deposit r1 P2): a node gives the rent; an error is no quote
         if (m === "getGenesisHash") return DEVNET_GENESIS_HASH;
         if (m === "getLatestBlockhash") {
           const blockhash = rig.svm.latestBlockhash();
@@ -51,10 +53,10 @@ describe("a grant that may have minted is never paid twice, whatever the network
       return new Response(JSON.stringify(Array.isArray(req) ? req.map(one) : one(req)), { status: 200, headers: { "content-type": "application/json" } });
     });
     const deps = { ...rig.deps(), chain: rpcChain("http://127.0.0.1:1") };
-    await grantSignup(deps, user); // accepted by the node, not in a block: outcome unknown, reservation kept
+    await grantSignupFor(deps, user); // accepted by the node, not in a block: outcome unknown, reservation kept
     // the person comes back 6 minutes later; the cluster is still stalled at the same height
     await db.query("update public.test_dollar_grants set created_at = now() - interval '6 minutes'");
-    await grantSignup(deps, user);
+    await grantSignupFor(deps, user);
     // blocks resume: every queued transaction lands (both blockhashes are still inside their validity window)
     rig.svm.withBlockhashCheck(false);
     for (const raw of pending) rig.svm.sendTransaction(getTransactionDecoder().decode(raw));
@@ -73,9 +75,9 @@ describe("a grant whose transaction certainly minted nothing can be asked for ag
       return real(fn, args);
     });
     rig.failNextSend = new NotSentError("rejected");
-    await grantSignup({ ...rig.deps(), store: flaky }, user);
+    await grantSignupFor({ ...rig.deps(), store: flaky }, user);
     await db.query("update public.test_dollar_grants set created_at = now() - interval '25 hours'");
-    const again = await grantSignup(rig.deps(), user);
+    const again = await grantSignupFor(rig.deps(), user);
     expect(again.ok, JSON.stringify(again)).toBe(true);
     expect(rig.balance(wallet)).toBe(BigInt(50_000_000));
   });

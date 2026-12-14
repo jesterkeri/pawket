@@ -29,7 +29,6 @@ import type { InvoiceInput } from "../src/lib/mock";
 import { type PublicInvoiceRow, getPublicInvoiceRecord, invoiceFromRow, invoiceIdBytes, invoiceTotal, publicInvoiceFromRow, saveInvoice } from "../src/lib/data/invoices";
 import { getProfile, profileFromRow, profilePatchToRow, saveProfile } from "../src/lib/data/profile";
 import { tagFromRow } from "../src/lib/data/activity-tags";
-import { saveWalletAddress } from "../src/lib/data/wallet";
 
 beforeEach(() => {
   fake.user = { id: "u1" };
@@ -124,7 +123,6 @@ describe("errors are plain and never a fake success", () => {
     expect((await saveInvoice({ ...inv, client: { name: "Okoro", email: "nope" } })).ok).toBe(false);
     expect((await saveInvoice({ ...inv, lineItems: [] })).ok).toBe(false);
     expect((await saveInvoice({ ...inv, lineItems: [{ label: "a", qty: 0, unitPrice: 5 }] })).ok).toBe(false);
-    expect((await saveWalletAddress("not-an-address")).ok).toBe(false);
   });
   it("a valid bill saves and comes back mapped", async () => {
     fake.tables.bills = { id: "b1", name: "Rent", amount: 5, currency: "NGN", repeat: "monthly", due_date: "2026-12-09", priority: 1, kind: "bill", pay_with_card: false, paid_at: null };

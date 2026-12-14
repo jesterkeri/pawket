@@ -34,7 +34,7 @@ async function signupWith(authAnswer: () => Response) {
   vi.stubGlobal("fetch", async (): Promise<Response> => authAnswer());
   vi.spyOn(console, "error").mockImplementation(() => {});
   const { POST } = await import("../src/app/api/test-dollars/signup/route");
-  const res = await POST();
+  const res = await POST(new Request("http://localhost/api/test-dollars/signup", { method: "POST" }));
   return { status: res.status, message: ((await res.json()) as { message: string }).message };
 }
 

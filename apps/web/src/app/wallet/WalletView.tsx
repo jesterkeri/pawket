@@ -14,12 +14,13 @@ import { ErrorNote } from "@/components/ui/bits";
 import { Alert, Check, Shield } from "@/components/ui/icons";
 import { MoneyProvider, useMoney } from "@/components/ui/money";
 import { billDate, clock } from "@/lib/format";
-import { getWallet, mockHideToken, type HomeState, type TokenStatus, type WalletPage, type WalletToken } from "@/lib/mock";
+import { getWallet as getSampleWallet, mockHideToken, type HomeState, type TokenStatus, type WalletPage, type WalletToken } from "@/lib/mock";
+import { getWallet, hideToken, unhideTokens } from "@/lib/services/wallet";
 
 /* Your wallet (FRONTEND_SCOPE "Token safety + scam-token flag": the wallet notice). Anyone can send a
    token to any wallet, and fake tokens are how drainers find people: a fake USDC, or a token whose name
-   is a link to a site that asks you to sign. Every token here is checked with CoinGecko (the verified
-   mint, a listing, trading). Pawket never offers to sell or swap a flagged token; the one safe action is
+   is a link to a site that asks you to sign. Every token here is checked: the verified mint, and on mainnet a
+   CoinGecko listing and trading (CoinGecko has no devnet data). Pawket never offers to sell or swap a flagged token; the one safe action is
    to hide it. */
 
 const STATUS: Record<TokenStatus, { label: string; short: string; chip: string }> = {
@@ -31,16 +32,25 @@ const STATUS: Record<TokenStatus, { label: string; short: string; chip: string }
 
 function Hero({ d, flagged, onHideAll, busy }: { d: WalletPage; flagged: WalletToken[]; onHideAll: () => void; busy: boolean }) {
   const scams = flagged.filter((t) => t.status === "scam").length;
+  const unchecked = flagged.length - scams;
   return (
     <section className="hero rounded-[28px] p-6 lg:p-7" aria-label="Wallet check" aria-live="polite">
       <p className="text-[15px] font-medium text-on-tux-muted">Checked today at {clock(d.checkedAt)}</p>
       <p className="mt-3 text-[clamp(2rem,9vw,2.6rem)] font-light leading-[1.05] tracking-[-0.04em]">
-        {flagged.length ? `${flagged.length} ${flagged.length === 1 ? "token" : "tokens"} to leave alone` : "All clear"}
+        {flagged.length ? `${flagged.length} ${flagged.length === 1 ? "token" : "tokens"} to leave alone` : "Nothing flagged"}
       </p>
       <p className="mt-2 text-[13.5px] leading-snug text-on-tux-muted">
         {flagged.length
-          ? "Don’t open their links, and don’t try to sell or swap them: that’s how these empty wallets. Hiding them is safe."
-          : "Every token in your wallet is one Pawket recognises."}
+          ? // a scam is said to be one; an unknown token is only one Pawket could not check, never called a drainer
+            [
+              scams ? `${scams === 1 ? "One looks" : `${scams} look`} like a scam: don’t open ${scams === 1 ? "its" : "their"} links or try to sell or swap ${scams === 1 ? "it" : "them"}, since that’s how scam tokens empty wallets.` : "",
+              unchecked ? `${unchecked === 1 ? "One" : unchecked} Pawket couldn’t check, so ${unchecked === 1 ? "it isn’t" : "they aren’t"} known to be safe or a scam. Be careful with ${unchecked === 1 ? "it" : "them"}.` : "",
+              flagged.length === 1 ? "Hiding it is safe." : "Hiding them is safe.",
+            ]
+              .filter(Boolean)
+              .join(" ")
+          : // only the tokens shown (hidden ones are left out), and passing the checks is not a promise of safety
+            "No token shown here looks like a scam to Pawket’s checks. That isn’t a promise a token is safe."}
       </p>
       <div className="mt-5 grid grid-cols-2 gap-2">
         <div className="frost rounded-[18px] px-4 py-3">
@@ -80,7 +90,7 @@ function TokenRow({ t, i, n, onHide }: { t: WalletToken; i: number; n: number; o
         </span>
         <span className="min-w-0 flex-1">
           <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
-            <span className="text-[15px] font-semibold">{t.symbol}</span>
+            <span className="min-w-0 break-all text-[15px] font-semibold">{t.symbol}</span>
             <span className={`rounded-full px-2 py-px text-[11.5px] font-semibold ${s.chip}`}>{s.label}</span>
           </span>
           {/* a scam token's name can be a link: show it as plain text, never as a link */}
@@ -88,9 +98,10 @@ function TokenRow({ t, i, n, onHide }: { t: WalletToken; i: number; n: number; o
         </span>
         <span className="num shrink-0 text-right">
           <span className="block text-[14.5px] font-semibold">{t.amount.toLocaleString("en-US", { maximumFractionDigits: 2 })}</span>
-          <span className="block text-[12px] text-muted">{t.valueLocal != null ? fmt.short(t.valueLocal) : "No value"}</span>
+          <span className="block text-[12px] text-muted">{t.valueLocal != null ? fmt.short(t.valueLocal) : "No price"}</span>
         </span>
       </div>
+      {(t.status === "verified" || t.status === "known") && t.line && <p className="mt-2 text-[12.5px] leading-snug text-muted">{t.line}</p>}
       {t.reasons && bad && (
         <ul className="mt-2 grid gap-1 text-[12.5px] leading-snug text-muted">
           {t.reasons.map((r) => (
@@ -138,24 +149,52 @@ export function WalletPanel() {
   useEffect(() => {
     if (demo === "loading") return;
     let live = true;
-    getWallet({ state: demo ?? "ready" })
-      .then((d) => live && setData(d))
+    // the real check of the signed-in account's wallet; sample data only on an explicit preview link (?state=)
+    (demo ? getSampleWallet({ state: demo }) : getWallet())
+      .then((d) => {
+        if (!live) return;
+        setData(d);
+        setHidden(d.hidden ?? []);
+      })
       .catch((e: Error) => live && setError(e.message));
     return () => {
       live = false;
     };
   }, [demo, attempt]);
 
-  const money = data ? { currency: data.currency, rate: data.rate } : { currency: "NGN" as const, rate: 1 };
+  // with no rate no token carries a local value, so the 1 is never applied to one
+  const money = data ? { currency: data.currency, rate: data.rate ?? 1 } : { currency: "NGN" as const, rate: 1 };
   const shown = data?.tokens.filter((t) => !hidden.includes(t.id)) ?? [];
   const flagged = shown.filter((t) => t.status === "scam" || t.status === "unknown");
+  // passed the checks, which is not a promise that a token is safe ("known" is not an endorsement)
   const fine = shown.filter((t) => t.status === "verified" || t.status === "known");
 
   const hide = async (ids: string[]) => {
     setBusy(true);
-    await Promise.all(ids.map((id) => mockHideToken(id)));
-    setHidden((h) => [...h, ...ids]);
-    setBusy(false);
+    try {
+      await Promise.all(ids.map((id) => (demo ? mockHideToken(id) : hideToken(id))));
+      // a second press before the first save returns hides it once, not twice
+      setHidden((h) => [...new Set([...h, ...ids])]);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Pawket couldn’t hide that token. Try again.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  // shown again for good, not only on this screen
+  const showAgain = async () => {
+    setBusy(true);
+    try {
+      if (!demo) await unhideTokens(hidden);
+      setHidden([]);
+      // tokens hidden before this visit are not on the page: check the wallet again to show them
+      if (!demo) setAttempt((a) => a + 1);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Pawket couldn’t show those tokens again. Try again.");
+    } finally {
+      setBusy(false);
+    }
   };
 
   return (
@@ -185,7 +224,7 @@ export function WalletPanel() {
               <InfoNote label="How tokens are checked">
                 <span className="grid gap-2">
                   <span className="block">Anyone can send a token to any wallet, without asking. Most are harmless junk; some are bait.</span>
-                  <span className="block">Pawket checks each one with CoinGecko: is it the verified mint, is it listed, does anyone trade it. A copy of USDC from a different mint is worth nothing.</span>
+                  <span className="block">Pawket checks each one: is it the verified mint, and on the main network, does CoinGecko list it and does anyone trade it (CoinGecko is asked about 25 tokens a check at most; any past that stay unchecked). CoinGecko has no test-network data, so on the test network no other token can show as known. A copy of USDC from a different mint is worth nothing.</span>
                   <span className="block">Hiding a token only removes it from your view. Nothing is signed or sent, and your money isn’t touched.</span>
                 </span>
               </InfoNote>
@@ -219,7 +258,7 @@ export function WalletPanel() {
                           )}
                           <div className="mt-3 flex items-center justify-between gap-3">
                             <span className="text-[12px] opacity-70">{t.arrived ? `Arrived ${billDate(t.arrived)}` : ""}</span>
-                            <button type="button" onClick={() => hide([t.id])} className="state h-9 rounded-full bg-[color-mix(in_srgb,currentColor_16%,transparent)] px-4 text-[13px] font-semibold">
+                            <button type="button" onClick={() => hide([t.id])} disabled={busy} className="state h-9 rounded-full bg-[color-mix(in_srgb,currentColor_16%,transparent)] px-4 text-[13px] font-semibold">
                               Hide it
                             </button>
                           </div>
@@ -229,8 +268,8 @@ export function WalletPanel() {
                   />
                 </section>
               )}
-              <section className="enter" style={{ "--i": 2 } as React.CSSProperties} aria-label="Safe">
-                <h2 className="mb-2.5 px-1 text-[22px] font-normal tracking-[-0.02em]">Safe</h2>
+              <section className="enter" style={{ "--i": 2 } as React.CSSProperties} aria-label="Checked">
+                <h2 className="mb-2.5 px-1 text-[22px] font-normal tracking-[-0.02em]">Checked</h2>
                 <ul className="grid grid-cols-[minmax(0,1fr)] gap-[3px]">
                   {fine.map((t, i) => (
                     <TokenRow key={t.id} t={t} i={i} n={fine.length} />
@@ -240,7 +279,7 @@ export function WalletPanel() {
               {hidden.length > 0 && (
                 <p className="flex items-center gap-2 px-1 text-[13px] text-muted" role="status">
                   <Check size={15} /> {hidden.length} hidden. Nothing was signed or sent.{" "}
-                  <button type="button" onClick={() => setHidden([])} className="font-medium text-text underline underline-offset-2">
+                  <button type="button" onClick={showAgain} disabled={busy} className="font-medium text-text underline underline-offset-2">
                     Show them again
                   </button>
                 </p>

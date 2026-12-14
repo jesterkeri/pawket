@@ -17,6 +17,8 @@ import { StickyColumn } from "@/components/ui/StickyColumn";
 import { CheckCircle, ErrorNote } from "@/components/ui/bits";
 import { Auto, Check, ChevronRight, Cloud, Copy, Globe, Layers, Moon, Palette, SignOut, Sun, Swap } from "@/components/ui/icons";
 import { setShowUsd, useShowUsd } from "@/components/ui/money";
+import { signOut as endSession, useSessionUser } from "@/lib/services/account";
+import { loadAccount } from "@/lib/services/account/actions";
 import { pinnedWeather } from "@/lib/preview";
 import {
   COUNTRIES,
@@ -24,7 +26,6 @@ import {
   getMe,
   getWeather,
   mockSaveCountry,
-  mockSignOut,
   type CountryCode,
   type HomeState,
   type MePage,
@@ -53,6 +54,23 @@ export function MePanel() {
   const [error, setError] = useState<string | null>(null);
   const [sheet, setSheet] = useState<"country" | "order" | "pet" | null>(null);
   const [leaving, setLeaving] = useState(false);
+  const [leaveError, setLeaveError] = useState<string | null>(null);
+  // who is signed in is the account Supabase confirms (blank until it answers), never the page data's user
+  const me = useSessionUser();
+  const who = { name: me?.name ?? "", email: me?.email ?? "" };
+  // the account's own wallet address: undefined while it loads, null when it has none, a reason when it could not be
+  // read; never the mock's
+  const [address, setAddress] = useState<WalletRead>(undefined);
+  useEffect(() => {
+    let live = true;
+    loadAccount().then(
+      (r) => live && setAddress(r.ok ? r.data.address : { reason: r.reason }),
+      () => live && setAddress({ reason: "Pawket couldn’t load your wallet address. Try again in a moment." }),
+    );
+    return () => {
+      live = false;
+    };
+  }, []);
 
   useEffect(() => {
     if (demo === "loading") return;
@@ -82,8 +100,16 @@ export function MePanel() {
 
   const signOut = async () => {
     setLeaving(true);
-    await mockSignOut();
-    router.push("/signin");
+    setLeaveError(null);
+    try {
+      await endSession();
+    } catch (e) {
+      setLeaving(false);
+      setLeaveError(e instanceof Error ? e.message : "We could not sign you out. Try again.");
+      return;
+    }
+    // a full load, so no page of this account stays kept in memory for Back
+    window.location.replace("/signin");
   };
 
   if (error)
@@ -104,7 +130,7 @@ export function MePanel() {
       <div className="mt-2 grid grid-cols-[minmax(0,1fr)] gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)] lg:items-start lg:gap-6">
         <StickyColumn className="grid gap-4">
           <Peek mood="preening" className="mt-14">
-            <Hero d={data} />
+            <Hero d={{ ...data, user: who }} wallet={address} />
           </Peek>
         </StickyColumn>
 
@@ -134,10 +160,11 @@ export function MePanel() {
             <Appearance i={0} n={4} />
             <WeatherSwitch i={1} n={4} />
             <About i={2} n={4} />
-            <SignOutRow i={3} n={4} email={data.user.email} busy={leaving} onSignOut={signOut} />
+            <SignOutRow i={3} n={4} email={who.email} busy={leaving} onSignOut={signOut} />
           </Group>
+          {leaveError && <ErrorNote>{leaveError}</ErrorNote>}
           <p className="-mt-3 px-1 text-[12.5px] leading-relaxed text-muted">
-            Only you can move the money in your wallet. Signing out closes Pawket on this device; your wallet and money stay where they are.
+            Only your passkey can sign for your wallet. Signing out signs you out of Pawket everywhere you’re signed in; your wallet and money stay where they are.
           </p>
         </div>
       </div>
@@ -165,38 +192,56 @@ export function MePanel() {
 
 /* ------------------------------------------------------------------- hero */
 
-function Hero({ d }: { d: MePage }) {
+/** The signed-in account's wallet address: undefined while it loads, null when it has none, or why it could not be read. */
+type WalletRead = string | null | undefined | { reason: string };
+
+function Hero({ d, wallet }: { d: MePage; wallet: WalletRead }) {
   const [copied, setCopied] = useState(false);
-  const since = new Date(d.joined).toLocaleDateString("en-GB", { month: "long", year: "numeric" });
   return (
     <section className="hero rounded-[28px] p-6 lg:p-7" aria-label="You">
-      <p className="text-[15px] font-medium text-on-tux-muted">With Pawket since {since}</p>
-      <p className="mt-3 truncate text-[clamp(2rem,9vw,2.75rem)] font-light leading-[1.05] tracking-[-0.045em]">{d.user.name}</p>
+      <p className="truncate text-[clamp(2rem,9vw,2.75rem)] font-light leading-[1.05] tracking-[-0.045em]">{d.user.name}</p>
       <p className="mt-1.5 truncate text-[14px] text-on-tux-muted">{d.user.email}</p>
 
       <div className="frost mt-5 flex items-center gap-3 rounded-[20px] py-3 pl-4 pr-3">
         <span className="min-w-0 flex-1">
           <span className="block text-[12px] text-on-tux-muted">Your wallet</span>
-          <span className="num block text-[17px] font-semibold tracking-[-0.01em]">{short(d.wallet)}</span>
+          <span className="num block text-[17px] font-semibold tracking-[-0.01em]">
+            {typeof wallet === "string" ? (
+              short(wallet)
+            ) : wallet === null ? (
+              <a href="/setup" className="underline underline-offset-2">Set up your wallet</a>
+            ) : wallet ? (
+              <span className="block text-[14px] font-normal leading-snug">{wallet.reason}</span>
+            ) : (
+              "…"
+            )}
+          </span>
           <span className="block text-[12px] text-on-tux-muted">Solana devnet</span>
         </span>
-        <Button
-          size="md"
-          variant="onDark"
-          icon={copied ? <Check size={15} /> : <Copy size={16} />}
-          aria-label={copied ? "Address copied" : "Copy wallet address"}
-          onClick={() => {
-            navigator.clipboard?.writeText(d.wallet);
-            setCopied(true);
-            setTimeout(() => setCopied(false), 1600);
-          }}
-        >
-          {copied ? "Copied" : "Copy"}
-        </Button>
+        {typeof wallet === "string" && (
+          <Button
+            size="md"
+            variant="onDark"
+            icon={copied ? <Check size={15} /> : <Copy size={16} />}
+            aria-label={copied ? "Address copied" : "Copy wallet address"}
+            onClick={() => {
+              // "Copied" only once the browser has copied it (it may refuse, or have no clipboard off https)
+              navigator.clipboard?.writeText(wallet).then(
+                () => {
+                  setCopied(true);
+                  setTimeout(() => setCopied(false), 1600);
+                },
+                () => setCopied(false),
+              );
+            }}
+          >
+            {copied ? "Copied" : "Copy"}
+          </Button>
+        )}
       </div>
 
       <ul className="mt-4 grid gap-1.5 text-[13px] text-on-tux-muted">
-        {["Only you can move your money", "No seed phrase to write down", "Network fees covered by Pawket"].map((t) => (
+        {["Only your passkey signs for your wallet", "No seed phrase to write down", "Network fees covered by Pawket"].map((t) => (
           <li key={t} className="flex items-center gap-2">
             <span className="grid size-[18px] place-items-center rounded-full bg-amber text-[#0b0b0c]">
               <Check size={11} />
@@ -509,7 +554,7 @@ function SignOutRow({ i, n, email, busy, onSignOut }: { i: number; n: number; em
       <span className="grid size-11 shrink-0 place-items-center rounded-full bg-error-soft text-error">
         <SignOut size={19} />
       </span>
-      <RowText title={busy ? "Signing out" : "Sign out"} line={`Signed in with Google as ${email}`} />
+      <RowText title={busy ? "Signing out" : "Sign out"} line={`Signed in as ${email || "…"}`} />
     </button>
   );
 }

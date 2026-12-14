@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { createCoinGecko, type FetchLike } from "@pawket/coingecko";
-import { checkWallet, type SolanaRpc } from "../src/lib/live/wallet";
+import { checkWallet, type SolanaRpc } from "./wallet-genesis";
 import { tokenVerdict, type VerdictInput } from "../src/lib/live/verdict";
 
 // Adversary round 26. Spec for all three (AGENTS.md, Code Review Rules): "Scam: a name or symbol that claims to be USDC or

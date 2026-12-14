@@ -9,15 +9,7 @@ export async function getWalletAddress(): Promise<Result<string | null>> {
   return ok((data as { address: string } | null)?.address ?? null);
 }
 
-/** Remember the address of the wallet just created. A base58 Solana address is 32 to 44 characters. */
-export async function saveWalletAddress(address: string): Promise<Result<{ address: string }>> {
-  if (!/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(address)) return fail("That doesn't look like a Solana wallet address.");
-  const s = await session();
-  if (!s.ok) return s;
-  const { error } = await s.data.db.from("wallets").upsert({ user_id: s.data.userId, address }, { onConflict: "user_id" });
-  if (error) return fail(dbReason(error, "saved"));
-  return ok({ address });
-}
+// A wallet is linked only by the server on proof of control (src/lib/walletlink); the browser cannot write one.
 
 /** Token ids the user chose to hide. Hiding is local to Pawket; nothing happens on chain. */
 export async function listHiddenTokens(): Promise<Result<string[]>> {

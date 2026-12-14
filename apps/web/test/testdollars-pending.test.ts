@@ -2,9 +2,9 @@
 // or be given back if it never can.
 import type { PGlite } from "@electric-sql/pglite";
 import { afterAll, beforeAll, beforeEach, expect, it } from "vitest";
-import { grantForInvoice, grantSignup } from "../src/lib/testdollars/grant";
+import { grantForInvoice } from "../src/lib/testdollars/grant";
 import { MESSAGES } from "../src/lib/testdollars/messages";
-import { Rig, addInvoice, addUser, clearDb, freshDb, newWallet } from "./testdollars-env";
+import { Rig, addInvoice, addUser, clearDb, freshDb, newWallet, grantSignupFor } from "./testdollars-env";
 
 let db: PGlite;
 let rig: Rig;
@@ -22,11 +22,11 @@ const unconfirm = () => db.query("update public.test_dollar_grants set status = 
 
 it("sign-up: an unconfirmed earlier grant answers pending, a confirmed one already received", async () => {
   const user = await addUser(db, newWallet());
-  expect((await grantSignup(rig.deps(), user)).ok).toBe(true);
+  expect((await grantSignupFor(rig.deps(), user)).ok).toBe(true);
   await unconfirm();
-  expect(await grantSignup(rig.deps(), user)).toMatchObject({ ok: false, status: 409, message: MESSAGES.pending });
+  expect(await grantSignupFor(rig.deps(), user)).toMatchObject({ ok: false, status: 409, message: MESSAGES.pending });
   await db.query("update public.test_dollar_grants set status = 'confirmed'");
-  expect(await grantSignup(rig.deps(), user)).toMatchObject({ ok: false, message: MESSAGES.alreadySignup });
+  expect(await grantSignupFor(rig.deps(), user)).toMatchObject({ ok: false, message: MESSAGES.alreadySignup });
   expect(rig.sends).toBe(1);
 });
 
