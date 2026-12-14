@@ -4,7 +4,7 @@ import type { StoredInvoice } from "@/lib/data/invoices";
 import type { StoredProfile } from "@/lib/data/profile";
 import type { Result } from "@/lib/data/shared";
 import type { CurrencyCode } from "@/lib/mock";
-import { readHistory, readOpenInvoices, readPockets, type ChainReader, type HistoryItem, type PocketsRead } from "./chain";
+import { HISTORY_LIMIT, readHistoryPage, readOpenInvoices, readPockets, type ChainReader, type HistoryItem, type HistoryOpts, type PocketsRead } from "./chain";
 import type { Context, Rate } from "./build";
 
 // Gathers what a screen needs from its real sources. Every source is passed in (see deps.ts for the real
@@ -28,7 +28,8 @@ export type Deps = {
 
 export type Need = {
   user?: boolean;
-  history?: boolean;
+  /** true: the newest HISTORY_LIMIT transactions; a function: the ones it names, worked out from now */
+  history?: boolean | ((now: Date) => HistoryOpts);
   tags?: boolean;
   invoices?: boolean;
   /** false: the screen shows no amounts, so today's rate is not asked for (a CoinGecko outage does not close it) */
@@ -62,7 +63,10 @@ export async function loadContext(d: Deps, need: Need): Promise<Context> {
   // a row marked waiting counts as waiting only while the chain still has it open (no pockets: nothing is open)
   const marked = invoices.filter((i) => i.status === "waiting").map((i) => i.id);
   const openInvoices = pockets && marked.length ? await readOpenInvoices(d.reader, pockets.profileKey, marked) : new Map<string, bigint>();
-  const history: HistoryItem[] = need.history && pockets ? await readHistory(d.reader, pockets.profileKey) : [];
+  const now = d.now();
+  const opts = typeof need.history === "function" ? need.history(now) : { min: HISTORY_LIMIT, cap: HISTORY_LIMIT };
+  const page = need.history && pockets ? await readHistoryPage(d.reader, pockets.profileKey, opts) : { items: [] as HistoryItem[], next: null };
+  const history = page.items;
 
   const prices = new Map<number, number>();
   if (need.lookup) {
@@ -78,7 +82,8 @@ export async function loadContext(d: Deps, need: Need): Promise<Context> {
     }
   }
   return {
-    now: d.now(),
+    now,
+    historyNext: page.next,
     user,
     stored,
     wallet,

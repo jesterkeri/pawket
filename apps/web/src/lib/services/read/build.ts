@@ -34,6 +34,8 @@ export type Context = {
   /** The profile on chain, or null before one is set up. */
   pockets: PocketsRead | null;
   history: HistoryItem[];
+  /** Where older history starts (a signature), null when all of it was read. */
+  historyNext?: string | null;
   tags: ActivityTag[];
   invoices: StoredInvoice[];
   /** The rows marked waiting that the chain still has open (only those are waiting), each with the USDC amount (base
@@ -240,7 +242,7 @@ export function buildHome(c: Context): HomeSummary {
   }
   for (let back = 5; back >= 0; back--) {
     const d = new Date(Date.UTC(c.now.getUTCFullYear(), c.now.getUTCMonth() - back, 1));
-    months.push({ label: monthName(d, "short"), usdc: r2(perMonth.get(monthKey(d)) ?? 0) });
+    months.push({ label: monthName(d, "short"), usdc: r2(perMonth.get(monthKey(d)) ?? 0), key: d.toISOString().slice(0, 7) });
   }
   const thisMonth = r2(perMonth.get(nowKey) ?? 0);
   // this month in the account's currency: each payment at its own day's rate, as the rows show it
@@ -345,7 +347,13 @@ export function buildActivity(c: Context): ActivityPage {
       lastMonthLabel: monthName(last, "long"),
     },
     items,
+    next: c.historyNext ?? null,
   };
+}
+
+/** The next page of Activity's rows ("See more"), and where the page after it starts. */
+export function buildMore(c: Context): { items: Transaction[]; next: string | null } {
+  return { items: transactions(c), next: c.historyNext ?? null };
 }
 
 /* ------------------------------------------------------------------------------- Me */

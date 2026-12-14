@@ -17,7 +17,7 @@ import { Sheet } from "@/components/ui/Sheet";
 import { StickyColumn } from "@/components/ui/StickyColumn";
 import { billDate, clock, money, splitFigure } from "@/lib/format";
 import { ARRIVAL_INFO, POCKET_INFO, activityCsv, getActivity as getSampleActivity, type ActivityPage, type CurrencyCode, type HomeState, type PocketKind, type Transaction } from "@/lib/mock";
-import { getActivity } from "@/lib/services/read";
+import { getActivity, getMoreActivity } from "@/lib/services/read";
 import { ArrivedNote, SortSheet, inPockets } from "./Arrived";
 
 type Dir = "all" | "in" | "out";
@@ -49,6 +49,14 @@ function shareFor(t: Transaction, pocket: PocketKind | null): number {
 }
 const touches = (t: Transaction, p: PocketKind) => (t.direction === "in" ? (t.split?.[p] ?? 0) > 0 : t.pocket === p || t.to === p);
 const monthOf = (iso: string) => new Date(iso).toLocaleDateString("en-GB", { month: "long", year: "numeric", timeZone: "UTC" });
+
+/** A "See more" page, read ahead in the background; a failure keeps where it was to read from, to try again. */
+type More = { ok: true; items: Transaction[]; next: string | null } | { ok: false; reason: string; before: string };
+const readMore = (before: string): Promise<More> =>
+  getMoreActivity(before).then(
+    (r) => ({ ok: true as const, ...r }),
+    (e: Error) => ({ ok: false as const, reason: e.message, before }),
+  );
 
 /* ------------------------------------------------------------------ hero */
 
@@ -283,6 +291,8 @@ export function ActivityPanel() {
   const params = useSearchParams();
   const demo = params.get("state") as HomeState | "loading" | null;
   const fromUrl = params.get("pocket") as PocketKind | null;
+  // ?month=2026-10 (a Money in bar on Home) opens Activity at that month
+  const month = params.get("month");
   const [attempt, setAttempt] = useState(0);
   const [data, setData] = useState<ActivityPage | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -290,15 +300,26 @@ export function ActivityPanel() {
   const [pocket, setPocket] = useState<PocketKind | null>(fromUrl && POCKETS.includes(fromUrl) ? fromUrl : null);
   const [open, setOpen] = useState<Transaction | null>(null);
   const [sorting, setSorting] = useState<Transaction | null>(null);
+  const [ahead, setAhead] = useState<Promise<More> | null>(null);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [moreError, setMoreError] = useState<string | null>(null);
 
   useEffect(() => {
     if (demo === "loading") return;
     let live = true;
     // a ?state= preview shows sample data; otherwise the signed-in account's own
-    (demo ? getSampleActivity({ state: demo }) : getActivity())
+    (demo ? getSampleActivity({ state: demo }) : getActivity(month ?? undefined))
       .then((d) => {
         if (!live) return;
         setData(d);
+        setMoreError(null);
+        setLoadingMore(false);
+        // the next page is read while this one is looked at, so "See more" shows it at once
+        setAhead(!demo && d.next ? readMore(d.next) : null);
+        if (month)
+          setTimeout(() => {
+            if (typeof document !== "undefined") document.getElementById(`m-${month}`)?.scrollIntoView({ block: "start" });
+          }, 0);
         // /activity#act_19 (from a paid invoice) opens that payment
         // (an unsorted one, from the bell's "Money arrived", opens the question instead)
         const hit = d.items.find((t) => `#${t.id}` === window.location.hash);
@@ -308,7 +329,23 @@ export function ActivityPanel() {
     return () => {
       live = false;
     };
-  }, [demo, attempt]);
+  }, [demo, attempt, month]);
+
+  const seeMore = () => {
+    if (!ahead || loadingMore) return;
+    setLoadingMore(true);
+    setMoreError(null);
+    void ahead.then((r) => {
+      setLoadingMore(false);
+      if (!r.ok) {
+        setMoreError(r.reason);
+        setAhead(readMore(r.before));
+        return;
+      }
+      setData((d) => (d ? { ...d, items: [...d.items, ...r.items.filter((t) => !d.items.some((x) => x.id === t.id))], next: r.next } : d));
+      setAhead(r.next ? readMore(r.next) : null);
+    });
+  };
 
   // keep the chosen pocket in the address, so a link or a reload lands on the same view
   const choosePocket = (p: PocketKind | null) => {
@@ -436,7 +473,7 @@ export function ActivityPanel() {
                 months.map((mo, mi) => {
                   const list = shown.filter((t) => monthOf(t.at) === mo);
                   return (
-                    <section key={`${mo}-${dir}-${pocket}`} className="enter" style={{ "--i": mi + 2 } as React.CSSProperties} aria-label={mo}>
+                    <section key={`${mo}-${dir}-${pocket}`} id={`m-${list[0].at.slice(0, 7)}`} className="enter scroll-mt-6" style={{ "--i": mi + 2 } as React.CSSProperties} aria-label={mo}>
                       <h2 className="mb-2.5 flex items-center gap-2 px-1 text-[22px] font-normal tracking-[-0.02em]">
                         {mo.split(" ")[0]}
                         <span className="grid h-6 min-w-6 place-items-center rounded-[8px] bg-sunken px-1.5 text-[12px] font-semibold tracking-normal text-muted">
@@ -451,6 +488,14 @@ export function ActivityPanel() {
                     </section>
                   );
                 })
+              )}
+              {data.items.length > 0 && ahead && (
+                <div className="grid justify-items-center gap-3">
+                  {moreError && <ErrorNote>{moreError} Your money is safe: this only affects what you see.</ErrorNote>}
+                  <Button variant="tonal" size="md" loading={loadingMore} onClick={seeMore}>
+                    {moreError ? "Try again" : "See more"}
+                  </Button>
+                </div>
               )}
             </div>
           </div>

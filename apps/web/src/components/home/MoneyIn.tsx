@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useId, useState } from "react";
 import { ArrowUpRight, ChevronRight } from "@/components/ui/icons";
 import { Shape } from "@/components/ui/Shape";
@@ -18,8 +19,8 @@ function BarsIcon() {
   );
 }
 
-/* Caracal's "Money in": the last six months as pill bars, this month dark with its value on a stem.
-   Phones: a row that opens on tap. Wide screens: always open. */
+/* "Money in": the last six months as pill bars, this month dark with its value on a stem. A month with money in opens
+   that month in Activity. Phones: a row that opens on tap. Wide screens: always open. */
 export function MoneyIn({ data }: { data: HomeSummary["moneyIn"]; currency: CurrencyCode }) {
   const [open, setOpen] = useState(false);
   const fmt = useMoney();
@@ -75,7 +76,7 @@ export function MoneyIn({ data }: { data: HomeSummary["moneyIn"]; currency: Curr
         <div className="min-h-0 overflow-hidden">
           <div className="px-4 pb-5 lg:px-5">
             {/* bars */}
-            <div key={open ? "open" : "shut"} className="relative grid h-[204px] grid-cols-6 items-end gap-2" role="img" aria-label={`Money in, last six months: ${data.months.map((m) => `${m.label} ${two.format(m.usdc)} USDC`).join(", ")}`}>
+            <div key={open ? "open" : "shut"} className="relative grid h-[204px] grid-cols-6 items-end gap-2" role="group" aria-label="Money in, last six months">
               {data.months.map((m, i) => {
                 const now = i === last;
                 return (
@@ -91,17 +92,27 @@ export function MoneyIn({ data }: { data: HomeSummary["moneyIn"]; currency: Curr
                         <span className="absolute left-1/2 top-9 w-[1.5px] -translate-x-1/2 bg-[color-mix(in_srgb,var(--mi-on)_40%,transparent)]" style={{ bottom: nowH }} />
                       </>
                     )}
-                    <span
-                      className="mi-bar flex items-end justify-center rounded-full pb-3 text-[13px] font-semibold"
-                      style={{
-                        height: h(m.usdc),
-                        animationDelay: `${i * 50}ms`,
-                        background: now ? "linear-gradient(160deg, var(--mi-now-hi), var(--mi-now-lo))" : "var(--mi-past)",
-                        color: now ? "var(--mi-now-on)" : undefined,
-                      }}
-                    >
-                      {m.label}
-                    </span>
+                    {(() => {
+                      const bar = {
+                        className: "mi-bar flex items-end justify-center rounded-full pb-3 text-[13px] font-semibold",
+                        style: {
+                          height: h(m.usdc),
+                          animationDelay: `${i * 50}ms`,
+                          background: now ? "linear-gradient(160deg, var(--mi-now-hi), var(--mi-now-lo))" : "var(--mi-past)",
+                          color: now ? "var(--mi-now-on)" : undefined,
+                        },
+                      };
+                      const said = `${m.label}: ${two.format(m.usdc)} USDC`;
+                      return m.key && m.usdc > 0 ? (
+                        <Link href={`/activity?month=${m.key}`} {...bar} className={`${bar.className} state`} aria-label={`${said}. See it in Activity`}>
+                          {m.label}
+                        </Link>
+                      ) : (
+                        <span {...bar} role="img" aria-label={said}>
+                          {m.label}
+                        </span>
+                      );
+                    })()}
                   </div>
                 );
               })}

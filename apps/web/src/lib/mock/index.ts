@@ -227,7 +227,8 @@ export type HomeSummary = {
   recentActivity: ActivityItem[];
   /** Received per month, oldest first; the last entry is the current month so far. */
   moneyIn: {
-    months: { label: string; usdc: number }[];
+    /** key: the month as YYYY-MM, when its bar opens that month in Activity */
+    months: { label: string; usdc: number; key?: string }[];
     thisMonthLabel: string;
     thisMonthUsdc: number;
     thisMonthLocal: number;
@@ -1070,6 +1071,8 @@ export type ActivityPage = {
     lastMonthLabel: string;
   };
   items: Transaction[];
+  /** Where older items start (pass to the "See more" read); absent or null when every item is here. */
+  next?: string | null;
 };
 
 const tx = (id: string) => `https://explorer.solana.com/tx/${id}?cluster=devnet`;

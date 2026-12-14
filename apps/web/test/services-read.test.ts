@@ -218,8 +218,9 @@ describe("a user with money", () => {
     expect(h.recentActivity.map((t) => t.direction)).toEqual(["out", "in", "in"]);
     expect(h.companion?.text).toBe("You received 500 USDC. Bills took 200 and tax 75, so 225 went to Spend.");
     expect(h.moneyIn.thisMonthUsdc).toBe(500);
-    expect(h.moneyIn.months.at(-1)).toEqual({ label: "Dec", usdc: 500 });
-    expect(h.moneyIn.months.at(-2)).toEqual({ label: "Nov", usdc: 100 });
+    // CHANGED (step 2): each month carries its YYYY-MM key, so its bar opens that month in Activity
+    expect(h.moneyIn.months.at(-1)).toEqual({ key: "2026-12", label: "Dec", usdc: 500 });
+    expect(h.moneyIn.months.at(-2)).toEqual({ key: "2026-11", label: "Nov", usdc: 100 });
     expect(h.moneyIn.changePercent).toBe(400);
     // CHANGED: the year total became the monthly average (Joshua, 14 Dec): 100 in Nov and 500 in Dec, from Nov on
     expect(h.moneyIn.averageUsdc).toBe(300);

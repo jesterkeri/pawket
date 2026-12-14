@@ -1,8 +1,8 @@
 "use server";
 import { saveSortedAs } from "@/lib/data/activity-tags";
 import { ARRIVAL_INFO, type ActivityPage, type ArrivalKind, type HomeSummary, type MePage, type SplitPage, type Transaction } from "@/lib/mock";
-import { buildActivity, buildHome, buildMe, buildSplit } from "./build";
-import { ChainReadError } from "./chain";
+import { buildActivity, buildHome, buildMe, buildMore, buildSplit } from "./build";
+import { ChainReadError, HISTORY_CAP } from "./chain";
 import { realDeps } from "./deps";
 import { loadContext, ReadError, type Need } from "./load";
 import type { Context } from "./build";
@@ -25,16 +25,37 @@ async function read<T>(need: Need, build: (c: Context) => T): Promise<ReadResult
   }
 }
 
+/** The start of the month `back` months before now's, in unix seconds (UTC). */
+const monthStart = (now: Date, back: number) => Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - back, 1) / 1000;
+/** A page of Activity: a "See more" adds this many transactions. */
+const PAGE = 20;
+const MONTH = /^(\d{4})-(0[1-9]|1[0-2])$/;
+
 export async function loadHome(): Promise<ReadResult<HomeSummary>> {
-  return read({ user: true, history: true, tags: true, invoices: true, lookup: { max: 8, names: ["PaymentSplit", "Withdrawn"] } }, buildHome);
+  // Money in shows six months: this one and the five before it
+  return read({ user: true, history: (now) => ({ since: monthStart(now, 5), min: PAGE, cap: HISTORY_CAP }), tags: true, invoices: true, lookup: { max: 8, names: ["PaymentSplit", "Withdrawn"] } }, buildHome);
 }
 
 export async function loadSplit(): Promise<ReadResult<SplitPage>> {
   return read({ history: true, invoices: true, lookup: { max: 1, names: ["PaymentSplit"] } }, buildSplit);
 }
 
-export async function loadActivity(): Promise<ReadResult<ActivityPage>> {
-  return read({ history: true, tags: true, invoices: true, lookup: { max: 40, names: ["PaymentSplit", "Withdrawn", "Moved", "GoalMoved"] } }, buildActivity);
+const ACTIVITY_LOOKUP = { max: 40, names: ["PaymentSplit", "Withdrawn", "Moved", "GoalMoved"] } as const;
+
+/** Activity: this month and last (the summary compares them), at least a page, and back to `month` (YYYY-MM) when given. */
+export async function loadActivity(month?: string): Promise<ReadResult<ActivityPage>> {
+  const m = typeof month === "string" ? MONTH.exec(month) : null;
+  const history = (now: Date) => {
+    const asked = m ? Date.UTC(Number(m[1]), Number(m[2]) - 1, 1) / 1000 : Infinity;
+    return { since: Math.min(monthStart(now, 1), asked), min: PAGE, cap: HISTORY_CAP };
+  };
+  return read({ history, tags: true, invoices: true, lookup: ACTIVITY_LOOKUP }, buildActivity);
+}
+
+/** The next page of Activity, older than `before` (the signature a page ended on). */
+export async function loadMoreActivity(before: string): Promise<ReadResult<{ items: Transaction[]; next: string | null }>> {
+  if (typeof before !== "string" || !SIGNATURE.test(before)) return { ok: false, reason: READ_FAILED };
+  return read({ history: () => ({ before, min: PAGE, cap: PAGE }), tags: true, invoices: true, lookup: ACTIVITY_LOOKUP }, buildMore);
 }
 
 export async function loadMe(): Promise<ReadResult<MePage>> {
