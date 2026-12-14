@@ -48,6 +48,16 @@ export function quotesFor(amount: number): PayQuote[] {
   ];
 }
 
+/** The owner's lines as the page can show them: the database only checks the list is a list, so a line that is not a
+ *  label with a number and a price is left out (the amount due comes from the chain, never from these lines). */
+export function linesOf(items: unknown): NonNullable<PublicInvoice["invoice"]>["lineItems"] {
+  if (!Array.isArray(items)) return [];
+  return items.filter(
+    (l): l is { label: string; qty: number; unitPrice: number } =>
+      typeof l === "object" && l !== null && typeof l.label === "string" && Number.isFinite(l.qty) && Number.isFinite(l.unitPrice),
+  );
+}
+
 export function fromOf(rec: Known): PublicInvoice["from"] {
   return { name: recipientOf(rec).replace(/[“”]/g, ""), city: rec.from.city?.trim() ?? "", wallet: rec.from.wallet ?? "" };
 }
@@ -58,7 +68,7 @@ export function invoiceFor(rec: Known, status: "waiting" | "paid" | "cancelled",
     // The real id: it is what the pay API takes. The number the owner sees is not unique across owners.
     id: rec.id,
     client: { name: rec.clientName, email: "" },
-    lineItems: rec.lineItems,
+    lineItems: linesOf(rec.lineItems),
     currency: rec.currency,
     total: rec.total,
     totalLocal: rec.total,

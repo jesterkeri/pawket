@@ -42,6 +42,7 @@ export function discoverWallets(win: Window | undefined = typeof window === "und
 const can = (w: Wallet) => {
   try {
     return (
+      typeof w.name === "string" &&
       "standard:connect" in w.features &&
       ("solana:signAndSendTransaction" in w.features || "solana:signTransaction" in w.features) &&
       w.chains.includes(DEVNET as never)

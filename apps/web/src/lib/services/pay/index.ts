@@ -18,7 +18,8 @@ let current: Connected | null = null;
 
 /** Names of the Solana wallets installed in this browser that can pay on devnet. Empty when there are none. */
 export function listPayerWallets(): string[] {
-  return installedWallets().map((w) => w.name);
+  // two wallets under one name cannot be told apart by the payer: the name is offered once, for the first
+  return [...new Set(installedWallets().map((w) => w.name))];
 }
 
 export type PayerWallet = { name: string; address: string; evm: false };
@@ -79,6 +80,13 @@ export type PayDeps = {
 };
 
 /** Sending the signed bytes threw: the node may still have taken them, so the caller follows their signature. */
+/** One network read that never answers must not hold the payer past the wait the page promises. */
+const READ_MS = 10_000;
+function within<T>(p: Promise<T>): Promise<T> {
+  let t: ReturnType<typeof setTimeout> | undefined;
+  return Promise.race([p, new Promise<never>((_, no) => (t = setTimeout(() => no(new Error("read timed out")), READ_MS)))]).finally(() => clearTimeout(t));
+}
+
 class SendFailed extends Error {
   constructor(readonly signed: Uint8Array) {
     super("send failed");
@@ -158,9 +166,12 @@ export async function payWith(makeDeps: () => PayDeps, id: string, token: PayTok
       }
     });
   } catch (e) {
-    if (!(e instanceof SendFailed)) return rejected(e) ? { ok: false, cancelled: true, reason: PAY_MESSAGES.rejected } : { ok: false, reason: PAY_MESSAGES.walletFailed };
-    // the send threw, but the node may have taken it: watch its signature like any other send
-    const sig = signatureOf(e.signed);
+    if (!(e instanceof SendFailed) && rejected(e)) return { ok: false, cancelled: true, reason: PAY_MESSAGES.rejected };
+    // The send threw, or the wallet failed after it may have sent (some wallets wait for confirmation and throw when
+    // that wait runs out): watch the transaction's id like any other send. The id is its first signature, the
+    // sponsor's, already in the built bytes.
+    const sig = e instanceof SendFailed ? signatureOf(e.signed) : signatureOf(bytes);
+    if (!sig && !(e instanceof SendFailed)) return { ok: false, reason: PAY_MESSAGES.walletFailed };
     if (!sig) return { ok: false, reason: PAY_MESSAGES.sendUnknown };
     signature = sig;
     sendFailed = true;
@@ -171,9 +182,13 @@ export async function payWith(makeDeps: () => PayDeps, id: string, token: PayTok
   while (d.now() < end) {
     let s: SignatureState = null;
     try {
-      s = await d.status(signature);
+      s = await within(d.status(signature));
     } catch {
-      s = null;
+      // the network could not be asked: that is not "not seen", so it never counts towards "expired, nothing taken"
+      sendFailed = true;
+      missedOnce = false;
+      await d.sleep(d.pollMs);
+      continue;
     }
     if (s?.err) return { ok: false, reason: PAY_MESSAGES.failedOnChain };
     if (s && (s.confirmationStatus === "confirmed" || s.confirmationStatus === "finalized")) {
@@ -183,7 +198,7 @@ export async function payWith(makeDeps: () => PayDeps, id: string, token: PayTok
       // Not seen. Once its blockhash is no longer valid, the transaction can never land: a last look, then it has expired.
       let valid = true;
       try {
-        valid = await d.blockhashValid(blockhash);
+        valid = await within(d.blockhashValid(blockhash));
       } catch {
         valid = true;
       }

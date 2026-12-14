@@ -87,9 +87,11 @@ describe("paying", () => {
     const w = wallet({ sign: async () => Promise.reject(Object.assign(new Error("User rejected the request."), { name: "WalletSignTransactionError" })) });
     expect(await payWith(deps({ wallet: w.c }), "id", "USDC")).toEqual({ ok: false, cancelled: true, reason: PAY_MESSAGES.rejected });
   });
-  it("a wallet that breaks is its own message", async () => {
+  // CHANGED (adversary pay page r2): a wallet that throws may already have sent, so its payment is followed before
+  // anything is said; it is "nothing was taken" only once the network shows it can never land
+  it("a wallet that breaks is followed, and expires only when the network shows it never landed", async () => {
     const w = wallet({ sign: async () => Promise.reject(new Error("kaboom")) });
-    expect(await payWith(deps({ wallet: w.c }), "id", "USDC")).toEqual({ ok: false, reason: PAY_MESSAGES.walletFailed });
+    expect(await payWith(deps({ wallet: w.c, status: async () => null, blockhashValid: async () => false }), "id", "USDC")).toEqual({ ok: false, reason: PAY_MESSAGES.expired });
   });
   it("a wallet that only signs: the signed bytes are sent by the page", async () => {
     const signed = Uint8Array.of(1, 2, 3);

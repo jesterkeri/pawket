@@ -32,7 +32,8 @@ type Stage = { kind: "choose" } | { kind: "paying" } | { kind: "paid"; txUrl: st
 const NETWORK: "devnet" | "mainnet" = "devnet";
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const SAMPLE = /^INV-/i;
-const lagos = (iso: string) => new Date(iso).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", timeZone: "Africa/Lagos" });
+/** When it was paid, in the payer's own time (the page cannot know the owner's time zone from their city). */
+const when = (iso: string) => new Date(iso).toLocaleString("en-GB", { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
 const unreachable = (): PublicInvoiceView => ({
   state: "missing",
   invoice: null,
@@ -192,7 +193,6 @@ function InvoiceCard({ d }: { d: PublicInvoice }) {
         </Row>
       </dl>
       {inv.note && <p className="mt-4 text-[14px] leading-relaxed text-on-tux-muted">“{inv.note}”</p>}
-      {!usd && <p className="mt-3 text-[12px] text-on-tux-muted">Rate: Data by CoinGecko API</p>}
     </section>
   );
 }
@@ -368,7 +368,8 @@ export function PayPanel({
             <span className="min-w-0 flex-1 text-[14px]">
               Paying from <b className="num font-semibold">{short(wallet.address)}</b> in {wallet.name}
             </span>
-            <button type="button" onClick={change} className="text-[13px] font-medium underline underline-offset-2">
+            {/* not while test dollars for this wallet are on their way: the answer is about this wallet */}
+            <button type="button" onClick={change} disabled={funding} className="text-[13px] font-medium underline underline-offset-2 disabled:opacity-50">
               Change
             </button>
           </div>
@@ -461,7 +462,7 @@ export function Receipt({
         ) : (
           <>
             <b className="num font-semibold text-text">{usdc(inv.quoteUsdc)}</b> reached {d.from.name}
-            {paidAt ? ` on ${billDate(paidAt.slice(0, 10))}${d.from.city ? ` at ${lagos(paidAt)} in ${d.from.city}` : ""}` : ""}.{" "}
+            {paidAt ? ` on ${when(paidAt)}, your time` : ""}.{" "}
             {fromLink ? `It’s in ${first}’s wallet now.` : `It was split into ${first}’s pockets in the same transaction.`}
           </>
         )}
