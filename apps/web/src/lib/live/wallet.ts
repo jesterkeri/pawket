@@ -14,7 +14,7 @@ import { getRates } from "./rates";
 import { LISTING_MAX_AGE_MS, USDC_MINT, tokenVerdict, type CoinGeckoView, type ListingView, type Network } from "./verdict";
 
 // checkWallet: every SPL token account the wallet holds (Token and Token-2022), each given a status.
-// Authorities and names come from the chain itself. CoinGecko adds listing, honeypot and liquidity,
+// Authorities come from the chain itself; names from the chain and CoinGecko, every source judged. CoinGecko adds listing, honeypot and liquidity,
 // and only for mainnet: its onchain data does not cover devnet, so devnet mints are honestly "unknown".
 
 export const DEVNET_RPC = "https://api.devnet.solana.com";
@@ -313,7 +313,8 @@ async function readMintFacts(rpc: SolanaRpc, mints: string[]): Promise<Map<strin
       const info = infos[j];
       const f: MintFacts = { mintAuthority: undefined, freezeAuthority: undefined, name: null, symbol: null, sources: [], extensions: [] };
       if (info) {
-        const pick = (v: unknown) => (v === null ? null : typeof v === "string" ? v : undefined);
+        // an authority is renounced (null) or an address; anything else is not known, so never read as renounced
+        const pick = (v: unknown) => (v === null ? null : typeof v === "string" && isAddress(v) ? v : undefined);
         f.mintAuthority = pick(info.mintAuthority);
         f.freezeAuthority = pick(info.freezeAuthority);
         // Token-2022 can carry its own name and symbol, in at most one tokenMetadata extension
@@ -323,7 +324,7 @@ async function readMintFacts(rpc: SolanaRpc, mints: string[]): Promise<Map<strin
         for (const ext of Array.isArray(info.extensions) ? info.extensions : []) {
           const e = obj(ext);
           // An extension the node names in a shape we can't read still counts, as one we can't check, and so
-          // does a second tokenMetadata, which a real mint cannot have: its names are not read.
+          // does a second tokenMetadata, which a real mint cannot have: its names are judged, never shown.
           const second = e?.extension === "tokenMetadata" && metadataSeen;
           const pause = e?.extension === "pausableConfig" ? obj(e.state) : null;
           // a pause rule nobody holds: harmless while unpaused, and for good once paused
@@ -331,16 +332,22 @@ async function readMintFacts(rpc: SolanaRpc, mints: string[]): Promise<Map<strin
             if (pause.paused === true) f.extensions.push("pausedForGood");
             else if (pause.paused !== false) f.extensions.push("unreadable");
           } else f.extensions.push(typeof e?.extension === "string" && !second ? e.extension : "unreadable");
-          const st = e?.extension === "tokenMetadata" && !second ? obj(e.state) : null;
+          const st = e?.extension === "tokenMetadata" ? obj(e.state) : null;
           // the mint's own metadata in a shape that holds no name or symbol to read: unchecked, never known
           if (e?.extension === "tokenMetadata" && !second && !st) f.extensions.push("unreadableName");
           if (e?.extension === "tokenMetadata") metadataSeen = true;
           // a name or symbol that is not text cannot be read: unchecked, never known
           if (st && (typeof st.name !== "string" || typeof st.symbol !== "string")) f.extensions.push("unreadableName");
+          // metadata that names another mint is not this token's: its names are still judged, and the token is unchecked
+          if (st && st.mint !== m) f.extensions.push("unreadableName");
           if (st) {
-            f.name = clean(typeof st.name === "string" ? st.name : null);
-            f.symbol = clean(typeof st.symbol === "string" ? st.symbol : null);
-            f.sources.push({ name: f.name, symbol: f.symbol });
+            const name = clean(typeof st.name === "string" ? st.name : null);
+            const symbol = clean(typeof st.symbol === "string" ? st.symbol : null);
+            if (!second) {
+              f.name = name;
+              f.symbol = symbol;
+            }
+            f.sources.push({ name, symbol });
           }
         }
       }
