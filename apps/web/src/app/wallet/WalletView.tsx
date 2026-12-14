@@ -90,7 +90,7 @@ function TokenRow({ t, i, n, onHide }: { t: WalletToken; i: number; n: number; o
         </span>
         <span className="min-w-0 flex-1">
           <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
-            <span className="text-[15px] font-semibold">{t.symbol}</span>
+            <span className="min-w-0 break-all text-[15px] font-semibold">{t.symbol}</span>
             <span className={`rounded-full px-2 py-px text-[11.5px] font-semibold ${s.chip}`}>{s.label}</span>
           </span>
           {/* a scam token's name can be a link: show it as plain text, never as a link */}

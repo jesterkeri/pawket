@@ -47,6 +47,10 @@ reasons; `checkWallet` in `wallet.ts` reads the chain and CoinGecko and calls it
 - Known limits (to fix after 15 Dec, Codex wallet round 5): a field over 256 characters is judged on its first 2 KB, so
   a claim only at its far end gives no reason of its own (the token is still a scam, by its length); "Tokens checked"
   counts the rows shown, so it drops by one after a reload once a token is hidden.
+- Known limits (to fix after 15 Dec, Codex wallet round 7): a Token-2022 mint the node sends as raw bytes (it could not
+  parse it) gives no name, symbol or metadata pointer of its own, so a scam claim carried only there leaves the token
+  unknown, never known; and a pointed or Metaplex entry whose name is over the read budget gives no symbol, so a claim
+  only in that symbol gives no reason of its own (the token is still a scam, by the name's length).
 - Known limit (to fix after 15 Dec): a Token-2022 scaled or interest-bearing balance the node sends as raw bytes is
   shown as base units over decimals, without the extension's multiplier (rare; the verdict is unaffected).
 - The node must be on the network the verdicts are for (its genesis hash), or no verdicts are given. A missing price

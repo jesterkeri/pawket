@@ -76,8 +76,9 @@ async function timed<T>(p: Promise<T>): Promise<T> {
   }
 }
 
-/** Token names are plain text: drop control characters. The verdict reads the whole name;
- *  only what is shown is capped (`cap`), so a claim cannot hide past the cap. */
+/** Token names are plain text: drop control characters. The verdict reads a field of up to 256 characters whole; a
+ *  longer one is a scam by its length and is judged on a bounded part (AGENTS.md, round 5). What is shown is capped
+ *  separately (`cap`), so a claim the verdict read cannot hide past the display cap. */
 const clean = (s: string | null | undefined): string | null => {
   if (typeof s !== "string") return null;
   // over 256 characters is a scam by length alone: keep it too long (control signs shown, never dropped), and read a
@@ -633,7 +634,8 @@ export async function checkWallet(addr: string, opts: CheckWalletOptions): Promi
     const reasons = [...new Set(verdicts.flatMap((x) => (RANK[x.status] === RANK[v.status] ? x.reasons : [])))];
     tokens.push({
       id: h.mint,
-      symbol: (shown?.symbol ? cap(shown.symbol, 12) : symbol) ?? shortMint(h.mint),
+      // a scam row keeps 60 characters of its symbol, like its name, so the text a reason cites is on the card
+      symbol: (shown?.symbol ? cap(shown.symbol, 60) : symbol) ?? shortMint(h.mint),
       name: (shown?.name ? cap(shown.name, 60) : name) ?? "Unnamed token",
       amount: h.amount,
       status: v.status,
