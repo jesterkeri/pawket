@@ -123,13 +123,19 @@ const ZERO_DISCRIMINATOR = Buffer.alloc(8);
  *  it is not, so a malformed entry can neither hide this mint's name nor make the token look checked.
  *  `b` holds the account from byte `start` (a later read); `{ from }`: the entry starting there runs past what was
  *  read, so it is read again from there (once). */
-function parseInterfaceMetadata(base64: string, mint: string, start = 0): { name: string | null; symbol: string | null; flawed: boolean } | { from: number } | null {
+function parseInterfaceMetadata(
+  base64: string,
+  mint: string,
+  start = 0,
+  flawedBefore = false,
+): { name: string | null; symbol: string | null; flawed: boolean } | { from: number; flawed: boolean } | null {
   const b = Buffer.from(base64, "base64");
   // a slice shorter than asked for is the end of the account; a full one may have more after it
   const more = b.length >= POINTED_BYTES;
-  const cut = (o: number) => (more && o > 0 ? { from: start + o } : null);
-  // a metadata entry that is not well formed is passed over, and leaves the token unchecked whatever follows it
-  let flawed = false;
+  // a metadata entry that is not well formed is passed over, and leaves the token unchecked whatever follows it,
+  // including across the read again from a late entry
+  let flawed = flawedBefore;
+  const cut = (o: number) => (more && o > 0 ? { from: start + o, flawed } : null);
   for (let o = 0; start + o < POINTED_BYTES; ) {
     if (o + 12 > b.length) return cut(o);
     const type = b.subarray(o, o + 8);
@@ -240,7 +246,7 @@ async function readMintFacts(rpc: SolanaRpc, mints: string[]): Promise<Map<strin
           (r) => r.value[0],
           () => null,
         );
-        const q = again ? parseInterfaceMetadata(again.data[0], chunk[j]!, p.from) : null;
+        const q = again ? parseInterfaceMetadata(again.data[0], chunk[j]!, p.from, p.flawed) : null;
         parsed[j] = q && !("from" in q) ? q : null;
       }),
     );

@@ -163,7 +163,8 @@ export function WalletPanel() {
     setBusy(true);
     try {
       await Promise.all(ids.map((id) => (demo ? mockHideToken(id) : hideToken(id))));
-      setHidden((h) => [...h, ...ids]);
+      // a second press before the first save returns hides it once, not twice
+      setHidden((h) => [...new Set([...h, ...ids])]);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Pawket couldn’t hide that token. Try again.");
     } finally {
@@ -247,7 +248,7 @@ export function WalletPanel() {
                           )}
                           <div className="mt-3 flex items-center justify-between gap-3">
                             <span className="text-[12px] opacity-70">{t.arrived ? `Arrived ${billDate(t.arrived)}` : ""}</span>
-                            <button type="button" onClick={() => hide([t.id])} className="state h-9 rounded-full bg-[color-mix(in_srgb,currentColor_16%,transparent)] px-4 text-[13px] font-semibold">
+                            <button type="button" onClick={() => hide([t.id])} disabled={busy} className="state h-9 rounded-full bg-[color-mix(in_srgb,currentColor_16%,transparent)] px-4 text-[13px] font-semibold">
                               Hide it
                             </button>
                           </div>
