@@ -61,7 +61,7 @@ describe("Me, for a signed-in judge whose auth service rate-limits one of its re
     // answering 429 (its rate limit) after the second
     fake.error = answer(429);
     fake.failFrom = 3;
-    const { getMe } = await import("../src/lib/services/read/actions");
+    const { getMe } = await import("../src/lib/services/read");
     const r = await getMe().then(
       () => "answered",
       (e: Error) => e.message,

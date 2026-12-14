@@ -8,6 +8,7 @@ import { CheckCircle, ErrorNote } from "@/components/ui/bits";
 import { useMoney } from "@/components/ui/money";
 import { billDate, clock } from "@/lib/format";
 import { ARRIVAL_INFO, mockSortPayment, type ArrivalKind, type Transaction } from "@/lib/mock";
+import { sortPayment } from "@/lib/services/read";
 
 /* Money arrived (Joshua, 6 Dec: "ask what it is"). Money sent straight to the wallet address doesn't
    come with an invoice saying what it's for, so Pawket doesn't split it until the user says what it
@@ -41,7 +42,7 @@ export function ArrivedNote({ items, onSort }: { items: Transaction[]; onSort: (
 
 const KINDS: ArrivalKind[] = ["work", "own", "refund", "other"];
 
-export function SortSheet({ t, fail, onClose, onSorted }: { t: Transaction | null; fail: boolean; onClose: () => void; onSorted: (t: Transaction) => void }) {
+export function SortSheet({ t, preview, fail, onClose, onSorted }: { t: Transaction | null; preview: boolean; fail: boolean; onClose: () => void; onSorted: (t: Transaction) => void }) {
   const fmt = useMoney();
   const [kind, setKind] = useState<ArrivalKind | null>(null);
   const [busy, setBusy] = useState(false);
@@ -57,7 +58,7 @@ export function SortSheet({ t, fail, onClose, onSorted }: { t: Transaction | nul
     if (!t || !kind) return;
     setBusy(true);
     setErr(null);
-    const r = await mockSortPayment(t, kind, { fail });
+    const r = preview ? await mockSortPayment(t, kind, { fail }) : await sortPayment(t, kind);
     setBusy(false);
     if (r.ok) onSorted(r.tx);
     else setErr(r.reason);

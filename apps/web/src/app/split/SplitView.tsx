@@ -16,7 +16,9 @@ import { StickyColumn } from "@/components/ui/StickyColumn";
 import { CheckCircle, ErrorNote } from "@/components/ui/bits";
 import { ChevronRight, Lock, Pockets } from "@/components/ui/icons";
 import { MoneyProvider, useMoney } from "@/components/ui/money";
-import { getSplit, mockSaveFundingOrder, mockSaveSplit, POCKET_INFO, type FundedPocket, type HomeState, type PocketKind, type SplitPage } from "@/lib/mock";
+import { getSplit as getSampleSplit, mockSaveFundingOrder, mockSaveSplit, POCKET_INFO, type FundedPocket, type HomeState, type PocketKind, type SplitPage } from "@/lib/mock";
+import { saveFundingOrder, saveSplit } from "@/lib/services/account";
+import { getSplit } from "@/lib/services/read";
 
 /* Split (Joshua, 6 Dec: the split lives under Money, and Tax keeps its own share). Every payment is
    shared out: each pocket takes its own share, and Spend gets what's left. The order is only how the
@@ -137,7 +139,7 @@ function TryPayment({ d }: { d: SplitPage }) {
 }
 
 /* the order the pockets are listed in (moved here from Me) */
-function Order({ d, fail, onSaved }: { d: SplitPage; fail: boolean; onSaved: (o: FundedPocket[]) => void }) {
+function Order({ d, preview, fail, onSaved }: { d: SplitPage; preview: boolean; fail: boolean; onSaved: (o: FundedPocket[]) => void }) {
   const [draft, setDraft] = useState(d.order);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
@@ -146,7 +148,7 @@ function Order({ d, fail, onSaved }: { d: SplitPage; fail: boolean; onSaved: (o:
   const save = async () => {
     setBusy(true);
     setErr(null);
-    const r = await mockSaveFundingOrder(draft, { fail });
+    const r = preview ? await mockSaveFundingOrder(draft, { fail }) : await saveFundingOrder(draft);
     setBusy(false);
     if (r.ok) {
       onSaved(r.order);
@@ -205,7 +207,7 @@ function Stepper({ name, value, canUp, onDown, onUp }: { name: string; value: nu
   );
 }
 
-function SplitSheet({ open, d, fail, onClose, onSaved }: { open: boolean; d: SplitPage; fail: boolean; onClose: () => void; onSaved: (s: Shares) => void }) {
+function SplitSheet({ open, d, preview, fail, onClose, onSaved }: { open: boolean; d: SplitPage; preview: boolean; fail: boolean; onClose: () => void; onSaved: (s: Shares) => void }) {
   const [draft, setDraft] = useState(d.shares);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
@@ -222,7 +224,7 @@ function SplitSheet({ open, d, fail, onClose, onSaved }: { open: boolean; d: Spl
     setBusy(true);
     setErr(null);
     const next = { ...draft, spend };
-    const r = await mockSaveSplit(next, { fail });
+    const r = preview ? await mockSaveSplit(next, { fail }) : await saveSplit(next);
     setBusy(false);
     if (r.ok) onSaved(r.shares);
     else setErr(r.reason);
@@ -302,7 +304,8 @@ export function SplitPanel() {
   useEffect(() => {
     if (demo === "loading") return;
     let live = true;
-    getSplit({ state: demo ?? "ready" })
+    // a ?state= preview shows sample data; otherwise the signed-in account's own
+    (demo ? getSampleSplit({ state: demo }) : getSplit())
       .then((d) => live && setData(d))
       .catch((e: Error) => live && setError(e.message));
     return () => {
@@ -355,7 +358,7 @@ export function SplitPanel() {
 
             <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-7">
               <TryPayment d={data} />
-              <Order d={data} fail={fail === "order"} onSaved={(order) => setData({ ...data, order })} />
+              <Order d={data} preview={!!demo} fail={fail === "order"} onSaved={(order) => setData({ ...data, order })} />
               <Link
                 href="/tax"
                 className="state enter flex items-center gap-3 rounded-[24px] bg-card px-4 py-3.5 shadow-[0_0_0_1px_var(--border),var(--shadow-card)]"
@@ -375,6 +378,7 @@ export function SplitPanel() {
         <SplitSheet
           open={sheet}
           d={data}
+          preview={!!demo}
           fail={fail === "split"}
           onClose={() => setSheet(false)}
           onSaved={(shares) => {

@@ -16,7 +16,8 @@ import { Shape } from "@/components/ui/Shape";
 import { Sheet } from "@/components/ui/Sheet";
 import { StickyColumn } from "@/components/ui/StickyColumn";
 import { billDate, clock, splitFigure } from "@/lib/format";
-import { ARRIVAL_INFO, POCKET_INFO, activityCsv, getActivity, type ActivityPage, type HomeState, type PocketKind, type Transaction } from "@/lib/mock";
+import { ARRIVAL_INFO, POCKET_INFO, activityCsv, getActivity as getSampleActivity, type ActivityPage, type HomeState, type PocketKind, type Transaction } from "@/lib/mock";
+import { getActivity } from "@/lib/services/read";
 import { ArrivedNote, SortSheet } from "./Arrived";
 
 type Dir = "all" | "in" | "out";
@@ -280,7 +281,8 @@ export function ActivityPanel() {
   useEffect(() => {
     if (demo === "loading") return;
     let live = true;
-    getActivity({ state: demo ?? "ready" })
+    // a ?state= preview shows sample data; otherwise the signed-in account's own
+    (demo ? getSampleActivity({ state: demo }) : getActivity())
       .then((d) => {
         if (!live) return;
         setData(d);
@@ -451,6 +453,7 @@ export function ActivityPanel() {
       />
       <SortSheet
         t={sorting}
+        preview={!!demo}
         fail={params.get("fail") === "sort"}
         onClose={() => {
           setSorting(null);

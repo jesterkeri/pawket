@@ -23,6 +23,12 @@ vi.mock("react", async (orig) => {
     },
   };
 });
+// Me now reads the account's own data (services/read). These tests are about what Me shows once that data has
+// loaded, so it answers with the sample Me page, as the screen's own data did before it was wired (CHANGED harness).
+vi.mock("@/lib/services/read", async (orig) => {
+  const sample = await import("../src/lib/mock");
+  return { ...(await orig<typeof import("../src/lib/services/read")>()), getMe: () => sample.getMe({ state: "ready" }) };
+});
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: () => {}, replace: () => {} }),
   useSearchParams: () => new URLSearchParams(),
@@ -104,5 +110,17 @@ describe("sign out says what it does (AGENTS.md: 'Sign out ends the Supabase ses
     const html = await loaded(() => createElement(MePanel));
     expect(html).toContain("Signing out"); // control: the note is drawn
     expect(html).not.toMatch(/closes Pawket on this device/);
+  }, 20_000);
+});
+
+describe("Me's data cannot be read: the person can still sign out", () => {
+  it("the error card offers Sign out, for the confirmed account", async () => {
+    vi.resetModules();
+    vi.doMock("@/lib/services/read", () => ({ getMe: async () => { throw new Error("We couldn’t load this just now."); } }));
+    const { MePanel } = await import("../src/app/me/MeView");
+    const html = await loaded(() => createElement(MePanel));
+    expect(html).toContain("We couldn’t load this just now."); // control: the read failed
+    expect(html).toContain("Sign out of judge-0a1b2c3d4e5f@demo.pawket.app");
+    vi.doUnmock("@/lib/services/read");
   }, 20_000);
 });

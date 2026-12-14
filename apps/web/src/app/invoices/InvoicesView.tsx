@@ -16,7 +16,8 @@ import { Bell, Check, Plus } from "@/components/ui/icons";
 import { MoneyProvider, useMoney } from "@/components/ui/money";
 import { StickyColumn } from "@/components/ui/StickyColumn";
 import { billDate, splitFigure } from "@/lib/format";
-import { getInvoices, mockSendReminder, type ExpectedPayment, type HomeState, type Invoice, type InvoicesPage } from "@/lib/mock";
+import { getInvoices as getSampleInvoices, mockSendReminder, type ExpectedPayment, type HomeState, type Invoice, type InvoicesPage } from "@/lib/mock";
+import { getInvoices } from "@/lib/services/invoices";
 import { InvoiceSheet } from "./InvoiceSheet";
 import { ClientMark, StatusPill, plural, statusText } from "./parts";
 
@@ -77,7 +78,7 @@ function Hero({ d, open }: { d: InvoicesPage; open: Invoice[] }) {
 }
 
 /* Late invoices: a note above the list with the one thing to do about them. */
-function LateNote({ late, onRemind, reminded, busy, err }: { late: Invoice[]; onRemind: () => void; reminded: boolean; busy: boolean; err: string | null }) {
+function LateNote({ late, preview, onRemind, reminded, busy, err }: { late: Invoice[]; preview: boolean; onRemind: () => void; reminded: boolean; busy: boolean; err: string | null }) {
   const fmt = useMoney();
   if (!late.length) return null;
   const one = late[0];
@@ -88,13 +89,24 @@ function LateNote({ late, onRemind, reminded, busy, err }: { late: Invoice[]; on
         <b className="font-semibold">
           {late.length === 1 ? `${one.client.name} is ${statusText(one)} with ${fmt.price(one.total, one.currency)}.` : `${late.length} invoices are late.`}
         </b>{" "}
-        {reminded ? "Reminder sent just now." : last ? `Last reminder ${billDate(last.slice(0, 10))}.` : "No reminder sent yet."}
+        {!preview
+          ? late.length === 1
+            ? "Copy its pay link and send it to them again."
+            : "Copy their pay links and send them again."
+          : reminded
+            ? "Reminder sent just now."
+            : last
+              ? `Last reminder ${billDate(last.slice(0, 10))}.`
+              : "No reminder sent yet."}
       </p>
+      {/* Pawket sends no reminders yet: the button is a preview only */}
+      {preview && (
       <div className="mt-3">
         <Button size="md" icon={reminded ? <Check size={15} /> : <Bell size={16} />} loading={busy} disabled={reminded} onClick={onRemind}>
           {reminded ? "Reminder sent" : late.length === 1 ? `Remind ${one.client.name}` : "Remind them all"}
         </Button>
       </div>
+      )}
       {err && (
         <div className="mt-3">
           <ErrorNote>{err}</ErrorNote>
@@ -326,7 +338,8 @@ export function InvoicesPanel() {
   useEffect(() => {
     if (demo === "loading") return;
     let live = true;
-    getInvoices({ state: demo ?? "ready" })
+    // a ?state= preview shows sample data; otherwise the signed-in account's own
+    (demo ? getSampleInvoices({ state: demo }) : getInvoices())
       .then((d) => {
         if (!live) return;
         setData(d);
@@ -419,7 +432,7 @@ export function InvoicesPanel() {
                 </div>
               ) : (
                 <>
-                  <LateNote late={waiting.filter((i) => i.status === "overdue")} onRemind={remindLate} reminded={reminded} busy={reminding} err={remindErr} />
+                  <LateNote late={waiting.filter((i) => i.status === "overdue")} preview={!!demo} onRemind={remindLate} reminded={reminded} busy={reminding} err={remindErr} />
                   <Section title="Waiting" count list={waiting} i={1} note="Late first" onOpen={setOpen} />
                   {data.expected.length > 0 && (
                     <ExpectedMonth
@@ -443,6 +456,7 @@ export function InvoicesPanel() {
 
       <InvoiceSheet
         inv={open}
+        preview={!!demo}
         fail={fail}
         onClose={() => {
           setOpen(null);

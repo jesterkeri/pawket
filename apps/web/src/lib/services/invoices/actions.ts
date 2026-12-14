@@ -5,18 +5,17 @@ import type { Result } from "@/lib/data/shared";
 import { begin, finishCancel, finishSend, getInvoiceById, getInvoicesPage, prepareCancel, type Begin, type CancelPlan } from "./core";
 import { realDeps } from "./deps";
 
-/** The invoices page. Throws a plain-English message when it cannot be loaded (the screen shows it with Try again). */
-export async function getInvoices(): Promise<InvoicesPage> {
-  const r = await getInvoicesPage(await realDeps());
-  if (!r.ok) throw new Error(r.reason);
-  return r.data;
+// Reads return a result rather than throwing: Next hides the message of an error thrown out of a server action in
+// production. ./index.ts turns a failure back into an Error carrying the plain-English reason, as the screens expect.
+
+/** The invoices page, or the plain-English reason it cannot be loaded. */
+export async function loadInvoices(): Promise<Result<InvoicesPage>> {
+  return getInvoicesPage(await realDeps());
 }
 
-/** One invoice for the edit page, or null when there is none. Throws a plain-English message when it cannot be loaded. */
-export async function getInvoice(id: string): Promise<Invoice | null> {
-  const r = await getInvoiceById(await realDeps(), id);
-  if (!r.ok) throw new Error(r.reason);
-  return r.data;
+/** One invoice for the edit page (null when there is none), or the plain-English reason it cannot be loaded. */
+export async function loadInvoice(id: string): Promise<Result<Invoice | null>> {
+  return getInvoiceById(await realDeps(), id);
 }
 
 export async function beginSave(input: InvoiceInput): Promise<Result<Begin>> {

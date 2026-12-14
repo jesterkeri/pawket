@@ -35,8 +35,11 @@ export type Need = {
   lookup?: { max: number; names: readonly string[] };
 };
 
+/** A source's own plain-English reason, safe to show; any other error is a bug and is not shown. */
+export class ReadError extends Error {}
+
 const unwrap = <T>(r: Result<T>): T => {
-  if (!r.ok) throw new Error(r.reason);
+  if (!r.ok) throw new ReadError(r.reason);
   return r.data;
 };
 

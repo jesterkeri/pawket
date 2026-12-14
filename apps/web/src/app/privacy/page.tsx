@@ -28,8 +28,10 @@ export default function PrivacyPage() {
         <li>
           <strong>What you set up.</strong> Your wallet address, your country and currency, and your pocket order
           and split are stored in Pawket&apos;s database for your account. So are the invoices you create, with the
-          client details you type, once creating invoices is switched on; other screens still show sample data and
-          save nothing. Anyone with an invoice&apos;s pay link can see that invoice and the wallet it pays to.
+          client details you type, what you said a payment that came straight to your address was, and the tokens you
+          hide on Your wallet. Bills, goals, tax, the money book, the weekly digest, sending money and the what-if
+          screen still show sample data and save nothing. Anyone with an invoice&apos;s pay link can see that invoice
+          and the wallet it pays to.
         </li>
         <li>
           <strong>Test dollars given once.</strong> So the free test dollars are given once per person, Pawket keeps a

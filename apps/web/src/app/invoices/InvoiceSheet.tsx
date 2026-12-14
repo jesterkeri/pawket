@@ -10,6 +10,7 @@ import { ArrowUpRight, Bell, Check, Copy, Send } from "@/components/ui/icons";
 import { useMoney } from "@/components/ui/money";
 import { billDate, clock, money, usdc } from "@/lib/format";
 import { mockCancelInvoice, mockSaveInvoice, mockSendReminder, type Invoice } from "@/lib/mock";
+import { cancelInvoice, saveInvoice } from "@/lib/services/invoices";
 import { StatusPill } from "./parts";
 
 const noop = () => () => {};
@@ -89,7 +90,8 @@ export function PayLink({ inv }: { inv: Invoice }) {
 }
 
 /* One invoice: what it's for, where it stands, and what you can do next. */
-export function InvoiceSheet({ inv, fail, onClose, onChange }: { inv: Invoice | null; fail: string | null; onClose: () => void; onChange: (i: Invoice) => void }) {
+/** `preview`: a ?state= preview, on sample data. Otherwise the account's own invoice: Pawket sends no reminders or email yet, so none is offered. */
+export function InvoiceSheet({ inv, preview, fail, onClose, onChange }: { inv: Invoice | null; preview: boolean; fail: string | null; onClose: () => void; onChange: (i: Invoice) => void }) {
   const fmt = useMoney();
   const [busy, setBusy] = useState<"remind" | "cancel" | "send" | null>(null);
   const [err, setErr] = useState<string | null>(null);
@@ -117,7 +119,7 @@ export function InvoiceSheet({ inv, fail, onClose, onChange }: { inv: Invoice | 
     if (!inv) return;
     setBusy("cancel");
     setErr(null);
-    const r = await mockCancelInvoice(inv.id, { fail: fail === "cancel" });
+    const r = preview ? await mockCancelInvoice(inv.id, { fail: fail === "cancel" }) : await cancelInvoice(inv.id);
     setBusy(null);
     setConfirm(false);
     if (r.ok) onChange({ ...inv, status: "cancelled" });
@@ -127,7 +129,7 @@ export function InvoiceSheet({ inv, fail, onClose, onChange }: { inv: Invoice | 
     if (!inv) return;
     setBusy("send");
     setErr(null);
-    const r = await mockSaveInvoice({ ...inv, send: true }, { fail: fail === "send" });
+    const r = preview ? await mockSaveInvoice({ ...inv, send: true }, { fail: fail === "send" }) : await saveInvoice({ ...inv, send: true });
     setBusy(null);
     if (r.ok) onChange(r.invoice);
     else setErr(r.reason);
@@ -195,6 +197,7 @@ export function InvoiceSheet({ inv, fail, onClose, onChange }: { inv: Invoice | 
           {open && (
             <>
               <PayLink inv={inv} />
+              {preview && (
               <div className="rounded-[20px] bg-sunken/70 px-4">
                 <Line
                   k="Reminders"
@@ -203,6 +206,7 @@ export function InvoiceSheet({ inv, fail, onClose, onChange }: { inv: Invoice | 
                 />
                 {inv.lastReminderAt && <Line k="Last reminder" v={billDate(inv.lastReminderAt.slice(0, 10))} sub={`To ${inv.client.email}`} />}
               </div>
+              )}
             </>
           )}
 
@@ -217,7 +221,7 @@ export function InvoiceSheet({ inv, fail, onClose, onChange }: { inv: Invoice | 
                 Edit draft
               </Link>
               <Button type="button" block icon={<Send size={18} />} loading={busy === "send"} onClick={send}>
-                Send to {inv.client.name}
+                {preview ? `Send to ${inv.client.name}` : "Create the pay link"}
               </Button>
             </div>
           )}
@@ -237,9 +241,11 @@ export function InvoiceSheet({ inv, fail, onClose, onChange }: { inv: Invoice | 
               </div>
             ) : (
               <div className="flex flex-wrap items-center gap-2">
-                <Button type="button" block icon={<Bell size={18} />} loading={busy === "remind"} onClick={remind} className="sm:flex-1">
-                  Send a reminder now
-                </Button>
+                {preview && (
+                  <Button type="button" block icon={<Bell size={18} />} loading={busy === "remind"} onClick={remind} className="sm:flex-1">
+                    Send a reminder now
+                  </Button>
+                )}
                 <Button type="button" variant="text" onClick={() => setConfirm(true)} className="text-error!">
                   Cancel invoice
                 </Button>

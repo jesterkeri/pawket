@@ -14,8 +14,9 @@ import { ErrorNote } from "@/components/ui/bits";
 import { Close, Plus, Send } from "@/components/ui/icons";
 import { MoneyProvider } from "@/components/ui/money";
 import { isOn } from "@/lib/features";
-import { billDate, money, usdc } from "@/lib/format";
-import { AFFORD_CONTEXT, getInvoice, mockSaveInvoice, type CurrencyCode, type Invoice, type InvoiceLine } from "@/lib/mock";
+import { billDate, currencyPlural, currencySymbol, money, usdc } from "@/lib/format";
+import { AFFORD_CONTEXT, getInvoice as getSampleInvoice, mockSaveInvoice, type CurrencyCode, type Invoice, type InvoiceLine } from "@/lib/mock";
+import { getInvoice, getInvoices, saveInvoice } from "@/lib/services/invoices";
 import { PayLink } from "../InvoiceSheet";
 
 type Row = { key: string; label: string; qty: string; price: string };
@@ -61,14 +62,19 @@ const fromInvoice = (i: Invoice): Draft => ({
   reminders: i.reminders,
 });
 const num = (s: string) => Number(s.replace(/[^\d.]/g, "")) || 0;
-const RATE = AFFORD_CONTEXT.rate.usdcToLocal;
+/** The sample account's rate and currency, for a ?state= preview only. */
+const SAMPLE = { currency: "NGN" as CurrencyCode, rate: AFFORD_CONTEXT.rate.usdcToLocal };
 
 /* New invoice (and editing a draft): the form on the left with Pawket writing it, and on wide screens
    a live preview of what the client will see. Creating it gives a pay link, a QR code and a Blink. */
 export function NewInvoice() {
   const params = useSearchParams();
   const draftId = params.get("draft");
+  // a ?state= preview uses sample data and saves nothing; otherwise the signed-in account's own
+  const preview = !!params.get("state");
   const fail = params.get("fail") === "save";
+  // the account's currency and today's rate (CoinGecko), for the second "Price it in" choice and the USDC estimate
+  const [acct, setAcct] = useState<{ currency: CurrencyCode; rate: number } | null>(preview ? SAMPLE : null);
   const [d, setD] = useState<Draft>(blank);
   const [loading, setLoading] = useState(!!draftId);
   const [busy, setBusy] = useState<"draft" | "send" | null>(null);
@@ -80,17 +86,36 @@ export function NewInvoice() {
   const uid = useId();
 
   useEffect(() => {
-    if (!draftId) return;
+    if (preview) return;
     let live = true;
-    getInvoice(draftId).then((i) => {
-      if (!live) return;
-      if (i) setD(fromInvoice(i));
-      setLoading(false);
-    });
+    getInvoices().then(
+      (p) => live && setAcct({ currency: p.currency, rate: p.rate.usdcToLocal }),
+      (e: Error) => live && setErr(e.message),
+    );
     return () => {
       live = false;
     };
-  }, [draftId]);
+  }, [preview]);
+
+  useEffect(() => {
+    if (!draftId) return;
+    let live = true;
+    (preview ? getSampleInvoice(draftId) : getInvoice(draftId)).then(
+      (i) => {
+        if (!live) return;
+        if (i) setD(fromInvoice(i));
+        setLoading(false);
+      },
+      (e: Error) => {
+        if (!live) return;
+        setErr(e.message);
+        setLoading(false);
+      },
+    );
+    return () => {
+      live = false;
+    };
+  }, [draftId, preview]);
 
   const set = <K extends keyof Draft>(k: K, v: Draft[K]) => setD((x) => ({ ...x, [k]: v }));
   const setRow = (key: string, patch: Partial<Row>) =>
@@ -106,11 +131,12 @@ export function NewInvoice() {
       unitPrice: num(r.price),
     }));
   const total = lines.reduce((a, l) => a + l.qty * l.unitPrice, 0);
-  const totalUsdc = d.currency === "USD" ? total : total / RATE;
+  const rate = acct && d.currency === acct.currency ? acct.rate : null;
+  const totalUsdc = d.currency === "USD" ? total : rate ? total / rate : null;
   const emailOk = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(d.email.trim());
   const problems = [
     !d.name.trim() && "Add who the invoice is for.",
-    !emailOk && "Add their email, so the invoice and reminders reach them.",
+    !emailOk && "Add their email, so the invoice says who it is for.",
     lines.length === 0 && "Add at least one item with a price.",
     !d.due && "Pick a due date.",
   ].filter(Boolean) as string[];
@@ -121,19 +147,18 @@ export function NewInvoice() {
     if (!send && !d.name.trim()) return;
     setBusy(send ? "send" : "draft");
     setErr(null);
-    const r = await mockSaveInvoice(
-      {
+    const input = {
         id: draftId ?? undefined,
         client: { name: d.name.trim(), email: d.email.trim() },
         lineItems: lines,
         currency: d.currency,
         dueDate: d.due,
         note: d.note.trim() || undefined,
-        reminders: d.reminders,
+        // Pawket sends no reminders yet, so a real invoice never says it will
+        reminders: preview && d.reminders,
         send,
-      },
-      { fail },
-    );
+    };
+    const r = preview ? await mockSaveInvoice(input, { fail }) : await saveInvoice(input);
     setBusy(null);
     if (!r.ok) return setErr(r.reason);
     setDone(r.invoice);
@@ -142,13 +167,16 @@ export function NewInvoice() {
 
   const field = "h-[52px] w-full min-w-0 rounded-full bg-sunken px-5 text-[15px] outline-none placeholder:text-faint focus:ring-2 focus:ring-ink";
   const label = "block text-[13px] font-medium text-muted";
-  const sym = d.currency === "USD" ? "$" : "₦";
+  const sym = currencySymbol(d.currency);
+  const local = acct && acct.currency !== "USD" ? acct.currency : null;
+  const plural = local ? currencyPlural(local) : "";
 
   return (
-    <MoneyProvider currency="NGN" rate={RATE}>
+    <MoneyProvider currency={acct?.currency ?? "USD"} rate={acct?.rate ?? 1}>
       {done ? (
         <Ready
           inv={done}
+          preview={preview}
           onAnother={() => {
             setDone(null);
             setD(blank());
@@ -209,15 +237,12 @@ export function NewInvoice() {
                     label="Price it in"
                     value={d.currency}
                     onChange={(v) => set("currency", v)}
-                    options={[
-                      { value: "USD", label: "US dollars" },
-                      { value: "NGN", label: "Naira" },
-                    ]}
+                    options={[{ value: "USD", label: "US dollars" }, ...(local ? [{ value: local, label: plural.charAt(0).toUpperCase() + plural.slice(1) }] : [])]}
                   />
                   <p className="mt-2 px-1 text-[12.5px] text-muted">
                     {d.currency === "USD"
                       ? "Your client pays the same amount in USDC, a digital dollar."
-                      : "Your client pays this in USDC at the rate when they open the link."}
+                      : "Your client pays this in USDC, at today’s rate when you send it."}
                   </p>
                 </div>
                 <ul className="grid gap-2">
@@ -315,6 +340,8 @@ export function NewInvoice() {
                     className="mt-2 w-full resize-none rounded-[22px] bg-sunken px-5 py-3.5 text-[15px] outline-none placeholder:text-faint focus:ring-2 focus:ring-ink"
                   />
                 </div>
+                {/* reminders by email: a preview only, Pawket sends none yet */}
+                {preview && (
                 <div className="flex items-center gap-4 rounded-[22px] bg-sunken/70 px-4 py-3.5">
                   <span className="min-w-0 flex-1">
                     <span className="block text-[15px] font-medium">Remind them for me</span>
@@ -333,6 +360,7 @@ export function NewInvoice() {
                     />
                   </button>
                 </div>
+                )}
                 {/* milestones: designed, locked for the hackathon (lib/features.ts) */}
                 <div className="flex items-center gap-4 rounded-[22px] bg-sunken/40 px-4 py-3.5" aria-disabled={!isOn("milestones")}>
                   <span className="min-w-0 flex-1">
@@ -349,7 +377,7 @@ export function NewInvoice() {
                   <span className="block text-[13px] font-medium text-muted">Total</span>
                   <span className="num block text-[28px] font-light tracking-[-0.03em]">{money(total, d.currency)}</span>
                 </span>
-                <span className="num pb-1 text-[13px] text-muted">{d.currency === "USD" ? `${usdc(totalUsdc)} to you` : `About ${usdc(totalUsdc)} today`}</span>
+                <span className="num pb-1 text-[13px] text-muted">{totalUsdc === null ? "" : d.currency === "USD" ? `${usdc(totalUsdc)} to you` : `About ${usdc(totalUsdc)} today`}</span>
               </div>
 
               {tried && problems.length > 0 && (
@@ -373,7 +401,7 @@ export function NewInvoice() {
                   Save draft
                 </Button>
                 <Button type="submit" block icon={<Send size={18} />} loading={busy === "send"} disabled={!!busy}>
-                  Create and send
+                  {preview ? "Create and send" : "Create the pay link"}
                 </Button>
               </div>
             </form>
@@ -387,7 +415,7 @@ export function NewInvoice() {
 }
 
 /* What the client will see on the pay page, as you type. */
-function Preview({ d, lines, total, totalUsdc, from }: { d: Draft; lines: InvoiceLine[]; total: number; totalUsdc: number; from: string }) {
+function Preview({ d, lines, total, totalUsdc, from }: { d: Draft; lines: InvoiceLine[]; total: number; totalUsdc: number | null; from: string }) {
   return (
     <StickyColumn className="enter lg:mt-14" style={{ "--i": 2 } as React.CSSProperties}>
       <section aria-label="Preview">
@@ -412,7 +440,7 @@ function Preview({ d, lines, total, totalUsdc, from }: { d: Draft; lines: Invoic
           <span aria-hidden className="mt-5 flex h-[52px] items-center justify-center rounded-[26px] bg-[#0b0b0c] text-[15px] font-medium text-white">
             Pay {money(total, d.currency)}
           </span>
-          <p className="num mt-2.5 text-center text-[12.5px] text-[#6b6b72]">{usdc(totalUsdc)}. Pay with USDC, USDT or SOL. Network fee covered.</p>
+          <p className="num mt-2.5 text-center text-[12.5px] text-[#6b6b72]">{totalUsdc === null ? "" : `${usdc(totalUsdc)}. `}Pay with USDC. Network fee covered.</p>
         </div>
       </section>
     </StickyColumn>
@@ -420,17 +448,19 @@ function Preview({ d, lines, total, totalUsdc, from }: { d: Draft; lines: Invoic
 }
 
 /* Created: the link, QR and Blink to share, with Pawket cheering over it. */
-function Ready({ inv, onAnother }: { inv: Invoice; onAnother: () => void }) {
+function Ready({ inv, preview, onAnother }: { inv: Invoice; preview: boolean; onAnother: () => void }) {
   const sent = inv.status !== "draft";
   return (
     <div className="mx-auto mt-2 max-w-[620px]">
       <Peek mood={sent ? "hooray" : "happy"} className="mt-14">
         <section className="card p-6 lg:p-7" aria-live="polite">
           <p className="text-[13px] font-medium text-muted">{inv.id}</p>
-          <h2 className="mt-1 text-[26px] font-medium leading-tight tracking-[-0.02em]">{sent ? `Sent to ${inv.client.name}` : "Draft saved"}</h2>
+          <h2 className="mt-1 text-[26px] font-medium leading-tight tracking-[-0.02em]">{sent ? (preview ? `Sent to ${inv.client.name}` : `Ready for ${inv.client.name}`) : "Draft saved"}</h2>
           <p className="mt-2 text-[14.5px] text-muted">
             {sent
-              ? `We emailed it to ${inv.client.email}. Share the link wherever you talk to them too.`
+              ? preview
+                ? `We emailed it to ${inv.client.email}. Share the link wherever you talk to them too.`
+                : "Its pay link is live. Copy it and send it to them wherever you talk: Pawket doesn’t email it."
               : "It isn’t sent yet. Open it from Invoices when you’re ready."}
           </p>
           <p className="num mt-4 text-[34px] font-light tracking-[-0.04em]">{money(inv.total, inv.currency)}</p>
