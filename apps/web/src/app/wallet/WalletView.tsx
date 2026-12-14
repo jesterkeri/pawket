@@ -94,7 +94,7 @@ function TokenRow({ t, i, n, onHide }: { t: WalletToken; i: number; n: number; o
             <span className={`rounded-full px-2 py-px text-[11.5px] font-semibold ${s.chip}`}>{s.label}</span>
           </span>
           {/* a scam token's name can be a link: show it as plain text, never as a link */}
-          <span className="block truncate text-[12.5px] text-muted">{t.name}</span>
+          <span className="block break-words text-[12.5px] text-muted">{t.name}</span>
         </span>
         <span className="num shrink-0 text-right">
           <span className="block text-[14.5px] font-semibold">{t.amount.toLocaleString("en-US", { maximumFractionDigits: 2 })}</span>

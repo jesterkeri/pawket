@@ -600,7 +600,8 @@ export async function checkWallet(addr: string, opts: CheckWalletOptions): Promi
     const cgName = clean(cgFacts?.name);
     const cgSymbol = clean(cgFacts?.symbol);
     const name = isUsdc ? (network === "mainnet" ? "USD Coin" : "Pawket test dollars") : cap(f?.name ?? cgName, 60);
-    const symbol = isUsdc ? "USDC" : cap(f?.symbol ?? cgSymbol, 12);
+    // 60 like the name, on every card: the text a reason cites is on the card
+    const symbol = isUsdc ? "USDC" : cap(f?.symbol ?? cgSymbol, 60);
     // Every source's name and symbol is judged on its own (Token-2022, its pointer's account, Metaplex, CoinGecko), so
     // none can hide behind another and no two can make a claim together; the token takes the worst verdict, with
     // every reason any of them gives.
