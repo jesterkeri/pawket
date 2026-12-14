@@ -405,7 +405,7 @@ async function readMintFacts(rpc: SolanaRpc, mints: string[]): Promise<Map<strin
  * junk tokens cost no extra call; the token info's coin id itself never establishes the match.
  */
 async function listingView(cg: CoinGecko, mint: string, linked: boolean, now: number): Promise<ListingView> {
-  if (!linked) return { state: "none" };
+  if (!linked) return { state: "unlinked" };
   const r = await cg.solanaListing(mint);
   if (!r.ok) return r.error.kind === "http" && r.error.status === 404 ? { state: "none" } : { state: "error" };
   const read = Date.parse(r.data.source.fetchedAt);

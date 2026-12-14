@@ -59,7 +59,8 @@ export const LISTING_MAX_AGE_MS = 3_600_000;
 /** CoinGecko's coin listing for this exact Solana mint: "match" only when its Solana address equals the mint. */
 export type ListingView =
   | { state: "match"; coinId: string }
-  | { state: "none" | "mismatch" | "stale" | "error" };
+  // unlinked: CoinGecko's token info names no coin for it, so the listing was not asked
+  | { state: "none" | "unlinked" | "mismatch" | "stale" | "error" };
 
 /** Token-2022 extensions that give the issuer no power over holders. Any other one keeps a token from "known". */
 const HARMLESS_EXTENSIONS = new Set(["metadataPointer", "tokenMetadata", "groupPointer", "groupMemberPointer", "tokenGroup", "tokenGroupMember"]);
@@ -1069,7 +1070,9 @@ export function tokenVerdict(t: VerdictInput): Verdict {
         ? "We couldn’t check its CoinGecko listing just now, so this token is unchecked"
         : ls === "mismatch"
           ? "CoinGecko’s listing gives a different address, so this isn’t the listed token"
-          : "No CoinGecko listing for this exact token",
+          : ls === "unlinked"
+            ? "CoinGecko’s data on this token names no listed coin"
+            : "No CoinGecko listing for this exact token",
     );
   }
   for (const x of t.extensions ?? []) {
