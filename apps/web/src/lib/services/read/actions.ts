@@ -33,6 +33,9 @@ const MONTH = /^(\d{4})-(0[1-9]|1[0-2])$/;
 
 export async function loadHome(): Promise<ReadResult<HomeSummary>> {
   // Money in shows six months: this one and the five before it
+  // shortcut: prices at the time are looked up for the newest 8 payment hours only (each is a CoinGecko call, on every
+  // Home and bell load); older payments use today's rate, so with more, "This month" in local money can differ from
+  // Activity's (40). Fix after 15 Dec with stored monthly totals.
   return read({ user: true, history: (now) => ({ since: monthStart(now, 5), min: PAGE, cap: HISTORY_CAP }), tags: true, invoices: true, lookup: { max: 8, names: ["PaymentSplit", "Withdrawn"] } }, buildHome);
 }
 

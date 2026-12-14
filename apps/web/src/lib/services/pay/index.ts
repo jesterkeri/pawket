@@ -242,13 +242,18 @@ export async function payWith(makeDeps: () => PayDeps, id: string, token: PayTok
 
   signature = own;
 
+  // The wait ends by the clock or by count, whichever comes first: a clock set back cannot stretch it. A wait the clock
+  // cut short (a clock set forward, a device that slept, reads that hung) never ends in "expired, nothing was taken":
+  // only one that really made every look does.
+  const full = Math.ceil(d.waitMs / Math.max(d.pollMs, 1));
   const end = d.now() + d.waitMs;
-  // the wait also ends by count, so a clock set back (a correction after waking) cannot stretch it
-  let looks = Math.ceil(d.waitMs / Math.max(d.pollMs, 1)) + 1;
+  let looks = full + 1;
+  let made = 0;
   const settled = (s: SignatureState) => !!s && (s.confirmationStatus === "confirmed" || s.confirmationStatus === "finalized");
   // a failure is final unless it was seen only at "processed" (that may be on a fork that is dropped)
   const turnedDown = (s: SignatureState) => !!s?.err && s.confirmationStatus !== "processed";
   while (d.now() < end && looks-- > 0) {
+    made++;
     let s: SignatureState = null;
     try {
       s = await within(d.status(signature));
@@ -276,7 +281,7 @@ export async function payWith(makeDeps: () => PayDeps, id: string, token: PayTok
   }
   // Not seen on the last look after the whole wait, and its blockhash is no longer valid: it can never land, so nothing
   // was taken. Anything less certain (the last look or the blockhash could not be read) stays "check your wallet".
-  if (last === null && blockhash) {
+  if (last === null && blockhash && made >= full) {
     try {
       // it may have landed just before its blockhash died: one more look after, and only then is it expired
       if (!(await within(d.blockhashValid(blockhash)))) {
