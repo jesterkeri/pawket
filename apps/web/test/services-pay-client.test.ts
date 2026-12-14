@@ -99,9 +99,11 @@ describe("paying", () => {
     expect(sendRaw).toHaveBeenCalledWith(signed);
     expect(r).toMatchObject({ ok: true, txUrl: "https://explorer.solana.com/tx/SigFromNode?cluster=devnet" });
   });
-  it("a node that refuses the signed bytes is a network message", async () => {
+  // CHANGED (adversary pay page r1): a send that threw may still have reached the node, so "nothing was sent" was not
+  // true; with signed bytes it cannot read, the payer is told to check their wallet before paying again
+  it("a node that refuses the signed bytes is not called 'nothing was sent'", async () => {
     const w = wallet({ sendOnly: true, sign: async () => [{ signedTransaction: Uint8Array.of(1) }] });
-    expect(await payWith(deps({ wallet: w.c, sendRaw: async () => Promise.reject(new Error("x")) }), "id", "USDC")).toEqual({ ok: false, reason: PAY_MESSAGES.network });
+    expect(await payWith(deps({ wallet: w.c, sendRaw: async () => Promise.reject(new Error("x")) }), "id", "USDC")).toEqual({ ok: false, reason: PAY_MESSAGES.sendUnknown });
   });
   it("a payment that fails on chain", async () => {
     const status = async (): Promise<SignatureState> => ({ err: { InstructionError: [0, "Custom"] } });

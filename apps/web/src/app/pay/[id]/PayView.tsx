@@ -14,7 +14,7 @@ import { LoadingHero } from "@/components/ui/LoadingHero";
 import { StickyColumn } from "@/components/ui/StickyColumn";
 import { ErrorNote, NetworkPill } from "@/components/ui/bits";
 import { Alert, ArrowUpRight, Check, Download, Lock, Wallet } from "@/components/ui/icons";
-import { billDate, money, splitFigure, usdc } from "@/lib/format";
+import { billDate, currencySymbol, money, splitFigure, usdc } from "@/lib/format";
 import { getPublicInvoice as sampleInvoice, mockPayInvoice, type PublicInvoice } from "@/lib/mock";
 import { connectPayerWallet, disconnectPayerWallet, getPublicInvoice, listPayerWallets, payInvoice, requestTestDollars, type PublicInvoiceView } from "@/lib/services/pay";
 import { PAY_MESSAGES } from "@/lib/services/pay/messages";
@@ -77,6 +77,11 @@ function InvoicePay({ id }: { id: string }) {
         <Wordmark size={32} />
         <NetworkPill long />
       </header>
+      {preview && (
+        <p role="note" className="mx-auto mt-4 w-[calc(100%-2rem)] max-w-[1068px] rounded-[18px] bg-amber-soft px-4 py-3 text-[14px] leading-snug text-on-amber-soft">
+          <b className="font-semibold">Sample invoice.</b> This is a preview on sample data: the people, wallets and payment here are made up, and nothing reaches the network.
+        </p>
+      )}
 
       {!d ? (
         <div className="mx-auto grid w-full max-w-[1100px] gap-6 px-4 pb-16 lg:grid-cols-2 lg:px-10" aria-busy="true">
@@ -138,7 +143,7 @@ function InvoiceCard({ d }: { d: PublicInvoice }) {
   const inv = d.invoice!;
   const usd = inv.currency === "USD";
   const fig = splitFigure(inv.total);
-  const sym = usd ? "$" : "₦";
+  const sym = currencySymbol(inv.currency);
   const initials = d.from.name
     .split(" ")
     .map((w) => w[0])
@@ -159,7 +164,11 @@ function InvoiceCard({ d }: { d: PublicInvoice }) {
         <span className="align-top text-[0.42em] text-on-tux-muted">.{fig.cents}</span>
       </p>
       <p className="mt-2 text-[13.5px] text-on-tux-muted">
-        {usd ? `${usdc(inv.quoteUsdc)}. USDC is a digital US dollar, so this is ${money(inv.total, "USD")}.` : `You pay ${usdc(inv.quoteUsdc)}, the amount set on this invoice.`}
+        {usd
+          ? `${usdc(inv.quoteUsdc)}. USDC is a digital US dollar, so this is ${money(inv.total, "USD")}.`
+          : inv.quoteUsdc > 0
+            ? `You pay ${usdc(inv.quoteUsdc)}, the amount set on this invoice.`
+            : "Paid in USDC, a digital US dollar."}
       </p>
 
       <dl className="frost mt-5 grid gap-2.5 rounded-[20px] p-4 text-[13.5px]">
@@ -462,8 +471,12 @@ export function Receipt({
         {[
           [fromLink ? "Sent with" : "Invoice", fromLink ? "Pay link" : inv.id],
           ["For", inv.lineItems.map((l) => l.label).join(", ")],
-          ["Paid with", paidWith],
-          [`${first} received`, usdc(inv.quoteUsdc)],
+          ...(inv.quoteUsdc > 0
+            ? [
+                ["Paid with", paidWith],
+                [`${first} received`, usdc(inv.quoteUsdc)],
+              ]
+            : []),
           ["Network fee", "Covered by Pawket"],
         ].map(([k, v]) => (
           <div key={k} className="flex min-h-[46px] items-center justify-between gap-4 py-2 text-[14px] [&+&]:border-t [&+&]:border-text/10">

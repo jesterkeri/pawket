@@ -4,7 +4,7 @@ import { Connection, Transaction } from "@solana/web3.js";
 import type { CctpChain, PayResult, PayToken } from "@/lib/mock";
 import { buildPayment, type BuiltPayment } from "./actions";
 import { PAY_MESSAGES } from "./messages";
-import { connect, installedWallets, signAndSend, type Connected } from "./wallets";
+import { base58, connect, installedWallets, signAndSend, type Connected } from "./wallets";
 
 export { getPayLink, getPublicInvoice } from "./actions";
 export type { PublicInvoiceView } from "./core";
@@ -49,9 +49,10 @@ export async function requestTestDollars(invoiceId: string, address?: string): P
   try {
     const res = await fetch("/api/test-dollars/pay", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ invoiceId, wallet }) });
     const body = (await res.json()) as { ok?: boolean; message?: string };
-    return body.ok ? { ok: true } : { ok: false, reason: body.message || PAY_MESSAGES.network };
+    return body.ok ? { ok: true } : { ok: false, reason: body.message || PAY_MESSAGES.testDollarsUnknown };
   } catch {
-    return { ok: false, reason: PAY_MESSAGES.network };
+    // the answer was lost, not necessarily the request: Pawket may have sent them
+    return { ok: false, reason: PAY_MESSAGES.testDollarsUnknown };
   }
 }
 
@@ -77,7 +78,22 @@ export type PayDeps = {
   pollMs: number;
 };
 
-class SendFailed extends Error {}
+/** Sending the signed bytes threw: the node may still have taken them, so the caller follows their signature. */
+class SendFailed extends Error {
+  constructor(readonly signed: Uint8Array) {
+    super("send failed");
+  }
+}
+
+/** A transaction's id is its first signature, already in the signed bytes; null if they cannot be read. */
+function signatureOf(signed: Uint8Array): string | null {
+  try {
+    const sig = Transaction.from(signed).signature;
+    return sig ? base58(sig) : null;
+  } catch {
+    return null;
+  }
+}
 
 const live = (): PayDeps => {
   const conn = new Connection(RPC_URL(), "confirmed");
@@ -132,17 +148,22 @@ export async function payWith(makeDeps: () => PayDeps, id: string, token: PayTok
   }
 
   let signature: string;
+  let sendFailed = false;
   try {
     signature = await signAndSend(d.wallet, bytes, async (signed) => {
       try {
         return await d.sendRaw(signed);
       } catch {
-        throw new SendFailed();
+        throw new SendFailed(signed);
       }
     });
   } catch (e) {
-    if (e instanceof SendFailed) return { ok: false, reason: PAY_MESSAGES.network };
-    return rejected(e) ? { ok: false, cancelled: true, reason: PAY_MESSAGES.rejected } : { ok: false, reason: PAY_MESSAGES.walletFailed };
+    if (!(e instanceof SendFailed)) return rejected(e) ? { ok: false, cancelled: true, reason: PAY_MESSAGES.rejected } : { ok: false, reason: PAY_MESSAGES.walletFailed };
+    // the send threw, but the node may have taken it: watch its signature like any other send
+    const sig = signatureOf(e.signed);
+    if (!sig) return { ok: false, reason: PAY_MESSAGES.sendUnknown };
+    signature = sig;
+    sendFailed = true;
   }
 
   const end = d.now() + d.waitMs;
@@ -175,5 +196,5 @@ export async function payWith(makeDeps: () => PayDeps, id: string, token: PayTok
     }
     await d.sleep(d.pollMs);
   }
-  return { ok: false, reason: PAY_MESSAGES.unconfirmed };
+  return { ok: false, reason: sendFailed ? PAY_MESSAGES.sendUnknown : PAY_MESSAGES.unconfirmed };
 }

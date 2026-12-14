@@ -10,6 +10,9 @@ export const PAY_MESSAGES = {
   expired: "The payment took too long to approve and has expired. Nothing was taken. Try again.",
   failedOnChain: "The network turned the payment down, so nothing was taken. Try again, or check your balance.",
   unconfirmed: "We sent the payment but haven’t seen it confirmed yet. Check your wallet before paying again, so you don’t pay twice.",
+  // the send threw, so the node may or may not have the payment
+  sendUnknown: "We couldn’t tell if the payment reached the network. Check your wallet before paying again, so you don’t pay twice.",
+  testDollarsUnknown: "We didn’t hear back about your test dollars. Check your wallet in a minute before asking again.",
   badTransaction: "Pawket couldn’t prepare the payment. Nothing was taken. Try again in a moment.",
   tokenNotTaken: (what: string) => `Pawket can’t take ${what} for this invoice yet. It is paid in the dollars it is set up for, so pick USDC on Solana.`,
   chainNotTaken: "Paying from another chain isn’t switched on yet, so nothing was sent. Pick USDC on Solana.",

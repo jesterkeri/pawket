@@ -39,10 +39,18 @@ export function discoverWallets(win: Window | undefined = typeof window === "und
   }
 }
 
-const can = (w: Wallet) =>
-  "standard:connect" in w.features &&
-  ("solana:signAndSendTransaction" in w.features || "solana:signTransaction" in w.features) &&
-  w.chains.includes(DEVNET as never);
+const can = (w: Wallet) => {
+  try {
+    return (
+      "standard:connect" in w.features &&
+      ("solana:signAndSendTransaction" in w.features || "solana:signTransaction" in w.features) &&
+      w.chains.includes(DEVNET as never)
+    );
+  } catch {
+    // a wallet registered in a shape that cannot be read is left out, never the others
+    return false;
+  }
+};
 
 /** Installed wallets that can pay on devnet, by name. */
 export function installedWallets(): Wallet[] {
