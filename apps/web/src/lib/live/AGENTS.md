@@ -39,6 +39,11 @@ reasons; `checkWallet` in `wallet.ts` reads the chain and CoinGecko and calls it
 - A card shows one name and symbol (a scam card, the first source that makes it a scam, cut to 60 characters) and every
   reason of its worst sources. When a token's sources disagree, or a claim sits past the 60th character, a reason can
   name what another source says, not the name printed: a known limit, wording only (the status is still right).
+- Known limits that leave a token unknown, never known (to fix after 15 Dec): a later metadata entry for the same mint
+  is read only as far as the first 4 KB of the pointed account; CoinGecko's listing name and symbol are read only when
+  its token info names a coin (mainnet only).
+- Known limit (to fix after 15 Dec): a Token-2022 scaled or interest-bearing balance the node sends as raw bytes is
+  shown as base units over decimals, without the extension's multiplier (rare; the verdict is unaffected).
 - The node must be on the network the verdicts are for (its genesis hash), or no verdicts are given. A missing price
   only leaves values out: every holding and its verdict still show.
 - A code comment the code contradicts is a finding.

@@ -98,9 +98,10 @@ function TokenRow({ t, i, n, onHide }: { t: WalletToken; i: number; n: number; o
         </span>
         <span className="num shrink-0 text-right">
           <span className="block text-[14.5px] font-semibold">{t.amount.toLocaleString("en-US", { maximumFractionDigits: 2 })}</span>
-          <span className="block text-[12px] text-muted">{t.valueLocal != null ? fmt.short(t.valueLocal) : "No value"}</span>
+          <span className="block text-[12px] text-muted">{t.valueLocal != null ? fmt.short(t.valueLocal) : "No price"}</span>
         </span>
       </div>
+      {t.status === "verified" && t.line && <p className="mt-2 text-[12.5px] leading-snug text-muted">{t.line}</p>}
       {t.reasons && bad && (
         <ul className="mt-2 grid gap-1 text-[12.5px] leading-snug text-muted">
           {t.reasons.map((r) => (

@@ -80,6 +80,9 @@ async function timed<T>(p: Promise<T>): Promise<T> {
  *  only what is shown is capped (`cap`), so a claim cannot hide past the cap. */
 const clean = (s: string | null | undefined): string | null => {
   if (typeof s !== "string") return null;
+  // over 256 characters is a scam by length alone: keep it too long (control signs shown, never dropped), and read a
+  // bounded part, so a name padded with spaces or control signs cannot clean down to a short one
+  if (s.length > 256 && [...s.slice(0, 2048)].length > 256) return s.slice(0, 2048).replace(/[\u0000-\u001f\u007f]/g, "\ufffd");
   const t = s.replace(/[\u0000-\u001f\u007f]/g, "").trim();
   return t === "" ? null : t;
 };
@@ -271,8 +274,10 @@ function laterFor(b: Buffer, mint: string, from: number, start: number): { flawe
           at += n;
           return s;
         };
+        // an empty name is still a field read: the symbol after it is read and judged too
+        const nameAt = at;
         const name = field();
-        sources.push({ name, symbol: name === null ? null : field() });
+        sources.push({ name, symbol: at > nameAt ? field() : null });
       }
     }
     // another kind of entry whose length is cut: whatever follows it starts past what was read
