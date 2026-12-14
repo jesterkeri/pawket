@@ -226,8 +226,9 @@ describe("Home's Received tab says nothing was received when the account was pai
     txs.sort((a, b) => b.blockTime - a.blockTime);
     const c = await loadContext(deps({ reader: reader(ADA, profileData(ADA, [0n, 0n, 0n, 0n, 50_000000n]), txs) }), ALL);
     const home = buildHome(c);
-    // control: the payment is in the year's money in, so the account did receive money
-    expect(home.moneyIn.yearUsdc).toBe(100);
+    // control: the payment is in this month's money in, so the account did receive money
+    // CHANGED: the year total was removed (Joshua, 14 Dec); same control, this month
+    expect(home.moneyIn.thisMonthUsdc).toBe(100);
     const { RecentActivity } = await import("../src/components/home/RecentActivity");
     reset();
     const html = renderToStaticMarkup(createElement(RecentActivity, { items: home.recentActivity, currency: "NGN" }));

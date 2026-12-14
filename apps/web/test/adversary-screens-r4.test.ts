@@ -350,25 +350,5 @@ describe("the Invoices page says Pawket guesses a due invoice from the client's 
 
 /* ------------------------------------------------------------------------------------------------ 6 */
 
-describe("Home's year total and last six months leave out every payment older than the newest 100 transactions (AGENTS.md: 'Every number ... is true for the signed-in account's own data')", () => {
-  // Code: services/read/chain.ts HISTORY_LIMIT = 100 is the only page of signatures read, and build.ts buildHome adds up
-  // `moneyIn.yearUsdc` and the monthly bars from that page alone, labelled "So far in 2026". An account with 120
-  // payments of 10 USDC this year is shown 1,000 USDC; nothing on the screen says the figure is partial.
-  // CHANGED: skipped, not altered, while Joshua decides between reading the whole year's history (slower Home for a
-  // busy account) and saying on screen that the total covers the newest 100 transactions. Proven red on 4963340.
-  it.skip("120 payments of 10 USDC this year show 1,200 USDC for the year", async () => {
-    const N = 120;
-    const start = T("2026-07-20T00:00:00Z");
-    // newest first, as the RPC answers; 28 hours apart, all inside 2026 and before NOW
-    const ten = paymentSplit(ADA_PROFILE, PAYER, [10_000000n, 0n, 0n, 0n, 0n, 10_000000n]);
-    const txs: FakeTx[] = Array.from({ length: N }, (_, k) => ({ signature: bs58.encode(Uint8Array.from({ length: 64 }, (_, j) => (j === 0 ? (k % 250) + 1 : j === 1 ? Math.floor(k / 250) + 1 : 7))), blockTime: start + (N - 1 - k) * 28 * 3600, events: [ten] }));
-    const base = reader(ADA, profileData(ADA, [0n, 0n, 0n, 0n, 1200_000000n]), txs);
-    // an RPC that honours `limit`, as getSignaturesForAddress does
-    const rd = { ...(base as unknown as Record<string, unknown>), getSignaturesForAddress: async (_k: PublicKey, o: { limit: number }) => txs.slice(0, o.limit).map((t) => ({ signature: t.signature, err: null, blockTime: t.blockTime })) } as unknown as ChainReader;
-    const c = await loadContext(deps({ reader: rd }), ALL);
-    const home = buildHome(c);
-    expect(txs.length).toBe(N);
-    expect(home.moneyIn.year).toBe(2026);
-    expect(home.moneyIn.yearUsdc, "'So far in 2026' for an account paid 120 x 10 USDC this year").toBe(1200);
-  }, 60_000);
-});
+// CHANGED: the test "120 payments of 10 USDC this year show 1,200 USDC for the year" is removed. Joshua (14 Dec) removed
+// the year total from Home: Money in shows the last six months and their monthly average instead.

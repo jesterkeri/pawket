@@ -28,7 +28,7 @@ export function MoneyIn({ data }: { data: HomeSummary["moneyIn"]; currency: Curr
   const last = data.months.length - 1;
   const h = (v: number) => Math.round(64 + 92 * (v / max)); // 64..156 px, room for the label inside
   const nowH = h(data.months[last].usdc);
-  const empty = data.yearUsdc === 0;
+  const empty = data.months.every((m) => m.usdc === 0);
 
   return (
     <section className="h-full overflow-hidden rounded-[28px] bg-[var(--mi-card)] text-[var(--mi-on)]" aria-label="Money in">
@@ -125,8 +125,8 @@ export function MoneyIn({ data }: { data: HomeSummary["moneyIn"]; currency: Curr
                 </p>
               </div>
               <div>
-                <p className="text-[13px] opacity-70">So far in {data.year}</p>
-                <p className="num mt-1 text-[19px] font-semibold tracking-[-0.01em]">{fmt.usd ? money(data.yearUsdc, "USD") : `${two.format(data.yearUsdc)} USDC`}</p>
+                <p className="text-[13px] opacity-70">Monthly average</p>
+                <p className="num mt-1 text-[19px] font-semibold tracking-[-0.01em]">{fmt.usd ? money(data.averageUsdc, "USD") : `${two.format(data.averageUsdc)} USDC`}</p>
               </div>
             </div>
           </div>

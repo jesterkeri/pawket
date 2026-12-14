@@ -29,7 +29,7 @@ export function ArrivedNote({ items, onSort }: { items: Transaction[]; onSort: (
         <div key={t.id} className="rounded-[20px] bg-amber-soft p-4 text-on-amber-soft" role="status">
           <p className="text-[14px] leading-relaxed">
             <b className="font-semibold">Money arrived: {fmt.m(t.localAtTime, t.amountUsdc)}</b>{" "}
-            {t.via === "link" ? `through your pay link, from ${t.fromChain ?? "Solana"}` : "from an address Pawket doesn’t know"}, {when(t.at)}.
+            {t.via === "link" ? `through your pay link, from ${t.fromChain ?? "Solana"}` : t.counterparty === "Your own wallet" ? "from your own wallet" : "from an address Pawket doesn’t know"}, {when(t.at)}.
             {t.payerNote && <> They wrote “{t.payerNote}”.</>}{" "}
             {/* money the pockets program received is split on arrival; only money sent straight to the wallet waits */}
             {inPockets(t) ? "It’s already split into your pockets. Tell Pawket what it was, so your income is right." : "It’s in your wallet, not in your pockets yet."}

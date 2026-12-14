@@ -36,12 +36,11 @@ export type Context = {
   history: HistoryItem[];
   tags: ActivityTag[];
   invoices: StoredInvoice[];
-  /** Ids of the rows marked waiting that the chain still has open (only those are waiting). */
-  openInvoices: Set<string>;
+  /** The rows marked waiting that the chain still has open (only those are waiting), each with the USDC amount (base
+   *  units) it holds on chain: what the client pays, fixed when it was sent. */
+  openInvoices: Map<string, bigint>;
   /** Today's rate in the account's currency (never read when the screen did not ask for it: see Need.rate). */
   rate: Rate;
-  /** Today's rate in each other currency a waiting invoice is priced in (an account that changed country). */
-  rates: Map<CurrencyCode, number>;
   /** USDC price in the local currency at a time, by unix second, when CoinGecko had one. */
   rateAt: (unixSeconds: number) => number | null;
 };
@@ -211,15 +210,12 @@ export function buildHome(c: Context): HomeSummary {
 
   const today = c.now.toISOString().slice(0, 10);
   const waiting = c.invoices.filter((i) => i.status === "waiting" && c.openInvoices.has(i.id));
-  const toUsdc = (i: StoredInvoice) => {
-    const per = i.currency === "USD" ? 1 : i.currency === currencyOf(c) ? c.rate.usdcToLocal : c.rates.get(i.currency);
-    // loadContext asks for every waiting invoice's currency, and fails rather than leave one out
-    return per ? i.total / per : 0;
-  };
-  const waitingUsdc = r2(waiting.reduce((a, i) => a + toUsdc(i), 0));
-  // in the account's currency, an invoice in that currency is its own total (as the Invoices page shows it), never a
-  // round trip through USDC
-  const waitingLocal = r2(waiting.reduce((a, i) => a + (i.currency === currencyOf(c) ? i.total : toUsdc(i) * c.rate.usdcToLocal), 0));
+  // in USDC, what each client pays: the amount the chain holds, fixed when the invoice was sent (as the Invoices page shows)
+  const onChain = (i: StoredInvoice) => usdc(c.openInvoices.get(i.id) ?? 0n);
+  const waitingUsdc = r2(waiting.reduce((a, i) => a + onChain(i), 0));
+  // in the account's currency, an invoice in that currency is its own total, never a round trip through USDC; one in
+  // another currency (from before a change of country) is what it pays, at today's rate
+  const waitingLocal = r2(waiting.reduce((a, i) => a + (i.currency === currencyOf(c) ? i.total : onChain(i) * c.rate.usdcToLocal), 0));
 
   const unsorted = received.filter((t) => t.unsorted);
   const arrived: HomeSummary["arrived"] = unsorted.length
@@ -237,18 +233,22 @@ export function buildHome(c: Context): HomeSummary {
   const months: HomeSummary["moneyIn"]["months"] = [];
   const nowKey = monthKey(c.now);
   const perMonth = new Map<number, number>();
-  let year = 0;
   for (const h of c.history) {
     if (h.event.name !== "PaymentSplit") continue;
     const d = new Date(h.blockTime * 1000);
     perMonth.set(monthKey(d), (perMonth.get(monthKey(d)) ?? 0) + usdc(h.event.amount));
-    if (d.getUTCFullYear() === c.now.getUTCFullYear()) year += usdc(h.event.amount);
   }
   for (let back = 5; back >= 0; back--) {
     const d = new Date(Date.UTC(c.now.getUTCFullYear(), c.now.getUTCMonth() - back, 1));
     months.push({ label: monthName(d, "short"), usdc: r2(perMonth.get(monthKey(d)) ?? 0) });
   }
   const thisMonth = r2(perMonth.get(nowKey) ?? 0);
+  // this month in the account's currency: each payment at its own day's rate, as the rows show it
+  const thisMonthLocal = r2(received.filter((t) => monthKey(new Date(t.at)) === nowKey).reduce((a, t) => a + t.localAtTime, 0));
+  // the average over the months shown, from the first with money in (months before it would only pull it down)
+  const first = months.findIndex((m) => m.usdc > 0);
+  const counted = first < 0 ? [] : months.slice(first);
+  const averageUsdc = counted.length ? r2(counted.reduce((a, m) => a + m.usdc, 0) / counted.length) : 0;
   const lastMonth = perMonth.get(nowKey - 1) ?? 0;
 
   return {
@@ -280,10 +280,9 @@ export function buildHome(c: Context): HomeSummary {
       months,
       thisMonthLabel: monthName(c.now, "long"),
       thisMonthUsdc: thisMonth,
-      thisMonthLocal: r2(thisMonth * c.rate.usdcToLocal),
+      thisMonthLocal,
       changePercent: lastMonth > 0 ? Math.round(((thisMonth - lastMonth) / lastMonth) * 100) : null,
-      year: c.now.getUTCFullYear(),
-      yearUsdc: r2(year),
+      averageUsdc,
     },
   };
 }

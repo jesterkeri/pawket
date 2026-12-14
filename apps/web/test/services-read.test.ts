@@ -181,7 +181,7 @@ describe("a new user", () => {
     expect(home.recentActivity).toEqual([]);
     expect(home.pockets.map((p) => p.balanceUsdc)).toEqual([0, 0, 0, 0, 0]);
     expect(home.pockets[4].sharePercent).toBe(100);
-    expect(home.moneyIn.yearUsdc).toBe(0);
+    expect(home.moneyIn.averageUsdc).toBe(0); // CHANGED: the year total became the monthly average (Joshua, 14 Dec)
     expect(home.moneyIn.changePercent).toBeNull();
     expect(home.user.firstName).toBe("Ada");
     const me = buildMe(await loadContext(d, ALL));
@@ -221,7 +221,8 @@ describe("a user with money", () => {
     expect(h.moneyIn.months.at(-1)).toEqual({ label: "Dec", usdc: 500 });
     expect(h.moneyIn.months.at(-2)).toEqual({ label: "Nov", usdc: 100 });
     expect(h.moneyIn.changePercent).toBe(400);
-    expect(h.moneyIn.yearUsdc).toBe(600);
+    // CHANGED: the year total became the monthly average (Joshua, 14 Dec): 100 in Nov and 500 in Dec, from Nov on
+    expect(h.moneyIn.averageUsdc).toBe(300);
     expect(h.moneyIn.thisMonthLabel).toBe("December");
     // never fake the locked or unsourced parts
     expect(h.walletFlags).toBeNull();

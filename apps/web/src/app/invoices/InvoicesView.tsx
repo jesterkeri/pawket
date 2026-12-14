@@ -27,7 +27,7 @@ import { ClientMark, StatusPill, plural, statusText } from "./parts";
 function idle(all: Invoice[]): string {
   const drafts = all.filter((i) => i.status === "draft").length;
   if (drafts) return `Nothing waiting. ${plural(drafts, "draft")} not sent yet.`;
-  if (all.some((i) => i.status === "paid")) return "Nothing waiting. Every invoice is paid.";
+  if (all.length && all.every((i) => i.status === "paid")) return "Nothing waiting. Every invoice is paid.";
   return all.length ? "Nothing waiting." : "No invoices yet.";
 }
 

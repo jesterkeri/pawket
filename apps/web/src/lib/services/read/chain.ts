@@ -93,12 +93,13 @@ export async function readPockets(conn: ChainReader, owner: string): Promise<Poc
 }
 
 /**
- * Which of these invoice ids the chain still has open under this profile. One paid, cancelled or never opened on
- * chain is not open, whatever its row says (the chain wins, as on the invoice list).
+ * The invoices among these ids that the chain still has open under this profile, each with the USDC amount (base units)
+ * it holds, fixed when it was sent. One paid, cancelled or never opened on chain is not open, whatever its row says
+ * (the chain wins, as on the invoice list).
  * Throws ChainReadError when the network cannot be read or an account is not an invoice Pawket understands.
  */
-export async function readOpenInvoices(conn: ChainReader, profileKey: PublicKey, ids: string[]): Promise<Set<string>> {
-  const open = new Set<string>();
+export async function readOpenInvoices(conn: ChainReader, profileKey: PublicKey, ids: string[]): Promise<Map<string, bigint>> {
+  const open = new Map<string, bigint>();
   await Promise.all(
     ids.map(async (id) => {
       let acc: Awaited<ReturnType<ChainReader["getAccountInfo"]>>;
@@ -116,7 +117,7 @@ export async function readOpenInvoices(conn: ChainReader, profileKey: PublicKey,
         throw new ChainReadError(UNREADABLE_INVOICE);
       }
       if (!inv.profile.equals(profileKey)) throw new ChainReadError(UNREADABLE_INVOICE);
-      if (inv.status === INVOICE_OPEN) open.add(id);
+      if (inv.status === INVOICE_OPEN) open.set(id, inv.amount);
     }),
   );
   return open;

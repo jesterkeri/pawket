@@ -322,7 +322,7 @@ describe("Home's card says nothing has arrived when everything that arrived was 
     const c = await loadContext(deps({ reader: reader(ADA, profileData(ADA, [0n, 0n, 0n, 0n, 0n]), txs) }), ALL);
     const home = buildHome(c);
     expect(home.availableUsdc).toBe(0);
-    expect(home.moneyIn.yearUsdc).toBe(100);
+    expect(home.moneyIn.thisMonthUsdc).toBe(100); // CHANGED: the year total was removed (Joshua, 14 Dec); same control, this month
     const { Hero } = await import("../src/components/home/Hero");
     reset();
     const html = renderToStaticMarkup(createElement(Hero, { data: home }));

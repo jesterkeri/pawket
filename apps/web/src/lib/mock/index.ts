@@ -233,8 +233,8 @@ export type HomeSummary = {
     thisMonthLocal: number;
     /** Change against last month, in percent (negative = less came in). Null when there is nothing to compare. */
     changePercent: number | null;
-    year: number;
-    yearUsdc: number;
+    /** Average received per month over the months shown, from the first one anything came in. */
+    averageUsdc: number;
   };
 };
 
@@ -375,8 +375,7 @@ const HOME_READY: HomeSummary = {
     thisMonthUsdc: 1150,
     thisMonthLocal: ng(1150),
     changePercent: 80,
-    year: 2026,
-    yearUsdc: 8940,
+    averageUsdc: 726.67,
   },
 };
 
@@ -402,7 +401,7 @@ const HOME_NEW: HomeSummary = {
     thisMonthUsdc: 0,
     thisMonthLocal: 0,
     changePercent: null,
-    yearUsdc: 0,
+    averageUsdc: 0,
   },
 };
 
@@ -1132,7 +1131,8 @@ export function activityCsv(items: Transaction[], currency: CurrencyCode): strin
       t.detail,
       (t.direction === "out" ? -t.amountUsdc : t.amountUsdc).toFixed(2),
       (t.direction === "out" ? -t.localAtTime : t.localAtTime).toFixed(2),
-      t.rateAtTime.toFixed(2),
+      // the rate as used, unrounded, so amount times rate gives the value beside it
+      String(t.rateAtTime),
       t.rateIsToday ? `${t.rateSource}, today's rate: none for that day` : t.rateSource,
       t.direction === "in" ? Object.keys(t.split ?? {}).join(" / ") : `${t.pocket ?? ""}${t.to ? ` to ${t.to}` : ""}`,
       t.txUrl,
