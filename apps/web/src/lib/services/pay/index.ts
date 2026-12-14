@@ -1,6 +1,7 @@
 // The public pay page, wired. A payer with any Solana browser wallet pays an invoice; Pawket's sponsor pays the network fee.
 // Runs in the browser: the wallet signs. The server side (reads, and the transaction from the pay API) is in actions.ts.
 import { Connection, Transaction } from "@solana/web3.js";
+import { discriminator, PROGRAM_ID } from "@pawket/pockets-client";
 import type { CctpChain, PayResult, PayToken } from "@/lib/mock";
 import { buildPayment, type BuiltPayment } from "./actions";
 import { PAY_MESSAGES } from "./messages";
@@ -30,7 +31,14 @@ export async function connectPayerWallet(name: string): Promise<ConnectResult> {
   const wallet = installedWallets().find((w) => w.name === name);
   if (!wallet) return { ok: false, reason: PAY_MESSAGES.noWalletInstalled };
   try {
-    const c = await connect(wallet);
+    // a wallet that never answers (a closed popup, a sleeping extension) must not leave every wallet button waiting
+    let c: Awaited<ReturnType<typeof connect>>;
+    try {
+      c = await within(connect(wallet), WALLET_MS);
+    } catch (e) {
+      if (e instanceof TimedOut) return { ok: false, reason: PAY_MESSAGES.connectSlow };
+      throw e;
+    }
     if (c === "no-devnet") return { ok: false, reason: PAY_MESSAGES.walletNoDevnet };
     if (!c) return { ok: false, reason: PAY_MESSAGES.walletNoAccount };
     current = c;
@@ -99,9 +107,24 @@ const READ_MS = 10_000;
 const BUILD_MS = 30_000;
 /** Test dollars are sent and confirmed by the server before it answers. */
 const FUND_MS = 90_000;
+/** The wallet's own prompt. The built transaction's blockhash is dead well before this, so it can no longer land. */
+const WALLET_MS = 120_000;
+class TimedOut extends Error {
+  constructor() {
+    super("timed out");
+  }
+}
+/** Ends a wait that may never answer: rejects with TimedOut after `ms`. */
 function within<T>(p: Promise<T>, ms = READ_MS): Promise<T> {
   let t: ReturnType<typeof setTimeout> | undefined;
-  return Promise.race([p, new Promise<never>((_, no) => (t = setTimeout(() => no(new Error("read timed out")), ms)))]).finally(() => clearTimeout(t));
+  return Promise.race([p, new Promise<never>((_, no) => (t = setTimeout(() => no(new TimedOut()), ms)))]).finally(() => clearTimeout(t));
+}
+
+const PAY_INVOICE = discriminator("global:pay_invoice");
+/** The amount (in millionths of a dollar) the built transaction's one pay_invoice instruction moves; null if there is not exactly one. */
+function amountOf(tx: Transaction): bigint | null {
+  const pays = tx.instructions.filter((ix) => ix.programId.equals(PROGRAM_ID) && ix.data.length >= 16 && PAY_INVOICE.every((x, i) => ix.data[i] === x));
+  return pays.length === 1 ? Buffer.from(pays[0].data).readBigUInt64LE(8) : null;
 }
 
 class SendFailed extends Error {
@@ -139,11 +162,12 @@ const live = (): PayDeps => {
  * The client pays from their own wallet. Only the invoice's own dollars (USDC on Solana here) are taken; any other token, or USDC
  * from another chain, answers a plain refusal and nothing is sent. The transaction is the one the pay API hands out, unchanged.
  */
-export async function payInvoice(id: string, token: PayToken | { cctp: CctpChain }): Promise<PayResult> {
-  return payWith(live, id, token);
+export async function payInvoice(id: string, token: PayToken | { cctp: CctpChain }, expectUsdc?: number): Promise<PayResult> {
+  return payWith(live, id, token, expectUsdc);
 }
 
-export async function payWith(makeDeps: () => PayDeps, id: string, token: PayToken | { cctp: CctpChain }): Promise<PayResult> {
+/** `expectUsdc` is the amount the page showed the payer: a transaction that would move any other amount is never signed. */
+export async function payWith(makeDeps: () => PayDeps, id: string, token: PayToken | { cctp: CctpChain }, expectUsdc?: number): Promise<PayResult> {
   if (typeof token === "object") return { ok: false, reason: PAY_MESSAGES.chainNotTaken };
   if (token !== "USDC") return { ok: false, reason: PAY_MESSAGES.tokenNotTaken(token) };
   let d: PayDeps;
@@ -167,7 +191,14 @@ export async function payWith(makeDeps: () => PayDeps, id: string, token: PayTok
   let blockhash: string;
   try {
     bytes = Uint8Array.from(atob(built.transaction), (c) => c.charCodeAt(0));
-    blockhash = Transaction.from(bytes).recentBlockhash ?? "";
+    const tx = Transaction.from(bytes);
+    blockhash = tx.recentBlockhash ?? "";
+    if (expectUsdc !== undefined) {
+      // the owner may have changed the amount since the page opened: the payer approves only what they were shown
+      const amount = amountOf(tx);
+      if (amount === null) return { ok: false, reason: PAY_MESSAGES.badTransaction };
+      if (!Number.isFinite(expectUsdc) || amount !== BigInt(Math.round(expectUsdc * 1_000_000))) return { ok: false, reason: PAY_MESSAGES.amountChanged };
+    }
   } catch {
     return { ok: false, reason: PAY_MESSAGES.badTransaction };
   }
@@ -175,14 +206,14 @@ export async function payWith(makeDeps: () => PayDeps, id: string, token: PayTok
   let signature: string;
   let sendFailed = false;
   try {
-    signature = await signAndSend(d.wallet, bytes, async (signed) => {
+    signature = await within(signAndSend(d.wallet, bytes, async (signed) => {
       try {
         // a node that never answers is a send that may or may not have gone: followed like any failed send
         return await within(d.sendRaw(signed));
       } catch {
         throw new SendFailed(signed);
       }
-    });
+    }), WALLET_MS);
   } catch (e) {
     if (!(e instanceof SendFailed) && rejected(e)) return { ok: false, cancelled: true, reason: PAY_MESSAGES.rejected };
     // The send threw, or the wallet failed after it may have sent (some wallets wait for confirmation and throw when

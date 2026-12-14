@@ -158,7 +158,8 @@ describe("paying a real invoice", () => {
     expect(svc.requestTestDollars).toHaveBeenCalledWith(ID, "9xQeWvG816bUx9EPjHmaT23yvVM2ZWbrrpZb9PusVFin");
     expect(render(panel())).toContain("in test dollars is in your wallet now");
     await find(tree(), /Pay 25\.00 USDC/)!.onClick!();
-    expect(svc.payInvoice).toHaveBeenCalledWith(ID, "USDC");
+    // CHANGED (adversary pay r5): the page passes the amount it showed, so a transaction for any other amount is never signed
+    expect(svc.payInvoice).toHaveBeenCalledWith(ID, "USDC", 25);
     expect(sample.mockPayInvoice).not.toHaveBeenCalled();
     expect(onPaid).toHaveBeenCalledWith("https://explorer.solana.com/tx/sig?cluster=devnet", "2026-12-14T10:00:00.000Z", "25.00 USDC on Solana");
   });
