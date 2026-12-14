@@ -4,6 +4,7 @@ import { getAddressEncoder, getProgramDerivedAddress, address as toAddress } fro
 import { describe, expect, it } from "vitest";
 import { checkWallet, type SolanaRpc } from "../src/lib/live/wallet";
 import { tokenVerdict } from "../src/lib/live/verdict";
+import { metadataEntry } from "./helpers/token-metadata";
 
 const OWNER = "Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB";
 const MINT = "HZ1JovNiVvGrGNiiYvEozEVgZ58xaU3RKwX8eACQBCt3";
@@ -21,7 +22,7 @@ const str = (s: string) => {
 };
 /** A token-metadata interface account for `mint`, as a Token-2022 metadata pointer may name. */
 const interfaceAccount = (mint: string, name: string, symbol: string) =>
-  Buffer.concat([Buffer.from([112, 132, 90, 90, 11, 88, 157, 87]), Buffer.alloc(4), Buffer.alloc(32), Buffer.from(getAddressEncoder().encode(toAddress(mint)) as Uint8Array), str(name), str(symbol), str("")]).toString("base64");
+  metadataEntry(mint, name, symbol).toString("base64");
 /** A Metaplex metadata account: 65 bytes, then name and symbol. */
 const metaplexAccount = (name: string, symbol: string) => Buffer.concat([Buffer.alloc(65), str(name), str(symbol)]).toString("base64");
 

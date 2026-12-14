@@ -1,24 +1,18 @@
 // Adversary wallet round 54: attacks on checkWallet's reading of a Token-2022 metadata pointer's account.
 import { createCoinGecko, type FetchLike } from "@pawket/coingecko";
-import { getAddressEncoder, address as toAddress } from "@solana/kit";
 import { describe, expect, it } from "vitest";
 import { checkWallet, type SolanaRpc } from "./wallet-genesis";
 import { tokenVerdict } from "../src/lib/live/verdict";
+import { metadataEntry } from "./helpers/token-metadata";
 
 const OWNER = "Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB";
 const MINT = "HZ1JovNiVvGrGNiiYvEozEVgZ58xaU3RKwX8eACQBCt3";
 const POINTED = "9xQeWvG816bUx9EPjHmaT23yvVM2ZWbrrpZb9PusVFin";
 const send = <T,>(v: T) => ({ send: async () => v });
 const reply = (body: unknown, status = 200) => ({ status, headers: { get: () => null }, text: async () => JSON.stringify(body) });
-const str = (s: string) => {
-  const b = Buffer.from(s, "utf8");
-  const l = Buffer.alloc(4);
-  l.writeUInt32LE(b.length);
-  return Buffer.concat([l, b]);
-};
 /** A token-metadata interface account for `mint`: discriminator, length, update authority, mint, name, symbol, uri. */
 const interfaceAccount = (mint: string, name: string, symbol: string, extra = Buffer.alloc(0)) =>
-  Buffer.concat([Buffer.from([112, 132, 90, 90, 11, 88, 157, 87]), Buffer.alloc(4), Buffer.alloc(32), Buffer.from(getAddressEncoder().encode(toAddress(mint)) as Uint8Array), str(name), str(symbol), str(""), extra]);
+  Buffer.concat([metadataEntry(mint, name, symbol), extra]);
 
 const cg = () => {
   const f: FetchLike = async (url) => (url.includes("/simple/price") ? reply({ error: "down" }, 500) : reply({}, 404));

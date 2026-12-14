@@ -15,8 +15,9 @@ import { loadAccount } from "@/lib/services/account/actions";
    - Address: the Solana wallet itself. On devnet it takes Pawket's test dollar (the QR asks for that mint);
      the cross-chain (CCTP) directions return only with real USDC on mainnet (Codex sign-in r1).
    Invoices live on the Invoices page (Joshua, 6 Dec: not in Receive).
-   Everything settles as USDC on Solana. Money from the pay link or the address has no invoice saying
-   what it was, so Pawket asks ("Money arrived" on Activity) before splitting it.
+   On devnet everything settles as Pawket's test dollar (DOLLAR_MINT_DEVNET); on mainnet it will settle as USDC
+   on Solana. Money sent to the address has no invoice saying what it was, so Pawket asks ("Money arrived" on
+   Activity) before splitting it.
    Opens from the + menu, the round button in the sidebar, or any #receive link. */
 /** Pawket's dollar on devnet: the test dollar, the mint the pockets program and the wallet check take as USDC there. */
 const DOLLAR_MINT_DEVNET = "7VdixW1QYFxWnu54SoJBSZpgPcj5h7NFcSjxHRofRv9Z";

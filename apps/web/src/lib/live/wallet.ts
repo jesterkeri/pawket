@@ -107,59 +107,79 @@ function parseMetaplex(base64: string): { name: string | null; symbol: string | 
   return { name: clean(name), symbol: clean(symbol) };
 }
 
-/** Reads a token-metadata interface account (the one a Token-2022 metadata pointer may name): its entry's
- *  discriminator, a 4-byte length, the update authority (32), the mint (32), then length-prefixed name and symbol.
- *  Null unless it is that layout and describes `mint`, so another token's metadata cannot be borrowed. */
 /** 257 characters of 4 bytes: a field longer than this is too long for the verdict to read whole. */
 const FIELD_BYTES = 1028;
-/** How much of a pointed account is read: its header and two whole fields, with room before them. */
+/** How much of a pointed account is read: its header and two whole fields, with room before them. Entries that
+ *  start past this are not looked for. */
 const POINTED_BYTES = 4096;
-/** { from }: the entry starts at `from` but runs past what was read, so it is read again from there (once). */
-function parseInterfaceMetadata(base64: string, mint: string): { name: string | null; symbol: string | null } | { from: number } | null {
+const ZERO_DISCRIMINATOR = Buffer.alloc(8);
+
+/** Reads a token-metadata interface account (the one a Token-2022 metadata pointer may name). It is a list of
+ *  entries, each an 8-byte type, a 4-byte length and that many bytes; an all-zero type ends the list. The metadata
+ *  entry holds the update authority (32), the mint (32), then length-prefixed name and symbol. The list is walked by
+ *  each entry's declared length, and a field is read only inside its own entry, so bytes inside another entry are never
+ *  taken for metadata. Null (unchecked) unless an entry starting in the first POINTED_BYTES describes `mint` and is
+ *  well formed, so another token's metadata cannot be borrowed; `flawed` (unchecked too) when a metadata entry before
+ *  it is not, so a malformed entry can neither hide this mint's name nor make the token look checked.
+ *  `b` holds the account from byte `start` (a later read); `{ from }`: the entry starting there runs past what was
+ *  read, so it is read again from there (once). */
+function parseInterfaceMetadata(base64: string, mint: string, start = 0): { name: string | null; symbol: string | null; flawed: boolean } | { from: number } | null {
   const b = Buffer.from(base64, "base64");
-  // the first entry that names this mint: an entry for another mint before it is passed over
-  let at = -1;
-  for (let i = b.indexOf(TOKEN_METADATA_DISCRIMINATOR); i !== -1; i = b.indexOf(TOKEN_METADATA_DISCRIMINATOR, i + 1)) {
-    if (i + 76 > b.length) {
-      at = i; // its mint lies past what was read
-      break;
+  // a slice shorter than asked for is the end of the account; a full one may have more after it
+  const more = b.length >= POINTED_BYTES;
+  const cut = (o: number) => (more && o > 0 ? { from: start + o } : null);
+  // a metadata entry that is not well formed is passed over, and leaves the token unchecked whatever follows it
+  let flawed = false;
+  for (let o = 0; start + o < POINTED_BYTES; ) {
+    if (o + 12 > b.length) return cut(o);
+    const type = b.subarray(o, o + 8);
+    if (type.equals(ZERO_DISCRIMINATOR)) return null;
+    const len = b.readUInt32LE(o + 8);
+    const end = o + 12 + len;
+    if (!type.equals(TOKEN_METADATA_DISCRIMINATOR)) {
+      o = end;
+      continue;
     }
-    if (getAddressDecoder().decode(b.subarray(i + 44, i + 76)) === mint) {
-      at = i;
-      break;
+    // an entry the account is too short to hold is not well formed
+    if ((end > b.length && !more) || len < 64 + 4 + 4) {
+      flawed = true;
+      o = end;
+      continue;
     }
+    if (o + 12 + 64 > b.length) return cut(o);
+    if (getAddressDecoder().decode(b.subarray(o + 44, o + 76)) !== mint) {
+      o = end;
+      continue;
+    }
+    let at = o + 76;
+    // A field longer than FIELD_BYTES is over 256 characters (4 bytes at most each): its start is passed on whole,
+    // nothing trimmed or removed (control signs shown as \ufffd), so the verdict finds it too long; nothing after it
+    // is read. A field that runs past its own entry makes the entry not well formed (null).
+    let long = false;
+    const read = (): string | null | undefined | false => {
+      if (at + 4 > end) return false;
+      if (at + 4 > b.length) return undefined;
+      const flen = b.readUInt32LE(at);
+      at += 4;
+      if (at + flen > end) return false;
+      const take = Math.min(flen, FIELD_BYTES);
+      if (at + take > b.length) return undefined;
+      const str = b.subarray(at, at + take).toString("utf8");
+      at += take;
+      long = flen > FIELD_BYTES;
+      return long ? str.replace(/[\u0000-\u001f\u007f]/g, "\ufffd") : clean(str);
+    };
+    const name = read();
+    const symbol = name === false || name === undefined || long ? null : read();
+    if (name === undefined || symbol === undefined) return cut(o);
+    if (name === false || symbol === false) {
+      flawed = true;
+      o = end;
+      continue;
+    }
+    return { name, symbol, flawed };
   }
-  if (at === -1) {
-    // an entry whose discriminator is cut by the end of what was read: read again from where it starts
-    for (let k = 7; k > 0; k--) {
-      const from = b.length - k;
-      if (from > 0 && b.subarray(from).equals(TOKEN_METADATA_DISCRIMINATOR.subarray(0, k))) return { from };
-    }
-    return null;
-  }
-  const cut = at > 0 ? { from: at } : null;
-  let o = at + 8 + 4 + 32;
-  if (o + 32 > b.length) return cut;
-  o += 32;
-  // A field longer than FIELD_BYTES is over 256 characters (4 bytes at most each): its start is passed on whole, nothing
-  // trimmed or removed (control signs shown as \ufffd), so the verdict finds it too long; nothing after it is read.
-  let long = false;
-  const read = () => {
-    if (o + 4 > b.length) return undefined;
-    const len = b.readUInt32LE(o);
-    o += 4;
-    const take = Math.min(len, FIELD_BYTES);
-    if (o + take > b.length) return undefined;
-    const s = b.subarray(o, o + take).toString("utf8");
-    o += take;
-    long = len > FIELD_BYTES;
-    return long ? s.replace(/[\u0000-\u001f\u007f]/g, "\ufffd") : clean(s);
-  };
-  const name = read();
-  if (name === undefined) return cut;
-  if (long) return { name, symbol: null };
-  const symbol = read();
-  return symbol === undefined ? cut : { name, symbol };
+  return null;
 }
 
 async function readHoldings(rpc: SolanaRpc, owner: Address): Promise<Holding[]> {
@@ -199,7 +219,13 @@ async function readMintFacts(rpc: SolanaRpc, mints: string[]): Promise<Map<strin
     });
     const named = pointers.filter((p): p is Address => p !== null);
     // only the front of each: an account of any size costs the same, and holds the whole of any name the check reads
-    const pointed = named.length ? (await timed(rpc.getMultipleAccounts(named, { encoding: "base64", dataSlice: { offset: 0, length: POINTED_BYTES } }).send())).value : [];
+    // a read that fails leaves those tokens unchecked (never known); every other source and holding still shows
+    const pointed = named.length
+      ? await timed(rpc.getMultipleAccounts(named, { encoding: "base64", dataSlice: { offset: 0, length: POINTED_BYTES } }).send()).then(
+          (r) => r.value,
+          () => [],
+        )
+      : [];
     const pointedAt = new Map(named.map((p, k) => [p as string, pointed[k]] as const));
     // an entry for this mint that starts late and runs past that front is read again from where it starts: one more
     // read of the same size, so it is read whole (its header and two whole fields fit in POINTED_BYTES)
@@ -210,8 +236,11 @@ async function readMintFacts(rpc: SolanaRpc, mints: string[]): Promise<Map<strin
     await Promise.all(
       parsed.map(async (p, j) => {
         if (!p || !("from" in p)) return;
-        const again = (await timed(rpc.getMultipleAccounts([pointers[j]!], { encoding: "base64", dataSlice: { offset: p.from, length: POINTED_BYTES } }).send())).value[0];
-        const q = again ? parseInterfaceMetadata(again.data[0], chunk[j]!) : null;
+        const again = await timed(rpc.getMultipleAccounts([pointers[j]!], { encoding: "base64", dataSlice: { offset: p.from, length: POINTED_BYTES } }).send()).then(
+          (r) => r.value[0],
+          () => null,
+        );
+        const q = again ? parseInterfaceMetadata(again.data[0], chunk[j]!, p.from) : null;
         parsed[j] = q && !("from" in q) ? q : null;
       }),
     );
@@ -251,9 +280,10 @@ async function readMintFacts(rpc: SolanaRpc, mints: string[]): Promise<Map<strin
         // metadata the pointer names but that cannot be read as this mint's: unchecked, so never known
         if (!p || "from" in p) f.extensions.push("unreadable");
         else {
+          if (p.flawed) f.extensions.push("unreadable");
           f.name ??= p.name;
           f.symbol ??= p.symbol;
-          f.sources.push(p);
+          f.sources.push({ name: p.name, symbol: p.symbol });
         }
       }
       const meta = metaAccounts[j];

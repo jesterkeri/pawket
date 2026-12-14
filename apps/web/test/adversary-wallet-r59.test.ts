@@ -8,24 +8,18 @@
 // account. The name is never read, so "Claim your airdrop" or "USD Coin" in that entry gives "unknown" instead of scam.
 // An entry starting at 4088 (whole discriminator, mint cut off) is re-read from where it starts and is a scam: the control.
 import { createCoinGecko, type FetchLike } from "@pawket/coingecko";
-import { getAddressEncoder, address as toAddress } from "@solana/kit";
 import { describe, expect, it } from "vitest";
 import { checkWallet, type SolanaRpc } from "./wallet-genesis";
+import { filler, metadataEntry } from "./helpers/token-metadata";
 
 const OWNER = "Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB";
 const MINT = "HZ1JovNiVvGrGNiiYvEozEVgZ58xaU3RKwX8eACQBCt3";
 const POINTED = "9xQeWvG816bUx9EPjHmaT23yvVM2ZWbrrpZb9PusVFin";
 const send = <T,>(v: T) => ({ send: async () => v });
 const reply = (body: unknown, status = 200) => ({ status, headers: { get: () => null }, text: async () => JSON.stringify(body) });
-const str = (s: string) => {
-  const b = Buffer.from(s, "utf8");
-  const l = Buffer.alloc(4);
-  l.writeUInt32LE(b.length);
-  return Buffer.concat([l, b]);
-};
 /** A token-metadata interface account for `mint`, with `lead` bytes of other data before its entry. */
 const interfaceAccount = (mint: string, name: string, symbol: string, lead = 0) =>
-  Buffer.concat([Buffer.alloc(lead), Buffer.from([112, 132, 90, 90, 11, 88, 157, 87]), Buffer.alloc(4), Buffer.alloc(32), Buffer.from(getAddressEncoder().encode(toAddress(mint)) as Uint8Array), str(name), str(symbol), str("")]);
+  Buffer.concat([lead ? filler(lead) : Buffer.alloc(0), metadataEntry(mint, name, symbol)]);
 
 const cg = () => {
   const f: FetchLike = async (url) => (url.includes("/simple/price") ? reply({ error: "down" }, 500) : reply({}, 404));

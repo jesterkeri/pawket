@@ -26,7 +26,9 @@ export async function loadWallet(): Promise<WalletActionResult<WalletPage>> {
   const checked = await checkWallet(addr.data, { currency: profile.data.currency });
   if (!checked.ok) return { ok: false, reason: checked.error.message };
   const skip = new Set(hidden.data);
-  return { ok: true, data: { ...checked.data, tokens: checked.data.tokens.filter((t) => !skip.has(t.id)) } };
+  // only tokens still held count as hidden, so "N hidden" is true of this wallet
+  const held = checked.data.tokens.filter((t) => skip.has(t.id)).map((t) => t.id);
+  return { ok: true, data: { ...checked.data, tokens: checked.data.tokens.filter((t) => !skip.has(t.id)), hidden: held } };
 }
 
 export async function hideTokenAction(id: string): Promise<WalletActionResult<{ id: string }>> {

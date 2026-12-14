@@ -1676,7 +1676,8 @@ export type WalletToken = {
   arrived?: string;
 };
 /** rate: null when no exchange rate could be read; then no token has a local value. */
-export type WalletPage = { address: string; currency: CurrencyCode; rate: number | null; checkedAt: string; tokens: WalletToken[] };
+/** `hidden`: held tokens the person hid (left out of `tokens`), so they can be shown again after a reload. */
+export type WalletPage = { address: string; currency: CurrencyCode; rate: number | null; checkedAt: string; tokens: WalletToken[]; hidden?: string[] };
 
 export async function getWallet(opts: { state?: HomeState } = {}): Promise<WalletPage> {
   await wait(650);

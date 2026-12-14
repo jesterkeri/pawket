@@ -141,7 +141,11 @@ export function WalletPanel() {
     let live = true;
     // the real check of the signed-in account's wallet; sample data only on an explicit preview link (?state=)
     (demo ? getSampleWallet({ state: demo }) : getWallet())
-      .then((d) => live && setData(d))
+      .then((d) => {
+        if (!live) return;
+        setData(d);
+        setHidden(d.hidden ?? []);
+      })
       .catch((e: Error) => live && setError(e.message));
     return () => {
       live = false;
@@ -152,6 +156,7 @@ export function WalletPanel() {
   const money = data ? { currency: data.currency, rate: data.rate ?? 1 } : { currency: "NGN" as const, rate: 1 };
   const shown = data?.tokens.filter((t) => !hidden.includes(t.id)) ?? [];
   const flagged = shown.filter((t) => t.status === "scam" || t.status === "unknown");
+  // passed the checks, which is not a promise that a token is safe ("known" is not an endorsement)
   const fine = shown.filter((t) => t.status === "verified" || t.status === "known");
 
   const hide = async (ids: string[]) => {
@@ -172,6 +177,8 @@ export function WalletPanel() {
     try {
       if (!demo) await unhideTokens(hidden);
       setHidden([]);
+      // tokens hidden before this visit are not on the page: check the wallet again to show them
+      if (!demo) setAttempt((a) => a + 1);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Pawket couldn’t show those tokens again. Try again.");
     } finally {
@@ -250,8 +257,8 @@ export function WalletPanel() {
                   />
                 </section>
               )}
-              <section className="enter" style={{ "--i": 2 } as React.CSSProperties} aria-label="Safe">
-                <h2 className="mb-2.5 px-1 text-[22px] font-normal tracking-[-0.02em]">Safe</h2>
+              <section className="enter" style={{ "--i": 2 } as React.CSSProperties} aria-label="Checked">
+                <h2 className="mb-2.5 px-1 text-[22px] font-normal tracking-[-0.02em]">Checked</h2>
                 <ul className="grid grid-cols-[minmax(0,1fr)] gap-[3px]">
                   {fine.map((t, i) => (
                     <TokenRow key={t.id} t={t} i={i} n={fine.length} />
