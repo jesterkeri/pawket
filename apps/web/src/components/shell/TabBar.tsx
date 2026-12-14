@@ -39,20 +39,21 @@ export function TabBar({ active }: { active: NavKey }) {
 
       <div className="fixed inset-x-0 bottom-0 z-40 flex items-end justify-between gap-2 px-3 pb-[max(16px,env(safe-area-inset-bottom))]">
         <nav aria-label="Main" className="glass flex h-[58px] items-center gap-0.5 rounded-full p-[5px] shadow-[var(--shadow-float)]">
-          {NAV.filter((n) => n.where !== "desktop").map(({ key, label, href, Icon }) => {
+          {NAV.filter((n) => n.where !== "desktop").map(({ key, label, href, Icon, soon }) => {
             const on = key === phoneTabFor(active);
             return (
               <Link
                 key={key}
                 href={href}
-                aria-label={label}
+                aria-label={soon ? `${label}, Soon` : label}
                 aria-current={on ? "page" : undefined}
-                className={`state flex h-12 items-center justify-center gap-1.5 rounded-full transition-[background-color,padding] duration-300 ease-[var(--spring-fast)] ${
+                className={`state relative flex h-12 items-center justify-center gap-1.5 rounded-full transition-[background-color,padding] duration-300 ease-[var(--spring-fast)] ${
                   on ? "bg-ink px-3.5 text-on-ink" : "w-10 text-muted"
                 }`}
               >
                 <Icon size={21} />
                 {on && <span className="text-[14px] font-semibold">{label}</span>}
+                {soon && !on && <span aria-hidden className="absolute right-1.5 top-2 size-1.5 rounded-full bg-current opacity-45" />}
               </Link>
             );
           })}
