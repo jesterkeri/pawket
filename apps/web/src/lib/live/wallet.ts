@@ -128,13 +128,14 @@ const ZERO_DISCRIMINATOR = Buffer.alloc(8);
  *  well formed, so another token's metadata cannot be borrowed; `flawed` (unchecked too) when a metadata entry before
  *  it is not, so a malformed entry can neither hide this mint's name nor make the token look checked.
  *  `b` holds the account from byte `start` (a later read); `{ from }`: the entry starting there runs past what was
- *  read, so it is read again from there (once). */
+ *  read, so it is read again from there (once). `reach`: the entry for this mint runs past what was read, so whether
+ *  the account really holds it up to that byte is not known yet (the caller reads that byte). */
 function parseInterfaceMetadata(
   base64: string,
   mint: string,
   start = 0,
   flawedBefore = false,
-): { name: string | null; symbol: string | null; flawed: boolean } | { from: number; flawed: boolean } | null {
+): { name: string | null; symbol: string | null; flawed: boolean; reach?: number } | { from: number; flawed: boolean } | null {
   const b = Buffer.from(base64, "base64");
   // a slice shorter than asked for is the end of the account; a full one may have more after it
   const more = b.length >= POINTED_BYTES;
@@ -168,6 +169,7 @@ function parseInterfaceMetadata(
     // whole, nothing trimmed or removed (control signs shown as \ufffd), so the verdict finds it too long; nothing
     // after it is read.
     if (end > b.length && !more) flawed = true;
+    const reach = end > b.length && more ? start + end : undefined;
     let at = o + 76;
     let long = false;
     // a string, or undefined: it runs past what was read (read again from the entry), or false: past its entry
@@ -194,7 +196,7 @@ function parseInterfaceMetadata(
     const symbol = long ? null : read();
     if (symbol === undefined) return cut(o);
     if (symbol === false) return { name, symbol: null, flawed: true };
-    return { name, symbol, flawed };
+    return { name, symbol, flawed, ...(reach !== undefined ? { reach } : {}) };
   }
   return null;
 }
@@ -259,6 +261,19 @@ async function readMintFacts(rpc: SolanaRpc, mints: string[]): Promise<Map<strin
         );
         const q = again ? parseInterfaceMetadata(again.data[0], chunk[j]!, p.from, p.flawed) : null;
         parsed[j] = q && !("from" in q) ? q : null;
+      }),
+    );
+    // an entry for this mint longer than what was read: its last byte is read, and an account that ends before it
+    // (the entry claims more bytes than the account holds) leaves the token unchecked; a failed read, unchecked too
+    await Promise.all(
+      parsed.map(async (p, j) => {
+        if (!p || "from" in p || p.reach === undefined) return;
+        const last = await timed(rpc.getMultipleAccounts([pointers[j]!], { encoding: "base64", dataSlice: { offset: p.reach - 1, length: 1 } }).send()).then(
+          (r) => r.value[0],
+          () => null,
+        );
+        if (!last) parsed[j] = null;
+        else if (Buffer.from(last.data[0], "base64").length < 1) parsed[j] = { ...p, flawed: true };
       }),
     );
     chunk.forEach((m, j) => {

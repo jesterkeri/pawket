@@ -19,8 +19,8 @@ import { getWallet, hideToken, unhideTokens } from "@/lib/services/wallet";
 
 /* Your wallet (FRONTEND_SCOPE "Token safety + scam-token flag": the wallet notice). Anyone can send a
    token to any wallet, and fake tokens are how drainers find people: a fake USDC, or a token whose name
-   is a link to a site that asks you to sign. Every token here is checked with CoinGecko (the verified
-   mint, a listing, trading). Pawket never offers to sell or swap a flagged token; the one safe action is
+   is a link to a site that asks you to sign. Every token here is checked: the verified mint, and on mainnet a
+   CoinGecko listing and trading (CoinGecko has no devnet data). Pawket never offers to sell or swap a flagged token; the one safe action is
    to hide it. */
 
 const STATUS: Record<TokenStatus, { label: string; short: string; chip: string }> = {
@@ -215,7 +215,7 @@ export function WalletPanel() {
               <InfoNote label="How tokens are checked">
                 <span className="grid gap-2">
                   <span className="block">Anyone can send a token to any wallet, without asking. Most are harmless junk; some are bait.</span>
-                  <span className="block">Pawket checks each one with CoinGecko: is it the verified mint, is it listed, does anyone trade it. A copy of USDC from a different mint is worth nothing.</span>
+                  <span className="block">Pawket checks each one: is it the verified mint, and on the main network, does CoinGecko list it and does anyone trade it. CoinGecko has no test-network data, so on the test network a token other than USDC shows as unknown. A copy of USDC from a different mint is worth nothing.</span>
                   <span className="block">Hiding a token only removes it from your view. Nothing is signed or sent, and your money isn’t touched.</span>
                 </span>
               </InfoNote>
