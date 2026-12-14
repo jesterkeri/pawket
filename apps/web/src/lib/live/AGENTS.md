@@ -40,7 +40,7 @@ reasons; `checkWallet` in `wallet.ts` reads the chain and CoinGecko and calls it
   reason of its worst sources. When a token's sources disagree, or a claim sits past the 60th character, a reason can
   name what another source says, not the name printed: a known limit, wording only (the status is still right).
 - Known limits that leave a token unknown, never known (to fix after 15 Dec): a later metadata entry for the same mint
-  is read only as far as the first 4 KB of the pointed account; CoinGecko's listing name and symbol are read only when
+  is read only as far as the first 4 KB of the pointed account (a list that runs past 4 KB leaves the token unchecked); CoinGecko's listing name and symbol are read only when
   its token info names a coin (mainnet only).
 - Known limit (to fix after 15 Dec): a Token-2022 scaled or interest-bearing balance the node sends as raw bytes is
   shown as base units over decimals, without the extension's multiplier (rare; the verdict is unaffected).

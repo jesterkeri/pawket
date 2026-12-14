@@ -76,11 +76,13 @@ describe("a metadata entry that runs past its account leaves the token unchecked
     const e = metadataEntry(MINT, "Plain", "PLN");
     expect((await checkListed(Buffer.concat([e, Buffer.alloc(5000 - e.length)]))).status).toBe("known");
   });
-  it("control: a well formed entry whose own length runs on to 6000 bytes, in an account that holds all of it: known", async () => {
+  // CHANGED (wallet r72): an entry running past the 4 KB read may be followed by another entry for the mint that the check
+  // never reads (the stated 4 KB limit), so it is unchecked, never known; it was "known" before
+  it("control: a well formed entry whose own length runs on to 6000 bytes, in an account that holds all of it: not known", async () => {
     const e = metadataEntry(MINT, "Plain", "PLN");
     const big = Buffer.concat([e, Buffer.alloc(6000 - e.length)]);
     big.writeUInt32LE(6000 - 12, 8);
-    expect((await checkListed(big)).status).toBe("known");
+    expect((await checkListed(big)).status).toBe("unknown");
   });
   it("control: the entry declares 100000 bytes in an account of 3000: unchecked, not known", async () => {
     const t = await checkListed(lying(Buffer.alloc(0), 100_000, 3000));

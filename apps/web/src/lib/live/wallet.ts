@@ -11,7 +11,7 @@ import {
 import { createCoinGecko, type CoinGecko } from "@pawket/coingecko";
 import type { CurrencyCode, WalletPage, WalletToken } from "@/lib/mock";
 import { getRates } from "./rates";
-import { LISTING_MAX_AGE_MS, USDC_MINT, tokenVerdict, type CoinGeckoView, type ListingView, type Network } from "./verdict";
+import { LISTING_MAX_AGE_MS, TETHER_USDT_MINT, USDC_MINT, tokenVerdict, type CoinGeckoView, type ListingView, type Network } from "./verdict";
 
 // checkWallet: every SPL token account the wallet holds (Token and Token-2022), each given a status.
 // Authorities come from the chain itself; names from the chain and CoinGecko, every source judged. CoinGecko adds listing, honeypot and liquidity,
@@ -259,7 +259,7 @@ function laterFor(b: Buffer, mint: string, from: number, start: number): { flawe
     // an entry that starts inside the first 4 KB but is cut by the read could be one for this mint: unchecked, unless it is padding
     if (q + 8 > b.length) return { flawed: flawed || b.subarray(q).some((x) => x !== 0), sources };
     const type = b.subarray(q, q + 8);
-    if (type.equals(ZERO_DISCRIMINATOR)) break;
+    if (type.equals(ZERO_DISCRIMINATOR)) return { flawed, sources };
     if (type.equals(TOKEN_METADATA_DISCRIMINATOR)) {
       if (q + 76 > b.length) return { flawed: true, sources };
       if (getAddressDecoder().decode(b.subarray(q + 44, q + 76)) === mint) {
@@ -284,7 +284,8 @@ function laterFor(b: Buffer, mint: string, from: number, start: number): { flawe
     if (q + 12 > b.length) break;
     q += 12 + b.readUInt32LE(q + 8);
   }
-  return { flawed, sources };
+  // the list runs on past what was read (a full read): an entry for this mint may start past the first 4 KB, unchecked
+  return { flawed: flawed || b.length >= POINTED_BYTES, sources };
 }
 
 async function readHoldings(rpc: SolanaRpc, owner: Address): Promise<Holding[]> {
@@ -562,6 +563,7 @@ export async function checkWallet(addr: string, opts: CheckWalletOptions): Promi
   }
 
   const usdcRate = rates.ok ? rates.data.rate.usdcToLocal : null;
+  const usdtRate = rates.ok ? rates.data.usdtToLocal : null;
   const tokens: WalletToken[] = [];
   const sol = Number(lamports) / 1e9;
   if (sol > 0) {
@@ -635,6 +637,7 @@ export async function checkWallet(addr: string, opts: CheckWalletOptions): Promi
       line: v.line,
       ...(reasons.length > 0 ? { reasons } : {}),
       ...(isUsdc && usdcRate !== null ? { valueLocal: round2(h.amount * usdcRate) } : {}),
+      ...(h.mint === TETHER_USDT_MINT[network] && usdtRate !== null ? { valueLocal: round2(h.amount * usdtRate) } : {}),
     });
   }
 
