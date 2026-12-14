@@ -63,5 +63,13 @@ jobs:
       - run: pnpm lint
       - name: Package tests
         run: pnpm --filter "./packages/*" test
+      # The wallet check's speed tests time a warm verdict against the rule's 100 ms, so they run alone,
+      # after the rest, rather than beside three other test workers on the same CPU.
       - name: Web tests
-        run: pnpm --filter web exec vitest run --maxWorkers=4
+        run: pnpm --filter web exec vitest run --maxWorkers=4 $(printf -- '--exclude test/%s.test.ts ' $SPEED)
+      - name: Web speed tests (one at a time)
+        run: pnpm --filter web exec vitest run --maxWorkers=1 $(printf 'test/%s.test.ts ' $SPEED)
+    env:
+      SPEED: >-
+        adversary-wallet-r8 adversary-wallet-r9 adversary-wallet-r11 adversary-wallet-r16 adversary-wallet-r20
+        adversary-wallet-r35 adversary-wallet-r41 adversary-wallet-r47 wallet-r1-codex
