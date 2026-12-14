@@ -89,21 +89,27 @@ const shortMint = (m: string) => `${m.slice(0, 4)}…${m.slice(-4)}`;
 const obj = (v: unknown): Record<string, unknown> | null =>
   typeof v === "object" && v !== null && !Array.isArray(v) ? (v as Record<string, unknown>) : null;
 
-/** Reads the Metaplex metadata account (name and symbol are length-prefixed strings after 65 bytes). */
+/** Reads the Metaplex metadata account (name and symbol are length-prefixed strings after 65 bytes). A string longer
+ *  than FIELD_BYTES is read as the interface account's is: its start whole, so the verdict finds it too long. */
 function parseMetaplex(base64: string): { name: string | null; symbol: string | null } {
   const b = Buffer.from(base64, "base64");
   let o = 65;
+  let long = false;
   const read = () => {
     if (o + 4 > b.length) return null;
     const len = b.readUInt32LE(o);
     o += 4;
-    if (len > 200 || o + len > b.length) return null;
-    const s = b.subarray(o, o + len).toString("utf8");
-    o += len;
+    const take = Math.min(len, FIELD_BYTES);
+    if (o + take > b.length) return null;
+    const s = b.subarray(o, o + take).toString("utf8");
+    o += take;
+    long = len > FIELD_BYTES;
     return s;
   };
   const name = read();
+  if (long) return { name: name!.replace(/[\u0000-\u001f\u007f]/g, "\ufffd"), symbol: null };
   const symbol = name === null ? null : read();
+  if (long) return { name: clean(name), symbol: symbol!.replace(/[\u0000-\u001f\u007f]/g, "\ufffd") };
   return { name: clean(name), symbol: clean(symbol) };
 }
 
@@ -146,8 +152,7 @@ function parseInterfaceMetadata(
       o = end;
       continue;
     }
-    // an entry the account is too short to hold is not well formed
-    if ((end > b.length && !more) || len < 64 + 4 + 4) {
+    if (len < 64 + 4 + 4) {
       flawed = true;
       o = end;
       continue;
@@ -157,32 +162,38 @@ function parseInterfaceMetadata(
       o = end;
       continue;
     }
+    // An entry for this mint that is not well formed (it runs past the account, or a field runs past it) leaves the
+    // token unchecked, and whatever name and symbol it does hold are still judged, so a broken entry cannot hide a
+    // claim. A field longer than FIELD_BYTES is over 256 characters (4 bytes at most each): its start is passed on
+    // whole, nothing trimmed or removed (control signs shown as \ufffd), so the verdict finds it too long; nothing
+    // after it is read.
+    if (end > b.length && !more) flawed = true;
     let at = o + 76;
-    // A field longer than FIELD_BYTES is over 256 characters (4 bytes at most each): its start is passed on whole,
-    // nothing trimmed or removed (control signs shown as \ufffd), so the verdict finds it too long; nothing after it
-    // is read. A field that runs past its own entry makes the entry not well formed (null).
     let long = false;
+    // a string, or undefined: it runs past what was read (read again from the entry), or false: past its entry
     const read = (): string | null | undefined | false => {
       if (at + 4 > end) return false;
-      if (at + 4 > b.length) return undefined;
+      if (at + 4 > b.length) return more ? undefined : false;
       const flen = b.readUInt32LE(at);
       at += 4;
       if (at + flen > end) return false;
       const take = Math.min(flen, FIELD_BYTES);
-      if (at + take > b.length) return undefined;
+      if (at + take > b.length) return more ? undefined : false;
       const str = b.subarray(at, at + take).toString("utf8");
       at += take;
       long = flen > FIELD_BYTES;
       return long ? str.replace(/[\u0000-\u001f\u007f]/g, "\ufffd") : clean(str);
     };
     const name = read();
-    const symbol = name === false || name === undefined || long ? null : read();
-    if (name === undefined || symbol === undefined) return cut(o);
-    if (name === false || symbol === false) {
+    if (name === undefined) return cut(o);
+    if (name === false) {
       flawed = true;
       o = end;
       continue;
     }
+    const symbol = long ? null : read();
+    if (symbol === undefined) return cut(o);
+    if (symbol === false) return { name, symbol: null, flawed: true };
     return { name, symbol, flawed };
   }
   return null;

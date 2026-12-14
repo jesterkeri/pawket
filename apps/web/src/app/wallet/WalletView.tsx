@@ -36,12 +36,13 @@ function Hero({ d, flagged, onHideAll, busy }: { d: WalletPage; flagged: WalletT
     <section className="hero rounded-[28px] p-6 lg:p-7" aria-label="Wallet check" aria-live="polite">
       <p className="text-[15px] font-medium text-on-tux-muted">Checked today at {clock(d.checkedAt)}</p>
       <p className="mt-3 text-[clamp(2rem,9vw,2.6rem)] font-light leading-[1.05] tracking-[-0.04em]">
-        {flagged.length ? `${flagged.length} ${flagged.length === 1 ? "token" : "tokens"} to leave alone` : "All clear"}
+        {flagged.length ? `${flagged.length} ${flagged.length === 1 ? "token" : "tokens"} to leave alone` : "Nothing flagged"}
       </p>
       <p className="mt-2 text-[13.5px] leading-snug text-on-tux-muted">
         {flagged.length
           ? "Don’t open their links, and don’t try to sell or swap them: that’s how these empty wallets. Hiding them is safe."
-          : "Every token in your wallet is one Pawket recognises."}
+          : // only the tokens shown (hidden ones are left out), and passing the checks is not a promise of safety
+            "No token shown here looks like a scam to Pawket’s checks. That isn’t a promise a token is safe."}
       </p>
       <div className="mt-5 grid grid-cols-2 gap-2">
         <div className="frost rounded-[18px] px-4 py-3">
