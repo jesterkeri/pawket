@@ -272,5 +272,14 @@ export async function payWith(makeDeps: () => PayDeps, id: string, token: PayTok
     }
     await d.sleep(d.pollMs);
   }
+  // one last look: the page may have slept past its deadline (a closed lid) while the payment landed
+  try {
+    const s = await within(d.status(signature));
+    if (s && !s.err && (s.confirmationStatus === "confirmed" || s.confirmationStatus === "finalized")) {
+      return { ok: true, txUrl: explorer(signature), paidAt: new Date(d.now()).toISOString() };
+    }
+  } catch {
+    /* unread: the answer below stays honest ("check your wallet") */
+  }
   return { ok: false, reason: sendFailed ? PAY_MESSAGES.sendUnknown : PAY_MESSAGES.unconfirmed };
 }

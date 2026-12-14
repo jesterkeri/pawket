@@ -155,7 +155,7 @@ function InvoiceCard({ d }: { d: PublicInvoice }) {
   const sym = currencySymbol(inv.currency);
   const initials = d.from.name
     .split(" ")
-    .map((w) => w[0])
+    .map((w) => Array.from(w)[0] ?? "")
     .join("")
     .slice(0, 2);
   return (

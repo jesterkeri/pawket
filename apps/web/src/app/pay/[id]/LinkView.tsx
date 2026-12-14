@@ -101,7 +101,7 @@ export function LinkView({ handle }: { handle: string }) {
                   <span className="grid size-11 shrink-0 place-items-center rounded-full fill-amber text-[15px] font-semibold">
                     {link.from.name
                       .split(" ")
-                      .map((w) => w[0])
+                      .map((w) => Array.from(w)[0] ?? "")
                       .join("")
                       .slice(0, 2)}
                   </span>
