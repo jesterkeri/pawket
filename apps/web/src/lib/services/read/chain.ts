@@ -1,8 +1,12 @@
 import "server-only";
+import { onchainInvoiceId } from "@/lib/pay/invoice-id";
 import { Connection, PublicKey, type VersionedTransactionResponse } from "@solana/web3.js";
 import {
+  INVOICE_OPEN,
   PROGRAM_ID,
+  decodeInvoice,
   decodeProfile,
+  invoicePda,
   eventsFromInnerInstructions,
   mintFor,
   profilePda,
@@ -22,6 +26,7 @@ export const HISTORY_LIMIT = 100;
 export class ChainReadError extends Error {}
 export const NETWORK_DOWN = "We couldn’t reach the network just now.";
 const UNREADABLE = "Your pockets account isn’t one Pawket can read.";
+const UNREADABLE_INVOICE = "One of your invoices isn’t one Pawket can read on the network.";
 
 /** The part of web3.js's Connection used here, so tests can fake the network. */
 export type ChainReader = {
@@ -85,6 +90,36 @@ export async function readPockets(conn: ChainReader, owner: string): Promise<Poc
     vaultBase = null;
   }
   return { profile, profileKey, vaultKey, vaultBase };
+}
+
+/**
+ * Which of these invoice ids the chain still has open under this profile. One paid, cancelled or never opened on
+ * chain is not open, whatever its row says (the chain wins, as on the invoice list).
+ * Throws ChainReadError when the network cannot be read or an account is not an invoice Pawket understands.
+ */
+export async function readOpenInvoices(conn: ChainReader, profileKey: PublicKey, ids: string[]): Promise<Set<string>> {
+  const open = new Set<string>();
+  await Promise.all(
+    ids.map(async (id) => {
+      let acc: Awaited<ReturnType<ChainReader["getAccountInfo"]>>;
+      try {
+        acc = await conn.getAccountInfo(invoicePda(profileKey, onchainInvoiceId(id))[0]);
+      } catch {
+        throw new ChainReadError(NETWORK_DOWN);
+      }
+      if (!acc) return;
+      if (!acc.owner.equals(PROGRAM_ID)) throw new ChainReadError(UNREADABLE_INVOICE);
+      let inv: ReturnType<typeof decodeInvoice>;
+      try {
+        inv = decodeInvoice(acc.data);
+      } catch {
+        throw new ChainReadError(UNREADABLE_INVOICE);
+      }
+      if (!inv.profile.equals(profileKey)) throw new ChainReadError(UNREADABLE_INVOICE);
+      if (inv.status === INVOICE_OPEN) open.add(id);
+    }),
+  );
+  return open;
 }
 
 export type HistoryItem = {

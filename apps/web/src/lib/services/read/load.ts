@@ -4,7 +4,7 @@ import type { StoredInvoice } from "@/lib/data/invoices";
 import type { StoredProfile } from "@/lib/data/profile";
 import type { Result } from "@/lib/data/shared";
 import type { CurrencyCode } from "@/lib/mock";
-import { readHistory, readPockets, type ChainReader, type HistoryItem, type PocketsRead } from "./chain";
+import { readHistory, readOpenInvoices, readPockets, type ChainReader, type HistoryItem, type PocketsRead } from "./chain";
 import type { Context, Rate } from "./build";
 
 // Gathers what a screen needs from its real sources. Every source is passed in (see deps.ts for the real
@@ -59,9 +59,12 @@ export async function loadContext(d: Deps, need: Need): Promise<Context> {
     // no wallet yet means no pockets: a real state, not an error
     wallet ? readPockets(d.reader, wallet) : Promise.resolve(null as PocketsRead | null),
   ]);
+  // a row marked waiting counts as waiting only while the chain still has it open (no pockets: nothing is open)
+  const marked = invoices.filter((i) => i.status === "waiting").map((i) => i.id);
+  const openInvoices = pockets && marked.length ? await readOpenInvoices(d.reader, pockets.profileKey, marked) : new Set<string>();
   // a waiting invoice priced in a currency the account no longer uses (it changed country) is valued at today's rate
   const rates = new Map<CurrencyCode, number>();
-  const others = [...new Set(invoices.filter((i) => i.status === "waiting").map((i) => i.currency))].filter((x) => x !== "USD" && x !== currency);
+  const others = [...new Set(invoices.filter((i) => openInvoices.has(i.id)).map((i) => i.currency))].filter((x) => x !== "USD" && x !== currency);
   for (const [cur, r] of await Promise.all(others.map(async (cur) => [cur, unwrap(await d.rate(cur))] as const))) rates.set(cur, r.usdcToLocal);
   const history: HistoryItem[] = need.history && pockets ? await readHistory(d.reader, pockets.profileKey) : [];
 
@@ -87,6 +90,7 @@ export async function loadContext(d: Deps, need: Need): Promise<Context> {
     history,
     tags,
     invoices,
+    openInvoices,
     rate,
     rates,
     rateAt: (sec) => prices.get(Math.round(sec / HOUR)) ?? null,

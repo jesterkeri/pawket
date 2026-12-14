@@ -36,6 +36,8 @@ export type Context = {
   history: HistoryItem[];
   tags: ActivityTag[];
   invoices: StoredInvoice[];
+  /** Ids of the rows marked waiting that the chain still has open (only those are waiting). */
+  openInvoices: Set<string>;
   /** Today's rate in the account's currency (never read when the screen did not ask for it: see Need.rate). */
   rate: Rate;
   /** Today's rate in each other currency a waiting invoice is priced in (an account that changed country). */
@@ -203,11 +205,12 @@ export function buildHome(c: Context): HomeSummary {
 
   const all = transactions(c);
   const money_ = all.filter((t) => t.direction === "in" || t.direction === "out");
+  let nIn = 0;
+  let nOut = 0;
   const received = all.filter((t) => t.direction === "in");
 
   const today = c.now.toISOString().slice(0, 10);
-  const paid = new Set(c.history.flatMap((h) => (h.event.name === "PaymentSplit" && h.event.invoice ? [hex(h.event.invoice)] : [])));
-  const waiting = c.invoices.filter((i) => i.status === "waiting" && !paid.has(i.id.replace(/-/g, "").toLowerCase()));
+  const waiting = c.invoices.filter((i) => i.status === "waiting" && c.openInvoices.has(i.id));
   const toUsdc = (i: StoredInvoice) => {
     const per = i.currency === "USD" ? 1 : i.currency === currencyOf(c) ? c.rate.usdcToLocal : c.rates.get(i.currency);
     // loadContext asks for every waiting invoice's currency, and fails rather than leave one out
@@ -267,7 +270,8 @@ export function buildHome(c: Context): HomeSummary {
     goalAlert: null,
     digest: null,
     walletFlags: null,
-    recentActivity: money_.slice(0, 5).map((t) => ({ ...t, direction: t.direction as "in" | "out" })),
+    // the five newest of each tab (Received, Sent), so a run of one direction never empties the other
+    recentActivity: money_.filter((t) => (t.direction === "in" ? nIn++ : nOut++) < 5).map((t) => ({ ...t, direction: t.direction as "in" | "out" })),
     moneyIn: {
       months,
       thisMonthLabel: monthName(c.now, "long"),
@@ -314,12 +318,14 @@ export function buildSplit(c: Context): SplitPage {
 export function buildActivity(c: Context): ActivityPage {
   const items = transactions(c);
   const nowKey = monthKey(c.now);
-  const sum = (key: number, dir: "in" | "out") => items.filter((t) => t.direction === dir && monthKey(new Date(t.at)) === key).reduce((a, t) => a + t.amountUsdc, 0);
+  const of = (key: number, dir: "in" | "out") => items.filter((t) => t.direction === dir && monthKey(new Date(t.at)) === key);
+  const sum = (key: number, dir: "in" | "out") => of(key, dir).reduce((a, t) => a + t.amountUsdc, 0);
+  // in the local currency, the sum of the rows below it, each at its own day's rate (as each row shows)
+  const sumLocal = (dir: "in" | "out") => r2(of(nowKey, dir).reduce((a, t) => a + t.localAtTime, 0));
   const inU = r2(sum(nowKey, "in"));
   const outU = r2(sum(nowKey, "out"));
   const keptU = r2(inU - outU);
   const lastKept = sum(nowKey - 1, "in") - sum(nowKey - 1, "out");
-  const rate = c.rate.usdcToLocal;
   const last = new Date(Date.UTC(c.now.getUTCFullYear(), c.now.getUTCMonth() - 1, 1));
   return {
     currency: currencyOf(c),
@@ -327,11 +333,11 @@ export function buildActivity(c: Context): ActivityPage {
     month: {
       label: monthName(c.now, "long"),
       inUsdc: inU,
-      inLocal: r2(inU * rate),
+      inLocal: sumLocal("in"),
       outUsdc: outU,
-      outLocal: r2(outU * rate),
+      outLocal: sumLocal("out"),
       keptUsdc: keptU,
-      keptLocal: r2(keptU * rate),
+      keptLocal: r2(sumLocal("in") - sumLocal("out")),
       keptChangePercent: lastKept > 0 ? Math.round(((keptU - lastKept) / lastKept) * 100) : null,
       lastMonthLabel: monthName(last, "long"),
     },

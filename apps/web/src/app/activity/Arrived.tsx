@@ -10,7 +10,7 @@ import { billDate, clock } from "@/lib/format";
 import { ARRIVAL_INFO, mockSortPayment, type ArrivalKind, type Transaction } from "@/lib/mock";
 
 /** Already split into the pockets on arrival (the pockets program's own payment), so sorting it only labels it. */
-const inPockets = (t: Transaction) => !!t.split && Object.keys(t.split).length > 0;
+export const inPockets = (t: Transaction) => !!t.split && Object.keys(t.split).length > 0;
 import { sortPayment } from "@/lib/services/read";
 
 /* Money arrived (Joshua, 6 Dec: "ask what it is"). Money sent straight to the wallet address doesn't

@@ -139,7 +139,9 @@ export function RecentActivity({ items }: { items: ActivityItem[]; currency: Cur
           </p>
         )}
 
-        <p className="mt-auto px-4 pt-3 text-[12px] text-muted">Each amount uses the CoinGecko rate on the day it moved.</p>
+        <p className="mt-auto px-4 pt-3 text-[12px] text-muted">{items.some((i) => i.rateIsToday)
+            ? "Each amount uses the CoinGecko rate on the day it moved, or today’s rate where CoinGecko has none for that day."
+            : "Each amount uses the CoinGecko rate on the day it moved."}</p>
       </div>
     </section>
   );

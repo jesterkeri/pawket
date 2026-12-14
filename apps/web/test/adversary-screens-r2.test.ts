@@ -6,7 +6,8 @@ import { Keypair, PublicKey } from "@solana/web3.js";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { EVENT_IX_TAG, PROFILE_DISCRIMINATOR, PROGRAM_ID, DEVNET_MINT, U64_MAX, discriminator, eventAuthorityPda, profilePda, vaultPda } from "@pawket/pockets-client";
+import { EVENT_IX_TAG, INVOICE_DISCRIMINATOR, INVOICE_OPEN, PROFILE_DISCRIMINATOR, PROGRAM_ID, DEVNET_MINT, U64_MAX, discriminator, eventAuthorityPda, invoicePda, profilePda, vaultPda } from "@pawket/pockets-client";
+import { onchainInvoiceId } from "@/lib/pay/invoice-id";
 import type { StoredInvoice } from "@/lib/data/invoices";
 import type { StoredProfile } from "@/lib/data/profile";
 import { activityCsv, type InvoicesPage } from "@/lib/mock";
@@ -133,11 +134,15 @@ type FakeTx = { signature: string; blockTime: number; events: Uint8Array[] };
 const sig = (n: number) => bs58.encode(new Uint8Array(64).fill(n));
 const T = (iso: string) => Math.floor(Date.parse(iso) / 1000);
 
-function reader(owner: PublicKey, data: Uint8Array | null, txs: FakeTx[]): ChainReader {
+// CHANGED: `extra` answers other accounts by address (an open invoice), since Home now reads each waiting invoice on chain
+function reader(owner: PublicKey, data: Uint8Array | null, txs: FakeTx[], extra: Map<string, Uint8Array> = new Map()): ChainReader {
   const [pk] = profilePda(owner);
   const [authority] = eventAuthorityPda();
   return {
-    getAccountInfo: async () => (data ? { data, owner: PROGRAM_ID } : null),
+    getAccountInfo: async (k: PublicKey) => {
+      const x = extra.get(k.toBase58());
+      return x ? { data: x, owner: PROGRAM_ID } : data ? { data, owner: PROGRAM_ID } : null;
+    },
     getTokenAccountBalance: async () => ({ value: { amount: "0" } }),
     getSignaturesForAddress: async () => txs.map((t) => ({ signature: t.signature, err: null, blockTime: t.blockTime })),
     getTransaction: async (s) => {
@@ -251,7 +256,16 @@ describe("Home's unpaid invoice total leaves out an invoice priced in another cu
       cur === "GBP" ? { ok: true, data: { usdcToLocal: 0.8, source: "CoinGecko" as const, at: "2026-12-12T09:59:00Z" } }
       : cur === "NGN" ? { ok: true, data: { usdcToLocal: 1500, source: "CoinGecko" as const, at: "2026-12-12T09:59:00Z" } }
       : { ok: false, reason: "no rate" };
-    const c = await loadContext(deps({ reader: reader(ADA, null, []), stored: gbp, invoices: [ngnInvoice], rate }), ALL);
+    // CHANGED (setup only): the account has a pockets profile and the invoice is open on chain. With no profile no
+    // invoice can be open on chain (the invoice list shows such a row as a draft), so Home rightly no longer counts it.
+    const acct = new Uint8Array(8 + 32 + 16 + 8 + 1 + 1 + 1);
+    acct.set(INVOICE_DISCRIMINATOR, 0);
+    acct.set(ADA_PROFILE.toBytes(), 8);
+    acct.set(onchainInvoiceId(ngnInvoice.id), 40);
+    new DataView(acct.buffer).setBigUint64(56, 1_000_000_000n, true);
+    acct[64] = INVOICE_OPEN;
+    const extra = new Map([[invoicePda(ADA_PROFILE, onchainInvoiceId(ngnInvoice.id))[0].toBase58(), acct]]);
+    const c = await loadContext(deps({ reader: reader(ADA, profileData(ADA, [0n, 0n, 0n, 0n, 0n]), [], extra), stored: gbp, invoices: [ngnInvoice], rate }), ALL);
     const h = buildHome(c);
     // control: the invoice is counted as waiting (and the account's rate is the pound's)
     expect(h.invoices.waiting).toBe(1);

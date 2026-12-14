@@ -3,15 +3,20 @@ import { Keypair, PublicKey } from "@solana/web3.js";
 import { describe, expect, it, vi } from "vitest";
 import {
   EVENT_IX_TAG,
+  INVOICE_DISCRIMINATOR,
+  INVOICE_OPEN,
+  INVOICE_PAID,
   PROFILE_DISCRIMINATOR,
   PROGRAM_ID,
   DEVNET_MINT,
   U64_MAX,
   discriminator,
   eventAuthorityPda,
+  invoicePda,
   profilePda,
   vaultPda,
 } from "@pawket/pockets-client";
+import { onchainInvoiceId } from "../src/lib/pay/invoice-id";
 import { buildActivity, buildHome, buildMe, buildSplit } from "../src/lib/services/read/build";
 import { ChainReadError, readHistory, readPockets, type ChainReader } from "../src/lib/services/read/chain";
 import { loadContext, type Deps } from "../src/lib/services/read/load";
@@ -60,14 +65,17 @@ const profileCreated = (profile: PublicKey, owner: PublicKey) =>
 type FakeTx = { signature: string; blockTime: number | null; err?: unknown; metaErr?: unknown; events: Uint8Array[]; otherProgram?: boolean };
 const sig = (n: number) => bs58.encode(new Uint8Array(64).fill(n));
 
-function reader(owner: PublicKey, o: { data?: Uint8Array | null; txs?: FakeTx[]; vault?: string | "fail"; down?: boolean; accOwner?: PublicKey } = {}): ChainReader {
+// CHANGED: `invoices` answers each invoice account by address (Home now reads every waiting invoice on chain)
+function reader(owner: PublicKey, o: { data?: Uint8Array | null; txs?: FakeTx[]; vault?: string | "fail"; down?: boolean; accOwner?: PublicKey; invoices?: Map<string, Uint8Array> } = {}): ChainReader {
   const [pk] = profilePda(owner);
   const [authority] = eventAuthorityPda();
   const txs = o.txs ?? [];
   const other = Keypair.generate().publicKey;
   return {
-    getAccountInfo: async () => {
+    getAccountInfo: async (k: PublicKey) => {
       if (o.down) throw new Error("https://rpc.example/?api-key=SECRET failed");
+      const inv = o.invoices?.get(k.toBase58());
+      if (inv) return { data: inv, owner: PROGRAM_ID };
       return o.data ? { data: o.data, owner: o.accOwner ?? PROGRAM_ID } : null;
     },
     getTokenAccountBalance: async () => {
@@ -266,9 +274,26 @@ describe("invoices on Home and Activity", () => {
   const txs: FakeTx[] = [{ signature: sig(20), blockTime: T("2026-12-06T09:14:00Z"), events: [paymentSplit(ADA_PROFILE, PAYER, bytes, [500_000000n, 0n, 0n, 0n, 0n, 500_000000n])] }];
   const data = profileData(ADA, { balances: [0n, 0n, 0n, 0n, 500_000000n] });
 
+  // CHANGED: the invoices' chain accounts (INV-0012 paid, INV-0013 and INV-0014 open), since Home now counts an invoice
+  // as waiting only while the chain has it open
+  const invAcct = (id: string, amount: bigint, status: number) => {
+    const a = new Uint8Array(8 + 32 + 16 + 8 + 1 + 1 + 1);
+    a.set(INVOICE_DISCRIMINATOR, 0);
+    a.set(ADA_PROFILE.toBytes(), 8);
+    a.set(onchainInvoiceId(id), 40);
+    new DataView(a.buffer).setBigUint64(56, amount, true);
+    a[64] = status;
+    return [invoicePda(ADA_PROFILE, onchainInvoiceId(id))[0].toBase58(), a] as const;
+  };
+  const onChain = new Map([
+    invAcct(invId, 500_000000n, INVOICE_PAID),
+    invAcct("11111111-1111-4111-8111-111111111111", 100_000000n, INVOICE_OPEN),
+    invAcct("22222222-2222-4222-8222-222222222222", 50_000000n, INVOICE_OPEN),
+  ]);
+
   it("names a paid invoice's client, and counts only unpaid waiting invoices", async () => {
     const c = await loadContext(
-      deps({ reader: reader(ADA, { data, txs }), invoices: [inv(invId, "INV-0012", 500, "2026-12-01"), inv("11111111-1111-4111-8111-111111111111", "INV-0013", 100, "2026-12-01"), inv("22222222-2222-4222-8222-222222222222", "INV-0014", 50, "2027-01-01"), inv("33333333-3333-4333-8333-333333333333", "INV-0015", 10, "2026-12-01", "draft")] as never }),
+      deps({ reader: reader(ADA, { data, txs, invoices: onChain }), invoices: [inv(invId, "INV-0012", 500, "2026-12-01"), inv("11111111-1111-4111-8111-111111111111", "INV-0013", 100, "2026-12-01"), inv("22222222-2222-4222-8222-222222222222", "INV-0014", 50, "2027-01-01"), inv("33333333-3333-4333-8333-333333333333", "INV-0015", 10, "2026-12-01", "draft")] as never }),
       ALL,
     );
     const a = buildActivity(c).items[0];

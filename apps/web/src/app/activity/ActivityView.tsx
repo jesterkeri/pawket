@@ -18,7 +18,7 @@ import { StickyColumn } from "@/components/ui/StickyColumn";
 import { billDate, clock, money, splitFigure } from "@/lib/format";
 import { ARRIVAL_INFO, POCKET_INFO, activityCsv, getActivity as getSampleActivity, type ActivityPage, type CurrencyCode, type HomeState, type PocketKind, type Transaction } from "@/lib/mock";
 import { getActivity } from "@/lib/services/read";
-import { ArrivedNote, SortSheet } from "./Arrived";
+import { ArrivedNote, SortSheet, inPockets } from "./Arrived";
 
 type Dir = "all" | "in" | "out";
 const POCKETS: PocketKind[] = ["bills", "tax", "goals", "buffer", "spend"];
@@ -197,7 +197,15 @@ function TxSheet({ t, currency, onClose, onSort }: { t: Transaction | null; curr
           {t.unsorted && (
             <div className="mt-5 rounded-[20px] bg-amber-soft p-4 text-on-amber-soft">
               <p className="text-[14px] leading-relaxed">
-                <b className="font-semibold">Not in your pockets yet.</b> It came straight to your address without an invoice, so Pawket waits for you to say what it was.
+                {inPockets(t) ? (
+                  <>
+                    <b className="font-semibold">Already split into your pockets.</b> It came straight to your address without an invoice, so tell Pawket what it was, so your income is right.
+                  </>
+                ) : (
+                  <>
+                    <b className="font-semibold">Not in your pockets yet.</b> It came straight to your address without an invoice, so Pawket waits for you to say what it was.
+                  </>
+                )}
               </p>
               <Button className="mt-3" size="md" onClick={() => onSort(t)}>
                 What is it?

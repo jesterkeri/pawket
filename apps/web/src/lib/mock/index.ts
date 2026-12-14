@@ -198,6 +198,8 @@ export type ActivityItem = {
   amountUsdc: number;
   localAtTime: number;
   rateSource: "CoinGecko";
+  /** CoinGecko had no price for that day, so localAtTime uses today's rate */
+  rateIsToday?: true;
   txUrl: string;
 };
 

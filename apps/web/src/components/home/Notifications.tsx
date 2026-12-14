@@ -24,7 +24,8 @@ const WELCOME: Item = {
 
 /** The bell's items from the account's own summary (see Notifications). */
 function itemsFor(d: HomeSummary, fmt: MoneyFmt): Item[] {
-  const out: Item[] = [WELCOME];
+  // "Send your first invoice" only while it is true: nothing sent and nothing arrived yet
+  const out: Item[] = d.invoices.waiting || d.recentActivity.length || d.arrived ? [] : [WELCOME];
   if (d.arrived) {
     out.push({
       key: "arrived",
@@ -53,7 +54,7 @@ function itemsFor(d: HomeSummary, fmt: MoneyFmt): Item[] {
           {d.invoices.overdue > 0 && <span className="font-medium text-error">, {d.invoices.overdue} overdue</span>}
         </>
       ),
-      value: fmt.short(Math.round(d.invoices.waitingLocal)),
+      value: fmt.short(d.invoices.waitingLocal, d.invoices.waitingUsdc),
     });
   }
   if (d.nextBill) {
