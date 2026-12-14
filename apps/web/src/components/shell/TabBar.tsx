@@ -53,7 +53,7 @@ export function TabBar({ active }: { active: NavKey }) {
               >
                 <Icon size={21} />
                 {on && <span className="text-[14px] font-semibold">{label}</span>}
-                {soon && !on && <span aria-hidden className="absolute right-1.5 top-2 size-1.5 rounded-full bg-current opacity-45" />}
+                {soon && <span aria-hidden className="absolute right-1.5 top-2 size-1.5 rounded-full bg-current opacity-45" />}
               </Link>
             );
           })}
