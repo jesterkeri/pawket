@@ -176,7 +176,7 @@ function toTransaction(h: HistoryItem, c: Context, owner: string | null, invs: M
     }
     case "ProfileCreated":
       // a quiet entry: nothing moved
-      return { ...base, direction: "move", counterparty: "Pockets set up", detail: "Your pockets are ready", amountUsdc: 0, localAtTime: 0, pocket: "spend", to: "spend" };
+      return { ...base, direction: "move", counterparty: "Pockets set up", detail: "Your pockets are ready", amountUsdc: 0, localAtTime: 0 };
     default:
       return null;
   }
@@ -217,12 +217,16 @@ export function buildHome(c: Context): HomeSummary {
     return per ? i.total / per : 0;
   };
   const waitingUsdc = r2(waiting.reduce((a, i) => a + toUsdc(i), 0));
+  // in the account's currency, an invoice in that currency is its own total (as the Invoices page shows it), never a
+  // round trip through USDC
+  const waitingLocal = r2(waiting.reduce((a, i) => a + (i.currency === currencyOf(c) ? i.total : toUsdc(i) * c.rate.usdcToLocal), 0));
 
   const unsorted = received.filter((t) => t.unsorted);
   const arrived: HomeSummary["arrived"] = unsorted.length
     ? (() => {
         const total = r2(unsorted.reduce((a, t) => a + t.amountUsdc, 0));
-        return { count: unsorted.length, id: unsorted[0].id, amountUsdc: total, amountLocal: r2(total * c.rate.usdcToLocal), at: unsorted[0].at };
+        // each at its own day's rate, as the Activity rows it opens show them
+        return { count: unsorted.length, id: unsorted[0].id, amountUsdc: total, amountLocal: r2(unsorted.reduce((a, t) => a + t.localAtTime, 0)), at: unsorted[0].at };
       })()
     : null;
 
@@ -260,7 +264,7 @@ export function buildHome(c: Context): HomeSummary {
       waiting: waiting.length,
       overdue: waiting.filter((i) => i.dueDate < today).length,
       waitingUsdc,
-      waitingLocal: r2(waitingUsdc * c.rate.usdcToLocal),
+      waitingLocal,
     },
     arrived,
     // no real source yet: bill status (covered or short) is not worked out

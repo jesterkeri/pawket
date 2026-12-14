@@ -241,7 +241,9 @@ function ExpectedMonth({ d, onOpen }: { d: InvoicesPage; onOpen: (id: string) =>
           ))}
         </ul>
         <p className="mt-3 px-1 text-[12.5px] text-muted">
-          {inNow.length} of {d.expected.length} in so far. Expected payments are Pawket’s guess from your clients’ past payments, not a promise.
+          {inNow.length} of {d.expected.length} in so far. {d.expected.some((e) => e.status === "expected")
+            ? "Expected payments are Pawket’s guess from your clients’ past payments, not a promise."
+            : "Expected payments are your invoices due this month, not a promise."}
         </p>
       </div>
     </section>
