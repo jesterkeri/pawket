@@ -25,10 +25,14 @@ jobs:
             ~/.cargo/git
             ~/.cache/solana
             target
-          key: cargo-${{ runner.os }}-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml') }}
+            programs/pockets/tests/fixtures/wallet/target
+          key: cargo-${{ runner.os }}-${{ hashFiles('Cargo.lock', 'programs/pockets/tests/fixtures/wallet/Cargo.lock', 'rust-toolchain.toml') }}
       - name: Build the program
-        run: cargo build-sbf --manifest-path programs/pockets/Cargo.toml
-      # The Rust tests load target/deploy/pockets.so, so they run after the build.
+        run: cargo build-sbf --manifest-path programs/pockets/Cargo.toml --sbf-out-dir target/deploy
+      # A stand-in smart wallet that some program tests call (target/deploy/wallet.so).
+      - name: Build the test wallet program
+        run: cargo build-sbf --manifest-path programs/pockets/tests/fixtures/wallet/Cargo.toml --sbf-out-dir target/deploy
+      # The Rust tests load target/deploy/pockets.so and wallet.so, so they run after both builds.
       - name: Rust tests
         run: cargo test
       - uses: actions/upload-artifact@v4
