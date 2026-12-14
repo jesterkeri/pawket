@@ -210,9 +210,21 @@ function parseInterfaceMetadata(
     if (symbol === undefined) return cut(o);
     if (symbol === false) return { name, symbol: null, flawed: true };
     if (typeof symbol === "object" && symbol !== null) return { name, symbol: symbol.part, flawed: true };
-    return { name, symbol, flawed, ...(reach !== undefined ? { reach } : {}) };
+    // a second entry for this mint later in the list could hold another name: which one is real is not known, so unchecked
+    return { name, symbol, flawed: flawed || againFor(b, mint, end, start), ...(reach !== undefined ? { reach } : {}) };
   }
   return null;
+}
+
+/** Whether another metadata entry for `mint` starts at or after byte `from` of what was read (headers only). */
+function againFor(b: Buffer, mint: string, from: number, start: number): boolean {
+  for (let q = from; start + q < POINTED_BYTES && q + 12 <= b.length; ) {
+    const type = b.subarray(q, q + 8);
+    if (type.equals(ZERO_DISCRIMINATOR)) return false;
+    if (type.equals(TOKEN_METADATA_DISCRIMINATOR) && q + 76 <= b.length && getAddressDecoder().decode(b.subarray(q + 44, q + 76)) === mint) return true;
+    q += 12 + b.readUInt32LE(q + 8);
+  }
+  return false;
 }
 
 async function readHoldings(rpc: SolanaRpc, owner: Address): Promise<Holding[]> {
@@ -331,6 +343,8 @@ async function readMintFacts(rpc: SolanaRpc, mints: string[]): Promise<Map<strin
           if (pause && pause.authority === null) {
             if (pause.paused === true) f.extensions.push("pausedForGood");
             else if (pause.paused !== false) f.extensions.push("unreadable");
+          } else if (e?.extension === "permanentDelegate" && obj(e.state) && obj(e.state)!.delegate === null) {
+            // a permanent delegate set to nobody: no one can move or burn the tokens, so it gives no power over holders
           } else f.extensions.push(typeof e?.extension === "string" && !second ? e.extension : "unreadable");
           const st = e?.extension === "tokenMetadata" ? obj(e.state) : null;
           // the mint's own metadata in a shape that holds no name or symbol to read: unchecked, never known
@@ -364,7 +378,9 @@ async function readMintFacts(rpc: SolanaRpc, mints: string[]): Promise<Map<strin
         }
       }
       const meta = metaAccounts[j];
-      if (meta) {
+      // only the Metaplex program can write a record at its address: an account there that it does not own (anyone can
+      // send lamports to the address) is no record, and must not make the token look unreadable
+      if (meta && (typeof meta.owner !== "string" || meta.owner === METAPLEX_METADATA_PROGRAM)) {
         const p = parseMetaplex(meta.data[0]);
         if (p.flawed) f.extensions.push("unreadableName");
         f.name ??= p.name;
