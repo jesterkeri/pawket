@@ -218,10 +218,17 @@ function parseInterfaceMetadata(
 
 /** Whether another metadata entry for `mint` starts at or after byte `from` of what was read (headers only). */
 function againFor(b: Buffer, mint: string, from: number, start: number): boolean {
-  for (let q = from; start + q < POINTED_BYTES && q + 12 <= b.length; ) {
+  for (let q = from; start + q < POINTED_BYTES && q < b.length; ) {
+    // an entry that starts inside the first 4 KB but is cut by the read could be one for this mint: unchecked, unless it is padding
+    if (q + 8 > b.length) return b.subarray(q).some((x) => x !== 0);
     const type = b.subarray(q, q + 8);
     if (type.equals(ZERO_DISCRIMINATOR)) return false;
-    if (type.equals(TOKEN_METADATA_DISCRIMINATOR) && q + 76 <= b.length && getAddressDecoder().decode(b.subarray(q + 44, q + 76)) === mint) return true;
+    if (type.equals(TOKEN_METADATA_DISCRIMINATOR)) {
+      if (q + 76 > b.length) return true;
+      if (getAddressDecoder().decode(b.subarray(q + 44, q + 76)) === mint) return true;
+    }
+    // another kind of entry whose length is cut: whatever follows it starts past what was read
+    if (q + 12 > b.length) return false;
     q += 12 + b.readUInt32LE(q + 8);
   }
   return false;

@@ -1055,7 +1055,7 @@ export function tokenVerdict(t: VerdictInput): Verdict {
             ? "Too many tokens to check them all, so this one was skipped"
             : cg.why === "slow"
               ? "CoinGecko was slow to answer, so we stopped before checking this one"
-          : "No CoinGecko listing",
+          : "CoinGecko has no trading data for this token",
     );
   } else if (cg.liquidityUsd === "unread") {
     why.push("We couldn’t read its trading on CoinGecko, so this token is unchecked");
