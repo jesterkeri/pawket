@@ -61,7 +61,8 @@ const checkListed = async (account: Buffer) => {
   if (!r.ok) throw new Error(r.error.message);
   return r.data.tokens.find((t) => t.id === MINT)!;
 };
-const UNREADABLE = "It has extra built-in rules we can’t check";
+// CHANGED (adversary wallet r65): an unreadable name has its own true reason, not the built-in-rules one
+const UNREADABLE = "Its name couldn’t be read in full, so Pawket can’t check it";
 /** The entry as written, its declared length changed to `declared`; the account is padded with zeros to `total` bytes. */
 const lying = (lead: Buffer, declared: number, total: number) => {
   const e = metadataEntry(MINT, "Plain", "PLN");

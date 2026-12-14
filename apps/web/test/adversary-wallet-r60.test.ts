@@ -90,7 +90,8 @@ const checkListed = async (account: Buffer) => {
 };
 /** A metadata entry too short to hold a name and symbol: not well formed. */
 const malformed = () => tlv(METADATA_TYPE, Buffer.alloc(40));
-const UNREADABLE = "It has extra built-in rules we can’t check";
+// CHANGED (adversary wallet r65): an unreadable name has its own true reason, not the built-in-rules one
+const UNREADABLE = "Its name couldn’t be read in full, so Pawket can’t check it";
 
 describe("a malformed metadata entry before this mint's entry leaves the token unchecked wherever the entry starts", () => {
   it("control: the entry is early: unchecked, so not known", async () => {

@@ -73,7 +73,8 @@ describe("A valid Token-2022 external metadata pointer supplies the name and sym
       const { token } = await tokenOf({ mintInfo: pointerTo(POINTED), pointed });
       expect(token.status).not.toBe("scam");
       expect(token.status).not.toBe("known");
-      expect(token.reasons).toContain("It has extra built-in rules we can’t check");
+      // CHANGED (adversary wallet r65): an unreadable name has its own true reason, not the built-in-rules one
+      expect(token.reasons).toContain("Its name couldn’t be read in full, so Pawket can’t check it");
     }
   });
 });

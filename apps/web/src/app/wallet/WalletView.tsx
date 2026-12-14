@@ -40,7 +40,7 @@ function Hero({ d, flagged, onHideAll, busy }: { d: WalletPage; flagged: WalletT
       </p>
       <p className="mt-2 text-[13.5px] leading-snug text-on-tux-muted">
         {flagged.length
-          ? "Don’t open their links, and don’t try to sell or swap them: that’s how these empty wallets. Hiding them is safe."
+          ? "Don’t open their links, and don’t try to sell or swap them: that’s how these tokens empty wallets. Hiding them is safe."
           : // only the tokens shown (hidden ones are left out), and passing the checks is not a promise of safety
             "No token shown here looks like a scam to Pawket’s checks. That isn’t a promise a token is safe."}
       </p>
@@ -215,7 +215,7 @@ export function WalletPanel() {
               <InfoNote label="How tokens are checked">
                 <span className="grid gap-2">
                   <span className="block">Anyone can send a token to any wallet, without asking. Most are harmless junk; some are bait.</span>
-                  <span className="block">Pawket checks each one: is it the verified mint, and on the main network, does CoinGecko list it and does anyone trade it. CoinGecko has no test-network data, so on the test network a token other than USDC shows as unknown. A copy of USDC from a different mint is worth nothing.</span>
+                  <span className="block">Pawket checks each one: is it the verified mint, and on the main network, does CoinGecko list it and does anyone trade it. CoinGecko has no test-network data, so on the test network no other token can show as known. A copy of USDC from a different mint is worth nothing.</span>
                   <span className="block">Hiding a token only removes it from your view. Nothing is signed or sent, and your money isn’t touched.</span>
                 </span>
               </InfoNote>

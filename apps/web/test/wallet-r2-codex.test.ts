@@ -43,7 +43,8 @@ const check = async (account: Buffer) => {
   return r.data.tokens.find((t) => t.id === MINT)!;
 };
 
-const UNCHECKED = "It has extra built-in rules we can’t check";
+// CHANGED (adversary wallet r65): an unreadable name has its own true reason, not the built-in-rules one
+const UNCHECKED = "Its name couldn’t be read in full, so Pawket can’t check it";
 
 describe("the pointed account is read entry by entry", () => {
   it("control: a well-formed entry for this mint named 'Fine' is read and leaves nothing unchecked", async () => {

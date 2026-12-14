@@ -67,6 +67,8 @@ const EXTENSION_REASON: Record<string, string> = {
   pausableConfig: "Its issuer can pause it, so you might not be able to send or sell it",
   pausedForGood: "It is paused and nobody can unpause it, so you can’t send or sell it",
   permanentDelegate: "Its issuer can move or burn the tokens in your wallet",
+  // the wallet check could not read a name or symbol in full (a broken, cut short or garbled record)
+  unreadableName: "Its name couldn’t be read in full, so Pawket can’t check it",
 };
 
 export type VerdictInput = {

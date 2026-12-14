@@ -224,7 +224,8 @@ async function readHoldings(rpc: SolanaRpc, owner: Address): Promise<Holding[]> 
       // shortcut: that account is not shown (its mint is not read from raw bytes); read it if nodes ever send one
       const info = obj(obj(obj(obj(acc?.account)?.data)?.parsed)?.info);
       const mint = info?.mint;
-      if (typeof mint !== "string") continue;
+      // so is one whose mint is not an address: it cannot be read, and must not end the check for the rest
+      if (typeof mint !== "string" || !isAddress(mint)) continue;
       const amount = Number(obj(info?.tokenAmount)?.uiAmountString);
       if (!Number.isFinite(amount) || amount <= 0) continue;
       byMint.set(mint, (byMint.get(mint) ?? 0) + amount);
@@ -251,15 +252,22 @@ async function readMintFacts(rpc: SolanaRpc, mints: string[]): Promise<Map<strin
     // itself points nowhere else
     const badPointer = new Set<number>();
     const pointers = chunk.map((m, j) => {
+      let at: Address | null = null;
+      let seen = 0;
       for (const ext of Array.isArray(infos[j]?.extensions) ? (infos[j]!.extensions as unknown[]) : []) {
         const e = obj(ext);
         if (e?.extension !== "metadataPointer") continue;
+        // a real mint has one pointer at most: a second one could name the account that holds the real name, so unchecked
+        if (++seen > 1) {
+          badPointer.add(j);
+          continue;
+        }
         const st = obj(e.state);
         const to = st?.metadataAddress;
-        if (typeof to === "string" && to !== m && isAddress(to)) return to;
-        if (!st || (to !== null && to !== m)) badPointer.add(j);
+        if (typeof to === "string" && to !== m && isAddress(to)) at = to;
+        else if (!st || (to !== null && to !== m)) badPointer.add(j);
       }
-      return null;
+      return at;
     });
     const named = pointers.filter((p): p is Address => p !== null);
     // only the front of each: an account of any size costs the same, and holds the whole of any name the check reads
@@ -325,10 +333,10 @@ async function readMintFacts(rpc: SolanaRpc, mints: string[]): Promise<Map<strin
           } else f.extensions.push(typeof e?.extension === "string" && !second ? e.extension : "unreadable");
           const st = e?.extension === "tokenMetadata" && !second ? obj(e.state) : null;
           // the mint's own metadata in a shape that holds no name or symbol to read: unchecked, never known
-          if (e?.extension === "tokenMetadata" && !second && !st) f.extensions.push("unreadable");
+          if (e?.extension === "tokenMetadata" && !second && !st) f.extensions.push("unreadableName");
           if (e?.extension === "tokenMetadata") metadataSeen = true;
           // a name or symbol that is not text cannot be read: unchecked, never known
-          if (st && (typeof st.name !== "string" || typeof st.symbol !== "string")) f.extensions.push("unreadable");
+          if (st && (typeof st.name !== "string" || typeof st.symbol !== "string")) f.extensions.push("unreadableName");
           if (st) {
             f.name = clean(typeof st.name === "string" ? st.name : null);
             f.symbol = clean(typeof st.symbol === "string" ? st.symbol : null);
@@ -336,13 +344,13 @@ async function readMintFacts(rpc: SolanaRpc, mints: string[]): Promise<Map<strin
           }
         }
       }
-      if (badPointer.has(j)) f.extensions.push("unreadable");
+      if (badPointer.has(j)) f.extensions.push("unreadableName");
       if (pointers[j]) {
         const p = parsed[j];
         // metadata the pointer names but that cannot be read as this mint's: unchecked, so never known
-        if (!p || "from" in p) f.extensions.push("unreadable");
+        if (!p || "from" in p) f.extensions.push("unreadableName");
         else {
-          if (p.flawed) f.extensions.push("unreadable");
+          if (p.flawed) f.extensions.push("unreadableName");
           f.name ??= p.name;
           f.symbol ??= p.symbol;
           f.sources.push({ name: p.name, symbol: p.symbol });
@@ -351,7 +359,7 @@ async function readMintFacts(rpc: SolanaRpc, mints: string[]): Promise<Map<strin
       const meta = metaAccounts[j];
       if (meta) {
         const p = parseMetaplex(meta.data[0]);
-        if (p.flawed) f.extensions.push("unreadable");
+        if (p.flawed) f.extensions.push("unreadableName");
         f.name ??= p.name;
         f.symbol ??= p.symbol;
         f.sources.push({ name: p.name, symbol: p.symbol });
