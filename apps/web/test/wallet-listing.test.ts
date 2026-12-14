@@ -151,12 +151,14 @@ describe("end to end: the listing lookup", () => {
 });
 
 describe("parseListing", () => {
+  // CHANGED (wallet r70): a listing now also carries the coin's name and symbol (null when absent), which the wallet check judges as a source
   it("reads the coin id and only a non-empty Solana address", () => {
-    expect(parseListing({ id: "a", platforms: { solana: JUP } })).toEqual({ coinId: "a", solanaAddress: JUP });
-    expect(parseListing({ id: "a", platforms: { solana: "" } })).toEqual({ coinId: "a", solanaAddress: null });
-    expect(parseListing({ id: "a", platforms: null })).toEqual({ coinId: "a", solanaAddress: null });
-    expect(parseListing({ id: "a" })).toEqual({ coinId: "a", solanaAddress: null });
-    expect(parseListing(JSON.parse('{"id":"a","platforms":{"__proto__":{"solana":"x"}}}'))).toEqual({ coinId: "a", solanaAddress: null });
+    expect(parseListing({ id: "a", name: "Jupiter", symbol: "jup", platforms: { solana: JUP } })).toEqual({ coinId: "a", solanaAddress: JUP, name: "Jupiter", symbol: "jup" });
+    expect(parseListing({ id: "a", platforms: { solana: JUP } })).toEqual({ coinId: "a", solanaAddress: JUP, name: null, symbol: null });
+    expect(parseListing({ id: "a", platforms: { solana: "" } })).toEqual({ coinId: "a", solanaAddress: null, name: null, symbol: null });
+    expect(parseListing({ id: "a", platforms: null })).toEqual({ coinId: "a", solanaAddress: null, name: null, symbol: null });
+    expect(parseListing({ id: "a" })).toEqual({ coinId: "a", solanaAddress: null, name: null, symbol: null });
+    expect(parseListing(JSON.parse('{"id":"a","platforms":{"__proto__":{"solana":"x"}}}'))).toEqual({ coinId: "a", solanaAddress: null, name: null, symbol: null });
   });
   it("refuses an answer without a coin id", () => {
     expect(() => parseListing({ platforms: { solana: JUP } })).toThrow();

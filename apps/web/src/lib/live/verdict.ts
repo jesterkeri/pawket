@@ -62,7 +62,7 @@ export const LISTING_MAX_AGE_MS = 3_600_000;
 
 /** CoinGecko's coin listing for this exact Solana mint: "match" only when its Solana address equals the mint. */
 export type ListingView =
-  | { state: "match"; coinId: string }
+  | { state: "match"; coinId: string; name?: string | null; symbol?: string | null }
   // unlinked: CoinGecko's token info names no coin for it, so the listing was not asked
   | { state: "none" | "unlinked" | "mismatch" | "stale" | "error" };
 

@@ -143,6 +143,9 @@ export interface Listing {
   coinId: string;
   /** The Solana mint CoinGecko records for that coin, exactly as CoinGecko writes it; null if none. */
   solanaAddress: string | null;
+  /** The coin's name and symbol on that page, as CoinGecko writes them; null when absent or not text. */
+  name: string | null;
+  symbol: string | null;
 }
 
 export interface Pool {
@@ -235,7 +238,8 @@ export function parseListing(json: unknown): Listing {
   const o = obj(json, "listing");
   const p = o.platforms == null ? {} : obj(o.platforms, "listing.platforms");
   const sol = Object.prototype.hasOwnProperty.call(p, "solana") ? p.solana : undefined;
-  return { coinId: str(o.id, "listing.id"), solanaAddress: typeof sol === "string" && sol !== "" ? sol : null };
+  const text = (v: unknown) => (typeof v === "string" && v !== "" ? v : null);
+  return { coinId: str(o.id, "listing.id"), solanaAddress: text(sol), name: text(o.name), symbol: text(o.symbol) };
 }
 
 export function parsePools(json: unknown): Pool[] {

@@ -310,7 +310,12 @@ async function readHoldings(rpc: SolanaRpc, owner: Address): Promise<Holding[]> 
     // their decimals, from each mint's own bytes (byte 44 of the mint layout); a mint that cannot be read leaves a holding
     // that cannot be shown, so the check says Solana didn't answer rather than leave it out
     const mints = [...raw.keys()];
-    const accs = (await timed(rpc.getMultipleAccounts(mints.map((m) => toAddress(m)), { encoding: "base64", dataSlice: { offset: 44, length: 1 } }).send())).value;
+    // a node takes at most 100 addresses a call
+    const accs: ({ data: readonly [string, string] } | null)[] = [];
+    for (let i = 0; i < mints.length; i += 100) {
+      const chunk = mints.slice(i, i + 100).map((m) => toAddress(m));
+      accs.push(...(await timed(rpc.getMultipleAccounts(chunk, { encoding: "base64", dataSlice: { offset: 44, length: 1 } }).send())).value);
+    }
     mints.forEach((m, k) => {
       const d = accs[k] ? Buffer.from(accs[k]!.data[0], "base64")[0] : undefined;
       if (d === undefined) throw new Error("a held token's mint could not be read");
@@ -491,7 +496,8 @@ async function listingView(cg: CoinGecko, mint: string, linked: boolean, now: nu
   const read = Date.parse(r.data.source.fetchedAt);
   if (!Number.isFinite(read) || Math.abs(now - read) > LISTING_MAX_AGE_MS) return { state: "stale" };
   // Exact, case-sensitive: base58 addresses differ by case.
-  return r.data.value.solanaAddress === mint ? { state: "match", coinId: r.data.value.coinId } : { state: "mismatch" };
+  const l = r.data.value;
+  return l.solanaAddress === mint ? { state: "match", coinId: l.coinId, name: l.name, symbol: l.symbol } : { state: "mismatch" };
 }
 
 async function coingeckoView(cg: CoinGecko, mint: string): Promise<{ view: CoinGeckoView; name?: string; symbol?: string; mintAuthority?: string | null; freezeAuthority?: string | null }> {
@@ -588,7 +594,8 @@ export async function checkWallet(addr: string, opts: CheckWalletOptions): Promi
     // none can hide behind another and no two can make a claim together; the token takes the worst verdict, with
     // every reason any of them gives.
     const seen = new Set<string>();
-    const sources = [...(f?.sources ?? []), { name: cgName, symbol: cgSymbol }].filter((s) => {
+    const listed = listing?.state === "match" ? { name: clean(listing.name), symbol: clean(listing.symbol) } : { name: null, symbol: null };
+    const sources = [...(f?.sources ?? []), { name: cgName, symbol: cgSymbol }, listed].filter((s) => {
       const k = `${s.name ?? ""}\u0000${s.symbol ?? ""}`;
       if ((!s.name && !s.symbol) || seen.has(k)) return false;
       seen.add(k);
@@ -609,12 +616,15 @@ export async function checkWallet(addr: string, opts: CheckWalletOptions): Promi
         extensions: f?.extensions,
       }),
     );
-    const v = verdicts.reduce((w, x) => (RANK[x.status] < RANK[w.status] ? x : w));
+    const worst = verdicts.reduce((w, x, k) => (RANK[x.status] < RANK[verdicts[w].status] ? k : w), 0);
+    const v = verdicts[worst];
+    // a scam is shown under the name that makes it one, so its reason is true of the name on the card
+    const shown = v.status === "scam" && sources[worst] ? sources[worst] : null;
     const reasons = [...new Set(verdicts.flatMap((x) => (RANK[x.status] === RANK[v.status] ? x.reasons : [])))];
     tokens.push({
       id: h.mint,
-      symbol: symbol ?? shortMint(h.mint),
-      name: name ?? "Unnamed token",
+      symbol: (shown?.symbol ? cap(shown.symbol, 12) : symbol) ?? shortMint(h.mint),
+      name: (shown?.name ? cap(shown.name, 60) : name) ?? "Unnamed token",
       amount: h.amount,
       status: v.status,
       line: v.line,
