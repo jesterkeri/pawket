@@ -30,4 +30,8 @@ export const shortDate = (iso: string) => dayShort.format(new Date(iso));
 export const clock = (iso: string) => time.format(new Date(iso));
 const billDay = new Intl.DateTimeFormat("en-GB", { weekday: "short", day: "numeric", month: "short" });
 /** "Tue 9 Dec" (dates are calendar days, read in UTC so they never shift a day) */
-export const billDate = (iso: string) => billDay.format(new Date(`${iso}T12:00:00Z`)).replace(",", "");
+export const billDate = (iso: string) => {
+  const d = new Date(`${iso}T12:00:00Z`);
+  // a date out of range (a year past 9999, 'infinity') is shown as stored rather than breaking the page
+  return Number.isNaN(d.getTime()) ? String(iso) : billDay.format(d).replace(",", "");
+};

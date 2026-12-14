@@ -63,12 +63,15 @@ export type Connected = { wallet: Wallet; account: WalletAccount };
 
 type ConnectFeature = { connect: (input?: { silent?: boolean }) => Promise<{ accounts: readonly WalletAccount[] }> };
 
-/** Asks the wallet to connect; the first account that can sign on devnet. Throws what the wallet throws. */
-export async function connect(wallet: Wallet): Promise<Connected | null> {
+/** Asks the wallet to connect; the first account with an address that can sign on devnet; "no-devnet" when it shared
+ *  accounts but none on devnet; null when it shared none. Throws what the wallet throws. */
+export async function connect(wallet: Wallet): Promise<Connected | "no-devnet" | null> {
   const feature = wallet.features["standard:connect"] as ConnectFeature;
-  const { accounts } = await feature.connect();
-  const account = (accounts.length ? accounts : wallet.accounts).find((a) => a.chains.includes(DEVNET as never) || a.chains.length === 0) ?? null;
-  return account ? { wallet, account } : null;
+  const answer = await feature.connect();
+  const listed = Array.isArray(answer?.accounts) && answer.accounts.length ? answer.accounts : Array.isArray(wallet.accounts) ? wallet.accounts : [];
+  const shared = listed.filter((a) => typeof a?.address === "string" && a.address.length > 0);
+  const account = shared.find((a) => !Array.isArray(a.chains) || a.chains.length === 0 || a.chains.includes(DEVNET as never)) ?? null;
+  return account ? { wallet, account } : shared.length ? "no-devnet" : null;
 }
 
 type SignAndSend = { signAndSendTransaction: (...i: { account: WalletAccount; chain: string; transaction: Uint8Array }[]) => Promise<{ signature: Uint8Array }[]> };

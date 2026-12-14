@@ -14,7 +14,7 @@ import { LoadingHero } from "@/components/ui/LoadingHero";
 import { StickyColumn } from "@/components/ui/StickyColumn";
 import { ErrorNote, NetworkPill } from "@/components/ui/bits";
 import { Alert, ArrowUpRight, Check, Download, Lock, Wallet } from "@/components/ui/icons";
-import { billDate, currencySymbol, money, splitFigure, usdc } from "@/lib/format";
+import { billDate, currencySymbol, money, splitFigure } from "@/lib/format";
 import { getPublicInvoice as sampleInvoice, mockPayInvoice, type PublicInvoice } from "@/lib/mock";
 import { connectPayerWallet, disconnectPayerWallet, getPublicInvoice, listPayerWallets, payInvoice, requestTestDollars, type PublicInvoiceView } from "@/lib/services/pay";
 import { PAY_MESSAGES } from "@/lib/services/pay/messages";
@@ -32,6 +32,8 @@ type Stage = { kind: "choose" } | { kind: "paying" } | { kind: "paid"; txUrl: st
 const NETWORK: "devnet" | "mainnet" = "devnet";
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const SAMPLE = /^INV-/i;
+/** The amount the wallet takes, to the last of USDC's six digits (never rounded to cents: 1.999999 is not 2.00). */
+const exact = (n: number) => `${n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 6 })} USDC`;
 /** When it was paid, in the payer's own time (the page cannot know the owner's time zone from their city). */
 const when = (iso: string) => new Date(iso).toLocaleString("en-GB", { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
 const unreachable = (): PublicInvoiceView => ({
@@ -119,7 +121,7 @@ function InvoicePay({ id }: { id: string }) {
                 already={stage.kind !== "paid"}
                 txUrl={stage.kind === "paid" ? stage.txUrl : undefined}
                 paidAt={stage.kind === "paid" ? stage.paidAt : (d.invoice.paidAt ?? "")}
-                paidWith={stage.kind === "paid" ? stage.paidWith : usdc(d.invoice.quoteUsdc)}
+                paidWith={stage.kind === "paid" ? stage.paidWith : exact(d.invoice.quoteUsdc)}
               />
             ) : (
               <PayPanel
@@ -166,9 +168,9 @@ function InvoiceCard({ d }: { d: PublicInvoice }) {
       </p>
       <p className="mt-2 text-[13.5px] text-on-tux-muted">
         {usd
-          ? `${usdc(inv.quoteUsdc)}. USDC is a digital US dollar, so this is ${money(inv.total, "USD")}.`
+          ? `${exact(inv.quoteUsdc)}. USDC is a digital US dollar, so this is ${money(inv.total, "USD")}.`
           : inv.quoteUsdc > 0
-            ? `You pay ${usdc(inv.quoteUsdc)}, the amount set on this invoice.`
+            ? `You pay ${exact(inv.quoteUsdc)}, the amount set on this invoice.`
             : "Paid in USDC, a digital US dollar."}
       </p>
 
@@ -247,7 +249,7 @@ export function PayPanel({
   }, [preview]);
 
   const quote = d.quotes.find((q) => q.token === "USDC");
-  const payText = usdc(inv.quoteUsdc);
+  const payText = exact(inv.quoteUsdc);
   const first = d.from.name.split(" ")[0];
   // test dollars cover one open invoice priced in US dollars (not a pay link)
   const fundable = inv.currency === "USD" && inv.id !== "Pay link";
@@ -461,7 +463,7 @@ export function Receipt({
           <>This invoice is paid, so there’s nothing more to pay.</>
         ) : (
           <>
-            <b className="num font-semibold text-text">{usdc(inv.quoteUsdc)}</b> reached {d.from.name}
+            <b className="num font-semibold text-text">{exact(inv.quoteUsdc)}</b> reached {d.from.name}
             {paidAt ? ` on ${when(paidAt)}, your time` : ""}.{" "}
             {fromLink ? `It’s in ${first}’s wallet now.` : `It was split into ${first}’s pockets in the same transaction.`}
           </>
@@ -472,10 +474,11 @@ export function Receipt({
         {[
           [fromLink ? "Sent with" : "Invoice", fromLink ? "Pay link" : inv.id],
           ["For", inv.lineItems.map((l) => l.label).join(", ")],
-          ...(inv.quoteUsdc > 0
+          // an invoice already paid: the amount it was paid with is not read here, so it is not stated
+          ...(!already && inv.quoteUsdc > 0
             ? [
                 ["Paid with", paidWith],
-                [`${first} received`, usdc(inv.quoteUsdc)],
+                [`${first} received`, exact(inv.quoteUsdc)],
               ]
             : []),
           ["Network fee", "Covered by Pawket"],

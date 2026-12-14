@@ -6,6 +6,7 @@ export const PAY_MESSAGES = {
   noWalletInstalled: "We couldn’t find a Solana wallet in this browser. Install one such as Phantom, Solflare or Backpack, then try again.",
   walletFailed: "Your wallet couldn’t send the payment. Nothing was taken. Try again.",
   walletNoDevnet: "That wallet can’t pay on the test network. Switch it to Solana devnet and try again.",
+  connectFailed: "Your wallet didn’t connect. Nothing was taken. Try again.",
   walletNoAccount: "That wallet didn’t share an address. Nothing was taken. Try again.",
   expired: "The payment took too long to approve and has expired. Nothing was taken. Try again.",
   failedOnChain: "The network turned the payment down, so nothing was taken. Try again, or check your balance.",

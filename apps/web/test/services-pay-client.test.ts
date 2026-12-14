@@ -12,6 +12,8 @@ import { base58, type Connected } from "../src/lib/services/pay/wallets";
 const payer = Keypair.generate();
 const sponsor = Keypair.generate();
 const BLOCKHASH = "EtWTRABZaYq6iMfeYKouRu166VU2xqa1wcaWoxPkrZBG";
+/** A built transaction's id: its first signature, the sponsor's. */
+const ownSig = (b64: string) => base58(Transaction.from(Buffer.from(b64, "base64")).signature!);
 function txBase64(): string {
   const tx = new Transaction({ feePayer: sponsor.publicKey, recentBlockhash: BLOCKHASH }).add(SystemProgram.transfer({ fromPubkey: payer.publicKey, toPubkey: sponsor.publicKey, lamports: 1 }));
   tx.partialSign(sponsor);
@@ -69,7 +71,9 @@ describe("paying", () => {
     const b64 = txBase64();
     const r = await payWith(deps({ wallet: w.c, build: async () => ({ ok: true, transaction: b64 }) }), "id", "USDC");
     expect(Buffer.from(w.seen[0]!).toString("base64")).toBe(b64);
-    expect(r).toMatchObject({ ok: true, txUrl: `https://explorer.solana.com/tx/${base58(SIG)}?cluster=devnet` });
+    // CHANGED (adversary pay page r3): the receipt names the built transaction's own id (its first signature, the
+    // sponsor's), never a signature the wallet returns, which could be any other confirmed transaction's
+    expect(r).toMatchObject({ ok: true, txUrl: `https://explorer.solana.com/tx/${ownSig(b64)}?cluster=devnet` });
     if (r.ok) expect(new Date(r.paidAt).toISOString()).toBe(r.paidAt);
   });
   it("asks the API for the connected wallet's own address", async () => {
@@ -99,7 +103,8 @@ describe("paying", () => {
     const sendRaw = vi.fn(async () => "SigFromNode");
     const r = await payWith(deps({ wallet: w.c, sendRaw }), "id", "USDC");
     expect(sendRaw).toHaveBeenCalledWith(signed);
-    expect(r).toMatchObject({ ok: true, txUrl: "https://explorer.solana.com/tx/SigFromNode?cluster=devnet" });
+    // CHANGED (adversary pay page r3): the built transaction's own id, not the one the node answered with
+    expect(r).toMatchObject({ ok: true, txUrl: `https://explorer.solana.com/tx/${ownSig(txBase64())}?cluster=devnet` });
   });
   // CHANGED (adversary pay page r1): a send that threw may still have reached the node, so "nothing was sent" was not
   // true; with signed bytes it cannot read, the payer is told to check their wallet before paying again

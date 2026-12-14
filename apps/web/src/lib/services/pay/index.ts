@@ -31,11 +31,12 @@ export async function connectPayerWallet(name: string): Promise<ConnectResult> {
   if (!wallet) return { ok: false, reason: PAY_MESSAGES.noWalletInstalled };
   try {
     const c = await connect(wallet);
+    if (c === "no-devnet") return { ok: false, reason: PAY_MESSAGES.walletNoDevnet };
     if (!c) return { ok: false, reason: PAY_MESSAGES.walletNoAccount };
     current = c;
     return { ok: true, wallet: { name: wallet.name, address: c.account.address, evm: false } };
   } catch (e) {
-    return rejected(e) ? { ok: false, cancelled: true, reason: PAY_MESSAGES.rejected } : { ok: false, reason: PAY_MESSAGES.walletFailed };
+    return rejected(e) ? { ok: false, cancelled: true, reason: PAY_MESSAGES.rejected } : { ok: false, reason: PAY_MESSAGES.connectFailed };
   }
 }
 
@@ -60,9 +61,14 @@ export async function requestTestDollars(invoiceId: string, address?: string): P
 /* ------------------------------------------------------------- paying */
 
 function rejected(e: unknown): boolean {
-  const x = e as { code?: unknown; message?: unknown; name?: unknown } | null;
-  if (x?.code === 4001) return true;
-  return /reject|denied|declin|cancel|refus/i.test(`${String(x?.name ?? "")} ${String(x?.message ?? "")}`);
+  // a wallet's error can be anything, even an object that cannot be turned into text: then it is not a refusal
+  try {
+    const x = e as { code?: unknown; message?: unknown; name?: unknown } | null;
+    if (x?.code === 4001) return true;
+    return /reject|denied|declin|cancel|refus/i.test(`${String(x?.name ?? "")} ${String(x?.message ?? "")}`);
+  } catch {
+    return false;
+  }
 }
 
 export type SignatureState = { err: unknown; confirmationStatus?: string } | null;
@@ -82,9 +88,11 @@ export type PayDeps = {
 /** Sending the signed bytes threw: the node may still have taken them, so the caller follows their signature. */
 /** One network read that never answers must not hold the payer past the wait the page promises. */
 const READ_MS = 10_000;
-function within<T>(p: Promise<T>): Promise<T> {
+/** Building checks the chain and the limits on the server: longer, but never for ever. */
+const BUILD_MS = 30_000;
+function within<T>(p: Promise<T>, ms = READ_MS): Promise<T> {
   let t: ReturnType<typeof setTimeout> | undefined;
-  return Promise.race([p, new Promise<never>((_, no) => (t = setTimeout(() => no(new Error("read timed out")), READ_MS)))]).finally(() => clearTimeout(t));
+  return Promise.race([p, new Promise<never>((_, no) => (t = setTimeout(() => no(new Error("read timed out")), ms)))]).finally(() => clearTimeout(t));
 }
 
 class SendFailed extends Error {
@@ -139,7 +147,7 @@ export async function payWith(makeDeps: () => PayDeps, id: string, token: PayTok
 
   let built: BuiltPayment;
   try {
-    built = await d.build(id, d.wallet.account.address);
+    built = await within(d.build(id, d.wallet.account.address), BUILD_MS);
   } catch {
     return { ok: false, reason: PAY_MESSAGES.network };
   }
@@ -176,6 +184,11 @@ export async function payWith(makeDeps: () => PayDeps, id: string, token: PayTok
     signature = sig;
     sendFailed = true;
   }
+
+  // The transaction's id is its first signature, the sponsor's, fixed in the built bytes: that is what is watched, never
+  // a signature the wallet names, which could be any other transaction's
+  const own = signatureOf(bytes);
+  if (own) signature = own;
 
   const end = d.now() + d.waitMs;
   let missedOnce = false;
