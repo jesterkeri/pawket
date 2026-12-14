@@ -10,12 +10,22 @@ import { realDeps } from "./deps";
 
 /** The invoices page, or the plain-English reason it cannot be loaded. */
 export async function loadInvoices(): Promise<Result<InvoicesPage>> {
-  return getInvoicesPage(await realDeps());
+  return safely(async () => getInvoicesPage(await realDeps()));
 }
 
 /** One invoice for the edit page (null when there is none), or the plain-English reason it cannot be loaded. */
 export async function loadInvoice(id: string): Promise<Result<Invoice | null>> {
-  return getInvoiceById(await realDeps(), id);
+  return safely(async () => getInvoiceById(await realDeps(), id));
+}
+
+/** An unexpected error is not passed on (its text can hold internals): a plain reason instead. */
+async function safely<T>(f: () => Promise<Result<T>>): Promise<Result<T>> {
+  try {
+    return await f();
+  } catch (e) {
+    console.error("invoices: unexpected failure", e instanceof Error ? e.name : typeof e);
+    return { ok: false, reason: "We couldn’t load your invoices just now." };
+  }
 }
 
 export async function beginSave(input: InvoiceInput): Promise<Result<Begin>> {

@@ -15,8 +15,8 @@ import { Segmented } from "@/components/ui/Segmented";
 import { Shape } from "@/components/ui/Shape";
 import { Sheet } from "@/components/ui/Sheet";
 import { StickyColumn } from "@/components/ui/StickyColumn";
-import { billDate, clock, splitFigure } from "@/lib/format";
-import { ARRIVAL_INFO, POCKET_INFO, activityCsv, getActivity as getSampleActivity, type ActivityPage, type HomeState, type PocketKind, type Transaction } from "@/lib/mock";
+import { billDate, clock, money, splitFigure } from "@/lib/format";
+import { ARRIVAL_INFO, POCKET_INFO, activityCsv, getActivity as getSampleActivity, type ActivityPage, type CurrencyCode, type HomeState, type PocketKind, type Transaction } from "@/lib/mock";
 import { getActivity } from "@/lib/services/read";
 import { ArrivedNote, SortSheet } from "./Arrived";
 
@@ -149,9 +149,8 @@ function Line({ k, v, sub }: { k: string; v: ReactNode; sub?: ReactNode }) {
   );
 }
 
-function TxSheet({ t, onClose, onSort }: { t: Transaction | null; onClose: () => void; onSort: (t: Transaction) => void }) {
+function TxSheet({ t, currency, onClose, onSort }: { t: Transaction | null; currency: CurrencyCode; onClose: () => void; onSort: (t: Transaction) => void }) {
   const fmt = useMoney();
-  const two = (n: number) => n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const nowLocal = t ? t.amountUsdc * fmt.rate : 0;
   const diff = t ? nowLocal - t.localAtTime : 0;
   const title = !t ? "Transaction" : t.direction === "in" ? `From ${t.counterparty}` : t.direction === "out" ? `To ${t.counterparty}` : t.counterparty;
@@ -169,20 +168,26 @@ function TxSheet({ t, onClose, onSort }: { t: Transaction | null; onClose: () =>
           <p className="num text-[14px] text-muted">{fmt.other(t.localAtTime, t.amountUsdc)}</p>
 
           <div className="mt-4 rounded-[20px] bg-sunken/70 px-4">
-            <Line k="Worth on the day" v={<span className="num">₦{two(t.localAtTime)}</span>} sub={`at ₦${two(t.rateAtTime)} per USDC, ${t.rateSource} ${clock(t.at)}`} />
+            {t.rateIsToday ? (
+              <Line k="Worth today" v={<span className="num">{money(nowLocal, currency)}</span>} sub={`at ${money(t.rateAtTime, currency)} per USDC today: ${t.rateSource} has no price for that day`} />
+            ) : (
+            <>
+            <Line k="Worth on the day" v={<span className="num">{money(t.localAtTime, currency)}</span>} sub={`at ${money(t.rateAtTime, currency)} per USDC, ${t.rateSource} ${clock(t.at)}`} />
             <Line
               k="Worth today"
-              v={<span className="num">₦{two(nowLocal)}</span>}
+              v={<span className="num">{money(nowLocal, currency)}</span>}
               sub={
                 Math.abs(diff) < 1 ? (
                   "The same as on the day"
                 ) : (
                   <span className={diff > 0 ? "text-good-text" : "text-error"}>
-                    {diff > 0 ? "Up" : "Down"} ₦{two(Math.abs(diff))} since then
+                    {diff > 0 ? "Up" : "Down"} {money(Math.abs(diff), currency)} since then
                   </span>
                 )
               }
             />
+            </>
+            )}
             {t.direction === "out" && t.pocket && <Line k="Paid from" v={`Your ${POCKET_INFO[t.pocket].name} pocket`} />}
             {t.direction === "move" && t.pocket && t.to && <Line k="Moved" v={`${POCKET_INFO[t.pocket].name} to ${POCKET_INFO[t.to].name}`} sub="Inside your wallet: nothing left it" />}
             {t.wallet && <Line k={t.direction === "in" ? "Sent from" : "Sent to"} v={<span className="num">{t.wallet}</span>} />}
@@ -444,6 +449,7 @@ export function ActivityPanel() {
         )}
       </div>
       <TxSheet
+        currency={money.currency}
         t={open}
         onClose={() => setOpen(null)}
         onSort={(t) => {

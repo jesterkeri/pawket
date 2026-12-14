@@ -67,7 +67,7 @@ export function PayLink({ inv }: { inv: Invoice }) {
       <div className="mt-3 flex flex-wrap gap-2">
         <CopyButton text={url} label="Copy link" />
         {canShare && (
-          <Button type="button" size="md" variant="tonal" icon={<Send size={16} />} onClick={() => navigator.share({ title: `Invoice ${inv.id}`, url }).catch(() => {})}>
+          <Button type="button" size="md" variant="tonal" icon={<Send size={16} />} onClick={() => navigator.share({ title: `Invoice ${inv.number ?? inv.id}`, url }).catch(() => {})}>
             Share
           </Button>
         )}
@@ -79,7 +79,7 @@ export function PayLink({ inv }: { inv: Invoice }) {
       <div aria-hidden={!qr} className={`grid transition-[grid-template-rows] duration-300 ease-[var(--ease-standard)] ${qr ? "grid-rows-[1fr]" : "grid-rows-[0fr]"}`}>
         <div className="overflow-hidden">
           <div className="mt-4 flex items-center gap-4">
-            <QR value={url} size={148} label={`QR code for ${inv.id}`} />
+            <QR value={url} size={148} label={`QR code for ${inv.number ?? inv.id}`} />
             <p className="text-[13px] leading-snug text-muted">Your client scans it with their wallet app or phone camera to open the pay page.</p>
           </div>
         </div>
@@ -141,7 +141,7 @@ export function InvoiceSheet({ inv, preview, fail, onClose, onChange }: { inv: I
         <div className="grid gap-4">
           <div>
             <p className="text-[13px] text-muted">
-              {inv.id}, {inv.status === "draft" ? "not sent yet" : `sent ${billDate(inv.issuedAt)}`}
+              {inv.number ?? inv.id}, {inv.status === "draft" ? "not sent yet" : inv.issuedAt ? `sent ${billDate(inv.issuedAt)}` : "never sent"}
             </p>
             <p className="num mt-2 text-[34px] font-light tracking-[-0.04em]">{usd ? money(inv.total, "USD") : fmt.m(inv.totalLocal, inv.quoteUsdc)}</p>
             <p className="num text-[14px] text-muted">
@@ -229,7 +229,7 @@ export function InvoiceSheet({ inv, preview, fail, onClose, onChange }: { inv: I
           {open &&
             (confirm ? (
               <div className="rounded-[20px] bg-error-soft p-4">
-                <p className="text-[14px] font-medium">Cancel {inv.id}? The pay link stops working and {inv.client.name} can’t pay it.</p>
+                <p className="text-[14px] font-medium">Cancel {inv.number ?? inv.id}? The pay link stops working and {inv.client.name} can’t pay it.</p>
                 <div className="mt-3 flex gap-2">
                   <Button type="button" size="md" variant="tonal" onClick={() => setConfirm(false)} disabled={busy === "cancel"}>
                     Keep it

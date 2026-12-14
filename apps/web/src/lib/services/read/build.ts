@@ -97,11 +97,14 @@ export function transactions(c: Context): Transaction[] {
 
 function toTransaction(h: HistoryItem, c: Context, owner: string | null, invs: Map<string, StoredInvoice>, tag: ActivityTag | undefined): Transaction | null {
   const e: PocketsEvent = h.event;
-  const rate = c.rateAt(h.blockTime) ?? c.rate.usdcToLocal;
+  const then = c.rateAt(h.blockTime);
+  const rate = then ?? c.rate.usdcToLocal;
   const base = {
     id: `${h.signature}:${h.index}`,
     at: iso(h.blockTime),
     rateAtTime: rate,
+    // no price for that hour (or past the lookups a screen makes): today's, and said so
+    ...(then === null ? { rateIsToday: true as const } : {}),
     rateSource: "CoinGecko" as const,
     txUrl: `https://explorer.solana.com/tx/${h.signature}?cluster=devnet`,
   };

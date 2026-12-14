@@ -30,7 +30,9 @@ function Hero({ d, open }: { d: InvoicesPage; open: Invoice[] }) {
   const sumUsdc = open.reduce((a, i) => a + i.quoteUsdc, 0);
   const fig = splitFigure(fmt.value(sumLocal, sumUsdc));
   const month = d.month;
-  const paid = d.invoices.filter((i) => i.status === "paid" && i.paidAt?.startsWith(month));
+  // the chain does not record when an invoice was paid: without a date for each, count every paid one, and say so
+  const dated = d.invoices.every((i) => i.status !== "paid" || !!i.paidAt);
+  const paid = d.invoices.filter((i) => i.status === "paid" && (!dated || i.paidAt!.startsWith(month)));
   const paidLocal = paid.reduce((a, i) => a + (i.receivedLocal ?? i.totalLocal), 0);
   const paidUsdc = paid.reduce((a, i) => a + i.quoteUsdc, 0);
   const still = d.expected.filter((e) => e.status !== "received");
@@ -49,7 +51,7 @@ function Hero({ d, open }: { d: InvoicesPage; open: Invoice[] }) {
 
       <div className="mt-5 grid grid-cols-2 gap-2">
         <div className="frost rounded-[18px] px-4 py-3">
-          <p className="text-[12px] text-on-tux-muted">Paid in {monthName}</p>
+          <p className="text-[12px] text-on-tux-muted">{dated ? `Paid in ${monthName}` : "Paid so far"}</p>
           <p className="num mt-0.5 text-[17px] font-semibold">{fmt.short(paidLocal, paidUsdc)}</p>
         </div>
         <div className="frost rounded-[18px] px-4 py-3">
@@ -253,7 +255,7 @@ function InvoiceRow({ inv, i, n, onOpen }: { inv: Invoice; i: number; n: number;
       <span className="min-w-0 flex-1">
         <span className="block truncate text-[15px] font-semibold">{inv.client.name}</span>
         <span className="block truncate text-[13px] text-muted">
-          {inv.id}, {inv.lineItems[0].label}
+          {inv.number ?? inv.id}, {inv.lineItems[0].label}
           {inv.lineItems.length > 1 ? ` and ${inv.lineItems.length - 1} more` : ""}
         </span>
       </span>
@@ -410,7 +412,7 @@ export function InvoicesPanel() {
               </Peek>
               <MilestoneFeature />
               <InfoNote label="How invoices are paid">
-                Each invoice gets a pay link, a QR code and a Blink for X. Your client pays in USDC, USDT or SOL; Pawket covers the network fee and it lands in
+                Each invoice gets a pay link, a QR code and a Blink for X. Your client pays in USDC; Pawket covers the network fee and it lands in
                 your wallet as USDC, already split into your pockets.
               </InfoNote>
             </StickyColumn>

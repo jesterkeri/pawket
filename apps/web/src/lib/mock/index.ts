@@ -93,6 +93,8 @@ export type InvoiceLine = { label: string; qty: number; unitPrice: number };
 export type InvoiceStatus = "draft" | "waiting" | "paid" | "overdue" | "cancelled";
 export type Invoice = {
   id: string;
+  /** the number people read ("INV-0007"); sample invoices use their id as their number */
+  number?: string;
   client: { name: string; email: string };
   lineItems: InvoiceLine[];
   /** the currency the invoice is priced in: US dollars (paid as USDC 1:1) or the user's own */
@@ -104,6 +106,7 @@ export type Invoice = {
   /** what the client pays in USDC: fixed for dollar invoices, re-quoted when the client opens the link for local ones */
   quoteUsdc: number;
   quoteExpiresAt: string;
+  /** the day it was sent, YYYY-MM-DD, or "" when it never was */
   issuedAt: string;
   dueDate: string;
   status: InvoiceStatus;
@@ -1024,6 +1027,8 @@ export type Transaction = Omit<ActivityItem, "direction"> & {
   direction: "in" | "out" | "move";
   /** CoinGecko USDC price in local currency when it happened */
   rateAtTime: number;
+  /** CoinGecko had no price for that hour, so `rateAtTime` is today's rate */
+  rateIsToday?: true;
   /** Money out and moves: the pocket it came from. Moves: `to` is where it went. */
   pocket?: PocketKind;
   to?: PocketKind;

@@ -454,7 +454,7 @@ function Ready({ inv, preview, onAnother }: { inv: Invoice; preview: boolean; on
     <div className="mx-auto mt-2 max-w-[620px]">
       <Peek mood={sent ? "hooray" : "happy"} className="mt-14">
         <section className="card p-6 lg:p-7" aria-live="polite">
-          <p className="text-[13px] font-medium text-muted">{inv.id}</p>
+          <p className="text-[13px] font-medium text-muted">{inv.number ?? inv.id}</p>
           <h2 className="mt-1 text-[26px] font-medium leading-tight tracking-[-0.02em]">{sent ? (preview ? `Sent to ${inv.client.name}` : `Ready for ${inv.client.name}`) : "Draft saved"}</h2>
           <p className="mt-2 text-[14.5px] text-muted">
             {sent
