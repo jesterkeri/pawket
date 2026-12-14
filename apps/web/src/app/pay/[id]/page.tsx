@@ -5,7 +5,8 @@ import { PayView } from "./PayView";
 export const metadata: Metadata = { title: "Pay" };
 
 // The public pay page a client opens from an invoice's link (no sign-in).
-// Demo states (mock data only): ?state=paid | cancelled | missing | scam, ?fail=pay, ?reject=1.
+// A real invoice's link is /pay/<invoice id>. Sample invoices (/pay/INV-...) are a preview on sample data:
+// ?state=paid | cancelled | missing | scam, ?fail=pay, ?reject=1.
 export default function PayPage({ params }: { params: Promise<{ id: string }> }) {
   return (
     <Suspense>
