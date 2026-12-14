@@ -14,7 +14,7 @@ import { LoadingHero } from "@/components/ui/LoadingHero";
 import { StickyColumn } from "@/components/ui/StickyColumn";
 import { ErrorNote, NetworkPill } from "@/components/ui/bits";
 import { Alert, ArrowUpRight, Check, Download, Lock, Wallet } from "@/components/ui/icons";
-import { billDate, currencySymbol, money, splitFigure } from "@/lib/format";
+import { billDate, currencySymbol, initials, money, splitFigure } from "@/lib/format";
 import { getPublicInvoice as sampleInvoice, mockPayInvoice, type PublicInvoice } from "@/lib/mock";
 import { connectPayerWallet, disconnectPayerWallet, getPublicInvoice, listPayerWallets, payInvoice, requestTestDollars, type PublicInvoiceView } from "@/lib/services/pay";
 import { onWalletsChanged } from "@/lib/services/pay/wallets";
@@ -153,15 +153,11 @@ function InvoiceCard({ d }: { d: PublicInvoice }) {
   const usd = inv.currency === "USD";
   const fig = splitFigure(inv.total);
   const sym = currencySymbol(inv.currency);
-  const initials = d.from.name
-    .split(" ")
-    .map((w) => Array.from(w)[0] ?? "")
-    .join("")
-    .slice(0, 2);
+  const shortName = initials(d.from.name);
   return (
     <section className="hero rounded-[28px] p-6 lg:p-7" aria-label="The invoice">
       <div className="flex items-center gap-3">
-        <span className="grid size-11 shrink-0 place-items-center rounded-full fill-amber text-[15px] font-semibold">{initials}</span>
+        <span className="grid size-11 shrink-0 place-items-center rounded-full fill-amber text-[15px] font-semibold">{shortName}</span>
         <p className="min-w-0 text-[15px] leading-snug">
           <span className="block font-semibold text-on-tux">{d.from.city ? <>{d.from.name}, {d.from.city}</> : d.from.name}</span>
           <span className="block text-on-tux-muted">is asking you to pay</span>

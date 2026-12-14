@@ -8,6 +8,7 @@ import { WeatherSky } from "@/components/shell/WeatherSky";
 import { LoadingHero } from "@/components/ui/LoadingHero";
 import { StickyColumn } from "@/components/ui/StickyColumn";
 import { NetworkPill } from "@/components/ui/bits";
+import { initials } from "@/lib/format";
 import { payQuotes, type PayLinkPage, type PublicInvoice } from "@/lib/mock";
 import { getPayLink } from "@/lib/services/pay";
 import { PayPanel, Receipt } from "./PayView";
@@ -99,11 +100,7 @@ export function LinkView({ handle }: { handle: string }) {
               <section className="hero rounded-[28px] p-6 lg:p-7" aria-label={`Pay ${link.from.name}`}>
                 <div className="flex items-center gap-3">
                   <span className="grid size-11 shrink-0 place-items-center rounded-full fill-amber text-[15px] font-semibold">
-                    {link.from.name
-                      .split(" ")
-                      .map((w) => Array.from(w)[0] ?? "")
-                      .join("")
-                      .slice(0, 2)}
+                    {initials(link.from.name)}
                   </span>
                   <p className="min-w-0 text-[15px] leading-snug">
                     <span className="block font-semibold text-on-tux">

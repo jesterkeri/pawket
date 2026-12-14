@@ -275,7 +275,8 @@ export async function payWith(makeDeps: () => PayDeps, id: string, token: PayTok
   // one last look: the page may have slept past its deadline (a closed lid) while the payment landed
   try {
     const s = await within(d.status(signature));
-    if (s && !s.err && (s.confirmationStatus === "confirmed" || s.confirmationStatus === "finalized")) {
+    if (s?.err) return { ok: false, reason: PAY_MESSAGES.failedOnChain };
+    if (s && (s.confirmationStatus === "confirmed" || s.confirmationStatus === "finalized")) {
       return { ok: true, txUrl: explorer(signature), paidAt: new Date(d.now()).toISOString() };
     }
   } catch {
