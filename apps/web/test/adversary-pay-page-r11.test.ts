@@ -51,7 +51,9 @@ describe("'nothing was taken' is only said when the payment can no longer land",
     const status = async (): Promise<SignatureState> => (blockhashRead ? { err: null, confirmationStatus: "confirmed" } : null);
     const blockhashValid = async () => ((blockhashRead = true), false);
     const r = await payWith(deps({ status, blockhashValid }), "id", "USDC");
-    expect(r).not.toEqual({ ok: false, reason: PAY_MESSAGES.expired });
+    // CHANGED (Codex Pay r2): "expired" no longer exists; the rule still holds as "never told nothing was taken"
+    expect(r.ok || r.reason !== PAY_MESSAGES.rejected).toBe(true);
+    expect(r).not.toMatchObject({ ok: false, reason: expect.stringMatching(/nothing was taken/i) });
   });
 });
 

@@ -26,3 +26,8 @@ What `/api/pay/[id]`, `/api/actions/pay/[id]` and `/actions.json` must guarantee
 - Nothing in a response, log line or error carries the RPC URL, a key or a secret.
 - The session proxy (`src/proxy.ts`) does not run on `/api/pay/*`, `/api/actions/*` or `/actions.json`: nothing reaches the network before a pay request is counted.
 - Known limits (to fix after 15 Dec, Codex Pay page round 1): a Pay page left open can still claim test dollars for an invoice that has since been paid, cancelled or repriced on chain (the grant checks the database row), and announces the amount the page showed; an invoice issued before its owner links another wallet is looked up under the new wallet, so its link stops working; the sample invoice (`/pay/INV-...`) still passes through the session proxy, so a signed-in visitor's request asks Supabase Auth once; a non-USD invoice past about 9 billion dollars compares amounts as floating-point numbers.
+- Known limit (to fix after 15 Dec, Codex Pay page round 2): an invoice already paid by someone else, or reloaded after
+  paying, shows "Already paid" with Save receipt and a generic Explorer link, though the page has no transaction of its own.
+- Since Codex Pay page round 2 the page never says a payment expired: a payment not seen after the whole wait is "check
+  your wallet", because the browser's node can lag the one that took it. Only the wallet's standard user-rejected code
+  (4001) is "nothing left your wallet".

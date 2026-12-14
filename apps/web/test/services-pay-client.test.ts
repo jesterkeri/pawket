@@ -87,15 +87,24 @@ describe("paying", () => {
     expect(r).toEqual({ ok: false, reason: "This invoice has already been paid." });
     expect(w.seen).toEqual([]);
   });
+  // CHANGED (Codex Pay r2): only the standard user-rejected code (4001) is a cancellation; a refusal-shaped message alone
+  // can come after the send (signAndSend spans both), so it is followed, and confirmed it is a receipt
   it("a wallet that refuses is a cancellation, nothing left the wallet", async () => {
-    const w = wallet({ sign: async () => Promise.reject(Object.assign(new Error("User rejected the request."), { name: "WalletSignTransactionError" })) });
+    const w = wallet({ sign: async () => Promise.reject(Object.assign(new Error("User rejected the request."), { code: 4001 })) });
     expect(await payWith(deps({ wallet: w.c }), "id", "USDC")).toEqual({ ok: false, cancelled: true, reason: PAY_MESSAGES.rejected });
   });
-  // CHANGED (adversary pay page r2): a wallet that throws may already have sent, so its payment is followed before
-  // anything is said; it is "nothing was taken" only once the network shows it can never land
-  it("a wallet that breaks is followed, and expires only when the network shows it never landed", async () => {
+  it("a refusal-shaped wallet error without the code is followed: a receipt once it confirms, else check your wallet", async () => {
+    const err = () => Promise.reject(Object.assign(new Error("User rejected the request."), { name: "WalletSignTransactionError" }));
+    const paid = await payWith(deps({ wallet: wallet({ sign: err }).c, status: async () => ({ err: null, confirmationStatus: "confirmed" }) }), "id", "USDC");
+    expect(paid.ok).toBe(true);
+    const unknown = await payWith(deps({ wallet: wallet({ sign: err }).c, status: async () => null, blockhashValid: async () => false }), "id", "USDC");
+    expect(unknown).toEqual({ ok: false, reason: PAY_MESSAGES.sendUnknown });
+  });
+  // CHANGED (adversary pay page r2, then Codex Pay r2): a wallet that throws may already have sent, so its payment is
+  // followed before anything is said; never seen, it is "we couldn't tell", never "nothing was taken"
+  it("a wallet that breaks is followed, and never seen it says check your wallet", async () => {
     const w = wallet({ sign: async () => Promise.reject(new Error("kaboom")) });
-    expect(await payWith(deps({ wallet: w.c, status: async () => null, blockhashValid: async () => false }), "id", "USDC")).toEqual({ ok: false, reason: PAY_MESSAGES.expired });
+    expect(await payWith(deps({ wallet: w.c, status: async () => null, blockhashValid: async () => false }), "id", "USDC")).toEqual({ ok: false, reason: PAY_MESSAGES.sendUnknown });
   });
   it("a wallet that only signs: the signed bytes are sent by the page", async () => {
     const signed = Uint8Array.of(1, 2, 3);
@@ -121,9 +130,10 @@ describe("paying", () => {
     const status = async (): Promise<SignatureState> => (++n < 4 ? null : { err: null, confirmationStatus: "finalized" });
     expect((await payWith(deps({ status }), "id", "USDC")).ok).toBe(true);
   });
-  it("an expired transaction that never landed says so", async () => {
+  // CHANGED (Codex Pay r2): a dead blockhash on the browser's node proves nothing (it can lag), so never "expired"
+  it("a transaction never seen after the whole wait says check your wallet", async () => {
     const r = await payWith(deps({ status: async () => null, blockhashValid: async () => false }), "id", "USDC");
-    expect(r).toEqual({ ok: false, reason: PAY_MESSAGES.expired });
+    expect(r).toEqual({ ok: false, reason: PAY_MESSAGES.unconfirmed });
   });
   it("a transaction that landed right as it expired is a payment, not an expiry", async () => {
     let n = 0;

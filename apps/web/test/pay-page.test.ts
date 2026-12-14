@@ -122,6 +122,15 @@ describe("routing", () => {
     await settle();
     expect(render(createElement(PayView, { id: ID }))).toContain("couldn’t reach Pawket");
   });
+  // Codex Pay r2: a reload during an outage knows nothing about an earlier attempt, so it makes no claim about the wallet
+  it("a failed read never says nothing was taken, and tells anyone who approved to check their wallet", async () => {
+    svc.getPublicInvoice.mockRejectedValue(new Error("offline"));
+    render(createElement(PayView, { id: ID }));
+    await settle();
+    const html = render(createElement(PayView, { id: ID }));
+    expect(html).not.toMatch(/nothing was taken/i);
+    expect(html).toContain("check your wallet before paying again");
+  });
 });
 
 describe("paying a real invoice", () => {

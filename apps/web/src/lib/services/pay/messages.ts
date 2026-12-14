@@ -8,7 +8,6 @@ export const PAY_MESSAGES = {
   walletNoDevnet: "That wallet can’t pay on the test network. Switch it to Solana devnet and try again.",
   connectFailed: "Your wallet didn’t connect. Nothing was taken. Try again.",
   walletNoAccount: "That wallet didn’t share an address. Nothing was taken. Try again.",
-  expired: "The payment took too long to approve and has expired. Nothing was taken. Try again.",
   failedOnChain: "The network turned the payment down, so nothing was taken. Try again, or check your balance.",
   unconfirmed: "We sent the payment but haven’t seen it confirmed yet. Check your wallet before paying again, so you don’t pay twice.",
   // the send threw, so the node may or may not have the payment

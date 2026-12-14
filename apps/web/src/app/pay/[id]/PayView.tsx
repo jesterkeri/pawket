@@ -110,7 +110,7 @@ function InvoicePay({ id }: { id: string }) {
                   ? `${d.from.name} cancelled it, so there’s nothing to pay. If that seems wrong, ask ${d.from.name.split(" ")[0]} for a new link.`
                   : (d.problem ?? "Check that you copied the whole link, or ask the person who sent it for a new one.")}
               </p>
-              <p className="mt-4 text-[13px] text-muted">Nothing was taken from your wallet.</p>
+              <p className="mt-4 text-[13px] text-muted">If you already approved a payment, check your wallet before paying again.</p>
             </section>
           </Peek>
         </div>
