@@ -1,6 +1,6 @@
 // The public pay page, wired. A payer with any Solana browser wallet pays an invoice; Pawket's sponsor pays the network fee.
 // Runs in the browser: the wallet signs. The server side (reads, and the transaction from the pay API) is in actions.ts.
-import { Connection, Transaction } from "@solana/web3.js";
+import { ComputeBudgetProgram, Connection, Transaction } from "@solana/web3.js";
 import { discriminator, PROGRAM_ID } from "@pawket/pockets-client";
 import type { CctpChain, PayResult, PayToken } from "@/lib/mock";
 import { buildPayment, type BuiltPayment } from "./actions";
@@ -121,10 +121,15 @@ function within<T>(p: Promise<T>, ms = READ_MS): Promise<T> {
 }
 
 const PAY_INVOICE = discriminator("global:pay_invoice");
-/** The amount (in millionths of a dollar) the built transaction's one pay_invoice instruction moves; null if there is not exactly one. */
+/**
+ * The amount (in millionths of a dollar) the built transaction moves: it must be one pay_invoice and nothing else that
+ * could move money (compute budget settings only, as the pay API builds it). Null for anything else.
+ */
 function amountOf(tx: Transaction): bigint | null {
-  const pays = tx.instructions.filter((ix) => ix.programId.equals(PROGRAM_ID) && ix.data.length >= 16 && PAY_INVOICE.every((x, i) => ix.data[i] === x));
-  return pays.length === 1 ? Buffer.from(pays[0].data).readBigUInt64LE(8) : null;
+  const isPay = (ix: Transaction["instructions"][number]) => ix.programId.equals(PROGRAM_ID) && ix.data.length === 16 && PAY_INVOICE.every((x, i) => ix.data[i] === x);
+  const pays = tx.instructions.filter(isPay);
+  const others = tx.instructions.filter((ix) => !isPay(ix) && !ix.programId.equals(ComputeBudgetProgram.programId));
+  return pays.length === 1 && others.length === 0 ? Buffer.from(pays[0].data).readBigUInt64LE(8) : null;
 }
 
 class SendFailed extends Error {

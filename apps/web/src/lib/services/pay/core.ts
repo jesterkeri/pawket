@@ -59,7 +59,8 @@ export function linesOf(items: unknown): NonNullable<PublicInvoice["invoice"]>["
 }
 
 export function fromOf(rec: Known): PublicInvoice["from"] {
-  return { name: recipientOf(rec).replace(/[“”]/g, ""), city: rec.from.city?.trim() ?? "", wallet: rec.from.wallet ?? "" };
+  // the owner's wallet stays private: the page never shows it, and the transaction the pay API builds already names it
+  return { name: recipientOf(rec).replace(/[“”]/g, ""), city: rec.from.city?.trim() ?? "", wallet: "" };
 }
 
 export function invoiceFor(rec: Known, status: "waiting" | "paid" | "cancelled", amount: number | null): NonNullable<PublicInvoice["invoice"]> {
