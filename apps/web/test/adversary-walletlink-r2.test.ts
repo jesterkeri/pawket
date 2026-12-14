@@ -62,7 +62,7 @@ type Passkey = ReturnType<typeof passkey>;
 
 /** What the stub node holds: authority accounts and wallet accounts, each owned by the program that made them. */
 type Held = { pubkey: string; owner: string; data: Buffer };
-let accounts: Held[] = [];
+const accounts: Held[] = [];
 
 /** An Owner authority for `key` on `wallet`, as program `programId` stores it (v1 uses discriminator 2, v2 uses 0x22). */
 function addAuthority(programId: PublicKey, disc: number, wallet: PublicKey, key: Passkey) {
