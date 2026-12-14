@@ -49,9 +49,13 @@ export async function requestTestDollars(invoiceId: string, address?: string): P
   const wallet = address ?? current?.account.address;
   if (!wallet) return { ok: false, reason: PAY_MESSAGES.noWallet };
   try {
-    const res = await fetch("/api/test-dollars/pay", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ invoiceId, wallet }) });
-    const body = (await res.json()) as { ok?: boolean; message?: string };
-    return body.ok ? { ok: true } : { ok: false, reason: body.message || PAY_MESSAGES.testDollarsUnknown };
+    // the route sends and confirms on the chain, so it may take a while, but never for ever: Pay and Change wait on it
+    const body = (await within(
+      fetch("/api/test-dollars/pay", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ invoiceId, wallet }) }).then((res) => res.json()),
+      FUND_MS,
+    )) as { ok?: unknown; message?: unknown } | null;
+    if (body?.ok === true) return { ok: true };
+    return { ok: false, reason: typeof body?.message === "string" && body.message ? body.message : PAY_MESSAGES.testDollarsUnknown };
   } catch {
     // the answer was lost, not necessarily the request: Pawket may have sent them
     return { ok: false, reason: PAY_MESSAGES.testDollarsUnknown };
@@ -65,7 +69,10 @@ function rejected(e: unknown): boolean {
   try {
     const x = e as { code?: unknown; message?: unknown; name?: unknown } | null;
     if (x?.code === 4001) return true;
-    return /reject|denied|declin|cancel|refus/i.test(`${String(x?.name ?? "")} ${String(x?.message ?? "")}`);
+    // only the payer's own "no": a refused connection or an "access denied" from a node is not one, and the payment may have gone
+    if (/reject/i.test(String(x?.name ?? ""))) return true;
+    const m = String(x?.message ?? "");
+    return /\b(user|you)\b[^.]*\b(reject|declin|denied|cancel)/i.test(m) || /\brequest (was |has been )?(rejected|declined|denied|cancell?ed)\b/i.test(m);
   } catch {
     return false;
   }
@@ -90,6 +97,8 @@ export type PayDeps = {
 const READ_MS = 10_000;
 /** Building checks the chain and the limits on the server: longer, but never for ever. */
 const BUILD_MS = 30_000;
+/** Test dollars are sent and confirmed by the server before it answers. */
+const FUND_MS = 90_000;
 function within<T>(p: Promise<T>, ms = READ_MS): Promise<T> {
   let t: ReturnType<typeof setTimeout> | undefined;
   return Promise.race([p, new Promise<never>((_, no) => (t = setTimeout(() => no(new Error("read timed out")), ms)))]).finally(() => clearTimeout(t));
@@ -168,7 +177,8 @@ export async function payWith(makeDeps: () => PayDeps, id: string, token: PayTok
   try {
     signature = await signAndSend(d.wallet, bytes, async (signed) => {
       try {
-        return await d.sendRaw(signed);
+        // a node that never answers is a send that may or may not have gone: followed like any failed send
+        return await within(d.sendRaw(signed));
       } catch {
         throw new SendFailed(signed);
       }
