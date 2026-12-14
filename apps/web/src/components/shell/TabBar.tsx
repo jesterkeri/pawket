@@ -7,12 +7,12 @@ import { openReceive } from "@/components/receive/ReceiveSheet";
 import { NAV, phoneTabFor, type NavKey } from "./Sidebar";
 
 const ACTIONS = [
-  { label: "Send money", href: "/send", Icon: Send },
+  { label: "Send money", href: "/send", Icon: Send, soon: true },
   { label: "Receive money", href: "#receive", Icon: QrCode },
   { label: "New invoice", href: "/invoices/new", Icon: Invoice },
-  { label: "Add a bill", href: "/bills?add=1", Icon: Calendar },
-  { label: "Add a goal", href: "/goals?add=1", Icon: Flag },
-  { label: "Can I afford this?", href: "/afford", Icon: Calculator },
+  { label: "Add a bill", href: "/bills?add=1", Icon: Calendar, soon: true },
+  { label: "Add a goal", href: "/goals?add=1", Icon: Flag, soon: true },
+  { label: "Can I afford this?", href: "/afford", Icon: Calculator, soon: true },
 ];
 
 /* Phones only: Caracal's floating tab bar (icons, the current one with its label) and, apart from it,
@@ -65,7 +65,7 @@ export function TabBar({ active }: { active: NavKey }) {
             aria-hidden={!open}
             className={`absolute bottom-[70px] right-0 flex flex-col items-end gap-2 ${open ? "" : "pointer-events-none"}`}
           >
-            {ACTIONS.map(({ label, href, Icon }, i) => (
+            {ACTIONS.map(({ label, href, Icon, soon }, i) => (
               <li
                 key={href}
                 role="none"
@@ -89,6 +89,7 @@ export function TabBar({ active }: { active: NavKey }) {
                   className="state flex h-12 items-center gap-2.5 whitespace-nowrap rounded-full bg-card pl-4 pr-5 text-[15px] font-medium shadow-[var(--shadow-float)]"
                 >
                   <Icon size={20} /> {label}
+                  {soon && <span className="text-[11px] font-semibold uppercase tracking-[0.04em] text-muted">Soon</span>}
                 </Link>
               </li>
             ))}

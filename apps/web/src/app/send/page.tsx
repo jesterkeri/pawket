@@ -1,3 +1,4 @@
+import { PreviewNote } from "@/components/ui/PreviewNote";
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import { AppShell } from "@/components/shell/AppShell";
@@ -16,6 +17,7 @@ export default function SendPage() {
           <h1 className="text-[34px] font-medium leading-[1.08] tracking-[-0.035em] lg:text-[40px]">Send money</h1>
           <p className="mt-3 max-w-[560px] text-[15px] text-muted lg:mt-2">USDC from your Spend pocket to any wallet, on Solana or another chain.</p>
         </header>
+        <PreviewNote className="mt-5" />
         <Suspense>
           <SendPanel />
         </Suspense>

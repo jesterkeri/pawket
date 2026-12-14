@@ -1,5 +1,6 @@
 "use client";
 
+import { PreviewNote } from "@/components/ui/PreviewNote";
 import { useSearchParams } from "next/navigation";
 import { useId, useState } from "react";
 import { Peek } from "@/components/brand/Peek";
@@ -327,6 +328,7 @@ function Afford({ initialAmount }: { initialAmount: string }) {
         <h1 className="text-[34px] font-medium leading-[1.08] tracking-[-0.035em] lg:text-[40px]">Can I afford this?</h1>
         <p className="mt-2 max-w-[540px] text-[15px] text-muted">Check a purchase, or any change, before it happens. We look at what’s left after your bills, tax and goals.</p>
       </header>
+      <PreviewNote className="mt-5" />
 
       <div className="mt-8 grid grid-cols-[minmax(0,1fr)] gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.05fr)] lg:items-start lg:gap-6">
         {/* the question */}

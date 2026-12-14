@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import { AppShell } from "@/components/shell/AppShell";
+import { PreviewNote } from "@/components/ui/PreviewNote";
 import { MoneyHeader } from "@/components/shell/MoneyHeader";
 import { BookPanel } from "./BookView";
 
@@ -13,6 +14,7 @@ export default function BookPage() {
     <AppShell active="book">
       <main className="mx-auto w-full max-w-[1180px] px-4 pt-10 lg:px-10 lg:pt-12">
         <MoneyHeader active="book" />
+        <PreviewNote className="mt-5" />
         <Suspense>
           <BookPanel />
         </Suspense>

@@ -1,0 +1,24 @@
+// Bills, Goals, Tax, Book, Your week, Send and Can I afford this? are previews of sample data for the hackathon: each
+// says so at its top, so sample figures are never taken for the account's own.
+import { readFileSync } from "node:fs";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { describe, expect, it } from "vitest";
+import { PreviewNote } from "../src/components/ui/PreviewNote";
+import { NAV } from "../src/components/shell/Sidebar";
+
+const PREVIEWS = ["bills/page.tsx", "goals/page.tsx", "tax/page.tsx", "book/page.tsx", "digest/page.tsx", "send/page.tsx", "afford/AffordView.tsx"];
+
+describe("screens that are not switched on yet", () => {
+  it("the note says it plainly", () => {
+    const html = renderToStaticMarkup(createElement(PreviewNote));
+    expect(html).toContain("Coming soon");
+    expect(html).toContain("sample data, not your account");
+  });
+  it.each(PREVIEWS)("%s shows the note", (f) => {
+    expect(readFileSync(new URL(`../src/app/${f}`, import.meta.url), "utf8")).toContain("<PreviewNote");
+  });
+  it("the sidebar marks them, and nothing that is real", () => {
+    expect(NAV.filter((n) => n.soon).map((n) => n.key).sort()).toEqual(["afford", "bills", "book", "digest", "goals", "tax"]);
+  });
+});
