@@ -1,4 +1,5 @@
 "use server";
+import bs58 from "bs58";
 import { saveSortedAs } from "@/lib/data/activity-tags";
 import { ARRIVAL_INFO, type ActivityPage, type ArrivalKind, type HomeSummary, type MePage, type SplitPage, type Transaction } from "@/lib/mock";
 import { buildActivity, buildHome, buildMe, buildMore, buildSplit } from "./build";
@@ -58,7 +59,7 @@ export async function loadActivity(month?: string): Promise<ReadResult<ActivityP
 
 /** The next page of Activity, older than `before` (the signature a page ended on). */
 export async function loadMoreActivity(before: string): Promise<ReadResult<{ items: Transaction[]; next: string | null }>> {
-  if (typeof before !== "string" || !SIGNATURE.test(before)) return { ok: false, reason: READ_FAILED };
+  if (!isSignature(before)) return { ok: false, reason: READ_FAILED };
   return read({ history: () => ({ before, min: PAGE, cap: PAGE }), tags: true, invoices: true, lookup: ACTIVITY_LOOKUP }, buildMore);
 }
 
@@ -68,11 +69,13 @@ export async function loadMe(): Promise<ReadResult<MePage>> {
 
 const SORT_FAILED = "We couldn’t sort it just now. The money is safe in your wallet.";
 const SIGNATURE = /^[1-9A-HJ-NP-Za-km-z]{64,90}$/;
+/** A Solana transaction signature: base58 of exactly 64 bytes. */
+const isSignature = (s: unknown): s is string => typeof s === "string" && SIGNATURE.test(s) && bs58.decode(s).length === 64;
 
 /** Stores how the user sorted a payment that came straight to the address (keyed by its transaction). */
 export async function sortPayment(t: Transaction, kind: ArrivalKind): Promise<{ ok: true; tx: Transaction } | { ok: false; reason: string }> {
   const signature = typeof t?.id === "string" ? t.id.split(":")[0] : "";
-  if (!SIGNATURE.test(signature) || typeof kind !== "string" || !Object.hasOwn(ARRIVAL_INFO, kind)) return { ok: false, reason: SORT_FAILED };
+  if (!isSignature(signature) || typeof kind !== "string" || !Object.hasOwn(ARRIVAL_INFO, kind)) return { ok: false, reason: SORT_FAILED };
   const r = await saveSortedAs(signature, kind);
   if (!r.ok) return { ok: false, reason: r.reason };
   return { ok: true, tx: { ...t, unsorted: false, sortedAs: kind, detail: ARRIVAL_INFO[kind].label } };
