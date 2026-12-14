@@ -34,6 +34,8 @@ reasons; `checkWallet` in `wallet.ts` reads the chain and CoinGecko and calls it
   when that account describes this mint; otherwise the token is unchecked, never known; its entry is looked for in
   the account's first 4 KB and read whole from where it starts), Metaplex and CoinGecko. Each
   source is judged on its own, so no two can make a claim, or a too-long name, together; the token takes the worst.
+- CoinGecko is asked about at most 25 tokens per check (its rate limit). Any later token is unknown, "skipped", never
+  known, so a stranger who sends a wallet many tokens can push a real one to unknown: a known limit, safe-side only.
 - The node must be on the network the verdicts are for (its genesis hash), or no verdicts are given. A missing price
   only leaves values out: every holding and its verdict still show.
 - A code comment the code contradicts is a finding.
