@@ -54,7 +54,12 @@ export function LinkView({ handle }: { handle: string }) {
 
   useEffect(() => {
     let live = true;
-    getPayLink(handle).then((l) => live && setLink(l));
+    // a read that fails or never answers ends on the "doesn't work" card, never on the loading skeleton
+    const missing: PayLinkPage = { state: "missing", handle, from: { name: "", city: "", wallet: "" }, rate: { usdcToLocal: 0, source: "CoinGecko", at: "" } };
+    Promise.race([getPayLink(handle), new Promise<never>((_, no) => setTimeout(() => no(new Error("timed out")), 20_000))]).then(
+      (l) => live && setLink(l),
+      () => live && setLink(missing),
+    );
     return () => {
       live = false;
     };

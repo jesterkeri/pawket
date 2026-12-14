@@ -202,7 +202,9 @@ export async function payWith(makeDeps: () => PayDeps, id: string, token: PayTok
       // the owner may have changed the amount since the page opened: the payer approves only what they were shown
       const amount = amountOf(tx);
       if (amount === null) return { ok: false, reason: PAY_MESSAGES.badTransaction };
-      if (!Number.isFinite(expectUsdc) || amount !== BigInt(Math.round(expectUsdc * 1_000_000))) return { ok: false, reason: PAY_MESSAGES.amountChanged };
+      // compared as the page's own number: both sides are the nearest double to the same exact dollars, with no rounding of
+      // dollars times a million in between (that drifts by a unit on large amounts)
+      if (amount > BigInt(Number.MAX_SAFE_INTEGER) || Number(amount) / 1_000_000 !== expectUsdc) return { ok: false, reason: PAY_MESSAGES.amountChanged };
     }
   } catch {
     return { ok: false, reason: PAY_MESSAGES.badTransaction };
