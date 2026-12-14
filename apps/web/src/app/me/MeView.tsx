@@ -17,19 +17,20 @@ import { StickyColumn } from "@/components/ui/StickyColumn";
 import { CheckCircle, ErrorNote } from "@/components/ui/bits";
 import { Auto, Check, ChevronRight, Cloud, Copy, Globe, Layers, Moon, Palette, SignOut, Sun, Swap } from "@/components/ui/icons";
 import { setShowUsd, useShowUsd } from "@/components/ui/money";
-import { signOut as endSession, useSessionUser } from "@/lib/services/account";
+import { saveCountry, signOut as endSession, useSessionUser } from "@/lib/services/account";
 import { loadAccount } from "@/lib/services/account/actions";
 import { pinnedWeather } from "@/lib/preview";
 import {
   COUNTRIES,
   POCKET_INFO,
-  getMe,
+  getMe as getSampleMe,
   getWeather,
   mockSaveCountry,
   type CountryCode,
   type HomeState,
   type MePage,
 } from "@/lib/mock";
+import { getMe } from "@/lib/services/read";
 
 const KINDS: { value: PetKind; label: string }[] = [
   { value: "cat", label: "Cats" },
@@ -75,7 +76,8 @@ export function MePanel() {
   useEffect(() => {
     if (demo === "loading") return;
     let live = true;
-    getMe({ state: demo === "error" ? "error" : "ready" })
+    // a ?state= preview shows sample data; otherwise the signed-in account's own
+    (demo ? getSampleMe({ state: demo === "error" ? "error" : "ready" }) : getMe())
       .then((d) => {
         if (!live) return;
         setData(d);
@@ -116,9 +118,14 @@ export function MePanel() {
     return (
       <div className="card mx-auto mt-6 max-w-[480px] p-6">
         <ErrorNote>{error} Your money and settings are safe: this only affects what you see.</ErrorNote>
-        <Button className="mt-4" onClick={retry}>
-          Try again
-        </Button>
+        <div className="mt-4 flex flex-wrap items-center gap-2">
+          <Button onClick={retry}>Try again</Button>
+          {/* signing out never waits on the account's data */}
+          <Button variant="text" onClick={signOut} loading={leaving}>
+            Sign out{who.email ? ` of ${who.email}` : ""}
+          </Button>
+        </div>
+        {leaveError && <ErrorNote>{leaveError}</ErrorNote>}
       </div>
     );
   if (!data) return <Skeleton />;
@@ -172,6 +179,7 @@ export function MePanel() {
       <CountrySheet
         open={sheet === "country"}
         current={data.profile.country}
+        preview={!!demo}
         fail={fail === "country"}
         onClose={() => setSheet(null)}
         onSaved={(code) => {
@@ -561,7 +569,7 @@ function SignOutRow({ i, n, email, busy, onSignOut }: { i: number; n: number; em
 
 /* ---------------------------------------------------------------- sheets */
 
-function CountrySheet({ open, current, fail, onClose, onSaved }: { open: boolean; current: CountryCode; fail: boolean; onClose: () => void; onSaved: (c: CountryCode) => void }) {
+function CountrySheet({ open, current, preview, fail, onClose, onSaved }: { open: boolean; current: CountryCode; preview: boolean; fail: boolean; onClose: () => void; onSaved: (c: CountryCode) => void }) {
   const [pick, setPick] = useState(current);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
@@ -578,7 +586,7 @@ function CountrySheet({ open, current, fail, onClose, onSaved }: { open: boolean
     if (pick === current) return onClose();
     setBusy(true);
     setErr(null);
-    const r = await mockSaveCountry(pick, { fail });
+    const r = preview ? await mockSaveCountry(pick, { fail }) : await saveCountry(pick);
     setBusy(false);
     if (r.ok) onSaved(r.country.code);
     else setErr(r.reason);

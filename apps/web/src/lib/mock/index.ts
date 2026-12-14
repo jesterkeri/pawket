@@ -93,6 +93,8 @@ export type InvoiceLine = { label: string; qty: number; unitPrice: number };
 export type InvoiceStatus = "draft" | "waiting" | "paid" | "overdue" | "cancelled";
 export type Invoice = {
   id: string;
+  /** the number people read ("INV-0007"); sample invoices use their id as their number */
+  number?: string;
   client: { name: string; email: string };
   lineItems: InvoiceLine[];
   /** the currency the invoice is priced in: US dollars (paid as USDC 1:1) or the user's own */
@@ -104,6 +106,7 @@ export type Invoice = {
   /** what the client pays in USDC: fixed for dollar invoices, re-quoted when the client opens the link for local ones */
   quoteUsdc: number;
   quoteExpiresAt: string;
+  /** the day it was sent, YYYY-MM-DD, or "" when it never was */
   issuedAt: string;
   dueDate: string;
   status: InvoiceStatus;
@@ -195,6 +198,8 @@ export type ActivityItem = {
   amountUsdc: number;
   localAtTime: number;
   rateSource: "CoinGecko";
+  /** CoinGecko had no price for that day, so localAtTime uses today's rate */
+  rateIsToday?: true;
   txUrl: string;
 };
 
@@ -222,14 +227,15 @@ export type HomeSummary = {
   recentActivity: ActivityItem[];
   /** Received per month, oldest first; the last entry is the current month so far. */
   moneyIn: {
-    months: { label: string; usdc: number }[];
+    /** key: the month as YYYY-MM, when its bar opens that month in Activity */
+    months: { label: string; usdc: number; key?: string }[];
     thisMonthLabel: string;
     thisMonthUsdc: number;
     thisMonthLocal: number;
     /** Change against last month, in percent (negative = less came in). Null when there is nothing to compare. */
     changePercent: number | null;
-    year: number;
-    yearUsdc: number;
+    /** Average received per month over the months shown, from the first one anything came in. */
+    averageUsdc: number;
   };
 };
 
@@ -370,8 +376,7 @@ const HOME_READY: HomeSummary = {
     thisMonthUsdc: 1150,
     thisMonthLocal: ng(1150),
     changePercent: 80,
-    year: 2026,
-    yearUsdc: 8940,
+    averageUsdc: 726.67,
   },
 };
 
@@ -397,7 +402,7 @@ const HOME_NEW: HomeSummary = {
     thisMonthUsdc: 0,
     thisMonthLocal: 0,
     changePercent: null,
-    yearUsdc: 0,
+    averageUsdc: 0,
   },
 };
 
@@ -771,7 +776,7 @@ export type MePage = {
   wallet: string;
   network: "devnet";
   joined: string;
-  rate: HomeSummary["rate"];
+  rate?: HomeSummary["rate"];
 };
 
 /** Profile and settings. state "error" = the request fails. */
@@ -1024,6 +1029,8 @@ export type Transaction = Omit<ActivityItem, "direction"> & {
   direction: "in" | "out" | "move";
   /** CoinGecko USDC price in local currency when it happened */
   rateAtTime: number;
+  /** CoinGecko had no price for that hour, so `rateAtTime` is today's rate */
+  rateIsToday?: true;
   /** Money out and moves: the pocket it came from. Moves: `to` is where it went. */
   pocket?: PocketKind;
   to?: PocketKind;
@@ -1064,6 +1071,8 @@ export type ActivityPage = {
     lastMonthLabel: string;
   };
   items: Transaction[];
+  /** Where older items start (pass to the "See more" read); absent or null when every item is here. */
+  next?: string | null;
 };
 
 const tx = (id: string) => `https://explorer.solana.com/tx/${id}?cluster=devnet`;
@@ -1125,8 +1134,9 @@ export function activityCsv(items: Transaction[], currency: CurrencyCode): strin
       t.detail,
       (t.direction === "out" ? -t.amountUsdc : t.amountUsdc).toFixed(2),
       (t.direction === "out" ? -t.localAtTime : t.localAtTime).toFixed(2),
-      t.rateAtTime.toFixed(2),
-      t.rateSource,
+      // the rate as used, unrounded, so amount times rate gives the value beside it
+      String(t.rateAtTime),
+      t.rateIsToday ? `${t.rateSource}, today's rate: none for that day` : t.rateSource,
       t.direction === "in" ? Object.keys(t.split ?? {}).join(" / ") : `${t.pocket ?? ""}${t.to ? ` to ${t.to}` : ""}`,
       t.txUrl,
     ]

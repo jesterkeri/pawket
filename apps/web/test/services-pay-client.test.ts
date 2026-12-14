@@ -12,6 +12,8 @@ import { base58, type Connected } from "../src/lib/services/pay/wallets";
 const payer = Keypair.generate();
 const sponsor = Keypair.generate();
 const BLOCKHASH = "EtWTRABZaYq6iMfeYKouRu166VU2xqa1wcaWoxPkrZBG";
+/** A built transaction's id: its first signature, the sponsor's. */
+const ownSig = (b64: string) => base58(Transaction.from(Buffer.from(b64, "base64")).signature!);
 function txBase64(): string {
   const tx = new Transaction({ feePayer: sponsor.publicKey, recentBlockhash: BLOCKHASH }).add(SystemProgram.transfer({ fromPubkey: payer.publicKey, toPubkey: sponsor.publicKey, lamports: 1 }));
   tx.partialSign(sponsor);
@@ -69,7 +71,9 @@ describe("paying", () => {
     const b64 = txBase64();
     const r = await payWith(deps({ wallet: w.c, build: async () => ({ ok: true, transaction: b64 }) }), "id", "USDC");
     expect(Buffer.from(w.seen[0]!).toString("base64")).toBe(b64);
-    expect(r).toMatchObject({ ok: true, txUrl: `https://explorer.solana.com/tx/${base58(SIG)}?cluster=devnet` });
+    // CHANGED (adversary pay page r3): the receipt names the built transaction's own id (its first signature, the
+    // sponsor's), never a signature the wallet returns, which could be any other confirmed transaction's
+    expect(r).toMatchObject({ ok: true, txUrl: `https://explorer.solana.com/tx/${ownSig(b64)}?cluster=devnet` });
     if (r.ok) expect(new Date(r.paidAt).toISOString()).toBe(r.paidAt);
   });
   it("asks the API for the connected wallet's own address", async () => {
@@ -87,9 +91,11 @@ describe("paying", () => {
     const w = wallet({ sign: async () => Promise.reject(Object.assign(new Error("User rejected the request."), { name: "WalletSignTransactionError" })) });
     expect(await payWith(deps({ wallet: w.c }), "id", "USDC")).toEqual({ ok: false, cancelled: true, reason: PAY_MESSAGES.rejected });
   });
-  it("a wallet that breaks is its own message", async () => {
+  // CHANGED (adversary pay page r2): a wallet that throws may already have sent, so its payment is followed before
+  // anything is said; it is "nothing was taken" only once the network shows it can never land
+  it("a wallet that breaks is followed, and expires only when the network shows it never landed", async () => {
     const w = wallet({ sign: async () => Promise.reject(new Error("kaboom")) });
-    expect(await payWith(deps({ wallet: w.c }), "id", "USDC")).toEqual({ ok: false, reason: PAY_MESSAGES.walletFailed });
+    expect(await payWith(deps({ wallet: w.c, status: async () => null, blockhashValid: async () => false }), "id", "USDC")).toEqual({ ok: false, reason: PAY_MESSAGES.expired });
   });
   it("a wallet that only signs: the signed bytes are sent by the page", async () => {
     const signed = Uint8Array.of(1, 2, 3);
@@ -97,11 +103,14 @@ describe("paying", () => {
     const sendRaw = vi.fn(async () => "SigFromNode");
     const r = await payWith(deps({ wallet: w.c, sendRaw }), "id", "USDC");
     expect(sendRaw).toHaveBeenCalledWith(signed);
-    expect(r).toMatchObject({ ok: true, txUrl: "https://explorer.solana.com/tx/SigFromNode?cluster=devnet" });
+    // CHANGED (adversary pay page r3): the built transaction's own id, not the one the node answered with
+    expect(r).toMatchObject({ ok: true, txUrl: `https://explorer.solana.com/tx/${ownSig(txBase64())}?cluster=devnet` });
   });
-  it("a node that refuses the signed bytes is a network message", async () => {
+  // CHANGED (adversary pay page r1): a send that threw may still have reached the node, so "nothing was sent" was not
+  // true; with signed bytes it cannot read, the payer is told to check their wallet before paying again
+  it("a node that refuses the signed bytes is not called 'nothing was sent'", async () => {
     const w = wallet({ sendOnly: true, sign: async () => [{ signedTransaction: Uint8Array.of(1) }] });
-    expect(await payWith(deps({ wallet: w.c, sendRaw: async () => Promise.reject(new Error("x")) }), "id", "USDC")).toEqual({ ok: false, reason: PAY_MESSAGES.network });
+    expect(await payWith(deps({ wallet: w.c, sendRaw: async () => Promise.reject(new Error("x")) }), "id", "USDC")).toEqual({ ok: false, reason: PAY_MESSAGES.sendUnknown });
   });
   it("a payment that fails on chain", async () => {
     const status = async (): Promise<SignatureState> => ({ err: { InstructionError: [0, "Custom"] } });

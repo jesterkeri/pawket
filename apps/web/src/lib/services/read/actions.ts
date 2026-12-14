@@ -1,27 +1,69 @@
 "use server";
 import { saveSortedAs } from "@/lib/data/activity-tags";
 import { ARRIVAL_INFO, type ActivityPage, type ArrivalKind, type HomeSummary, type MePage, type SplitPage, type Transaction } from "@/lib/mock";
-import { buildActivity, buildHome, buildMe, buildSplit } from "./build";
+import { buildActivity, buildHome, buildMe, buildMore, buildSplit } from "./build";
+import { ChainReadError, HISTORY_CAP } from "./chain";
 import { realDeps } from "./deps";
-import { loadContext } from "./load";
+import { loadContext, ReadError, type Need } from "./load";
+import type { Context } from "./build";
 
-// The real versions of getHome, getSplit, getActivity, getMe and mockSortPayment in lib/mock. Each throws an
-// Error with a plain-English message when its data cannot be read, which the screens already show.
+// Server side of the real getHome, getSplit, getActivity, getMe and mockSortPayment in lib/mock (./index.ts is the
+// side screens import). Each returns a result instead of throwing, because Next hides the message of an error
+// thrown out of a server action in production.
 
-export async function getHome(): Promise<HomeSummary> {
-  return buildHome(await loadContext(realDeps(), { user: true, history: true, tags: true, invoices: true, lookup: { max: 8, names: ["PaymentSplit", "Withdrawn"] } }));
+export type ReadResult<T> = { ok: true; data: T } | { ok: false; reason: string };
+
+const READ_FAILED = "We couldn’t load this just now.";
+
+async function read<T>(need: Need, build: (c: Context) => T): Promise<ReadResult<T>> {
+  try {
+    return { ok: true, data: build(await loadContext(realDeps(), need)) };
+  } catch (e) {
+    if (e instanceof ReadError || e instanceof ChainReadError) return { ok: false, reason: e.message };
+    console.error("read: unexpected failure", e instanceof Error ? e.name : typeof e);
+    return { ok: false, reason: READ_FAILED };
+  }
 }
 
-export async function getSplit(): Promise<SplitPage> {
-  return buildSplit(await loadContext(realDeps(), { history: true, invoices: true, lookup: { max: 1, names: ["PaymentSplit"] } }));
+/** The start of the month `back` months before now's, in unix seconds (UTC). */
+const monthStart = (now: Date, back: number) => Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - back, 1) / 1000;
+/** A page of Activity: a "See more" adds this many transactions. */
+const PAGE = 20;
+const MONTH = /^(\d{4})-(0[1-9]|1[0-2])$/;
+
+export async function loadHome(): Promise<ReadResult<HomeSummary>> {
+  // Money in shows six months: this one and the five before it
+  // shortcut: prices at the time are looked up for the newest 8 payment hours only (each is a CoinGecko call, on every
+  // Home and bell load); older payments use today's rate, so with more, "This month" in local money can differ from
+  // Activity's (40). Fix after 15 Dec with stored monthly totals.
+  return read({ user: true, history: (now) => ({ since: monthStart(now, 5), min: PAGE, cap: HISTORY_CAP }), tags: true, invoices: true, lookup: { max: 8, names: ["PaymentSplit", "Withdrawn"] } }, buildHome);
 }
 
-export async function getActivity(): Promise<ActivityPage> {
-  return buildActivity(await loadContext(realDeps(), { history: true, tags: true, invoices: true, lookup: { max: 40, names: ["PaymentSplit", "Withdrawn", "Moved", "GoalMoved"] } }));
+export async function loadSplit(): Promise<ReadResult<SplitPage>> {
+  return read({ history: true, invoices: true, lookup: { max: 1, names: ["PaymentSplit"] } }, buildSplit);
 }
 
-export async function getMe(): Promise<MePage> {
-  return buildMe(await loadContext(realDeps(), { user: true }));
+const ACTIVITY_LOOKUP = { max: 40, names: ["PaymentSplit", "Withdrawn", "Moved", "GoalMoved"] } as const;
+
+/** Activity: the same six months Home reads (so whatever Home or the bell names is here, and every Money in bar's month),
+ *  at least a page, and back to `month` (YYYY-MM) when given. */
+export async function loadActivity(month?: string): Promise<ReadResult<ActivityPage>> {
+  const m = typeof month === "string" ? MONTH.exec(month) : null;
+  const history = (now: Date) => {
+    const asked = m ? Date.UTC(Number(m[1]), Number(m[2]) - 1, 1) / 1000 : Infinity;
+    return { since: Math.min(monthStart(now, 5), asked), min: PAGE, cap: HISTORY_CAP };
+  };
+  return read({ history, tags: true, invoices: true, lookup: ACTIVITY_LOOKUP }, buildActivity);
+}
+
+/** The next page of Activity, older than `before` (the signature a page ended on). */
+export async function loadMoreActivity(before: string): Promise<ReadResult<{ items: Transaction[]; next: string | null }>> {
+  if (typeof before !== "string" || !SIGNATURE.test(before)) return { ok: false, reason: READ_FAILED };
+  return read({ history: () => ({ before, min: PAGE, cap: PAGE }), tags: true, invoices: true, lookup: ACTIVITY_LOOKUP }, buildMore);
+}
+
+export async function loadMe(): Promise<ReadResult<MePage>> {
+  return read({ user: true, rate: false }, buildMe);
 }
 
 const SORT_FAILED = "We couldn’t sort it just now. The money is safe in your wallet.";

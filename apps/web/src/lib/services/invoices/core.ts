@@ -160,6 +160,7 @@ function toInvoice(d: Deps, s: StoredInvoice, c: Ctx): Invoice {
   const local = s.currency === c.profile.currency ? s.total : r2(quoteUsdc * c.rate.usdcToLocal);
   return {
     id: s.id,
+    number: s.number,
     client: s.client,
     lineItems: s.lineItems,
     currency: s.currency,
@@ -168,7 +169,8 @@ function toInvoice(d: Deps, s: StoredInvoice, c: Ctx): Invoice {
     quoteUsdc,
     // No expiry exists: the quote is the on-chain amount. Empty, as the pay page's own copy of this type does.
     quoteExpiresAt: "",
-    issuedAt: s.issuedAt ?? "",
+    // the database keeps a timestamp; the screens show the day
+    issuedAt: s.issuedAt ? s.issuedAt.slice(0, 10) : "",
     dueDate: s.dueDate,
     status,
     ...(s.note ? { note: s.note } : {}),

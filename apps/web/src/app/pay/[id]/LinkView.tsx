@@ -8,12 +8,14 @@ import { WeatherSky } from "@/components/shell/WeatherSky";
 import { LoadingHero } from "@/components/ui/LoadingHero";
 import { StickyColumn } from "@/components/ui/StickyColumn";
 import { NetworkPill } from "@/components/ui/bits";
-import { getPayLink, payQuotes, type PayLinkPage, type PublicInvoice } from "@/lib/mock";
+import { initials } from "@/lib/format";
+import { payQuotes, type PayLinkPage, type PublicInvoice } from "@/lib/mock";
+import { getPayLink } from "@/lib/services/pay";
 import { PayPanel, Receipt } from "./PayView";
 
-/* A user's permanent pay link (pawket.app/pay/ada): anyone can send them any amount, from Solana or
-   from another chain through Circle's CCTP, without waiting for an invoice. The payer types the amount
-   and, if they like, what it's for; the owner sees that note when Pawket asks them to sort the money. */
+/* A user's permanent pay link (pawket.app/pay/ada): anyone could send them any amount without waiting for an
+   invoice. Not built yet: nothing stores handles, so the service answers "missing" and the page says the link
+   doesn't work. The amount form below is kept for when handles exist. */
 
 type Stage = { kind: "choose" } | { kind: "paying" } | { kind: "paid"; txUrl: string; paidAt: string; paidWith: string };
 
@@ -53,7 +55,12 @@ export function LinkView({ handle }: { handle: string }) {
 
   useEffect(() => {
     let live = true;
-    getPayLink(handle).then((l) => live && setLink(l));
+    // a read that fails or never answers ends on the "doesn't work" card, never on the loading skeleton
+    const missing: PayLinkPage = { state: "missing", handle, from: { name: "", city: "", wallet: "" }, rate: { usdcToLocal: 0, source: "CoinGecko", at: "" } };
+    Promise.race([getPayLink(handle), new Promise<never>((_, no) => setTimeout(() => no(new Error("timed out")), 20_000))]).then(
+      (l) => live && setLink(l),
+      () => live && setLink(missing),
+    );
     return () => {
       live = false;
     };
@@ -93,11 +100,7 @@ export function LinkView({ handle }: { handle: string }) {
               <section className="hero rounded-[28px] p-6 lg:p-7" aria-label={`Pay ${link.from.name}`}>
                 <div className="flex items-center gap-3">
                   <span className="grid size-11 shrink-0 place-items-center rounded-full fill-amber text-[15px] font-semibold">
-                    {link.from.name
-                      .split(" ")
-                      .map((w) => w[0])
-                      .join("")
-                      .slice(0, 2)}
+                    {initials(link.from.name)}
                   </span>
                   <p className="min-w-0 text-[15px] leading-snug">
                     <span className="block font-semibold text-on-tux">

@@ -16,11 +16,20 @@ import { Bell, Check, Plus } from "@/components/ui/icons";
 import { MoneyProvider, useMoney } from "@/components/ui/money";
 import { StickyColumn } from "@/components/ui/StickyColumn";
 import { billDate, splitFigure } from "@/lib/format";
-import { getInvoices, mockSendReminder, type ExpectedPayment, type HomeState, type Invoice, type InvoicesPage } from "@/lib/mock";
+import { getInvoices as getSampleInvoices, mockSendReminder, type ExpectedPayment, type HomeState, type Invoice, type InvoicesPage } from "@/lib/mock";
+import { getInvoices } from "@/lib/services/invoices";
 import { InvoiceSheet } from "./InvoiceSheet";
 import { ClientMark, StatusPill, plural, statusText } from "./parts";
 
 /* ------------------------------------------------------------------ hero */
+
+/** What the header says with nothing waiting: true of drafts, of no invoices, and of paid ones. */
+function idle(all: Invoice[]): string {
+  const drafts = all.filter((i) => i.status === "draft").length;
+  if (drafts) return `Nothing waiting. ${plural(drafts, "draft")} not sent yet.`;
+  if (all.length && all.every((i) => i.status === "paid")) return "Nothing waiting. Every invoice is paid.";
+  return all.length ? "Nothing waiting." : "No invoices yet.";
+}
 
 function Hero({ d, open }: { d: InvoicesPage; open: Invoice[] }) {
   const fmt = useMoney();
@@ -29,7 +38,9 @@ function Hero({ d, open }: { d: InvoicesPage; open: Invoice[] }) {
   const sumUsdc = open.reduce((a, i) => a + i.quoteUsdc, 0);
   const fig = splitFigure(fmt.value(sumLocal, sumUsdc));
   const month = d.month;
-  const paid = d.invoices.filter((i) => i.status === "paid" && i.paidAt?.startsWith(month));
+  // the chain does not record when an invoice was paid: without a date for each, count every paid one, and say so
+  const dated = d.invoices.every((i) => i.status !== "paid" || !!i.paidAt);
+  const paid = d.invoices.filter((i) => i.status === "paid" && (!dated || i.paidAt!.startsWith(month)));
   const paidLocal = paid.reduce((a, i) => a + (i.receivedLocal ?? i.totalLocal), 0);
   const paidUsdc = paid.reduce((a, i) => a + i.quoteUsdc, 0);
   const still = d.expected.filter((e) => e.status !== "received");
@@ -43,12 +54,12 @@ function Hero({ d, open }: { d: InvoicesPage; open: Invoice[] }) {
         <span className="align-top text-[0.42em] text-on-tux-muted">.{fig.cents}</span>
       </p>
       <p className="mt-2 text-[13px] text-on-tux-muted">
-        {open.length === 0 ? "Nothing waiting. Every invoice is paid." : `${plural(open.length, "invoice")}${late.length ? `, ${late.length} late` : ""}.`}
+        {open.length === 0 ? idle(d.invoices) : `${plural(open.length, "invoice")}${late.length ? `, ${late.length} late` : ""}.`}
       </p>
 
       <div className="mt-5 grid grid-cols-2 gap-2">
         <div className="frost rounded-[18px] px-4 py-3">
-          <p className="text-[12px] text-on-tux-muted">Paid in {monthName}</p>
+          <p className="text-[12px] text-on-tux-muted">{dated ? `Paid in ${monthName}` : "Paid so far"}</p>
           <p className="num mt-0.5 text-[17px] font-semibold">{fmt.short(paidLocal, paidUsdc)}</p>
         </div>
         <div className="frost rounded-[18px] px-4 py-3">
@@ -77,7 +88,7 @@ function Hero({ d, open }: { d: InvoicesPage; open: Invoice[] }) {
 }
 
 /* Late invoices: a note above the list with the one thing to do about them. */
-function LateNote({ late, onRemind, reminded, busy, err }: { late: Invoice[]; onRemind: () => void; reminded: boolean; busy: boolean; err: string | null }) {
+function LateNote({ late, preview, onRemind, reminded, busy, err }: { late: Invoice[]; preview: boolean; onRemind: () => void; reminded: boolean; busy: boolean; err: string | null }) {
   const fmt = useMoney();
   if (!late.length) return null;
   const one = late[0];
@@ -88,13 +99,24 @@ function LateNote({ late, onRemind, reminded, busy, err }: { late: Invoice[]; on
         <b className="font-semibold">
           {late.length === 1 ? `${one.client.name} is ${statusText(one)} with ${fmt.price(one.total, one.currency)}.` : `${late.length} invoices are late.`}
         </b>{" "}
-        {reminded ? "Reminder sent just now." : last ? `Last reminder ${billDate(last.slice(0, 10))}.` : "No reminder sent yet."}
+        {!preview
+          ? late.length === 1
+            ? "Copy its pay link and send it to them again."
+            : "Copy their pay links and send them again."
+          : reminded
+            ? "Reminder sent just now."
+            : last
+              ? `Last reminder ${billDate(last.slice(0, 10))}.`
+              : "No reminder sent yet."}
       </p>
+      {/* Pawket sends no reminders yet: the button is a preview only */}
+      {preview && (
       <div className="mt-3">
         <Button size="md" icon={reminded ? <Check size={15} /> : <Bell size={16} />} loading={busy} disabled={reminded} onClick={onRemind}>
           {reminded ? "Reminder sent" : late.length === 1 ? `Remind ${one.client.name}` : "Remind them all"}
         </Button>
       </div>
+      )}
       {err && (
         <div className="mt-3">
           <ErrorNote>{err}</ErrorNote>
@@ -219,7 +241,9 @@ function ExpectedMonth({ d, onOpen }: { d: InvoicesPage; onOpen: (id: string) =>
           ))}
         </ul>
         <p className="mt-3 px-1 text-[12.5px] text-muted">
-          {inNow.length} of {d.expected.length} in so far. Expected payments are Pawket’s guess from your clients’ past payments, not a promise.
+          {inNow.length} of {d.expected.length} in so far. {d.expected.some((e) => e.status === "expected")
+            ? "Expected payments are Pawket’s guess from your clients’ past payments, not a promise."
+            : "Expected payments are your invoices due this month, not a promise."}
         </p>
       </div>
     </section>
@@ -241,7 +265,7 @@ function InvoiceRow({ inv, i, n, onOpen }: { inv: Invoice; i: number; n: number;
       <span className="min-w-0 flex-1">
         <span className="block truncate text-[15px] font-semibold">{inv.client.name}</span>
         <span className="block truncate text-[13px] text-muted">
-          {inv.id}, {inv.lineItems[0].label}
+          {inv.number ?? inv.id}, {inv.lineItems[0].label}
           {inv.lineItems.length > 1 ? ` and ${inv.lineItems.length - 1} more` : ""}
         </span>
       </span>
@@ -326,13 +350,15 @@ export function InvoicesPanel() {
   useEffect(() => {
     if (demo === "loading") return;
     let live = true;
-    getInvoices({ state: demo ?? "ready" })
+    // a ?state= preview shows sample data; otherwise the signed-in account's own
+    (demo ? getSampleInvoices({ state: demo }) : getInvoices())
       .then((d) => {
         if (!live) return;
         setData(d);
         setList(d.invoices);
         // /invoices#INV-0012 (from Activity or the bell) opens that invoice
-        const hit = d.invoices.find((i) => `#${i.id}` === window.location.hash);
+        // Activity links to an invoice by its number (#INV-0007); older links use its id
+        const hit = d.invoices.find((i) => `#${i.id}` === window.location.hash || (!!i.number && `#${i.number}` === window.location.hash));
         if (hit) setOpen(hit);
       })
       .catch((e: Error) => live && setError(e.message));
@@ -397,7 +423,7 @@ export function InvoicesPanel() {
               </Peek>
               <MilestoneFeature />
               <InfoNote label="How invoices are paid">
-                Each invoice gets a pay link, a QR code and a Blink for X. Your client pays in USDC, USDT or SOL; Pawket covers the network fee and it lands in
+                Each invoice gets a pay link, a QR code and a Blink for X. Your client pays in USDC; Pawket covers the network fee and it lands in
                 your wallet as USDC, already split into your pockets.
               </InfoNote>
             </StickyColumn>
@@ -419,7 +445,7 @@ export function InvoicesPanel() {
                 </div>
               ) : (
                 <>
-                  <LateNote late={waiting.filter((i) => i.status === "overdue")} onRemind={remindLate} reminded={reminded} busy={reminding} err={remindErr} />
+                  <LateNote late={waiting.filter((i) => i.status === "overdue")} preview={!!demo} onRemind={remindLate} reminded={reminded} busy={reminding} err={remindErr} />
                   <Section title="Waiting" count list={waiting} i={1} note="Late first" onOpen={setOpen} />
                   {data.expected.length > 0 && (
                     <ExpectedMonth
@@ -443,6 +469,7 @@ export function InvoicesPanel() {
 
       <InvoiceSheet
         inv={open}
+        preview={!!demo}
         fail={fail}
         onClose={() => {
           setOpen(null);

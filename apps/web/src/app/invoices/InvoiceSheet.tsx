@@ -10,6 +10,7 @@ import { ArrowUpRight, Bell, Check, Copy, Send } from "@/components/ui/icons";
 import { useMoney } from "@/components/ui/money";
 import { billDate, clock, money, usdc } from "@/lib/format";
 import { mockCancelInvoice, mockSaveInvoice, mockSendReminder, type Invoice } from "@/lib/mock";
+import { cancelInvoice, saveInvoice } from "@/lib/services/invoices";
 import { StatusPill } from "./parts";
 
 const noop = () => () => {};
@@ -66,7 +67,7 @@ export function PayLink({ inv }: { inv: Invoice }) {
       <div className="mt-3 flex flex-wrap gap-2">
         <CopyButton text={url} label="Copy link" />
         {canShare && (
-          <Button type="button" size="md" variant="tonal" icon={<Send size={16} />} onClick={() => navigator.share({ title: `Invoice ${inv.id}`, url }).catch(() => {})}>
+          <Button type="button" size="md" variant="tonal" icon={<Send size={16} />} onClick={() => navigator.share({ title: `Invoice ${inv.number ?? inv.id}`, url }).catch(() => {})}>
             Share
           </Button>
         )}
@@ -78,7 +79,7 @@ export function PayLink({ inv }: { inv: Invoice }) {
       <div aria-hidden={!qr} className={`grid transition-[grid-template-rows] duration-300 ease-[var(--ease-standard)] ${qr ? "grid-rows-[1fr]" : "grid-rows-[0fr]"}`}>
         <div className="overflow-hidden">
           <div className="mt-4 flex items-center gap-4">
-            <QR value={url} size={148} label={`QR code for ${inv.id}`} />
+            <QR value={url} size={148} label={`QR code for ${inv.number ?? inv.id}`} />
             <p className="text-[13px] leading-snug text-muted">Your client scans it with their wallet app or phone camera to open the pay page.</p>
           </div>
         </div>
@@ -89,7 +90,8 @@ export function PayLink({ inv }: { inv: Invoice }) {
 }
 
 /* One invoice: what it's for, where it stands, and what you can do next. */
-export function InvoiceSheet({ inv, fail, onClose, onChange }: { inv: Invoice | null; fail: string | null; onClose: () => void; onChange: (i: Invoice) => void }) {
+/** `preview`: a ?state= preview, on sample data. Otherwise the account's own invoice: Pawket sends no reminders or email yet, so none is offered. */
+export function InvoiceSheet({ inv, preview, fail, onClose, onChange }: { inv: Invoice | null; preview: boolean; fail: string | null; onClose: () => void; onChange: (i: Invoice) => void }) {
   const fmt = useMoney();
   const [busy, setBusy] = useState<"remind" | "cancel" | "send" | null>(null);
   const [err, setErr] = useState<string | null>(null);
@@ -117,7 +119,7 @@ export function InvoiceSheet({ inv, fail, onClose, onChange }: { inv: Invoice | 
     if (!inv) return;
     setBusy("cancel");
     setErr(null);
-    const r = await mockCancelInvoice(inv.id, { fail: fail === "cancel" });
+    const r = preview ? await mockCancelInvoice(inv.id, { fail: fail === "cancel" }) : await cancelInvoice(inv.id);
     setBusy(null);
     setConfirm(false);
     if (r.ok) onChange({ ...inv, status: "cancelled" });
@@ -127,7 +129,7 @@ export function InvoiceSheet({ inv, fail, onClose, onChange }: { inv: Invoice | 
     if (!inv) return;
     setBusy("send");
     setErr(null);
-    const r = await mockSaveInvoice({ ...inv, send: true }, { fail: fail === "send" });
+    const r = preview ? await mockSaveInvoice({ ...inv, send: true }, { fail: fail === "send" }) : await saveInvoice({ ...inv, send: true });
     setBusy(null);
     if (r.ok) onChange(r.invoice);
     else setErr(r.reason);
@@ -139,7 +141,7 @@ export function InvoiceSheet({ inv, fail, onClose, onChange }: { inv: Invoice | 
         <div className="grid gap-4">
           <div>
             <p className="text-[13px] text-muted">
-              {inv.id}, {inv.status === "draft" ? "not sent yet" : `sent ${billDate(inv.issuedAt)}`}
+              {inv.number ?? inv.id}, {inv.status === "draft" ? "not sent yet" : inv.issuedAt ? `sent ${billDate(inv.issuedAt)}` : "never sent"}
             </p>
             <p className="num mt-2 text-[34px] font-light tracking-[-0.04em]">{usd ? money(inv.total, "USD") : fmt.m(inv.totalLocal, inv.quoteUsdc)}</p>
             <p className="num text-[14px] text-muted">
@@ -195,6 +197,7 @@ export function InvoiceSheet({ inv, fail, onClose, onChange }: { inv: Invoice | 
           {open && (
             <>
               <PayLink inv={inv} />
+              {preview && (
               <div className="rounded-[20px] bg-sunken/70 px-4">
                 <Line
                   k="Reminders"
@@ -203,6 +206,7 @@ export function InvoiceSheet({ inv, fail, onClose, onChange }: { inv: Invoice | 
                 />
                 {inv.lastReminderAt && <Line k="Last reminder" v={billDate(inv.lastReminderAt.slice(0, 10))} sub={`To ${inv.client.email}`} />}
               </div>
+              )}
             </>
           )}
 
@@ -217,7 +221,7 @@ export function InvoiceSheet({ inv, fail, onClose, onChange }: { inv: Invoice | 
                 Edit draft
               </Link>
               <Button type="button" block icon={<Send size={18} />} loading={busy === "send"} onClick={send}>
-                Send to {inv.client.name}
+                {preview ? `Send to ${inv.client.name}` : "Create the pay link"}
               </Button>
             </div>
           )}
@@ -225,7 +229,7 @@ export function InvoiceSheet({ inv, fail, onClose, onChange }: { inv: Invoice | 
           {open &&
             (confirm ? (
               <div className="rounded-[20px] bg-error-soft p-4">
-                <p className="text-[14px] font-medium">Cancel {inv.id}? The pay link stops working and {inv.client.name} can’t pay it.</p>
+                <p className="text-[14px] font-medium">Cancel {inv.number ?? inv.id}? The pay link stops working and {inv.client.name} can’t pay it.</p>
                 <div className="mt-3 flex gap-2">
                   <Button type="button" size="md" variant="tonal" onClick={() => setConfirm(false)} disabled={busy === "cancel"}>
                     Keep it
@@ -237,9 +241,11 @@ export function InvoiceSheet({ inv, fail, onClose, onChange }: { inv: Invoice | 
               </div>
             ) : (
               <div className="flex flex-wrap items-center gap-2">
-                <Button type="button" block icon={<Bell size={18} />} loading={busy === "remind"} onClick={remind} className="sm:flex-1">
-                  Send a reminder now
-                </Button>
+                {preview && (
+                  <Button type="button" block icon={<Bell size={18} />} loading={busy === "remind"} onClick={remind} className="sm:flex-1">
+                    Send a reminder now
+                  </Button>
+                )}
                 <Button type="button" variant="text" onClick={() => setConfirm(true)} className="text-error!">
                   Cancel invoice
                 </Button>

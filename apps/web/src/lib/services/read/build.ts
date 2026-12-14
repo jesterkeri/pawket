@@ -34,8 +34,14 @@ export type Context = {
   /** The profile on chain, or null before one is set up. */
   pockets: PocketsRead | null;
   history: HistoryItem[];
+  /** Where older history starts (a signature), null when all of it was read. */
+  historyNext?: string | null;
   tags: ActivityTag[];
   invoices: StoredInvoice[];
+  /** The rows marked waiting that the chain still has open (only those are waiting), each with the USDC amount (base
+   *  units) it holds on chain: what the client pays, fixed when it was sent. */
+  openInvoices: Map<string, bigint>;
+  /** Today's rate in the account's currency (never read when the screen did not ask for it: see Need.rate). */
   rate: Rate;
   /** USDC price in the local currency at a time, by unix second, when CoinGecko had one. */
   rateAt: (unixSeconds: number) => number | null;
@@ -97,11 +103,14 @@ export function transactions(c: Context): Transaction[] {
 
 function toTransaction(h: HistoryItem, c: Context, owner: string | null, invs: Map<string, StoredInvoice>, tag: ActivityTag | undefined): Transaction | null {
   const e: PocketsEvent = h.event;
-  const rate = c.rateAt(h.blockTime) ?? c.rate.usdcToLocal;
+  const then = c.rateAt(h.blockTime);
+  const rate = then ?? c.rate.usdcToLocal;
   const base = {
     id: `${h.signature}:${h.index}`,
     at: iso(h.blockTime),
     rateAtTime: rate,
+    // no price for that hour (or past the lookups a screen makes): today's, and said so
+    ...(then === null ? { rateIsToday: true as const } : {}),
     rateSource: "CoinGecko" as const,
     txUrl: `https://explorer.solana.com/tx/${h.signature}?cluster=devnet`,
   };
@@ -168,7 +177,7 @@ function toTransaction(h: HistoryItem, c: Context, owner: string | null, invs: M
     }
     case "ProfileCreated":
       // a quiet entry: nothing moved
-      return { ...base, direction: "move", counterparty: "Pockets set up", detail: "Your pockets are ready", amountUsdc: 0, localAtTime: 0, pocket: "spend", to: "spend" };
+      return { ...base, direction: "move", counterparty: "Pockets set up", detail: "Your pockets are ready", amountUsdc: 0, localAtTime: 0 };
     default:
       return null;
   }
@@ -197,19 +206,25 @@ export function buildHome(c: Context): HomeSummary {
 
   const all = transactions(c);
   const money_ = all.filter((t) => t.direction === "in" || t.direction === "out");
+  let nIn = 0;
+  let nOut = 0;
   const received = all.filter((t) => t.direction === "in");
 
   const today = c.now.toISOString().slice(0, 10);
-  const paid = new Set(c.history.flatMap((h) => (h.event.name === "PaymentSplit" && h.event.invoice ? [hex(h.event.invoice)] : [])));
-  const waiting = c.invoices.filter((i) => i.status === "waiting" && !paid.has(i.id.replace(/-/g, "").toLowerCase()));
-  const toUsdc = (i: StoredInvoice) => (i.currency === "USD" ? i.total : i.currency === currencyOf(c) ? i.total / c.rate.usdcToLocal : 0);
-  const waitingUsdc = r2(waiting.reduce((a, i) => a + toUsdc(i), 0));
+  const waiting = c.invoices.filter((i) => i.status === "waiting" && c.openInvoices.has(i.id));
+  // in USDC, what each client pays: the amount the chain holds, fixed when the invoice was sent (as the Invoices page shows)
+  const onChain = (i: StoredInvoice) => usdc(c.openInvoices.get(i.id) ?? 0n);
+  const waitingUsdc = r2(waiting.reduce((a, i) => a + onChain(i), 0));
+  // in the account's currency, an invoice in that currency is its own total, never a round trip through USDC; one in
+  // another currency (from before a change of country) is what it pays, at today's rate
+  const waitingLocal = r2(waiting.reduce((a, i) => a + (i.currency === currencyOf(c) ? i.total : onChain(i) * c.rate.usdcToLocal), 0));
 
   const unsorted = received.filter((t) => t.unsorted);
   const arrived: HomeSummary["arrived"] = unsorted.length
     ? (() => {
         const total = r2(unsorted.reduce((a, t) => a + t.amountUsdc, 0));
-        return { count: unsorted.length, id: unsorted[0].id, amountUsdc: total, amountLocal: r2(total * c.rate.usdcToLocal), at: unsorted[0].at };
+        // each at its own day's rate, as the Activity rows it opens show them
+        return { count: unsorted.length, id: unsorted[0].id, amountUsdc: total, amountLocal: r2(unsorted.reduce((a, t) => a + t.localAtTime, 0)), at: unsorted[0].at };
       })()
     : null;
 
@@ -220,18 +235,22 @@ export function buildHome(c: Context): HomeSummary {
   const months: HomeSummary["moneyIn"]["months"] = [];
   const nowKey = monthKey(c.now);
   const perMonth = new Map<number, number>();
-  let year = 0;
   for (const h of c.history) {
     if (h.event.name !== "PaymentSplit") continue;
     const d = new Date(h.blockTime * 1000);
     perMonth.set(monthKey(d), (perMonth.get(monthKey(d)) ?? 0) + usdc(h.event.amount));
-    if (d.getUTCFullYear() === c.now.getUTCFullYear()) year += usdc(h.event.amount);
   }
   for (let back = 5; back >= 0; back--) {
     const d = new Date(Date.UTC(c.now.getUTCFullYear(), c.now.getUTCMonth() - back, 1));
-    months.push({ label: monthName(d, "short"), usdc: r2(perMonth.get(monthKey(d)) ?? 0) });
+    months.push({ label: monthName(d, "short"), usdc: r2(perMonth.get(monthKey(d)) ?? 0), key: d.toISOString().slice(0, 7) });
   }
   const thisMonth = r2(perMonth.get(nowKey) ?? 0);
+  // this month in the account's currency: each payment at its own day's rate, as the rows show it
+  const thisMonthLocal = r2(received.filter((t) => monthKey(new Date(t.at)) === nowKey).reduce((a, t) => a + t.localAtTime, 0));
+  // the average over the months shown, from the first with money in (months before it would only pull it down)
+  const first = months.findIndex((m) => m.usdc > 0);
+  const counted = first < 0 ? [] : months.slice(first);
+  const averageUsdc = counted.length ? r2(counted.reduce((a, m) => a + m.usdc, 0) / counted.length) : 0;
   const lastMonth = perMonth.get(nowKey - 1) ?? 0;
 
   return {
@@ -247,7 +266,7 @@ export function buildHome(c: Context): HomeSummary {
       waiting: waiting.length,
       overdue: waiting.filter((i) => i.dueDate < today).length,
       waitingUsdc,
-      waitingLocal: r2(waitingUsdc * c.rate.usdcToLocal),
+      waitingLocal,
     },
     arrived,
     // no real source yet: bill status (covered or short) is not worked out
@@ -257,15 +276,15 @@ export function buildHome(c: Context): HomeSummary {
     goalAlert: null,
     digest: null,
     walletFlags: null,
-    recentActivity: money_.slice(0, 5).map((t) => ({ ...t, direction: t.direction as "in" | "out" })),
+    // the five newest of each tab (Received, Sent), so a run of one direction never empties the other
+    recentActivity: money_.filter((t) => (t.direction === "in" ? nIn++ : nOut++) < 5).map((t) => ({ ...t, direction: t.direction as "in" | "out" })),
     moneyIn: {
       months,
       thisMonthLabel: monthName(c.now, "long"),
       thisMonthUsdc: thisMonth,
-      thisMonthLocal: r2(thisMonth * c.rate.usdcToLocal),
+      thisMonthLocal,
       changePercent: lastMonth > 0 ? Math.round(((thisMonth - lastMonth) / lastMonth) * 100) : null,
-      year: c.now.getUTCFullYear(),
-      yearUsdc: r2(year),
+      averageUsdc,
     },
   };
 }
@@ -304,12 +323,14 @@ export function buildSplit(c: Context): SplitPage {
 export function buildActivity(c: Context): ActivityPage {
   const items = transactions(c);
   const nowKey = monthKey(c.now);
-  const sum = (key: number, dir: "in" | "out") => items.filter((t) => t.direction === dir && monthKey(new Date(t.at)) === key).reduce((a, t) => a + t.amountUsdc, 0);
+  const of = (key: number, dir: "in" | "out") => items.filter((t) => t.direction === dir && monthKey(new Date(t.at)) === key);
+  const sum = (key: number, dir: "in" | "out") => of(key, dir).reduce((a, t) => a + t.amountUsdc, 0);
+  // in the local currency, the sum of the rows below it, each at its own day's rate (as each row shows)
+  const sumLocal = (dir: "in" | "out") => r2(of(nowKey, dir).reduce((a, t) => a + t.localAtTime, 0));
   const inU = r2(sum(nowKey, "in"));
   const outU = r2(sum(nowKey, "out"));
   const keptU = r2(inU - outU);
   const lastKept = sum(nowKey - 1, "in") - sum(nowKey - 1, "out");
-  const rate = c.rate.usdcToLocal;
   const last = new Date(Date.UTC(c.now.getUTCFullYear(), c.now.getUTCMonth() - 1, 1));
   return {
     currency: currencyOf(c),
@@ -317,16 +338,22 @@ export function buildActivity(c: Context): ActivityPage {
     month: {
       label: monthName(c.now, "long"),
       inUsdc: inU,
-      inLocal: r2(inU * rate),
+      inLocal: sumLocal("in"),
       outUsdc: outU,
-      outLocal: r2(outU * rate),
+      outLocal: sumLocal("out"),
       keptUsdc: keptU,
-      keptLocal: r2(keptU * rate),
+      keptLocal: r2(sumLocal("in") - sumLocal("out")),
       keptChangePercent: lastKept > 0 ? Math.round(((keptU - lastKept) / lastKept) * 100) : null,
       lastMonthLabel: monthName(last, "long"),
     },
     items,
+    next: c.historyNext ?? null,
   };
+}
+
+/** The next page of Activity's rows ("See more"), and where the page after it starts. */
+export function buildMore(c: Context): { items: Transaction[]; next: string | null } {
+  return { items: transactions(c), next: c.historyNext ?? null };
 }
 
 /* ------------------------------------------------------------------------------- Me */
@@ -339,6 +366,5 @@ export function buildMe(c: Context): MePage {
     network: "devnet",
     // the account's creation date; empty when the auth service did not give one
     joined: c.user.createdAt ? c.user.createdAt.slice(0, 10) : "",
-    rate: c.rate,
   };
 }

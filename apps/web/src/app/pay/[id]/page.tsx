@@ -3,9 +3,13 @@ import { Suspense } from "react";
 import { PayView } from "./PayView";
 
 export const metadata: Metadata = { title: "Pay" };
+// The page's server actions (reading the invoice, building the payment) run under this page's limit: the same 60 s as
+// the pay routes, which the browser waits a little longer than.
+export const maxDuration = 60;
 
 // The public pay page a client opens from an invoice's link (no sign-in).
-// Demo states (mock data only): ?state=paid | cancelled | missing | scam, ?fail=pay, ?reject=1.
+// A real invoice's link is /pay/<invoice id>. Sample invoices (/pay/INV-...) are a preview on sample data:
+// ?state=paid | cancelled | missing | scam, ?fail=pay, ?reject=1.
 export default function PayPage({ params }: { params: Promise<{ id: string }> }) {
   return (
     <Suspense>

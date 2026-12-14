@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Peek } from "@/components/brand/Peek";
 import { CatTile } from "@/components/brand/TuxedoCat";
 import { Button } from "@/components/ui/Button";
@@ -15,9 +15,10 @@ import { Segmented } from "@/components/ui/Segmented";
 import { Shape } from "@/components/ui/Shape";
 import { Sheet } from "@/components/ui/Sheet";
 import { StickyColumn } from "@/components/ui/StickyColumn";
-import { billDate, clock, splitFigure } from "@/lib/format";
-import { ARRIVAL_INFO, POCKET_INFO, activityCsv, getActivity, type ActivityPage, type HomeState, type PocketKind, type Transaction } from "@/lib/mock";
-import { ArrivedNote, SortSheet } from "./Arrived";
+import { billDate, clock, money, splitFigure } from "@/lib/format";
+import { ARRIVAL_INFO, POCKET_INFO, activityCsv, getActivity as getSampleActivity, type ActivityPage, type CurrencyCode, type HomeState, type PocketKind, type Transaction } from "@/lib/mock";
+import { getActivity, getMoreActivity } from "@/lib/services/read";
+import { ArrivedNote, SortSheet, inPockets } from "./Arrived";
 
 type Dir = "all" | "in" | "out";
 const POCKETS: PocketKind[] = ["bills", "tax", "goals", "buffer", "spend"];
@@ -48,6 +49,16 @@ function shareFor(t: Transaction, pocket: PocketKind | null): number {
 }
 const touches = (t: Transaction, p: PocketKind) => (t.direction === "in" ? (t.split?.[p] ?? 0) > 0 : t.pocket === p || t.to === p);
 const monthOf = (iso: string) => new Date(iso).toLocaleDateString("en-GB", { month: "long", year: "numeric", timeZone: "UTC" });
+
+/** A "See more" page, read ahead in the background; a failure keeps where it was to read from, to try again. */
+type More = { ok: true; items: Transaction[]; next: string | null } | { ok: false; reason: string; before: string };
+const MORE_FAILED = "We couldn’t load your older activity just now.";
+// any failure, a dropped connection included, gets one plain sentence (never the browser's own text)
+const readMore = (before: string): Promise<More> =>
+  getMoreActivity(before).then(
+    (r) => ({ ok: true as const, ...r }),
+    () => ({ ok: false as const, reason: MORE_FAILED, before }),
+  );
 
 /* ------------------------------------------------------------------ hero */
 
@@ -148,9 +159,8 @@ function Line({ k, v, sub }: { k: string; v: ReactNode; sub?: ReactNode }) {
   );
 }
 
-function TxSheet({ t, onClose, onSort }: { t: Transaction | null; onClose: () => void; onSort: (t: Transaction) => void }) {
+function TxSheet({ t, currency, onClose, onSort }: { t: Transaction | null; currency: CurrencyCode; onClose: () => void; onSort: (t: Transaction) => void }) {
   const fmt = useMoney();
-  const two = (n: number) => n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const nowLocal = t ? t.amountUsdc * fmt.rate : 0;
   const diff = t ? nowLocal - t.localAtTime : 0;
   const title = !t ? "Transaction" : t.direction === "in" ? `From ${t.counterparty}` : t.direction === "out" ? `To ${t.counterparty}` : t.counterparty;
@@ -168,20 +178,26 @@ function TxSheet({ t, onClose, onSort }: { t: Transaction | null; onClose: () =>
           <p className="num text-[14px] text-muted">{fmt.other(t.localAtTime, t.amountUsdc)}</p>
 
           <div className="mt-4 rounded-[20px] bg-sunken/70 px-4">
-            <Line k="Worth on the day" v={<span className="num">₦{two(t.localAtTime)}</span>} sub={`at ₦${two(t.rateAtTime)} per USDC, ${t.rateSource} ${clock(t.at)}`} />
+            {t.rateIsToday ? (
+              <Line k="Worth today" v={<span className="num">{money(nowLocal, currency)}</span>} sub={`at ${money(t.rateAtTime, currency)} per USDC today: ${t.rateSource} has no price for that day`} />
+            ) : (
+            <>
+            <Line k="Worth on the day" v={<span className="num">{money(t.localAtTime, currency)}</span>} sub={`at ${money(t.rateAtTime, currency)} per USDC, ${t.rateSource} ${clock(t.at)}`} />
             <Line
               k="Worth today"
-              v={<span className="num">₦{two(nowLocal)}</span>}
+              v={<span className="num">{money(nowLocal, currency)}</span>}
               sub={
                 Math.abs(diff) < 1 ? (
                   "The same as on the day"
                 ) : (
                   <span className={diff > 0 ? "text-good-text" : "text-error"}>
-                    {diff > 0 ? "Up" : "Down"} ₦{two(Math.abs(diff))} since then
+                    {diff > 0 ? "Up" : "Down"} {money(Math.abs(diff), currency)} since then
                   </span>
                 )
               }
             />
+            </>
+            )}
             {t.direction === "out" && t.pocket && <Line k="Paid from" v={`Your ${POCKET_INFO[t.pocket].name} pocket`} />}
             {t.direction === "move" && t.pocket && t.to && <Line k="Moved" v={`${POCKET_INFO[t.pocket].name} to ${POCKET_INFO[t.to].name}`} sub="Inside your wallet: nothing left it" />}
             {t.wallet && <Line k={t.direction === "in" ? "Sent from" : "Sent to"} v={<span className="num">{t.wallet}</span>} />}
@@ -191,7 +207,15 @@ function TxSheet({ t, onClose, onSort }: { t: Transaction | null; onClose: () =>
           {t.unsorted && (
             <div className="mt-5 rounded-[20px] bg-amber-soft p-4 text-on-amber-soft">
               <p className="text-[14px] leading-relaxed">
-                <b className="font-semibold">Not in your pockets yet.</b> It came straight to your address without an invoice, so Pawket waits for you to say what it was.
+                {inPockets(t) ? (
+                  <>
+                    <b className="font-semibold">Already split into your pockets.</b> It came straight to your address without an invoice, so tell Pawket what it was, so your income is right.
+                  </>
+                ) : (
+                  <>
+                    <b className="font-semibold">Not in your pockets yet.</b> It came straight to your address without an invoice, so Pawket waits for you to say what it was.
+                  </>
+                )}
               </p>
               <Button className="mt-3" size="md" onClick={() => onSort(t)}>
                 What is it?
@@ -269,6 +293,8 @@ export function ActivityPanel() {
   const params = useSearchParams();
   const demo = params.get("state") as HomeState | "loading" | null;
   const fromUrl = params.get("pocket") as PocketKind | null;
+  // ?month=2026-10 (a Money in bar on Home) opens Activity at that month
+  const month = params.get("month");
   const [attempt, setAttempt] = useState(0);
   const [data, setData] = useState<ActivityPage | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -276,14 +302,36 @@ export function ActivityPanel() {
   const [pocket, setPocket] = useState<PocketKind | null>(fromUrl && POCKETS.includes(fromUrl) ? fromUrl : null);
   const [open, setOpen] = useState<Transaction | null>(null);
   const [sorting, setSorting] = useState<Transaction | null>(null);
+  // the read-ahead, tagged with the load it belongs to
+  const [ahead, setAhead] = useState<{ load: number; page: Promise<More> } | null>(null);
+  // the newest load asked for: a read-ahead is offered only when it belongs to it (never while another month, a retry
+  // or a return to an earlier month loads)
+  const [latest, setLatest] = useState(0);
+  const offered = ahead && ahead.load === latest ? ahead : null;
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [moreError, setMoreError] = useState<string | null>(null);
+  // which load the screen shows: a "See more" answer for an earlier one (another month, a retry) is dropped
+  const load = useRef(0);
 
   useEffect(() => {
     if (demo === "loading") return;
     let live = true;
-    getActivity({ state: demo ?? "ready" })
+    const at = ++load.current;
+    void Promise.resolve().then(() => live && setLatest(at));
+    // a ?state= preview shows sample data; otherwise the signed-in account's own
+    (demo ? getSampleActivity({ state: demo }) : getActivity(month ?? undefined))
       .then((d) => {
         if (!live) return;
         setData(d);
+        setError(null);
+        setMoreError(null);
+        setLoadingMore(false);
+        // the next page is read while this one is looked at, so "See more" shows it at once
+        setAhead(!demo && d.next ? { load: at, page: readMore(d.next) } : null);
+        if (month)
+          setTimeout(() => {
+            if (typeof document !== "undefined") document.getElementById(`m-${month}`)?.scrollIntoView({ block: "start" });
+          }, 0);
         // /activity#act_19 (from a paid invoice) opens that payment
         // (an unsorted one, from the bell's "Money arrived", opens the question instead)
         const hit = d.items.find((t) => `#${t.id}` === window.location.hash);
@@ -293,7 +341,25 @@ export function ActivityPanel() {
     return () => {
       live = false;
     };
-  }, [demo, attempt]);
+  }, [demo, attempt, month]);
+
+  const seeMore = () => {
+    if (!offered || loadingMore) return;
+    const at = offered.load;
+    setLoadingMore(true);
+    setMoreError(null);
+    void offered.page.then((r) => {
+      if (at !== load.current) return;
+      setLoadingMore(false);
+      if (!r.ok) {
+        setMoreError(r.reason);
+        setAhead({ load: at, page: readMore(r.before) });
+        return;
+      }
+      setData((d) => (d ? { ...d, items: [...d.items, ...r.items.filter((t) => !d.items.some((x) => x.id === t.id))], next: r.next } : d));
+      setAhead(r.next ? { load: at, page: readMore(r.next) } : null);
+    });
+  };
 
   // keep the chosen pocket in the address, so a link or a reload lands on the same view
   const choosePocket = (p: PocketKind | null) => {
@@ -403,7 +469,7 @@ export function ActivityPanel() {
                 </div>
               </div>
 
-              {data.items.length === 0 ? (
+              {data.items.length === 0 && !data.next ? (
                 <div className="card enter flex flex-col items-center gap-3 p-8 text-center">
                   <CatTile size={48} />
                   <p className="text-[17px] font-semibold">Nothing yet</p>
@@ -415,13 +481,14 @@ export function ActivityPanel() {
               ) : shown.length === 0 ? (
                 <p className="card px-5 py-8 text-center text-[14px] text-muted">
                   Nothing {dir === "in" ? "came in" : dir === "out" ? "went out" : "moved"}
-                  {pocket ? ` through ${POCKET_INFO[pocket].name}` : ""} yet.
+                  {pocket ? ` through ${POCKET_INFO[pocket].name}` : ""}
+                  {data.next ? " in your newest transactions. See more for older ones." : " yet."}
                 </p>
               ) : (
                 months.map((mo, mi) => {
                   const list = shown.filter((t) => monthOf(t.at) === mo);
                   return (
-                    <section key={`${mo}-${dir}-${pocket}`} className="enter" style={{ "--i": mi + 2 } as React.CSSProperties} aria-label={mo}>
+                    <section key={`${mo}-${dir}-${pocket}`} id={`m-${list[0].at.slice(0, 7)}`} className="enter scroll-mt-6" style={{ "--i": mi + 2 } as React.CSSProperties} aria-label={mo}>
                       <h2 className="mb-2.5 flex items-center gap-2 px-1 text-[22px] font-normal tracking-[-0.02em]">
                         {mo.split(" ")[0]}
                         <span className="grid h-6 min-w-6 place-items-center rounded-[8px] bg-sunken px-1.5 text-[12px] font-semibold tracking-normal text-muted">
@@ -437,11 +504,20 @@ export function ActivityPanel() {
                   );
                 })
               )}
+              {offered && (
+                <div className="grid justify-items-center gap-3">
+                  {moreError && <ErrorNote>{moreError} Your money is safe: this only affects what you see.</ErrorNote>}
+                  <Button variant="tonal" size="md" loading={loadingMore} onClick={seeMore}>
+                    {moreError ? "Try again" : "See more"}
+                  </Button>
+                </div>
+              )}
             </div>
           </div>
         )}
       </div>
       <TxSheet
+        currency={money.currency}
         t={open}
         onClose={() => setOpen(null)}
         onSort={(t) => {
@@ -451,6 +527,7 @@ export function ActivityPanel() {
       />
       <SortSheet
         t={sorting}
+        preview={!!demo}
         fail={params.get("fail") === "sort"}
         onClose={() => {
           setSorting(null);

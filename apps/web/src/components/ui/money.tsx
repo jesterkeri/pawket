@@ -70,7 +70,9 @@ export function useMoney(over?: Money) {
     /** "₦28,000" or "$17.37" */
     short,
     /** a price in its own currency: dollar prices stay dollars, local prices follow the flip */
-    price: (amount: number, cur: CurrencyCode, long = false) => (cur === "USD" ? (long ? money : moneyShort)(amount, "USD") : long ? m(amount) : short(amount)),
+    // an amount in a currency that is not the page's (an invoice from before a change of country) stays in its own
+    price: (amount: number, cur: CurrencyCode, long = false) =>
+      cur === "USD" || cur !== currency ? (long ? money : moneyShort)(amount, cur) : long ? m(amount) : short(amount),
     /** the quiet line under an amount: the other side of the flip */
     other: (local: number, exactUsdc?: number) => (usd ? money(local, currency) : usdc(exactUsdc ?? local / rate)),
   };

@@ -13,21 +13,22 @@ export type NavKey = "home" | "agent" | "afford" | "invoices" | "bills" | "goals
    Desktop lists every section. Phones keep five tabs: Bills, Goals and Activity sit under one
    Money tab (Joshua, 6 Dec), switched with the tabs at the top of those pages.
    Pockets have no page of their own: they live on Home and in the pages that use them. */
-export type NavItem = { key: NavKey | "money"; label: string; href: string; Icon: typeof Home; where: "both" | "desktop" | "phone" };
+/** soon: the screen is a preview of sample data, not switched on yet (it says so at its top) */
+export type NavItem = { key: NavKey | "money"; label: string; href: string; Icon: typeof Home; where: "both" | "desktop" | "phone"; soon?: true };
 export const NAV: NavItem[] = [
   { key: "home", label: "Home", href: "/home", Icon: Home, where: "both" },
-  { key: "afford", label: "Can I afford this?", href: "/afford", Icon: Calculator, where: "desktop" },
+  { key: "afford", label: "Can I afford this?", href: "/afford", Icon: Calculator, where: "desktop", soon: true },
   { key: "invoices", label: "Invoices", href: "/invoices", Icon: Invoice, where: "both" },
-  { key: "bills", label: "Bills", href: "/bills", Icon: Calendar, where: "desktop" },
-  { key: "goals", label: "Goals", href: "/goals", Icon: Flag, where: "desktop" },
+  { key: "bills", label: "Bills", href: "/bills", Icon: Calendar, where: "desktop", soon: true },
+  { key: "goals", label: "Goals", href: "/goals", Icon: Flag, where: "desktop", soon: true },
   { key: "activity", label: "Activity", href: "/activity", Icon: Activity, where: "desktop" },
-  { key: "book", label: "Book", href: "/book", Icon: Invoice, where: "desktop" },
-  { key: "digest", label: "Your week", href: "/digest", Icon: Spark, where: "desktop" },
+  { key: "book", label: "Book", href: "/book", Icon: Invoice, where: "desktop", soon: true },
+  { key: "digest", label: "Your week", href: "/digest", Icon: Spark, where: "desktop", soon: true },
   // Yield: in the services row's More sheet, not the sidebar (Joshua, 7 Dec)
   { key: "split", label: "Split", href: "/split", Icon: Pockets, where: "desktop" },
   // opens Activity, the first Money tab
   { key: "money", label: "Money", href: "/activity", Icon: Activity, where: "phone" },
-  { key: "tax", label: "Tax", href: "/tax", Icon: Tax, where: "both" },
+  { key: "tax", label: "Tax", href: "/tax", Icon: Tax, where: "both", soon: true },
   // Me = profile and settings in one place (Joshua, 6 Dec: "profile = settings")
   { key: "me", label: "Me", href: "/me", Icon: Person, where: "both" },
 ];
@@ -64,7 +65,7 @@ export function Sidebar({ active, locked = false, user }: { active?: NavKey; loc
         </div>
       )}
       <nav className={`${locked ? "mt-9" : "mt-5"} flex flex-col gap-1`} aria-label="Main">
-        {NAV.filter((n) => n.where !== "phone").map(({ key, label, href, Icon }) => {
+        {NAV.filter((n) => n.where !== "phone").map(({ key, label, href, Icon, soon }) => {
           const on = key === active && !locked;
           const cls = `flex h-11 items-center gap-3 rounded-full px-4 text-[14px] font-medium transition-colors ${
             on ? "bg-white/12 text-on-tux" : locked ? "text-white/32" : "text-white/70 hover:bg-white/6 hover:text-on-tux"
@@ -76,6 +77,7 @@ export function Sidebar({ active, locked = false, user }: { active?: NavKey; loc
           ) : (
             <Link key={key} href={href} className={cls} aria-current={on ? "page" : undefined}>
               <Icon /> {label}
+              {soon && <span className="ml-auto text-[11px] font-semibold uppercase tracking-[0.04em] text-white/45">Soon</span>}
             </Link>
           );
         })}

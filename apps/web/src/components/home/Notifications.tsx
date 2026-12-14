@@ -22,9 +22,10 @@ const WELCOME: Item = {
   line: `Send your first invoice, and when the money arrives I’ll show you where every dollar went.`,
 };
 
-/** The bell's items from the account's own summary. Not called until Home reads the account (see Notifications). */
+/** The bell's items from the account's own summary (see Notifications). */
 function itemsFor(d: HomeSummary, fmt: MoneyFmt): Item[] {
-  const out: Item[] = [WELCOME];
+  // "Send your first invoice" only while it is true: nothing sent and nothing arrived yet
+  const out: Item[] = d.invoices.waiting || d.recentActivity.length || d.arrived ? [] : [WELCOME];
   if (d.arrived) {
     out.push({
       key: "arrived",
@@ -53,7 +54,7 @@ function itemsFor(d: HomeSummary, fmt: MoneyFmt): Item[] {
           {d.invoices.overdue > 0 && <span className="font-medium text-error">, {d.invoices.overdue} overdue</span>}
         </>
       ),
-      value: fmt.short(Math.round(d.invoices.waitingLocal)),
+      value: fmt.short(d.invoices.waitingLocal, d.invoices.waitingUsdc),
     });
   }
   if (d.nextBill) {
@@ -87,15 +88,15 @@ function itemsFor(d: HomeSummary, fmt: MoneyFmt): Item[] {
   return out;
 }
 
-/** `data` is the summary to tell the person about. Home's summary is still sample data (it does not read the account
- *  yet), so it is told only when `own` says the summary is the account's own; otherwise the bell holds just the welcome,
- *  never a payment, invoice, bill or alert the person never had. */
-export function Notifications({ data, own = false }: { data: HomeSummary; own?: boolean }) {
+/** `data` is the signed-in account's own summary, read from its account and wallet, or null (not read yet, not
+ *  readable, or a ?state= preview): then the bell holds just the welcome, never a payment, invoice, bill or alert the
+ *  person never had. Sample data is never passed here. */
+export function Notifications({ data }: { data: HomeSummary | null }) {
   const [open, setOpen] = useState(false);
   const wrap = useRef<HTMLDivElement>(null);
   const id = useId();
   const fmt = useMoney();
-  const items = own ? itemsFor(data, fmt) : [WELCOME];
+  const items = data ? itemsFor(data, fmt) : [WELCOME];
 
   useEffect(() => {
     if (!open) return;

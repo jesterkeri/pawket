@@ -27,6 +27,12 @@ vi.mock("react", async (orig) => {
     },
   };
 });
+// Me now reads the account's own data (services/read). These tests are about what Me shows once that data has
+// loaded, so it answers with the sample Me page, as the screen's own data did before it was wired (CHANGED harness).
+vi.mock("@/lib/services/read", async (orig) => {
+  const sample = await import("../src/lib/mock");
+  return { ...(await orig<typeof import("../src/lib/services/read")>()), getMe: () => sample.getMe({ state: "ready" }) };
+});
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: () => {}, replace: () => {} }),
   useSearchParams: () => new URLSearchParams(),

@@ -2,12 +2,13 @@ import Link from "next/link";
 
 type Tab = "activity" | "book" | "bills" | "goals" | "yield" | "split";
 
-const TABS: { key: Tab; label: string; href: string; title: string; line: string }[] = [
+/* soon: a preview of sample data, not switched on yet (its page says so at the top) */
+const TABS: { key: Tab; label: string; href: string; title: string; line: string; soon?: true }[] = [
   { key: "activity", label: "Activity", href: "/activity", title: "Activity", line: "Every payment in and out, worth what it was on the day." },
-  { key: "book", label: "Book", href: "/book", title: "Book", line: "What your Spend pocket went on this month, needs to treats." },
-  { key: "bills", label: "Bills", href: "/bills", title: "Bills", line: "Pawket sets money aside for these before anything reaches Spend." },
-  { key: "goals", label: "Goals", href: "/goals", title: "Goals", line: "What you’re saving for, in your own currency." },
-  { key: "yield", label: "Yield", href: "/yield", title: "Yield", line: "Let the USDC you’re saving earn while it waits." },
+  { key: "book", label: "Book", href: "/book", title: "Book", line: "What your Spend pocket went on this month, needs to treats.", soon: true },
+  { key: "bills", label: "Bills", href: "/bills", title: "Bills", line: "Pawket sets money aside for these before anything reaches Spend.", soon: true },
+  { key: "goals", label: "Goals", href: "/goals", title: "Goals", line: "What you’re saving for, in your own currency.", soon: true },
+  { key: "yield", label: "Yield", href: "/yield", title: "Yield", line: "Let the USDC you’re saving earn while it waits.", soon: true },
   { key: "split", label: "Split", href: "/split", title: "Split", line: "How every payment is shared out across your pockets, and in what order." },
 ];
 
@@ -34,7 +35,12 @@ export function MoneyHeader({ active }: { active: Tab }) {
                 on ? "fill-lavender font-medium" : "text-muted"
               }`}
             >
-              {x.label}
+              <span>
+                {x.label}
+                {/* no room for the word on a phone: a dot, and the words for screen readers */}
+                {x.soon && <span aria-hidden className="ml-0.5 inline-block size-1.5 rounded-full bg-current align-super opacity-45" />}
+                {x.soon && <span className="sr-only">, Soon</span>}
+              </span>
             </Link>
           );
         })}

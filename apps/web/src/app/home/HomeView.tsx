@@ -14,7 +14,8 @@ import { Services } from "@/components/home/Services";
 import { ErrorNote } from "@/components/ui/bits";
 import { ChevronRight, Moon, Send, Sun } from "@/components/ui/icons";
 import { longDate, money } from "@/lib/format";
-import { getHome, type HomeState, type HomeSummary } from "@/lib/mock";
+import { getHome as getSampleHome, type HomeState, type HomeSummary } from "@/lib/mock";
+import { getHome } from "@/lib/services/read";
 import { effectiveHour } from "@/lib/preview";
 import { useSessionUser } from "@/lib/services/account/use-session-user";
 
@@ -94,7 +95,8 @@ export function HomeView() {
   useEffect(() => {
     if (demo === "loading") return;
     let live = true;
-    getHome({ state: demo ?? "ready" })
+    // a ?state= preview shows sample data; otherwise the signed-in account's own
+    (demo ? getSampleHome({ state: demo }) : getHome())
       .then((d) => live && setData(d))
       .catch((e: Error) => live && setError(e.message));
     return () => {

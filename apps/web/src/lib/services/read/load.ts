@@ -4,7 +4,7 @@ import type { StoredInvoice } from "@/lib/data/invoices";
 import type { StoredProfile } from "@/lib/data/profile";
 import type { Result } from "@/lib/data/shared";
 import type { CurrencyCode } from "@/lib/mock";
-import { readHistory, readPockets, type ChainReader, type HistoryItem, type PocketsRead } from "./chain";
+import { HISTORY_LIMIT, readHistoryPage, readOpenInvoices, readPockets, type ChainReader, type HistoryItem, type HistoryOpts, type PocketsRead } from "./chain";
 import type { Context, Rate } from "./build";
 
 // Gathers what a screen needs from its real sources. Every source is passed in (see deps.ts for the real
@@ -28,32 +28,45 @@ export type Deps = {
 
 export type Need = {
   user?: boolean;
-  history?: boolean;
+  /** true: the newest HISTORY_LIMIT transactions; a function: the ones it names, worked out from now */
+  history?: boolean | ((now: Date) => HistoryOpts);
   tags?: boolean;
   invoices?: boolean;
+  /** false: the screen shows no amounts, so today's rate is not asked for (a CoinGecko outage does not close it) */
+  rate?: false;
   /** Look up the price at the time of up to `max` of the newest events with these names. */
   lookup?: { max: number; names: readonly string[] };
 };
 
+/** A source's own plain-English reason, safe to show; any other error is a bug and is not shown. */
+export class ReadError extends Error {}
+
 const unwrap = <T>(r: Result<T>): T => {
-  if (!r.ok) throw new Error(r.reason);
+  if (!r.ok) throw new ReadError(r.reason);
   return r.data;
 };
 
 const HOUR = 3600;
+const UNUSED_RATE: Rate = { usdcToLocal: 0, source: "CoinGecko", at: "" };
 
 export async function loadContext(d: Deps, need: Need): Promise<Context> {
   const [wallet, stored] = await Promise.all([d.wallet().then(unwrap), d.profile().then(unwrap)]);
   const currency: CurrencyCode = stored?.currency ?? "USD";
   const [rate, user, tags, invoices, pockets] = await Promise.all([
-    d.rate(currency).then(unwrap),
+    need.rate === false ? Promise.resolve(UNUSED_RATE) : d.rate(currency).then(unwrap),
     need.user ? d.user().then(unwrap) : Promise.resolve({ name: null, email: "", createdAt: null } as AuthUser),
     need.tags ? d.tags().then(unwrap) : Promise.resolve([] as ActivityTag[]),
     need.invoices ? d.invoices().then(unwrap) : Promise.resolve([] as StoredInvoice[]),
     // no wallet yet means no pockets: a real state, not an error
     wallet ? readPockets(d.reader, wallet) : Promise.resolve(null as PocketsRead | null),
   ]);
-  const history: HistoryItem[] = need.history && pockets ? await readHistory(d.reader, pockets.profileKey) : [];
+  // a row marked waiting counts as waiting only while the chain still has it open (no pockets: nothing is open)
+  const marked = invoices.filter((i) => i.status === "waiting").map((i) => i.id);
+  const openInvoices = pockets && marked.length ? await readOpenInvoices(d.reader, pockets.profileKey, marked) : new Map<string, bigint>();
+  const now = d.now();
+  const opts = typeof need.history === "function" ? need.history(now) : { min: HISTORY_LIMIT, cap: HISTORY_LIMIT };
+  const page = need.history && pockets ? await readHistoryPage(d.reader, pockets.profileKey, opts) : { items: [] as HistoryItem[], next: null };
+  const history = page.items;
 
   const prices = new Map<number, number>();
   if (need.lookup) {
@@ -69,7 +82,8 @@ export async function loadContext(d: Deps, need: Need): Promise<Context> {
     }
   }
   return {
-    now: d.now(),
+    now,
+    historyNext: page.next,
     user,
     stored,
     wallet,
@@ -77,6 +91,7 @@ export async function loadContext(d: Deps, need: Need): Promise<Context> {
     history,
     tags,
     invoices,
+    openInvoices,
     rate,
     rateAt: (sec) => prices.get(Math.round(sec / HOUR)) ?? null,
   };
