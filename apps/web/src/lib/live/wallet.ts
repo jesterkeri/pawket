@@ -91,26 +91,28 @@ const obj = (v: unknown): Record<string, unknown> | null =>
 
 /** Reads the Metaplex metadata account (name and symbol are length-prefixed strings after 65 bytes). A string longer
  *  than FIELD_BYTES is read as the interface account's is: its start whole, so the verdict finds it too long. */
-function parseMetaplex(base64: string): { name: string | null; symbol: string | null } {
+function parseMetaplex(base64: string): { name: string | null; symbol: string | null; flawed: boolean } {
   const b = Buffer.from(base64, "base64");
   let o = 65;
   let long = false;
+  // a record that ends before a field it holds is not well formed: what it does hold is still judged, unchecked
+  let flawed = false;
   const read = () => {
-    if (o + 4 > b.length) return null;
+    if (o + 4 > b.length) return (flawed = true), null;
     const len = b.readUInt32LE(o);
     o += 4;
     const take = Math.min(len, FIELD_BYTES);
-    if (o + take > b.length) return null;
+    if (o + take > b.length) return (flawed = true), null;
     const s = b.subarray(o, o + take).toString("utf8");
     o += take;
     long = len > FIELD_BYTES;
     return s;
   };
   const name = read();
-  if (long) return { name: name!.replace(/[\u0000-\u001f\u007f]/g, "\ufffd"), symbol: null };
+  if (long) return { name: name!.replace(/[\u0000-\u001f\u007f]/g, "\ufffd"), symbol: null, flawed };
   const symbol = name === null ? null : read();
-  if (long) return { name: clean(name), symbol: symbol!.replace(/[\u0000-\u001f\u007f]/g, "\ufffd") };
-  return { name: clean(name), symbol: clean(symbol) };
+  if (long) return { name: clean(name), symbol: symbol!.replace(/[\u0000-\u001f\u007f]/g, "\ufffd"), flawed };
+  return { name: clean(name), symbol: clean(symbol), flawed };
 }
 
 /** 257 characters of 4 bytes: a field longer than this is too long for the verdict to read whole. */
@@ -206,10 +208,14 @@ async function readHoldings(rpc: SolanaRpc, owner: Address): Promise<Holding[]> 
   for (const programId of [TOKEN_PROGRAM, TOKEN_2022_PROGRAM]) {
     const res = await timed(rpc.getTokenAccountsByOwner(owner, { programId: toAddress(programId) }, { encoding: "jsonParsed" }).send());
     for (const acc of res.value) {
-      const info = acc.account.data.parsed.info;
-      const amount = Number(info.tokenAmount.uiAmountString);
+      // one account the node did not parse is passed over, so it cannot end the check for every other token
+      // shortcut: that account is not shown (its mint is not read from raw bytes); read it if nodes ever send one
+      const info = obj(obj(obj(obj(acc?.account)?.data)?.parsed)?.info);
+      const mint = info?.mint;
+      if (typeof mint !== "string") continue;
+      const amount = Number(obj(info?.tokenAmount)?.uiAmountString);
       if (!Number.isFinite(amount) || amount <= 0) continue;
-      byMint.set(info.mint, (byMint.get(info.mint) ?? 0) + amount);
+      byMint.set(mint, (byMint.get(mint) ?? 0) + amount);
     }
   }
   return [...byMint].map(([mint, amount]) => ({ mint, amount }));
@@ -299,6 +305,8 @@ async function readMintFacts(rpc: SolanaRpc, mints: string[]): Promise<Map<strin
             else if (pause.paused !== false) f.extensions.push("unreadable");
           } else f.extensions.push(typeof e?.extension === "string" && !second ? e.extension : "unreadable");
           const st = e?.extension === "tokenMetadata" && !second ? obj(e.state) : null;
+          // the mint's own metadata in a shape that holds no name or symbol to read: unchecked, never known
+          if (e?.extension === "tokenMetadata" && !second && !st) f.extensions.push("unreadable");
           if (e?.extension === "tokenMetadata") metadataSeen = true;
           if (st) {
             f.name = clean(typeof st.name === "string" ? st.name : null);
@@ -321,9 +329,10 @@ async function readMintFacts(rpc: SolanaRpc, mints: string[]): Promise<Map<strin
       const meta = metaAccounts[j];
       if (meta) {
         const p = parseMetaplex(meta.data[0]);
+        if (p.flawed) f.extensions.push("unreadable");
         f.name ??= p.name;
         f.symbol ??= p.symbol;
-        f.sources.push(p);
+        f.sources.push({ name: p.name, symbol: p.symbol });
       }
       facts.set(m, f);
     });

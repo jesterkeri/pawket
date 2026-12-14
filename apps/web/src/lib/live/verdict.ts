@@ -1015,7 +1015,8 @@ export function tokenVerdict(t: VerdictInput): Verdict {
   // A right-to-left override is read every way it can show (readings).
   const either = (s: string, b: string[]) => readings(s).some((r) => claims(r, b));
   if (either(name, ["USDC", "USDCOIN"]) || either(symbol, ["USDC", "USDCOIN"])) {
-    flag("Looks like USDC, but it isn’t Circle’s.", "Same name or symbol as USDC, but a different mint");
+    // on devnet the verified mint is Pawket's test dollars, so another one may still be Circle's (its devnet USDC)
+    flag(t.network === "mainnet" ? "Looks like USDC, but it isn’t Circle’s." : "Looks like USDC, but it isn’t the test USDC Pawket uses.", "Same name or symbol as USDC, but a different mint");
   }
   if (either(name, ["USDT", "TETHERUSD"]) || either(symbol, ["USDT", "TETHERUSD"])) {
     flag("Looks like USDT, but it isn’t Tether’s.", "Same name or symbol as USDT, but a different mint");
