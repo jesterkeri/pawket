@@ -36,6 +36,9 @@ reasons; `checkWallet` in `wallet.ts` reads the chain and CoinGecko and calls it
   source is judged on its own, so no two can make a claim, or a too-long name, together; the token takes the worst.
 - CoinGecko is asked about at most 25 tokens per check (its rate limit). Any later token is unknown, "skipped", never
   known, so a stranger who sends a wallet many tokens can push a real one to unknown: a known limit, safe-side only.
+- A card shows one name and symbol (a scam card, the first source that makes it a scam, cut to 60 characters) and every
+  reason of its worst sources. When a token's sources disagree, or a claim sits past the 60th character, a reason can
+  name what another source says, not the name printed: a known limit, wording only (the status is still right).
 - The node must be on the network the verdicts are for (its genesis hash), or no verdicts are given. A missing price
   only leaves values out: every holding and its verdict still show.
 - A code comment the code contradicts is a finding.

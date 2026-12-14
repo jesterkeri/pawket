@@ -618,7 +618,7 @@ export async function checkWallet(addr: string, opts: CheckWalletOptions): Promi
     );
     const worst = verdicts.reduce((w, x, k) => (RANK[x.status] < RANK[verdicts[w].status] ? k : w), 0);
     const v = verdicts[worst];
-    // a scam is shown under the name that makes it one, so its reason is true of the name on the card
+    // a scam is shown under the first name that makes it one (see AGENTS.md: other sources' reasons are listed too)
     const shown = v.status === "scam" && sources[worst] ? sources[worst] : null;
     const reasons = [...new Set(verdicts.flatMap((x) => (RANK[x.status] === RANK[v.status] ? x.reasons : [])))];
     tokens.push({
