@@ -1,5 +1,6 @@
 "use client";
 
+import { CoinGeckoCredit } from "@/components/ui/CoinGeckoCredit";
 import { useSearchParams } from "next/navigation";
 import { useEffect, useState, type ReactNode } from "react";
 import { Peek } from "@/components/brand/Peek";
@@ -176,6 +177,7 @@ function InvoiceCard({ d }: { d: PublicInvoice }) {
             ? `You pay ${exact(inv.quoteUsdc)}, the amount set on this invoice.`
             : "Paid in USDC, a digital US dollar."}
       </p>
+      {!usd && <CoinGeckoCredit label="Converted with prices from" ink="text-on-tux-muted" className="mt-1" />}
 
       <dl className="frost mt-5 grid gap-2.5 rounded-[20px] p-4 text-[13.5px]">
         <Row k="For">

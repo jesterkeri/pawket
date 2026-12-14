@@ -1,5 +1,6 @@
 "use client";
 
+import { CoinGeckoCredit } from "@/components/ui/CoinGeckoCredit";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useEffect, useId, useState } from "react";
@@ -244,6 +245,7 @@ export function NewInvoice() {
                       ? "Your client pays the same amount in USDC, a digital dollar."
                       : "Your client pays this in USDC, at today’s rate when you send it."}
                   </p>
+                  {d.currency !== "USD" && <CoinGeckoCredit className="mt-1 px-1" />}
                 </div>
                 <ul className="grid gap-2">
                   {d.rows.map((r, i) => (

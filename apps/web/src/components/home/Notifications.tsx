@@ -1,5 +1,6 @@
 "use client";
 
+import { CoinGeckoCredit } from "@/components/ui/CoinGeckoCredit";
 import Link from "next/link";
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { CatTile } from "@/components/brand/TuxedoCat";
@@ -176,6 +177,9 @@ export function Notifications({ data }: { data: HomeSummary | null }) {
               </li>
             ))}
           </ul>
+        ) : null}
+        {items.length ? (
+          <CoinGeckoCredit className="px-3 pb-1 pt-2" />
         ) : (
           <div className="flex items-center gap-3 rounded-[18px] bg-card px-3 py-4 shadow-[0_0_0_1px_var(--border)]">
             <CatTile size={36} />
