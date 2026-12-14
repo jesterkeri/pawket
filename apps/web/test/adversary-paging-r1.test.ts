@@ -59,7 +59,9 @@ function chain(n: number, from = "2026-12-12T10:00:00Z") {
       const start = o.before ? all.findIndex((s) => s.signature === o.before) + 1 : 0;
       return all.slice(start, start + o.limit);
     },
-    getTransaction: async () => null,
+    // CHANGED (paging r3 fix): a transaction with no rows is one with no events; null now means the node has not caught up
+    // (asked again, then a plain error), so it no longer stands for "nothing to show"
+    getTransaction: async () => ({ blockTime: null, transaction: { message: { getAccountKeys: () => ({ keySegments: () => [[]] }) } }, meta: { err: null, loadedAddresses: undefined, innerInstructions: [] } }),
   } as unknown as ChainReader;
   return reader;
 }

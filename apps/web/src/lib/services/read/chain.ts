@@ -168,13 +168,18 @@ export async function readHistoryPage(conn: ChainReader, profileKey: PublicKey, 
   const BATCH = 8;
   for (let i = 0; i < ok.length; i += BATCH) {
     const slice = ok.slice(i, i + BATCH);
+    const get = (sig: string) => conn.getTransaction(sig, { maxSupportedTransactionVersion: 0, commitment: "confirmed" });
     let txs: (VersionedTransactionResponse | null)[];
     try {
-      txs = await Promise.all(slice.map((s) => conn.getTransaction(s.signature, { maxSupportedTransactionVersion: 0, commitment: "confirmed" })));
+      txs = await Promise.all(slice.map((s) => get(s.signature)));
+      // a transaction the node listed but gives back as nothing is one it has not caught up with: asked once more, and
+      // never passed over (the page would miss a payment, and the cursor would move past it)
+      txs = await Promise.all(txs.map((tx, j) => tx ?? get(slice[j].signature)));
     } catch {
       throw new ChainReadError(NETWORK_DOWN);
     }
-    txs.forEach((tx, j) => out.push(tx ? eventsOf(slice[j].signature, tx, profileKey) : []));
+    if (txs.some((tx) => !tx)) throw new ChainReadError(NETWORK_DOWN);
+    txs.forEach((tx, j) => out.push(eventsOf(slice[j].signature, tx!, profileKey)));
   }
   return { items: out.flat(), next };
 }

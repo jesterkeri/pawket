@@ -21,7 +21,8 @@ function chain(n: number, from = "2026-12-12T10:00:00Z") {
     },
     getTransaction: async (s: string) => {
       read.push(s);
-      return null;
+      // CHANGED (paging r3 fix): a transaction with no events, not null (null is now a node that has not caught up)
+      return ({ blockTime: null, transaction: { message: { getAccountKeys: () => ({ keySegments: () => [[]] }) } }, meta: { err: null, loadedAddresses: undefined, innerInstructions: [] } });
     },
   } as unknown as ChainReader;
   return { reader, asks, read };

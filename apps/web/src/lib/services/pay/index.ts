@@ -195,10 +195,15 @@ export async function payWith(makeDeps: () => PayDeps, id: string, token: PayTok
 
   let bytes: Uint8Array;
   let blockhash: string;
+  // The transaction's id is its first signature, the sponsor's, fixed in the built bytes: that is what is watched, never
+  // a signature the wallet names, which could be any other transaction's. Built bytes without it are never signed.
+  let own: string | null;
   try {
     bytes = Uint8Array.from(atob(built.transaction), (c) => c.charCodeAt(0));
     const tx = Transaction.from(bytes);
     blockhash = tx.recentBlockhash ?? "";
+    own = signatureOf(bytes);
+    if (!own) return { ok: false, reason: PAY_MESSAGES.badTransaction };
     if (expectUsdc !== undefined) {
       // the owner may have changed the amount since the page opened: the payer approves only what they were shown
       const amount = amountOf(tx);
@@ -234,16 +239,15 @@ export async function payWith(makeDeps: () => PayDeps, id: string, token: PayTok
     sendFailed = true;
   }
 
-  // The transaction's id is its first signature, the sponsor's, fixed in the built bytes: that is what is watched, never
-  // a signature the wallet names, which could be any other transaction's
-  const own = signatureOf(bytes);
-  if (own) signature = own;
+  signature = own;
 
   const end = d.now() + d.waitMs;
+  // the wait also ends by count, so a clock set back (a correction after waking) cannot stretch it
+  let looks = Math.ceil(d.waitMs / Math.max(d.pollMs, 1)) + 1;
   const settled = (s: SignatureState) => !!s && (s.confirmationStatus === "confirmed" || s.confirmationStatus === "finalized");
   // a failure is final unless it was seen only at "processed" (that may be on a fork that is dropped)
   const turnedDown = (s: SignatureState) => !!s?.err && s.confirmationStatus !== "processed";
-  while (d.now() < end) {
+  while (d.now() < end && looks-- > 0) {
     let s: SignatureState = null;
     try {
       s = await within(d.status(signature));
@@ -272,7 +276,13 @@ export async function payWith(makeDeps: () => PayDeps, id: string, token: PayTok
   // was taken. Anything less certain (the last look or the blockhash could not be read) stays "check your wallet".
   if (last === null && blockhash) {
     try {
-      if (!(await within(d.blockhashValid(blockhash)))) return { ok: false, reason: PAY_MESSAGES.expired };
+      // it may have landed just before its blockhash died: one more look after, and only then is it expired
+      if (!(await within(d.blockhashValid(blockhash)))) {
+        const after = await within(d.status(signature));
+        if (after === null) return { ok: false, reason: PAY_MESSAGES.expired };
+        if (turnedDown(after)) return { ok: false, reason: PAY_MESSAGES.failedOnChain };
+        if (settled(after) && !after.err) return { ok: true, txUrl: explorer(signature), paidAt: new Date(d.now()).toISOString() };
+      }
     } catch {
       /* unread: not known to be expired */
     }

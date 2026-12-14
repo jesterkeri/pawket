@@ -303,10 +303,11 @@ export function ActivityPanel() {
   const [open, setOpen] = useState<Transaction | null>(null);
   const [sorting, setSorting] = useState<Transaction | null>(null);
   // the read-ahead, tagged with the load it belongs to
-  const [ahead, setAhead] = useState<{ load: number; view: string; page: Promise<More> } | null>(null);
-  // a read-ahead is offered only on the view it was read for: while another month or a retry loads, it is not
-  const view = `${month}|${attempt}`;
-  const offered = ahead?.view === view ? ahead : null;
+  const [ahead, setAhead] = useState<{ load: number; page: Promise<More> } | null>(null);
+  // the newest load asked for: a read-ahead is offered only when it belongs to it (never while another month, a retry
+  // or a return to an earlier month loads)
+  const [latest, setLatest] = useState(0);
+  const offered = ahead && ahead.load === latest ? ahead : null;
   const [loadingMore, setLoadingMore] = useState(false);
   const [moreError, setMoreError] = useState<string | null>(null);
   // which load the screen shows: a "See more" answer for an earlier one (another month, a retry) is dropped
@@ -316,15 +317,17 @@ export function ActivityPanel() {
     if (demo === "loading") return;
     let live = true;
     const at = ++load.current;
+    void Promise.resolve().then(() => live && setLatest(at));
     // a ?state= preview shows sample data; otherwise the signed-in account's own
     (demo ? getSampleActivity({ state: demo }) : getActivity(month ?? undefined))
       .then((d) => {
         if (!live) return;
         setData(d);
+        setError(null);
         setMoreError(null);
         setLoadingMore(false);
         // the next page is read while this one is looked at, so "See more" shows it at once
-        setAhead(!demo && d.next ? { load: at, view: `${month}|${attempt}`, page: readMore(d.next) } : null);
+        setAhead(!demo && d.next ? { load: at, page: readMore(d.next) } : null);
         if (month)
           setTimeout(() => {
             if (typeof document !== "undefined") document.getElementById(`m-${month}`)?.scrollIntoView({ block: "start" });
@@ -342,7 +345,7 @@ export function ActivityPanel() {
 
   const seeMore = () => {
     if (!offered || loadingMore) return;
-    const { load: at, view: was } = offered;
+    const at = offered.load;
     setLoadingMore(true);
     setMoreError(null);
     void offered.page.then((r) => {
@@ -350,11 +353,11 @@ export function ActivityPanel() {
       setLoadingMore(false);
       if (!r.ok) {
         setMoreError(r.reason);
-        setAhead({ load: at, view: was, page: readMore(r.before) });
+        setAhead({ load: at, page: readMore(r.before) });
         return;
       }
       setData((d) => (d ? { ...d, items: [...d.items, ...r.items.filter((t) => !d.items.some((x) => x.id === t.id))], next: r.next } : d));
-      setAhead(r.next ? { load: at, view: was, page: readMore(r.next) } : null);
+      setAhead(r.next ? { load: at, page: readMore(r.next) } : null);
     });
   };
 
@@ -466,7 +469,7 @@ export function ActivityPanel() {
                 </div>
               </div>
 
-              {data.items.length === 0 && !offered ? (
+              {data.items.length === 0 && !data.next ? (
                 <div className="card enter flex flex-col items-center gap-3 p-8 text-center">
                   <CatTile size={48} />
                   <p className="text-[17px] font-semibold">Nothing yet</p>
@@ -479,7 +482,7 @@ export function ActivityPanel() {
                 <p className="card px-5 py-8 text-center text-[14px] text-muted">
                   Nothing {dir === "in" ? "came in" : dir === "out" ? "went out" : "moved"}
                   {pocket ? ` through ${POCKET_INFO[pocket].name}` : ""}
-                  {offered ? " in your newest transactions. See more for older ones." : " yet."}
+                  {data.next ? " in your newest transactions. See more for older ones." : " yet."}
                 </p>
               ) : (
                 months.map((mo, mi) => {
