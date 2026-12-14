@@ -7,6 +7,21 @@ type Api = { register: (...wallets: Wallet[]) => () => void };
 
 const found = new Set<Wallet>();
 let started = false;
+const watchers = new Set<() => void>();
+const changed = () =>
+  watchers.forEach((w) => {
+    try {
+      w();
+    } catch {
+      /* one watcher failing must not stop the others */
+    }
+  });
+
+/** Calls `cb` whenever a wallet registers or unregisters; returns the function that stops it. */
+export function onWalletsChanged(cb: () => void): () => void {
+  watchers.add(cb);
+  return () => void watchers.delete(cb);
+}
 
 /** The Wallet Standard handshake: wallets announce themselves on `register-wallet`, and are told when the app is ready. */
 export function discoverWallets(win: Window | undefined = typeof window === "undefined" ? undefined : window): void {
@@ -15,7 +30,8 @@ export function discoverWallets(win: Window | undefined = typeof window === "und
   const api: Api = {
     register: (...ws) => {
       ws.forEach((w) => found.add(w));
-      return () => ws.forEach((w) => found.delete(w));
+      changed();
+      return () => (ws.forEach((w) => found.delete(w)), changed());
     },
   };
   try {

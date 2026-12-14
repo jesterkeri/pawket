@@ -17,6 +17,7 @@ import { Alert, ArrowUpRight, Check, Download, Lock, Wallet } from "@/components
 import { billDate, currencySymbol, money, splitFigure } from "@/lib/format";
 import { getPublicInvoice as sampleInvoice, mockPayInvoice, type PublicInvoice } from "@/lib/mock";
 import { connectPayerWallet, disconnectPayerWallet, getPublicInvoice, listPayerWallets, payInvoice, requestTestDollars, type PublicInvoiceView } from "@/lib/services/pay";
+import { onWalletsChanged } from "@/lib/services/pay/wallets";
 import { PAY_MESSAGES } from "@/lib/services/pay/messages";
 
 /* The public pay page a client opens from an invoice's link (no sign-in). Who is asking and for what on the
@@ -248,9 +249,10 @@ export function PayPanel({
 
   useEffect(() => {
     const look = () => setWallets(preview ? SAMPLE_WALLETS : listPayerWallets());
-    // a wallet extension can announce itself a moment after the page loads, so look again
+    // a wallet extension can announce itself any time after the page loads (a slow start): look again whenever one does
     const t = [setTimeout(look, 0), setTimeout(look, 800), setTimeout(look, 2500)];
-    return () => t.forEach(clearTimeout);
+    const off = preview ? () => {} : onWalletsChanged(look);
+    return () => (t.forEach(clearTimeout), off());
   }, [preview]);
 
   const quote = d.quotes.find((q) => q.token === "USDC");

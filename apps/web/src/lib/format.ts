@@ -28,7 +28,7 @@ const time = new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digi
 export const longDate = (d: Date) => day.format(d);
 export const shortDate = (iso: string) => dayShort.format(new Date(iso));
 export const clock = (iso: string) => time.format(new Date(iso));
-const billDay = new Intl.DateTimeFormat("en-GB", { weekday: "short", day: "numeric", month: "short" });
+const billDay = new Intl.DateTimeFormat("en-GB", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" });
 /** "Tue 9 Dec" (dates are calendar days, read in UTC so they never shift a day) */
 export const billDate = (iso: string) => {
   const d = new Date(`${iso}T12:00:00Z`);

@@ -52,10 +52,13 @@ export function quotesFor(amount: number): PayQuote[] {
  *  label with a number and a price is left out (the amount due comes from the chain, never from these lines). */
 export function linesOf(items: unknown): NonNullable<PublicInvoice["invoice"]>["lineItems"] {
   if (!Array.isArray(items)) return [];
-  return items.filter(
-    (l): l is { label: string; qty: number; unitPrice: number } =>
-      typeof l === "object" && l !== null && typeof l.label === "string" && Number.isFinite(l.qty) && Number.isFinite(l.unitPrice),
-  );
+  // only the three fields the page shows: any other key on the stored line stays private
+  return items
+    .filter(
+      (l): l is { label: string; qty: number; unitPrice: number } =>
+        typeof l === "object" && l !== null && typeof l.label === "string" && Number.isFinite(l.qty) && Number.isFinite(l.unitPrice),
+    )
+    .map(({ label, qty, unitPrice }) => ({ label, qty, unitPrice }));
 }
 
 export function fromOf(rec: Known): PublicInvoice["from"] {
