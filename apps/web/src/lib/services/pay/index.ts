@@ -76,11 +76,9 @@ function rejected(e: unknown): boolean {
   // a wallet's error can be anything, even an object that cannot be turned into text: then it is not a refusal
   try {
     const x = e as { code?: unknown; message?: unknown; name?: unknown } | null;
-    if (x?.code === 4001) return true;
-    // only the payer's own "no": a refused connection or an "access denied" from a node is not one, and the payment may have gone
-    if (/reject/i.test(String(x?.name ?? ""))) return true;
-    const m = String(x?.message ?? "");
-    return /\b(user|you)\b[^.]*\b(reject|declin|denied|cancel)/i.test(m) || /\brequest (was |has been )?(rejected|declined|denied|cancell?ed)\b/i.test(m);
+    // only the payer's own "no" before anything was sent: the standard user-rejected code. A name or message that reads
+    // like a refusal can come after the send (signAndSend spans both), so it is followed like any failed send (Codex Pay r2)
+    return x?.code === 4001;
   } catch {
     return false;
   }
@@ -92,7 +90,8 @@ export type PayDeps = {
   build: (id: string, account: string) => Promise<BuiltPayment>;
   /** `history`: search the node's whole history, not only its last couple of minutes (slower; for the final looks). */
   status: (signature: string, history?: boolean) => Promise<SignatureState>;
-  blockhashValid: (blockhash: string) => Promise<boolean>;
+  /** unused since Codex Pay r2 (a lagging node's dead blockhash proves nothing); kept optional for older test doubles */
+  blockhashValid?: (blockhash: string) => Promise<boolean>;
   sendRaw: (bytes: Uint8Array) => Promise<string>;
   sleep: (ms: number) => Promise<void>;
   now: () => number;
@@ -156,7 +155,6 @@ const live = (): PayDeps => {
     wallet: current,
     build: buildPayment,
     status: async (sig, history) => (await conn.getSignatureStatuses([sig], { searchTransactionHistory: !!history })).value[0] ?? null,
-    blockhashValid: async (bh) => (await conn.isBlockhashValid(bh, { commitment: "confirmed" })).value,
     sendRaw: (bytes) => conn.sendRawTransaction(bytes, { skipPreflight: false }),
     sleep: (ms) => new Promise((r) => setTimeout(r, ms)),
     now: () => Date.now(),
@@ -195,14 +193,12 @@ export async function payWith(makeDeps: () => PayDeps, id: string, token: PayTok
   if (!built.ok) return { ok: false, reason: built.reason };
 
   let bytes: Uint8Array;
-  let blockhash: string;
   // The transaction's id is its first signature, the sponsor's, fixed in the built bytes: that is what is watched, never
   // a signature the wallet names, which could be any other transaction's. Built bytes without it are never signed.
   let own: string | null;
   try {
     bytes = Uint8Array.from(atob(built.transaction), (c) => c.charCodeAt(0));
     const tx = Transaction.from(bytes);
-    blockhash = tx.recentBlockhash ?? "";
     own = signatureOf(bytes);
     if (!own) return { ok: false, reason: PAY_MESSAGES.badTransaction };
     if (expectUsdc !== undefined) {
@@ -242,31 +238,25 @@ export async function payWith(makeDeps: () => PayDeps, id: string, token: PayTok
 
   signature = own;
 
-  // The wait ends by the clock or by count, whichever comes first: a clock set back cannot stretch it. A wait the clock
-  // cut short (a clock set forward, a device that slept, reads that hung) never ends in "expired, nothing was taken":
-  // only one that really made every look does.
-  const full = Math.ceil(d.waitMs / Math.max(d.pollMs, 1));
+  // The wait ends by the clock or by count, whichever comes first: a clock set back cannot stretch it.
   const end = d.now() + d.waitMs;
-  let looks = full + 1;
-  let made = 0;
+  let looks = Math.ceil(d.waitMs / Math.max(d.pollMs, 1)) + 1;
   const settled = (s: SignatureState) => !!s && (s.confirmationStatus === "confirmed" || s.confirmationStatus === "finalized");
   // a failure is final unless it was seen only at "processed" (that may be on a fork that is dropped)
   const turnedDown = (s: SignatureState) => !!s?.err && s.confirmationStatus !== "processed";
   while (d.now() < end && looks-- > 0) {
-    made++;
     let s: SignatureState = null;
     try {
       s = await within(d.status(signature));
     } catch {
-      // the network could not be asked: that is not "not seen", so it never counts towards "expired, nothing taken"
+      // the network could not be asked: that is not "not seen"
       sendFailed = true;
       await d.sleep(d.pollMs);
       continue;
     }
     if (turnedDown(s)) return { ok: false, reason: PAY_MESSAGES.failedOnChain };
     if (settled(s) && !s!.err) return { ok: true, txUrl: explorer(signature), paidAt: new Date(d.now()).toISOString() };
-    // not seen yet, or seen only at "processed": a node behind the one that took it can say so for a while, so the
-    // whole wait is given before anything is called expired
+    // not seen yet, or seen only at "processed": a node behind the one that took it can say so for a while
     await d.sleep(d.pollMs);
   }
   // one last look: the page may have slept past its deadline (a closed lid) while the payment landed
@@ -279,20 +269,7 @@ export async function payWith(makeDeps: () => PayDeps, id: string, token: PayTok
   } catch {
     /* unread: the answer below stays honest ("check your wallet") */
   }
-  // Not seen on the last look after the whole wait, and its blockhash is no longer valid: it can never land, so nothing
-  // was taken. Anything less certain (the last look or the blockhash could not be read) stays "check your wallet".
-  if (last === null && blockhash && made >= full) {
-    try {
-      // it may have landed just before its blockhash died: one more look after, and only then is it expired
-      if (!(await within(d.blockhashValid(blockhash)))) {
-        const after = await within(d.status(signature, true));
-        if (after === null) return { ok: false, reason: PAY_MESSAGES.expired };
-        if (turnedDown(after)) return { ok: false, reason: PAY_MESSAGES.failedOnChain };
-        if (settled(after) && !after.err) return { ok: true, txUrl: explorer(signature), paidAt: new Date(d.now()).toISOString() };
-      }
-    } catch {
-      /* unread: not known to be expired */
-    }
-  }
+  // Not seen after the whole wait: still never "nothing was taken". The browser's node can lag the one that took the
+  // payment, so a missing status or a dead blockhash there proves nothing (Codex Pay r2): the payer checks their wallet.
   return { ok: false, reason: sendFailed ? PAY_MESSAGES.sendUnknown : PAY_MESSAGES.unconfirmed };
 }

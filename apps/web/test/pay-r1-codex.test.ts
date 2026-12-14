@@ -66,8 +66,10 @@ describe("a lagging node never makes the page say nothing was taken while the pa
     const status = async (): Promise<SignatureState> => ({ err: { InstructionError: [0, "Custom"] }, confirmationStatus: "confirmed" });
     expect(await payWith(deps({ status }), "id", "USDC")).toEqual({ ok: false, reason: PAY_MESSAGES.failedOnChain });
   });
-  it("never seen for the whole wait and the blockhash dead: expired, nothing taken", async () => {
-    expect(await payWith(deps({ status: async () => null, blockhashValid: async () => false }), "id", "USDC")).toEqual({ ok: false, reason: PAY_MESSAGES.expired });
+  // CHANGED (Codex Pay r2): the browser's node can lag the one that took the payment, so a dead blockhash there proves
+  // nothing: never seen for the whole wait is "check your wallet", never "expired, nothing taken"
+  it("never seen for the whole wait and the blockhash dead: check your wallet", async () => {
+    expect(await payWith(deps({ status: async () => null, blockhashValid: async () => false }), "id", "USDC")).toEqual({ ok: false, reason: PAY_MESSAGES.unconfirmed });
   });
   it("never seen, and the blockhash cannot be read at the end: check your wallet, never 'nothing taken'", async () => {
     const r = await payWith(deps({ status: async () => null, blockhashValid: async () => Promise.reject(new Error("down")) }), "id", "USDC");

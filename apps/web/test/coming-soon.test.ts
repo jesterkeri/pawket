@@ -7,7 +7,8 @@ import { describe, expect, it } from "vitest";
 import { PreviewNote } from "../src/components/ui/PreviewNote";
 import { NAV } from "../src/components/shell/Sidebar";
 
-const PREVIEWS = ["bills/page.tsx", "goals/page.tsx", "tax/page.tsx", "book/page.tsx", "digest/page.tsx", "send/page.tsx", "afford/AffordView.tsx"];
+// CHANGED (soon r3 fix): Afford draws its note in afford/page.tsx now, outside Suspense, so it is in the first HTML
+const PREVIEWS = ["bills/page.tsx", "goals/page.tsx", "tax/page.tsx", "book/page.tsx", "digest/page.tsx", "send/page.tsx", "afford/page.tsx"];
 
 describe("screens that are not switched on yet", () => {
   it("the note says it plainly", () => {
