@@ -255,7 +255,8 @@ function framedTail(b: Buffer, at: number, end: number): boolean | undefined {
 function laterFor(b: Buffer, mint: string, from: number, start: number): { flawed: boolean; sources: Named[] } {
   const sources: Named[] = [];
   let flawed = false;
-  for (let q = from; start + q < POINTED_BYTES && q < b.length; ) {
+  let q = from;
+  for (; start + q < POINTED_BYTES && q < b.length; ) {
     // an entry that starts inside the first 4 KB but is cut by the read could be one for this mint: unchecked, unless it is padding
     if (q + 8 > b.length) return { flawed: flawed || b.subarray(q).some((x) => x !== 0), sources };
     const type = b.subarray(q, q + 8);
@@ -284,8 +285,9 @@ function laterFor(b: Buffer, mint: string, from: number, start: number): { flawe
     if (q + 12 > b.length) break;
     q += 12 + b.readUInt32LE(q + 8);
   }
-  // the list runs on past what was read (a full read): an entry for this mint may start past the first 4 KB, unchecked
-  return { flawed: flawed || b.length >= POINTED_BYTES, sources };
+  // the list runs on past the first 4 KB of the account (`start` places this read in it), or past what was read (a full
+  // read): an entry for this mint may start there, unchecked
+  return { flawed: flawed || (q < b.length && start + q >= POINTED_BYTES) || b.length >= POINTED_BYTES, sources };
 }
 
 async function readHoldings(rpc: SolanaRpc, owner: Address): Promise<Holding[]> {
