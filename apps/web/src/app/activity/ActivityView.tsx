@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Peek } from "@/components/brand/Peek";
 import { CatTile } from "@/components/brand/TuxedoCat";
 import { Button } from "@/components/ui/Button";
@@ -303,10 +303,13 @@ export function ActivityPanel() {
   const [ahead, setAhead] = useState<Promise<More> | null>(null);
   const [loadingMore, setLoadingMore] = useState(false);
   const [moreError, setMoreError] = useState<string | null>(null);
+  // which load the screen shows: a "See more" answer for an earlier one (another month, a retry) is dropped
+  const load = useRef(0);
 
   useEffect(() => {
     if (demo === "loading") return;
     let live = true;
+    load.current++;
     // a ?state= preview shows sample data; otherwise the signed-in account's own
     (demo ? getSampleActivity({ state: demo }) : getActivity(month ?? undefined))
       .then((d) => {
@@ -333,9 +336,11 @@ export function ActivityPanel() {
 
   const seeMore = () => {
     if (!ahead || loadingMore) return;
+    const at = load.current;
     setLoadingMore(true);
     setMoreError(null);
     void ahead.then((r) => {
+      if (at !== load.current) return;
       setLoadingMore(false);
       if (!r.ok) {
         setMoreError(r.reason);
@@ -455,7 +460,7 @@ export function ActivityPanel() {
                 </div>
               </div>
 
-              {data.items.length === 0 ? (
+              {data.items.length === 0 && !ahead ? (
                 <div className="card enter flex flex-col items-center gap-3 p-8 text-center">
                   <CatTile size={48} />
                   <p className="text-[17px] font-semibold">Nothing yet</p>
@@ -467,7 +472,8 @@ export function ActivityPanel() {
               ) : shown.length === 0 ? (
                 <p className="card px-5 py-8 text-center text-[14px] text-muted">
                   Nothing {dir === "in" ? "came in" : dir === "out" ? "went out" : "moved"}
-                  {pocket ? ` through ${POCKET_INFO[pocket].name}` : ""} yet.
+                  {pocket ? ` through ${POCKET_INFO[pocket].name}` : ""}
+                  {ahead ? " in your newest transactions. See more for older ones." : " yet."}
                 </p>
               ) : (
                 months.map((mo, mi) => {
@@ -489,7 +495,7 @@ export function ActivityPanel() {
                   );
                 })
               )}
-              {data.items.length > 0 && ahead && (
+              {ahead && (
                 <div className="grid justify-items-center gap-3">
                   {moreError && <ErrorNote>{moreError} Your money is safe: this only affects what you see.</ErrorNote>}
                   <Button variant="tonal" size="md" loading={loadingMore} onClick={seeMore}>

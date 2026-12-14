@@ -45,7 +45,8 @@ describe("readHistoryPage", () => {
     const one = await readHistoryPage(c.reader, KEY, { min: 20, cap: 20 });
     const two = await readHistoryPage(c.reader, KEY, { before: one.next!, min: 20, cap: 20 });
     const three = await readHistoryPage(c.reader, KEY, { before: two.next!, min: 20, cap: 20 });
-    expect(c.asks).toEqual([{ limit: 20 }, { limit: 20, before: "s19" }, { limit: 20, before: "s39" }]);
+    // CHANGED (paging r1): one more than the page is asked for, to tell a last full page from one with more behind it
+    expect(c.asks).toEqual([{ limit: 21 }, { limit: 21, before: "s19" }, { limit: 21, before: "s39" }]);
     expect(c.read).toEqual(Array.from({ length: 45 }, (_, i) => `s${i}`));
     expect(three.next).toBeNull();
   });

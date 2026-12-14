@@ -149,19 +149,20 @@ export async function readHistory(conn: ChainReader, profileKey: PublicKey, limi
 
 /** As readHistory, one page of it: `next` is the signature to read on from (older ones), null at the start of history. */
 export async function readHistoryPage(conn: ChainReader, profileKey: PublicKey, o: HistoryOpts): Promise<{ items: HistoryItem[]; next: string | null }> {
-  const cap = Math.min(Math.max(o.cap ?? HISTORY_CAP, 1), 1000);
+  const cap = Math.min(Math.max(o.cap ?? HISTORY_CAP, 1), 999);
   const min = Math.min(o.min ?? 0, cap);
-  let sigs: Awaited<ReturnType<ChainReader["getSignaturesForAddress"]>>;
+  let asked: Awaited<ReturnType<ChainReader["getSignaturesForAddress"]>>;
   try {
-    sigs = await conn.getSignaturesForAddress(profileKey, { limit: cap, ...(o.before ? { before: o.before } : {}) });
+    // one more than the cap: whether it comes back says if older history is left
+    asked = await conn.getSignaturesForAddress(profileKey, { limit: cap + 1, ...(o.before ? { before: o.before } : {}) });
   } catch {
     throw new ChainReadError(NETWORK_DOWN);
   }
+  const sigs = asked.slice(0, cap);
   // newest first: keep every one since `since` (one with no time counts as recent), and at least `min`
   const older = o.since === undefined ? min : sigs.findIndex((s) => typeof s.blockTime === "number" && s.blockTime < o.since!);
   const kept = sigs.slice(0, older < 0 ? sigs.length : Math.max(older, min));
-  // a full answer may have more behind it; a short one reached the profile's first transaction
-  const next = kept.length && (kept.length < sigs.length || sigs.length === cap) ? kept[kept.length - 1].signature : null;
+  const next = kept.length && kept.length < asked.length ? kept[kept.length - 1].signature : null;
   const ok = kept.filter((s) => s.err === null);
   const out: HistoryItem[][] = [];
   const BATCH = 8;
