@@ -103,8 +103,9 @@ export type PayDeps = {
 /** Sending the signed bytes threw: the node may still have taken them, so the caller follows their signature. */
 /** One network read that never answers must not hold the payer past the wait the page promises. */
 const READ_MS = 10_000;
-/** Building checks the chain and the limits on the server: longer, but never for ever. */
-const BUILD_MS = 30_000;
+/** Building checks the chain and the limits on the server: longer, but never for ever, and longer than the server may
+ *  take (the pay routes stop at 60 s), so a transaction it builds in time is never dropped here. */
+const BUILD_MS = 62_000;
 /** Test dollars are sent and confirmed by the server before it answers. */
 const FUND_MS = 90_000;
 /** The wallet's own prompt. The built transaction's blockhash is dead well before this, so it can no longer land. */
@@ -239,7 +240,9 @@ export async function payWith(makeDeps: () => PayDeps, id: string, token: PayTok
   if (own) signature = own;
 
   const end = d.now() + d.waitMs;
-  let missedOnce = false;
+  const settled = (s: SignatureState) => !!s && (s.confirmationStatus === "confirmed" || s.confirmationStatus === "finalized");
+  // a failure is final unless it was seen only at "processed" (that may be on a fork that is dropped)
+  const turnedDown = (s: SignatureState) => !!s?.err && s.confirmationStatus !== "processed";
   while (d.now() < end) {
     let s: SignatureState = null;
     try {
@@ -247,40 +250,32 @@ export async function payWith(makeDeps: () => PayDeps, id: string, token: PayTok
     } catch {
       // the network could not be asked: that is not "not seen", so it never counts towards "expired, nothing taken"
       sendFailed = true;
-      missedOnce = false;
       await d.sleep(d.pollMs);
       continue;
     }
-    if (s?.err) return { ok: false, reason: PAY_MESSAGES.failedOnChain };
-    if (s && (s.confirmationStatus === "confirmed" || s.confirmationStatus === "finalized")) {
-      return { ok: true, txUrl: explorer(signature), paidAt: new Date(d.now()).toISOString() };
-    }
-    if (!s && blockhash) {
-      // Not seen. Once its blockhash is no longer valid, the transaction can never land: a last look, then it has expired.
-      let valid = true;
-      try {
-        valid = await within(d.blockhashValid(blockhash));
-      } catch {
-        valid = true;
-      }
-      if (!valid) {
-        if (missedOnce) return { ok: false, reason: PAY_MESSAGES.expired };
-        missedOnce = true;
-        await d.sleep(d.pollMs);
-        continue;
-      }
-    }
+    if (turnedDown(s)) return { ok: false, reason: PAY_MESSAGES.failedOnChain };
+    if (settled(s) && !s!.err) return { ok: true, txUrl: explorer(signature), paidAt: new Date(d.now()).toISOString() };
+    // not seen yet, or seen only at "processed": a node behind the one that took it can say so for a while, so the
+    // whole wait is given before anything is called expired
     await d.sleep(d.pollMs);
   }
   // one last look: the page may have slept past its deadline (a closed lid) while the payment landed
+  let last: SignatureState | undefined;
   try {
-    const s = await within(d.status(signature));
-    if (s?.err) return { ok: false, reason: PAY_MESSAGES.failedOnChain };
-    if (s && (s.confirmationStatus === "confirmed" || s.confirmationStatus === "finalized")) {
-      return { ok: true, txUrl: explorer(signature), paidAt: new Date(d.now()).toISOString() };
-    }
+    last = await within(d.status(signature));
+    if (turnedDown(last)) return { ok: false, reason: PAY_MESSAGES.failedOnChain };
+    if (settled(last) && !last!.err) return { ok: true, txUrl: explorer(signature), paidAt: new Date(d.now()).toISOString() };
   } catch {
     /* unread: the answer below stays honest ("check your wallet") */
+  }
+  // Not seen on the last look after the whole wait, and its blockhash is no longer valid: it can never land, so nothing
+  // was taken. Anything less certain (the last look or the blockhash could not be read) stays "check your wallet".
+  if (last === null && blockhash) {
+    try {
+      if (!(await within(d.blockhashValid(blockhash)))) return { ok: false, reason: PAY_MESSAGES.expired };
+    } catch {
+      /* unread: not known to be expired */
+    }
   }
   return { ok: false, reason: sendFailed ? PAY_MESSAGES.sendUnknown : PAY_MESSAGES.unconfirmed };
 }

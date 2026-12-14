@@ -37,7 +37,8 @@ const SAMPLE = /^INV-/i;
 const exact = (n: number) => `${n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 6 })} USDC`;
 /** When it was paid, in the payer's own time (the page cannot know the owner's time zone from their city). */
 const when = (iso: string) => new Date(iso).toLocaleString("en-GB", { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
-const READ_INVOICE_MS = 20_000;
+/** Longer than the server may take (its routes stop at 60 s), so an answer it sends in time is never dropped here. */
+const READ_INVOICE_MS = 62_000;
 /** The invoice, or a rejection once the read has taken longer than READ_INVOICE_MS. */
 const readInvoice = (id: string) =>
   Promise.race([getPublicInvoice(id), new Promise<never>((_, no) => setTimeout(() => no(new Error("timed out")), READ_INVOICE_MS))]);
