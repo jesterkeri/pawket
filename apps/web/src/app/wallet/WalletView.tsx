@@ -7,6 +7,7 @@ import { segRadius } from "@/components/pockets/OrderList";
 import { LOOK } from "@/components/pockets/look";
 import { Button } from "@/components/ui/Button";
 import { CardStack } from "@/components/ui/CardStack";
+import { CoinGeckoCredit } from "@/components/ui/CoinGeckoCredit";
 import { InfoNote } from "@/components/ui/InfoNote";
 import { LoadingHero } from "@/components/ui/LoadingHero";
 import { StickyColumn } from "@/components/ui/StickyColumn";
@@ -228,6 +229,7 @@ export function WalletPanel() {
                   <span className="block">Hiding a token only removes it from your view. Nothing is signed or sent, and your money isn’t touched.</span>
                 </span>
               </InfoNote>
+              <CoinGeckoCredit label="Token and price data by" className="px-1" />
             </StickyColumn>
 
             <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] content-start gap-7">
