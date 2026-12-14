@@ -23,6 +23,14 @@ import { ClientMark, StatusPill, plural, statusText } from "./parts";
 
 /* ------------------------------------------------------------------ hero */
 
+/** What the header says with nothing waiting: true of drafts, of no invoices, and of paid ones. */
+function idle(all: Invoice[]): string {
+  const drafts = all.filter((i) => i.status === "draft").length;
+  if (drafts) return `Nothing waiting. ${plural(drafts, "draft")} not sent yet.`;
+  if (all.some((i) => i.status === "paid")) return "Nothing waiting. Every invoice is paid.";
+  return all.length ? "Nothing waiting." : "No invoices yet.";
+}
+
 function Hero({ d, open }: { d: InvoicesPage; open: Invoice[] }) {
   const fmt = useMoney();
   const late = open.filter((i) => i.status === "overdue");
@@ -46,7 +54,7 @@ function Hero({ d, open }: { d: InvoicesPage; open: Invoice[] }) {
         <span className="align-top text-[0.42em] text-on-tux-muted">.{fig.cents}</span>
       </p>
       <p className="mt-2 text-[13px] text-on-tux-muted">
-        {open.length === 0 ? "Nothing waiting. Every invoice is paid." : `${plural(open.length, "invoice")}${late.length ? `, ${late.length} late` : ""}.`}
+        {open.length === 0 ? idle(d.invoices) : `${plural(open.length, "invoice")}${late.length ? `, ${late.length} late` : ""}.`}
       </p>
 
       <div className="mt-5 grid grid-cols-2 gap-2">
@@ -347,7 +355,8 @@ export function InvoicesPanel() {
         setData(d);
         setList(d.invoices);
         // /invoices#INV-0012 (from Activity or the bell) opens that invoice
-        const hit = d.invoices.find((i) => `#${i.id}` === window.location.hash);
+        // Activity links to an invoice by its number (#INV-0007); older links use its id
+        const hit = d.invoices.find((i) => `#${i.id}` === window.location.hash || (!!i.number && `#${i.number}` === window.location.hash));
         if (hit) setOpen(hit);
       })
       .catch((e: Error) => live && setError(e.message));

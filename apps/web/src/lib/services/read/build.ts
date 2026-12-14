@@ -36,7 +36,10 @@ export type Context = {
   history: HistoryItem[];
   tags: ActivityTag[];
   invoices: StoredInvoice[];
+  /** Today's rate in the account's currency (never read when the screen did not ask for it: see Need.rate). */
   rate: Rate;
+  /** Today's rate in each other currency a waiting invoice is priced in (an account that changed country). */
+  rates: Map<CurrencyCode, number>;
   /** USDC price in the local currency at a time, by unix second, when CoinGecko had one. */
   rateAt: (unixSeconds: number) => number | null;
 };
@@ -205,7 +208,11 @@ export function buildHome(c: Context): HomeSummary {
   const today = c.now.toISOString().slice(0, 10);
   const paid = new Set(c.history.flatMap((h) => (h.event.name === "PaymentSplit" && h.event.invoice ? [hex(h.event.invoice)] : [])));
   const waiting = c.invoices.filter((i) => i.status === "waiting" && !paid.has(i.id.replace(/-/g, "").toLowerCase()));
-  const toUsdc = (i: StoredInvoice) => (i.currency === "USD" ? i.total : i.currency === currencyOf(c) ? i.total / c.rate.usdcToLocal : 0);
+  const toUsdc = (i: StoredInvoice) => {
+    const per = i.currency === "USD" ? 1 : i.currency === currencyOf(c) ? c.rate.usdcToLocal : c.rates.get(i.currency);
+    // loadContext asks for every waiting invoice's currency, and fails rather than leave one out
+    return per ? i.total / per : 0;
+  };
   const waitingUsdc = r2(waiting.reduce((a, i) => a + toUsdc(i), 0));
 
   const unsorted = received.filter((t) => t.unsorted);
@@ -342,6 +349,5 @@ export function buildMe(c: Context): MePage {
     network: "devnet",
     // the account's creation date; empty when the auth service did not give one
     joined: c.user.createdAt ? c.user.createdAt.slice(0, 10) : "",
-    rate: c.rate,
   };
 }

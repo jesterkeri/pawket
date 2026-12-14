@@ -145,7 +145,8 @@ export function Hero({ data }: { data: HomeSummary }) {
         </p>
         <p className="mt-2 text-[13px] text-on-tux-muted lg:text-[14px]">
           {empty ? (
-            "Nothing has arrived yet"
+            // money that came and went is not "nothing"
+            data.recentActivity.length ? "Your pockets are empty right now" : "Nothing has arrived yet"
           ) : showUsd || isLocalUsd ? (
             <>
               <b className="font-semibold text-on-tux">{usdc(data.availableUsdc)}</b> in your Spend pocket
@@ -171,7 +172,7 @@ export function Hero({ data }: { data: HomeSummary }) {
         </div>
         <ul className="mr-[84px] mt-3 grid gap-1 text-[13px] text-on-tux-muted">
           {empty ? (
-            <li>Your first payment fills Bills, Tax, Goals and Buffer, then the rest shows here.</li>
+            <li>{data.recentActivity.length ? "Your next payment fills Bills, Tax, Goals and Buffer, then the rest shows here." : "Your first payment fills Bills, Tax, Goals and Buffer, then the rest shows here."}</li>
           ) : (
             <>
               <li className="flex items-center gap-2">

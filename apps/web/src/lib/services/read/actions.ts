@@ -38,7 +38,7 @@ export async function loadActivity(): Promise<ReadResult<ActivityPage>> {
 }
 
 export async function loadMe(): Promise<ReadResult<MePage>> {
-  return read({ user: true }, buildMe);
+  return read({ user: true, rate: false }, buildMe);
 }
 
 const SORT_FAILED = "We couldn’t sort it just now. The money is safe in your wallet.";

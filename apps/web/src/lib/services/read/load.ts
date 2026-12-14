@@ -31,6 +31,8 @@ export type Need = {
   history?: boolean;
   tags?: boolean;
   invoices?: boolean;
+  /** false: the screen shows no amounts, so today's rate is not asked for (a CoinGecko outage does not close it) */
+  rate?: false;
   /** Look up the price at the time of up to `max` of the newest events with these names. */
   lookup?: { max: number; names: readonly string[] };
 };
@@ -44,18 +46,23 @@ const unwrap = <T>(r: Result<T>): T => {
 };
 
 const HOUR = 3600;
+const UNUSED_RATE: Rate = { usdcToLocal: 0, source: "CoinGecko", at: "" };
 
 export async function loadContext(d: Deps, need: Need): Promise<Context> {
   const [wallet, stored] = await Promise.all([d.wallet().then(unwrap), d.profile().then(unwrap)]);
   const currency: CurrencyCode = stored?.currency ?? "USD";
   const [rate, user, tags, invoices, pockets] = await Promise.all([
-    d.rate(currency).then(unwrap),
+    need.rate === false ? Promise.resolve(UNUSED_RATE) : d.rate(currency).then(unwrap),
     need.user ? d.user().then(unwrap) : Promise.resolve({ name: null, email: "", createdAt: null } as AuthUser),
     need.tags ? d.tags().then(unwrap) : Promise.resolve([] as ActivityTag[]),
     need.invoices ? d.invoices().then(unwrap) : Promise.resolve([] as StoredInvoice[]),
     // no wallet yet means no pockets: a real state, not an error
     wallet ? readPockets(d.reader, wallet) : Promise.resolve(null as PocketsRead | null),
   ]);
+  // a waiting invoice priced in a currency the account no longer uses (it changed country) is valued at today's rate
+  const rates = new Map<CurrencyCode, number>();
+  const others = [...new Set(invoices.filter((i) => i.status === "waiting").map((i) => i.currency))].filter((x) => x !== "USD" && x !== currency);
+  for (const [cur, r] of await Promise.all(others.map(async (cur) => [cur, unwrap(await d.rate(cur))] as const))) rates.set(cur, r.usdcToLocal);
   const history: HistoryItem[] = need.history && pockets ? await readHistory(d.reader, pockets.profileKey) : [];
 
   const prices = new Map<number, number>();
@@ -81,6 +88,7 @@ export async function loadContext(d: Deps, need: Need): Promise<Context> {
     tags,
     invoices,
     rate,
+    rates,
     rateAt: (sec) => prices.get(Math.round(sec / HOUR)) ?? null,
   };
 }

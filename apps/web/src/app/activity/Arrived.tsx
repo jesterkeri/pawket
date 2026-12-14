@@ -8,6 +8,9 @@ import { CheckCircle, ErrorNote } from "@/components/ui/bits";
 import { useMoney } from "@/components/ui/money";
 import { billDate, clock } from "@/lib/format";
 import { ARRIVAL_INFO, mockSortPayment, type ArrivalKind, type Transaction } from "@/lib/mock";
+
+/** Already split into the pockets on arrival (the pockets program's own payment), so sorting it only labels it. */
+const inPockets = (t: Transaction) => !!t.split && Object.keys(t.split).length > 0;
 import { sortPayment } from "@/lib/services/read";
 
 /* Money arrived (Joshua, 6 Dec: "ask what it is"). Money sent straight to the wallet address doesn't
@@ -27,7 +30,9 @@ export function ArrivedNote({ items, onSort }: { items: Transaction[]; onSort: (
           <p className="text-[14px] leading-relaxed">
             <b className="font-semibold">Money arrived: {fmt.m(t.localAtTime, t.amountUsdc)}</b>{" "}
             {t.via === "link" ? `through your pay link, from ${t.fromChain ?? "Solana"}` : "from an address Pawket doesn’t know"}, {when(t.at)}.
-            {t.payerNote && <> They wrote “{t.payerNote}”.</>} It’s in your wallet, not in your pockets yet.
+            {t.payerNote && <> They wrote “{t.payerNote}”.</>}{" "}
+            {/* money the pockets program received is split on arrival; only money sent straight to the wallet waits */}
+            {inPockets(t) ? "It’s already split into your pockets. Tell Pawket what it was, so your income is right." : "It’s in your wallet, not in your pockets yet."}
           </p>
           <div className="mt-3">
             <Button size="md" onClick={() => onSort(t)}>
@@ -90,7 +95,9 @@ export function SortSheet({ t, preview, fail, onClose, onSorted }: { t: Transact
               >
                 <span className="min-w-0 flex-1">
                   <span className="block text-[15px] font-medium">{ARRIVAL_INFO[k].label}</span>
-                  <span className="block text-[13px] leading-snug text-muted">{ARRIVAL_INFO[k].line}</span>
+                  <span className="block text-[13px] leading-snug text-muted">
+                    {inPockets(t) ? (ARRIVAL_INFO[k].income ? "Counted as income." : "Not counted as income.") : ARRIVAL_INFO[k].line}
+                  </span>
                 </span>
                 <CheckCircle on={kind === k} />
               </button>
@@ -103,7 +110,7 @@ export function SortSheet({ t, preview, fail, onClose, onSorted }: { t: Transact
               Not now
             </Button>
             <Button type="button" block disabled={!kind} loading={busy} onClick={save}>
-              {kind === "work" ? "Split it" : "Sort it"}
+              {kind === "work" && !inPockets(t) ? "Split it" : "Sort it"}
             </Button>
           </div>
         </div>

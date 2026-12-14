@@ -774,7 +774,7 @@ export type MePage = {
   wallet: string;
   network: "devnet";
   joined: string;
-  rate: HomeSummary["rate"];
+  rate?: HomeSummary["rate"];
 };
 
 /** Profile and settings. state "error" = the request fails. */
@@ -1131,7 +1131,7 @@ export function activityCsv(items: Transaction[], currency: CurrencyCode): strin
       (t.direction === "out" ? -t.amountUsdc : t.amountUsdc).toFixed(2),
       (t.direction === "out" ? -t.localAtTime : t.localAtTime).toFixed(2),
       t.rateAtTime.toFixed(2),
-      t.rateSource,
+      t.rateIsToday ? `${t.rateSource}, today's rate: none for that day` : t.rateSource,
       t.direction === "in" ? Object.keys(t.split ?? {}).join(" / ") : `${t.pocket ?? ""}${t.to ? ` to ${t.to}` : ""}`,
       t.txUrl,
     ]
