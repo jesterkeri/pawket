@@ -1,5 +1,6 @@
 "use client";
 
+import { CoinGeckoCredit } from "@/components/ui/CoinGeckoCredit";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState, type ReactNode } from "react";
@@ -432,6 +433,7 @@ export function ActivityPanel() {
               <InfoNote label="How amounts are shown">
                 Each amount is what it was worth on the day, at the CoinGecko rate then. Your money stays in USDC in your own wallet.
               </InfoNote>
+              <CoinGeckoCredit className="px-1" />
             </StickyColumn>
 
             <div className="grid min-w-0 content-start gap-5">

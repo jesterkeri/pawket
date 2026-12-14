@@ -1,5 +1,6 @@
 "use client";
 
+import { CoinGeckoCredit } from "@/components/ui/CoinGeckoCredit";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
@@ -426,6 +427,7 @@ export function InvoicesPanel() {
                 Each invoice gets a pay link, a QR code and a Blink for X. Your client pays in USDC; Pawket covers the network fee and it lands in
                 your wallet as USDC, already split into your pockets.
               </InfoNote>
+              <CoinGeckoCredit className="px-1" />
             </StickyColumn>
 
             <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-7">
