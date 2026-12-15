@@ -36,6 +36,7 @@ export type RelayDeps = {
   /**
    * Counts one signature against what the relay released recently, refused past `max`. A sent transaction takes a
    * moment to land, so a simulation does not yet show it in the sponsor's balance; this count stands in for those.
+   * A refusal's retryAfterSec is when the count may next drop.
    */
   spend: (max: number) => Promise<Take>;
   /** Whether the network already has this signature (a resend of a transaction whose answer was lost). */
@@ -122,7 +123,8 @@ export async function handleRelay(rpc: Rpc, deps: RelayDeps): Promise<Response> 
   } catch {
     return refuse(id, 429, "Pawket's limits can't be checked right now. Try again in a moment.", undefined, { "Retry-After": "2" });
   }
-  if (!spent.ok) return refuse(id, 400, "This transaction is not allowed: the relayer is keeping what is left for payments.");
+  // passing: the count drops as the recent signatures age out, so the SDK waits it out
+  if (!spent.ok) return refuse(id, 429, "The relayer is waiting for its recent transactions to land. Try again in a moment.", undefined, { "Retry-After": String(spent.retryAfterSec) });
 
   const raw = tx.serialize();
   if (method === "signTransaction") return reply(id, { signed_transaction: Buffer.from(raw).toString("base64") });

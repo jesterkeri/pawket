@@ -238,8 +238,10 @@ describe("signatures released but not yet landed (adversary relay r5)", () => {
     expect(asked).toEqual([4]); // this one and three more at the cap still leave the reserve
     const full = deps({ simulate: async () => sim, spend: async () => ({ ok: false, retryAfterSec: 60 }) });
     const r = await handleRelay(call("signAndSendTransaction", { transaction: createExecute.tx }), full.d);
-    expect(r.status).toBe(400);
-    expect((await body(r)).error?.message).toMatch(/keeping what is left for payments/);
+    // CHANGED (adversary relay r7): a passing refusal the SDK waits out, with the count's own wait
+    expect(r.status).toBe(429);
+    expect(r.headers.get("Retry-After")).toBe("60");
+    expect((await body(r)).error?.message).toMatch(/waiting for its recent transactions to land/);
     expect(full.calls.send).toHaveLength(0);
     const down = deps({ spend: async () => Promise.reject(new Error("db")) });
     const d = await handleRelay(call("signTransaction", { transaction: createExecute.tx }), down.d);

@@ -99,12 +99,13 @@ describe("the reserve across the turn of the relay's spend window", () => {
   // seconds of a window is still unlanded in the first seconds of the next, where the count starts again from zero.
   const BALANCE = RELAY_RESERVE_LAMPORTS + WALLET + 60_000; // room for one wallet above the reserve, not two
 
+  // CHANGED (adversary relay r7): the refusal is a 429 the SDK waits out, since the count drops by itself
   it("control: a second signature in the same window is refused", async () => {
     devnet(BALANCE);
     vi.setSystemTime((BOUNDARY_S - 30) * 1000);
     expect((await sign(wallet())).status).toBe(200);
     vi.setSystemTime((BOUNDARY_S - 1) * 1000);
-    expect((await sign(wallet())).status).toBe(400);
+    expect((await sign(wallet())).status).toBe(429);
   });
 
   it("two signatures released either side of the turn, both unlanded, can leave the sponsor under the reserve", async () => {

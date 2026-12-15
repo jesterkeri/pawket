@@ -102,7 +102,8 @@ export async function POST(request: Request): Promise<Response> {
       const b = Math.floor(Date.now() / 1000 / SPEND_BUCKET_S);
       const t = await within(defaultLimits.hit(`relay-spend:${b}`, max, SPEND_ROW_S), LIMIT_CALL_MS);
       if (t === "late") throw new Error("late");
-      if (!t.ok) return t;
+      // the count drops when this bucket ends (pay_hit's own wait is its row's, in 2033)
+      if (!t.ok) return { ok: false, retryAfterSec: Math.max(1, Math.ceil((b + 1) * SPEND_BUCKET_S - Date.now() / 1000)) };
       const next = await within(defaultLimits.hit(`relay-spend:${b + 1}`, 1_000_000, SPEND_ROW_S), LIMIT_CALL_MS);
       if (next === "late" || !next.ok) throw new Error("the next bucket was not counted");
       return t;
