@@ -65,10 +65,14 @@ export function parseRpc(text: string | null): Rpc | null {
   }
 }
 
-/** fetch's error when no connection was made (refused, or the host's name did not resolve), so nothing was sent. */
+/**
+ * fetch's error when the request was never written: no connection (refused, name not resolved, connect timeout) or a
+ * TLS handshake that failed. A reset or timeout after connecting is not one of these: the request may have gone.
+ */
 const neverConnected = (e: unknown): boolean => {
   for (let c: unknown = e, i = 0; c && i < 4; c = (c as { cause?: unknown }).cause, i++) {
-    if (["ECONNREFUSED", "ENOTFOUND", "EAI_AGAIN"].includes(String((c as { code?: unknown }).code))) return true;
+    const code = String((c as { code?: unknown }).code);
+    if (["ECONNREFUSED", "ENOTFOUND", "EAI_AGAIN", "UND_ERR_CONNECT_TIMEOUT"].includes(code) || /CERT|^ERR_TLS|^ERR_SSL/.test(code)) return true;
   }
   return false;
 };
@@ -145,9 +149,9 @@ export async function handleRelay(rpc: Rpc, deps: RelayDeps): Promise<Response> 
     const text = e instanceof Error ? e.message : String(e);
     // never sent: the node did not know the blockhash yet, which LazorKit tries again
     if (/blockhash not found/i.test(text)) return refuse(id, 400, "Blockhash not found.");
-    // never sent: the node turned the request away (HTTP 429, or an error in its answer: with preflight skipped the node
+    // never sent: the node turned the request away (an HTTP 4xx, or an error in its answer: with preflight skipped the node
     // answers one only before forwarding), the connection never opened, or the request's time ran out before the send began
-    if (e instanceof SendTransactionError || neverConnected(e) || /^429\b|out of time for this request/.test(text)) return refuse(id, 429, "The network is busy. Try again in a moment.", undefined, { "Retry-After": "2" });
+    if (e instanceof SendTransactionError || neverConnected(e) || /^4\d\d\b|out of time for this request/.test(text)) return refuse(id, 429, "The network is busy. Try again in a moment.", undefined, { "Retry-After": "2" });
     // it may have reached the network: the signature lets the wallet check before sending again
     return refuse(id, 502, "The relayer could not confirm the send.", { signature });
   }

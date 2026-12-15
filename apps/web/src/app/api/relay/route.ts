@@ -25,6 +25,8 @@ const SPEND_BUCKET_S = 150;
  */
 const SPEND_ROW_S = 2_000_000_000;
 const BUDGET_MS = 45_000;
+/** Why: every database wait ends by then too, so the route answers before Vercel's 60 s cut (a 504 on a send reads as maybe sent). */
+const FINISH_MS = 55_000;
 const CALL_MS = 15_000;
 
 let devnetChecked = false;
@@ -49,6 +51,7 @@ function fromOwnPage(request: Request): boolean {
 
 export async function POST(request: Request): Promise<Response> {
   const start = performance.now();
+  const by = (ms: number) => Math.min(ms, start + FINISH_MS - performance.now());
   // a page of Pawket's own, in a browser (another site cannot spend a signed-in visitor's share)
   if (!fromOwnPage(request)) return busy(403, "Forbidden: the relayer only answers Pawket's own pages.");
   let config;
@@ -64,7 +67,7 @@ export async function POST(request: Request): Promise<Response> {
   // (the address's own count first, so one address over its limit adds nothing to the relay's total)
   for (const [key, max] of [[`relayip:${clientOf(request) ?? UNKNOWN_CLIENT}`, RELAY_CLIENT_MAX], ["relay-attempts", RELAY_ATTEMPT_MAX]] as const) {
     try {
-      const taken = await within(defaultLimits.hit(key, max, WINDOW_S), LIMIT_CALL_MS);
+      const taken = await within(defaultLimits.hit(key, max, WINDOW_S), by(LIMIT_CALL_MS));
       if (taken === "late") return busy(429, "Pawket's limits can't be checked right now. Try again in a moment.");
       if (!taken.ok) return busy(429, "Too many requests: try again later.", taken.retryAfterSec);
     } catch {
@@ -92,23 +95,27 @@ export async function POST(request: Request): Promise<Response> {
   const deps: RelayDeps = {
     sponsor,
     user: async () => {
-      const s = await within(session(), SESSION_DEADLINE_MS);
+      const s = await within(session(), by(SESSION_DEADLINE_MS));
       if (s === "late" || (!s.ok && s.reason === UNREACHABLE)) return "unreachable";
       return s.ok ? { userId: s.data.userId } : "signed-out";
     },
-    take: (userId) => defaultLimits.sponsor(SPONSOR_BUDGET.max, WINDOW_S, [[`relay:${userId}`, RELAY_USER_MAX], ["relay", RELAY_ALL_MAX]]),
+    take: async (userId) => {
+      const t = await within(defaultLimits.sponsor(SPONSOR_BUDGET.max, WINDOW_S, [[`relay:${userId}`, RELAY_USER_MAX], ["relay", RELAY_ALL_MAX]]), by(LIMIT_CALL_MS));
+      if (t === "late") throw new Error("late");
+      return t;
+    },
     // each signature counts in its own bucket and the next one, so every count covers at least the last SPEND_BUCKET_S
     spend: async (userId, max) => {
       // one user's requests, released or not, are at most RELAY_USER_MAX of the count per SPEND_BUCKET_S
-      const own = await within(defaultLimits.hit(`relay-spend-user:${userId}`, RELAY_USER_MAX, SPEND_BUCKET_S), LIMIT_CALL_MS);
+      const own = await within(defaultLimits.hit(`relay-spend-user:${userId}`, RELAY_USER_MAX, SPEND_BUCKET_S), by(LIMIT_CALL_MS));
       if (own === "late") throw new Error("late");
       if (!own.ok) return own;
       const b = Math.floor(Date.now() / 1000 / SPEND_BUCKET_S);
-      const t = await within(defaultLimits.hit(`relay-spend:${b}`, max, SPEND_ROW_S), LIMIT_CALL_MS);
+      const t = await within(defaultLimits.hit(`relay-spend:${b}`, max, SPEND_ROW_S), by(LIMIT_CALL_MS));
       if (t === "late") throw new Error("late");
       // the count clears once the next bucket starts too (it holds this one's signatures); pay_hit's own wait is its row's, in 2033
       if (!t.ok) return { ok: false, retryAfterSec: Math.max(1, Math.ceil((b + 2) * SPEND_BUCKET_S - Date.now() / 1000)) };
-      const next = await within(defaultLimits.hit(`relay-spend:${b + 1}`, 1_000_000, SPEND_ROW_S), LIMIT_CALL_MS);
+      const next = await within(defaultLimits.hit(`relay-spend:${b + 1}`, 1_000_000, SPEND_ROW_S), by(LIMIT_CALL_MS));
       if (next === "late" || !next.ok) throw new Error("the next bucket was not counted");
       return t;
     },
