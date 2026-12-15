@@ -26,7 +26,9 @@ const WALLET_START = "The wallet couldn't start. Check your connection and try a
 function setup() {
   if (typeof window === "undefined") throw new Error("The wallet only runs in the browser.");
   loaded ??= import("@lazorkit/wallet/core").then((core) => {
-    const relayer = process.env.NEXT_PUBLIC_RELAYER_URL;
+    // Pawket's own relayer (app/api/relay) unless another is set: LazorKit's default devnet relayer refuses every
+    // request without an API key since 15 Dec.
+    const relayer = process.env.NEXT_PUBLIC_RELAYER_URL || `${window.location.origin}/api/relay`;
     const base = core.builtinEmbeddedUi();
     const client = core.createLazorkitClient({
       mode: "embedded",
@@ -34,8 +36,7 @@ function setup() {
       appName: "Pawket",
       cluster: "devnet",
       rpcUrl: process.env.NEXT_PUBLIC_SOLANA_RPC_URL || "https://api.devnet.solana.com",
-      // Left out, the SDK uses LazorKit's devnet relayer. Set it to use our own fee payer.
-      ...(relayer ? { paymasterConfig: { paymasterUrl: relayer } } : {}),
+      paymasterConfig: { paymasterUrl: relayer },
       // Pawket shows its own review screen, so skip the SDK's.
       confirm: false,
       ui: {

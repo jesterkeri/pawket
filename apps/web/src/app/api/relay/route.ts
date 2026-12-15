@@ -1,0 +1,75 @@
+// POST: Pawket's fee relayer for its passkey wallets (LazorKit's SDK calls it as its paymaster). Devnet only, signed-in
+// users only, and only from Pawket's own pages. See lib/relay.
+import { Connection, VersionedTransaction } from "@solana/web3.js";
+import { UNREACHABLE, session } from "@/lib/data/shared";
+import { SPONSOR_BUDGET, WINDOW_S, loadPayConfig, DEVNET_GENESIS_HASH } from "@/lib/pay/config";
+import { defaultLimits } from "@/lib/pay/limits";
+import { readBody } from "@/lib/read-body";
+import { fetchWithin } from "@/lib/supabase/deadline";
+import { RELAY_ALL_MAX, RELAY_USER_MAX, handleRelay, parseRpc, type RelayDeps, type Simulated } from "@/lib/relay/relay";
+
+export const maxDuration = 60;
+
+const SESSION_DEADLINE_MS = 8_000;
+const BUDGET_MS = 45_000;
+const CALL_MS = 15_000;
+
+let devnetChecked = false;
+
+const busy = (status: number, message: string) => Response.json({ jsonrpc: "2.0", id: null, error: { code: -32000, message } }, { status, headers: { "Cache-Control": "no-store" } });
+
+export async function POST(request: Request): Promise<Response> {
+  const start = performance.now();
+  // a page of Pawket's own, in a browser (another site cannot spend a signed-in visitor's share)
+  const site = request.headers.get("sec-fetch-site");
+  if (site !== null && site !== "same-origin") return busy(403, "Forbidden: the relayer only answers Pawket's own pages.");
+  let config;
+  try {
+    config = loadPayConfig();
+  } catch {
+    return busy(503, "The relayer is not switched on.");
+  }
+  if (config.cluster !== "devnet") return busy(503, "The relayer runs on devnet only.");
+  const connection = new Connection(config.rpcUrl, { commitment: "confirmed", fetch: fetchWithin(start + BUDGET_MS, CALL_MS), disableRetryOnRateLimit: true });
+  try {
+    if (!devnetChecked) {
+      if ((await connection.getGenesisHash()) !== DEVNET_GENESIS_HASH) return busy(503, "The relayer runs on devnet only.");
+      devnetChecked = true;
+    }
+  } catch {
+    return busy(429, "The network is busy. Try again in a moment.");
+  }
+  const rpc = parseRpc(await readBody(request, 8192, 1_500).catch(() => null));
+  if (!rpc) return busy(400, "Invalid request.");
+
+  const sponsor = config.sponsor;
+  const deps: RelayDeps = {
+    sponsor,
+    user: async () => {
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const late = new Promise<"late">((r) => (timer = setTimeout(() => r("late"), SESSION_DEADLINE_MS)));
+      const s = await Promise.race([session(), late]).finally(() => clearTimeout(timer));
+      if (s === "late" || (!s.ok && s.reason === UNREACHABLE)) return "unreachable";
+      return s.ok ? { userId: s.data.userId } : "signed-out";
+    },
+    take: (userId) => defaultLimits.sponsor(SPONSOR_BUDGET.max, WINDOW_S, [[`relay:${userId}`, RELAY_USER_MAX], ["relay", RELAY_ALL_MAX]]),
+    blockhash: async () => (await connection.getLatestBlockhash("confirmed")).blockhash,
+    balance: () => connection.getBalance(sponsor.publicKey, "confirmed"),
+    simulate: async (tx: VersionedTransaction): Promise<Simulated> => {
+      const r = await connection.simulateTransaction(tx, { sigVerify: false, replaceRecentBlockhash: false, commitment: "confirmed", accounts: { encoding: "base64", addresses: [sponsor.publicKey.toBase58()] } });
+      const a = r.value.accounts?.[0];
+      return {
+        err: r.value.err,
+        logs: r.value.logs ?? [],
+        sponsorAfter: a ? { lamports: a.lamports, owner: a.owner, dataLength: Buffer.from(a.data[0] ?? "", "base64").length, executable: a.executable } : null,
+      };
+    },
+    send: (raw) => connection.sendRawTransaction(raw, { skipPreflight: true, maxRetries: 5 }),
+  };
+  try {
+    return await handleRelay(rpc, deps);
+  } catch {
+    // a read or simulation the node did not answer: nothing was sent (a send's own failure is answered inside)
+    return busy(429, "The network is busy. Try again in a moment.");
+  }
+}

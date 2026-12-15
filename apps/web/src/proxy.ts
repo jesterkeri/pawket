@@ -55,5 +55,5 @@ export const config = {
   // Not the test-dollar or wallet-link routes either: their 60-second budget starts when the handler does, so nothing
   // may run before it. The sign-up and link routes check (and refresh) the session themselves, within that budget; the
   // pay route needs none.
-  matcher: ["/((?!_next/static|_next/image|favicon.ico|icon.svg|api/pay/|api/actions/|api/demo-account$|api/test-dollars/|api/wallet/|actions\\.json$|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico)$).*)"],
+  matcher: ["/((?!_next/static|_next/image|favicon.ico|icon.svg|api/pay/|api/actions/|api/demo-account$|api/relay$|api/test-dollars/|api/wallet/|actions\\.json$|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico)$).*)"],
 };

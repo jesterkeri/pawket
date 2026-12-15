@@ -71,7 +71,7 @@ A linked CoinGecko credit sits next to every place its data is shown: Home and M
 |---|---|---|
 | Pockets program (Anchor, devnet `65fNUkFcqv13aAmqNJuCGUtCBiVWAsAYqsbKfnCmAgcM`) | Holds a profile's money in a vault and books each payment to the pockets in the same instruction; invoices open, re-price, cancel and get paid once, for exactly their amount | [`programs/pockets`](programs/pockets/src/lib.rs), [trust model](programs/pockets/README.md#trust-model) |
 | Pockets client | Builds and decodes the program's instructions, accounts and events | [`packages/pockets-client`](packages/pockets-client/src/instructions.ts) |
-| LazorKit passkey wallet | The user's wallet: a smart wallet unlocked by a passkey, fees paid by a paymaster | [`lib/wallet`](apps/web/src/lib/wallet/index.ts) |
+| LazorKit passkey wallet | The user's wallet: a smart wallet unlocked by a passkey, its fees paid by Pawket's own relayer | [`lib/wallet`](apps/web/src/lib/wallet/index.ts), [`lib/relay`](apps/web/src/lib/relay/check.ts) |
 | Solana Pay and Actions | Each invoice is a transaction request and an Action, so a wallet or Blink can pay it | [`api/pay/[id]`](apps/web/src/app/api/pay/[id]/route.ts), [`api/actions/pay/[id]`](apps/web/src/app/api/actions/pay/[id]/route.ts), [`actions.json`](apps/web/src/app/actions.json/route.ts) |
 | Sponsored fees | Pawket's sponsor pays the payer's fee, and signs nothing but a `pay_invoice` | [`lib/pay/sponsor.ts`](apps/web/src/lib/pay/sponsor.ts) |
 | On-chain history | Home and Activity read the wallet's transactions and the program's events | [`read/chain.ts`](apps/web/src/lib/services/read/chain.ts) |
@@ -175,7 +175,7 @@ Running the app needs a Supabase project (apply `supabase/migrations`) and a Coi
 | `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY` | Accounts, invoices, limits, the demo account |
 | `COINGECKO_API_KEY`, `COINGECKO_PLAN` | Rates, history and the wallet check |
 | `SOLANA_RPC_URL`, `NEXT_PUBLIC_SOLANA_RPC_URL`, `SOLANA_NETWORK`, `PAWKET_SOLANA_CLUSTER` | Which devnet RPC to read and send through |
-| `NEXT_PUBLIC_WALLET_RP_ID`, `NEXT_PUBLIC_RELAYER_URL` | The passkey wallet's domain and its fee paymaster |
+| `NEXT_PUBLIC_WALLET_RP_ID`, `NEXT_PUBLIC_RELAYER_URL` | The passkey wallet's domain, and another fee relayer in place of Pawket's own `/api/relay` |
 | `PAWKET_SPONSOR_SECRET_KEY` | The key that pays payers' fees |
 | `TEST_DOLLAR_MINT_AUTHORITY_SECRET` | Minting devnet test dollars |
 

@@ -1,0 +1,107 @@
+// Pawket's fee relayer: the four JSON-RPC methods LazorKit's SDK asks a relayer (Kora's API) for, answered with
+// Pawket's sponsor key on devnet. Only a signed-in Pawket user may use it; every signature counts against the sponsor
+// budget the pay routes share, and the user's own share of it. See check.ts for what is signed.
+import { SystemProgram, VersionedTransaction, type Keypair, type PublicKey } from "@solana/web3.js";
+import bs58 from "bs58";
+import type { Take } from "@/lib/pay/limits";
+import { UnsafeToRelay, assertRelaySafe } from "./check";
+
+/** The most the sponsor may lose to one transaction, fee included, in lamports (making a wallet costs about 1.2M). */
+export const MAX_SPEND_LAMPORTS = 5_000_000;
+/** Each user's signatures in one sponsor window (10 minutes), and everyone's: setting up a wallet takes two or three. */
+export const RELAY_USER_MAX = 20;
+export const RELAY_ALL_MAX = 200;
+/** A LazorKit transaction is at most 1232 bytes; its base64 is under 1700 characters. */
+export const MAX_TX_BASE64 = 1700;
+
+export type Simulated = { err: unknown; logs: string[]; sponsorAfter: { lamports: number; owner: string; dataLength: number; executable: boolean } | null };
+
+export type RelayDeps = {
+  sponsor: Keypair;
+  /** The signed-in user's id, or why there is none. */
+  user: () => Promise<{ userId: string } | "signed-out" | "unreachable">;
+  /** Counts one signature for `userId`; throws when the limits cannot be read. */
+  take: (userId: string) => Promise<Take>;
+  blockhash: () => Promise<string>;
+  balance: () => Promise<number>;
+  simulate: (tx: VersionedTransaction) => Promise<Simulated>;
+  send: (raw: Uint8Array) => Promise<string>;
+};
+
+type Rpc = { id: unknown; method: string; params: unknown };
+
+const reply = (id: unknown, result: unknown) => Response.json({ jsonrpc: "2.0", id, result }, { headers: { "Cache-Control": "no-store" } });
+const refuse = (id: unknown, status: number, message: string, data?: Record<string, unknown>, headers: Record<string, string> = {}) =>
+  Response.json({ jsonrpc: "2.0", id, error: { code: -32000, message, ...(data ? { data } : {}) } }, { status, headers: { "Cache-Control": "no-store", ...headers } });
+
+/** The request's method and params, or null when it is not one JSON-RPC call. */
+export function parseRpc(text: string | null): Rpc | null {
+  if (text === null) return null;
+  try {
+    const v: unknown = JSON.parse(text);
+    if (typeof v !== "object" || v === null || Array.isArray(v)) return null;
+    const o = v as Record<string, unknown>;
+    if (typeof o.method !== "string") return null;
+    return { id: o.id ?? null, method: o.method, params: o.params };
+  } catch {
+    return null;
+  }
+}
+
+export async function handleRelay(rpc: Rpc, deps: RelayDeps): Promise<Response> {
+  const { id, method, params } = rpc;
+  const who = await deps.user();
+  // 429 for a passing failure: LazorKit waits a 429 out, and a 5xx on a send would read as "maybe sent"
+  if (who === "unreachable") return refuse(id, 429, "Pawket couldn't check who you are. Try again in a moment.", undefined, { "Retry-After": "2" });
+  if (who === "signed-out") return refuse(id, 401, "Unauthorized: sign in to Pawket first.");
+  const sponsor = deps.sponsor.publicKey;
+
+  if (method === "getPayerSigner") return reply(id, { signer_address: sponsor.toBase58(), payment_address: sponsor.toBase58() });
+  if (method === "getBlockhash") return reply(id, { blockhash: await deps.blockhash() });
+  if (method !== "signTransaction" && method !== "signAndSendTransaction") return refuse(id, 400, `Method ${method.slice(0, 40)} is not allowed.`);
+
+  const p = (typeof params === "object" && params !== null && !Array.isArray(params) ? params : {}) as Record<string, unknown>;
+  if (typeof p.transaction !== "string" || p.transaction.length > MAX_TX_BASE64) return refuse(id, 400, "Invalid params: transaction.");
+  if (p.signer_key !== undefined && p.signer_key !== sponsor.toBase58()) return refuse(id, 400, "Invalid params: signer_key is not this relayer.");
+  let tx: VersionedTransaction;
+  try {
+    tx = VersionedTransaction.deserialize(Buffer.from(p.transaction, "base64"));
+    assertRelaySafe(tx, sponsor);
+  } catch (e) {
+    return refuse(id, 400, e instanceof UnsafeToRelay ? e.message : "Invalid transaction.");
+  }
+
+  let taken: Take;
+  try {
+    taken = await deps.take(who.userId);
+  } catch {
+    return refuse(id, 429, "Pawket's limits can't be checked right now. Try again in a moment.", undefined, { "Retry-After": "2" });
+  }
+  if (!taken.ok) return refuse(id, 429, "Too many requests: try again later.", undefined, { "Retry-After": String(taken.retryAfterSec) });
+
+  tx.sign([deps.sponsor]);
+  // what the sponsor holds before, then what this exact transaction would leave it: never more than the cap lost,
+  // and still a plain system account (not handed to another program)
+  const before = await deps.balance();
+  const sim = await deps.simulate(tx);
+  if (sim.err) return refuse(id, 400, `Transaction simulation failed: ${JSON.stringify(sim.err)}`, { logs: sim.logs.slice(-40) });
+  const after = sim.sponsorAfter;
+  if (!after || after.owner !== SystemProgram.programId.toBase58() || after.dataLength !== 0 || after.executable) {
+    return refuse(id, 400, "This transaction is not allowed: it would change the relayer's account.");
+  }
+  if (before - after.lamports > MAX_SPEND_LAMPORTS) return refuse(id, 400, "This transaction is not allowed: it costs the relayer too much.");
+
+  const raw = tx.serialize();
+  if (method === "signTransaction") return reply(id, { signed_transaction: Buffer.from(raw).toString("base64") });
+  const signature = bs58.encode(tx.signatures[0]!);
+  try {
+    await deps.send(raw);
+  } catch (e) {
+    const text = e instanceof Error ? e.message : String(e);
+    // never sent: the node did not know the blockhash yet, which LazorKit tries again
+    if (/blockhash not found/i.test(text)) return refuse(id, 400, "Blockhash not found.");
+    // it may have reached the network: the signature lets the wallet check before sending again
+    return refuse(id, 502, "The relayer could not confirm the send.", { signature });
+  }
+  return reply(id, { signature });
+}
