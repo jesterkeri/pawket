@@ -71,14 +71,6 @@ export async function handleRelay(rpc: Rpc, deps: RelayDeps): Promise<Response> 
     return refuse(id, 400, e instanceof UnsafeToRelay ? e.message : "Invalid transaction.");
   }
 
-  let taken: Take;
-  try {
-    taken = await deps.take(who.userId);
-  } catch {
-    return refuse(id, 429, "Pawket's limits can't be checked right now. Try again in a moment.", undefined, { "Retry-After": "2" });
-  }
-  if (!taken.ok) return refuse(id, 429, "Too many requests: try again later.", undefined, { "Retry-After": String(taken.retryAfterSec) });
-
   tx.sign([deps.sponsor]);
   // what the sponsor holds before, then what this exact transaction would leave it: never more than the cap lost,
   // and still a plain system account (not handed to another program)
@@ -90,6 +82,15 @@ export async function handleRelay(rpc: Rpc, deps: RelayDeps): Promise<Response> 
     return refuse(id, 400, "This transaction is not allowed: it would change the relayer's account.");
   }
   if (before - after.lamports > MAX_SPEND_LAMPORTS) return refuse(id, 400, "This transaction is not allowed: it costs the relayer too much.");
+
+  // counted only once a signature would be released: a node that is down spends nobody's share while the SDK retries
+  let taken: Take;
+  try {
+    taken = await deps.take(who.userId);
+  } catch {
+    return refuse(id, 429, "Pawket's limits can't be checked right now. Try again in a moment.", undefined, { "Retry-After": "2" });
+  }
+  if (!taken.ok) return refuse(id, 429, "Too many requests: try again later.", undefined, { "Retry-After": String(taken.retryAfterSec) });
 
   const raw = tx.serialize();
   if (method === "signTransaction") return reply(id, { signed_transaction: Buffer.from(raw).toString("base64") });

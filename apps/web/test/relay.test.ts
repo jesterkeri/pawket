@@ -146,12 +146,14 @@ describe("the relay route's answers (handleRelay)", () => {
     expect(out.calls.take + out.calls.simulate + out.calls.send.length).toBe(0);
   });
 
-  it("waits out a full limit (429 with Retry-After) and simulates nothing", async () => {
+  // CHANGED (adversary r1): the count now comes after the simulation, so a node that is down spends no one's share;
+  // a full limit still releases and sends nothing
+  it("waits out a full limit (429 with Retry-After) and sends nothing", async () => {
     const out = deps({ take: async () => ({ ok: false, retryAfterSec: 120 }) });
     const r = await handleRelay(call("signAndSendTransaction", { transaction: createExecute.tx }), out.d);
     expect(r.status).toBe(429);
     expect(r.headers.get("Retry-After")).toBe("120");
-    expect(out.calls.simulate + out.calls.send.length).toBe(0);
+    expect(out.calls.send.length).toBe(0);
   });
 
   it("sends nothing that would cost the relayer more than the cap, or change its account", async () => {

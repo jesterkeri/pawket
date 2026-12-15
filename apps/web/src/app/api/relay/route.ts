@@ -16,13 +16,21 @@ const CALL_MS = 15_000;
 
 let devnetChecked = false;
 
-const busy = (status: number, message: string) => Response.json({ jsonrpc: "2.0", id: null, error: { code: -32000, message } }, { status, headers: { "Cache-Control": "no-store" } });
+const busy = (status: number, message: string) =>
+  Response.json({ jsonrpc: "2.0", id: null, error: { code: -32000, message } }, { status, headers: { "Cache-Control": "no-store", ...(status === 429 ? { "Retry-After": "5" } : {}) } });
+
+// as app/api/demo-account: Sec-Fetch-Site when the browser sends it, else an Origin that is this site's own
+function fromOwnPage(request: Request): boolean {
+  const site = request.headers.get("sec-fetch-site");
+  if (site !== null) return site === "same-origin";
+  const origin = request.headers.get("origin");
+  return origin !== null && origin === new URL(request.url).origin;
+}
 
 export async function POST(request: Request): Promise<Response> {
   const start = performance.now();
   // a page of Pawket's own, in a browser (another site cannot spend a signed-in visitor's share)
-  const site = request.headers.get("sec-fetch-site");
-  if (site !== null && site !== "same-origin") return busy(403, "Forbidden: the relayer only answers Pawket's own pages.");
+  if (!fromOwnPage(request)) return busy(403, "Forbidden: the relayer only answers Pawket's own pages.");
   let config;
   try {
     config = loadPayConfig();
