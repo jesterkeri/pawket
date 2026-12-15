@@ -3,7 +3,7 @@
 // The user's address is the smart wallet's VAULT (the account that holds the funds and signs
 // as `owner` when LazorKit executes an instruction for it). No seed phrase or user key exists.
 import type { TransactionInstruction } from "@solana/web3.js";
-import { fail } from "./errors";
+import { fail, isTooLarge } from "./errors";
 import type { SendResult, WalletResult } from "./types";
 
 export type { SendResult, WalletResult } from "./types";
@@ -147,6 +147,6 @@ export async function signAndSend(instructions: TransactionInstruction[]): Promi
     const signature = await ctx.client.signAndSend({ instructions });
     return { ok: true, signature };
   } catch (e) {
-    return fail(ctx.core, e);
+    return isTooLarge(e) ? { ...fail(ctx.core, e), tooLarge: true } : fail(ctx.core, e);
   }
 }

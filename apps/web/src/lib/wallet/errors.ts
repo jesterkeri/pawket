@@ -30,6 +30,10 @@ export function explain(core: Core, error: unknown): string {
   }
 }
 
+/** Whether the signed transaction was over Solana's size limit, so it never left the browser (web3.js's own words, which
+ *  the SDK passes on). How much the passkey's data adds is the browser's choice (Chrome pads some), so only signing tells. */
+export const isTooLarge = (error: unknown): boolean => /^Transaction too large: \d+ > \d+/.test(String((error as { message?: unknown } | null)?.message));
+
 export function fail(core: Core, error: unknown): WalletFailure {
   return { ok: false, reason: explain(core, error) };
 }

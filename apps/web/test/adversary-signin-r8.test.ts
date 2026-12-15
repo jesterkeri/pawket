@@ -59,6 +59,8 @@ vi.mock("@/lib/services/account/actions", () => ({
   loadAccount: async () => ({ ok: true, data: { address: st.account.address, profile: st.account.profile } }),
   getSessionUser: async () => ({ name: "Demo account", email: "judge-0a1b2c3d4e5f@demo.pawket.app" }),
   readChainProfile: async () => ({ ok: true, data: st.chain }),
+  // CHANGED (harness, 15 Dec): setup also reads the test dollars it moves into Spend; this wallet holds none
+  readSignupDollars: async () => ({ ok: true, data: { account: st.theirs, amount: 0 } }),
   storeSetup: async (i: { country: string; fundingOrder: string[] }) => {
     st.storedSetups.push(i);
     st.account.profile = { country: i.country, currency: "x", fundingOrder: i.fundingOrder };

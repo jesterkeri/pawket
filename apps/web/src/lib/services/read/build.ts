@@ -120,14 +120,16 @@ function toTransaction(h: HistoryItem, c: Context, owner: string | null, invs: M
       const inv = e.invoice ? invs.get(hex(e.invoice)) : undefined;
       const payer = e.payer.toBase58();
       const sortedAs = tag?.sortedAs ?? undefined;
-      const unsorted = !e.invoice && !sortedAs;
+      // the owner's own deposit (the sign-up test dollars, say) needs no sorting: it is theirs, never income
+      const own = !e.invoice && payer === owner;
+      const unsorted = !e.invoice && !sortedAs && !own;
       const split: Partial<Record<PocketKind, number>> = {};
       for (const [k, v] of [["bills", e.bills], ["tax", e.tax], ["goals", e.goals], ["buffer", e.buffer], ["spend", e.spend]] as const) if (v > 0n) split[k] = usdc(v);
       return {
         ...base,
         direction: "in",
-        counterparty: inv ? inv.client.name : e.invoice ? "Invoice payment" : payer === owner ? "Your own wallet" : "An address Pawket doesn’t know",
-        detail: inv ? `Invoice ${inv.number}` : e.invoice ? "Invoice payment" : sortedAs ? ARRIVAL_INFO[sortedAs].label : "Sent straight to your address",
+        counterparty: inv ? inv.client.name : e.invoice ? "Invoice payment" : own ? "Your own wallet" : "An address Pawket doesn’t know",
+        detail: inv ? `Invoice ${inv.number}` : e.invoice ? "Invoice payment" : sortedAs ? ARRIVAL_INFO[sortedAs].label : own ? "Moved into your pockets" : "Sent straight to your address",
         amountUsdc,
         localAtTime: r2(amountUsdc * rate),
         wallet: short(payer),
@@ -261,7 +263,7 @@ export function buildHome(c: Context): HomeSummary {
     availableLocal: r2(availableUsdc * c.rate.usdcToLocal),
     setAsideUsdc,
     setAsideLocal: r2(setAsideUsdc * c.rate.usdcToLocal),
-    companion: latest && latest.event.name === "PaymentSplit" && latestTx ? { text: companionText(latest.event, latestTx), at: iso(latest.blockTime), paymentId: latestTx.id } : null,
+    companion: latest && latest.event.name === "PaymentSplit" && latestTx ? { text: companionText(latest.event, latestTx, latest.event.payer.toBase58() === c.pockets?.profile.owner.toBase58()), at: iso(latest.blockTime), paymentId: latestTx.id } : null,
     invoices: {
       waiting: waiting.length,
       overdue: waiting.filter((i) => i.dueDate < today).length,
@@ -294,9 +296,9 @@ function firstName(c: Context): string {
   return n || "there";
 }
 
-function companionText(e: Extract<PocketsEvent, { name: "PaymentSplit" }>, t: Transaction): string {
+function companionText(e: Extract<PocketsEvent, { name: "PaymentSplit" }>, t: Transaction, own: boolean): string {
   const from = t.invoiceId ? ` from ${t.counterparty}` : "";
-  const head = `You received ${money(usdc(e.amount))} USDC${from}.`;
+  const head = own && !e.invoice ? `${money(usdc(e.amount))} USDC moved in from your own wallet.` : `You received ${money(usdc(e.amount))} USDC${from}.`;
   const parts: string[] = [];
   for (const [name, v] of [["Bills", e.bills], ["tax", e.tax], ["Goals", e.goals], ["Buffer", e.buffer]] as const) if (v > 0n) parts.push(`${parts.length ? name.toLowerCase() : `${name} took`} ${money(usdc(v))}`);
   if (parts.length === 0) return `${head} All of it went to Spend.`;
