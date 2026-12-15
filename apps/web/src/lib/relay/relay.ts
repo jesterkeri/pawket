@@ -1,7 +1,7 @@
 // Pawket's fee relayer: the four JSON-RPC methods LazorKit's SDK asks a relayer (Kora's API) for, answered with
 // Pawket's sponsor key on devnet. Only a signed-in Pawket user may use it; every signature counts against the sponsor
 // budget the pay routes share, and the user's own share of it. See check.ts for what is signed.
-import { SystemProgram, VersionedTransaction, type Keypair } from "@solana/web3.js";
+import { SendTransactionError, SystemProgram, VersionedTransaction, type Keypair } from "@solana/web3.js";
 import bs58 from "bs58";
 import type { Take } from "@/lib/pay/limits";
 import { UnsafeToRelay, assertRelaySafe } from "./check";
@@ -36,9 +36,10 @@ export type RelayDeps = {
   /**
    * Counts one signature against what the relay released recently, refused past `max`. A sent transaction takes a
    * moment to land, so a simulation does not yet show it in the sponsor's balance; this count stands in for those.
-   * A refusal's retryAfterSec is when the count may next drop.
+   * A refusal's retryAfterSec is when the count may next drop. Each user's own counts are capped first, so requests
+   * `take` then refuses (one user past its share) cannot fill it for everyone.
    */
-  spend: (max: number) => Promise<Take>;
+  spend: (userId: string, max: number) => Promise<Take>;
   /** Whether the network already has this signature (a resend of a transaction whose answer was lost). */
   landed: (signature: string) => Promise<boolean>;
   send: (raw: Uint8Array) => Promise<string>;
@@ -107,13 +108,12 @@ export async function handleRelay(rpc: Rpc, deps: RelayDeps): Promise<Response> 
   if (sim.sponsorBefore - after.lamports > MAX_SPEND_LAMPORTS) return refuse(id, 400, "This transaction is not allowed: it costs the relayer too much.");
 
   // every signature released recently and not yet landed may still cost up to the cap: this one plus all of them must
-  // leave the reserve, so the count may reach `room`. Checked before `take`, so waiting for it spends nobody's share
-  // (a request `take` then refuses leaves one count behind: room is far above the relay's own 200 unless the sponsor
-  // is nearly down to its reserve, where it is draining anyway)
+  // leave the reserve, so the count may reach `room`. Checked before `take`, so waiting for it spends nobody's share;
+  // a request `take` then refuses leaves one count behind, which spend's per-user cap bounds
   const room = Math.floor((after.lamports - RELAY_RESERVE_LAMPORTS) / MAX_SPEND_LAMPORTS) + 1;
   let spent: Take;
   try {
-    spent = await deps.spend(room);
+    spent = await deps.spend(who.userId, room);
   } catch {
     return refuse(id, 429, "Pawket's limits can't be checked right now. Try again in a moment.", undefined, { "Retry-After": "2" });
   }
@@ -137,8 +137,9 @@ export async function handleRelay(rpc: Rpc, deps: RelayDeps): Promise<Response> 
     const text = e instanceof Error ? e.message : String(e);
     // never sent: the node did not know the blockhash yet, which LazorKit tries again
     if (/blockhash not found/i.test(text)) return refuse(id, 400, "Blockhash not found.");
-    // never sent: the node turned the request away (HTTP 429), or the request's time ran out before the send began
-    if (/^429\b|out of time for this request/.test(text)) return refuse(id, 429, "The network is busy. Try again in a moment.", undefined, { "Retry-After": "2" });
+    // never sent: the node turned the request away (HTTP 429, or an error in its answer: with preflight skipped the node
+    // answers one only before forwarding), or the request's time ran out before the send began
+    if (e instanceof SendTransactionError || /^429\b|out of time for this request/.test(text)) return refuse(id, 429, "The network is busy. Try again in a moment.", undefined, { "Retry-After": "2" });
     // it may have reached the network: the signature lets the wallet check before sending again
     return refuse(id, 502, "The relayer could not confirm the send.", { signature });
   }

@@ -98,7 +98,11 @@ export async function POST(request: Request): Promise<Response> {
     },
     take: (userId) => defaultLimits.sponsor(SPONSOR_BUDGET.max, WINDOW_S, [[`relay:${userId}`, RELAY_USER_MAX], ["relay", RELAY_ALL_MAX]]),
     // each signature counts in its own bucket and the next one, so every count covers at least the last SPEND_BUCKET_S
-    spend: async (max) => {
+    spend: async (userId, max) => {
+      // one user's requests, released or not, are at most RELAY_USER_MAX of the count per SPEND_BUCKET_S
+      const own = await within(defaultLimits.hit(`relay-spend-user:${userId}`, RELAY_USER_MAX, SPEND_BUCKET_S), LIMIT_CALL_MS);
+      if (own === "late") throw new Error("late");
+      if (!own.ok) return own;
       const b = Math.floor(Date.now() / 1000 / SPEND_BUCKET_S);
       const t = await within(defaultLimits.hit(`relay-spend:${b}`, max, SPEND_ROW_S), LIMIT_CALL_MS);
       if (t === "late") throw new Error("late");

@@ -233,7 +233,8 @@ describe("signatures released but not yet landed (adversary relay r5)", () => {
     const after = RELAY_RESERVE_LAMPORTS + 3 * MAX_SPEND_LAMPORTS + 10;
     const sim = { err: null, logs: [], sponsorBefore: after + 978_200, sponsorAfter: { lamports: after, owner: SystemProgram.programId.toBase58(), dataLength: 0, executable: false } };
     const asked: number[] = [];
-    const ok = deps({ simulate: async () => sim, spend: async (max) => (asked.push(max), { ok: true }) });
+    // CHANGED (harness, adversary relay r9): spend is also given the user, to cap each user's own counts
+    const ok = deps({ simulate: async () => sim, spend: async (...a) => (asked.push(a[1]), { ok: true }) });
     expect((await handleRelay(call("signAndSendTransaction", { transaction: createExecute.tx }), ok.d)).status).toBe(200);
     expect(asked).toEqual([4]); // this one and three more at the cap still leave the reserve
     const full = deps({ simulate: async () => sim, spend: async () => ({ ok: false, retryAfterSec: 60 }) });
