@@ -60,7 +60,7 @@ CoinGecko is how Pawket turns dollars on a chain into an answer in someone's own
 | Endpoint | What Pawket decides with it | Where |
 |---|---|---|
 | `/simple/price` (USDC, USDT, SOL in the user's currency) | The balance in your currency on Home, and the dollar amount of an invoice priced in naira, rupees or pounds | [`lib/live/rates.ts`](apps/web/src/lib/live/rates.ts), [`read/deps.ts`](apps/web/src/lib/services/read/deps.ts), [`invoices/deps.ts`](apps/web/src/lib/services/invoices/deps.ts) |
-| `/coins/usd-coin/market_chart/range` | What each past payment was worth on the day it landed (Home, Activity, and Tax when the Central Bank of Nigeria has no rate for the day) | [`read/deps.ts`](apps/web/src/lib/services/read/deps.ts) |
+| `/coins/usd-coin/market_chart/range` | What each past payment was worth on the day it landed (Home, Activity, and Tax when the Central Bank of Nigeria has no rate for the day). Home looks up its newest 8 transaction hours and the other two 40; older ones use today's rate | [`read/deps.ts`](apps/web/src/lib/services/read/deps.ts) |
 | `/coins/solana/contract/{mint}` | Is this token the verified mint, and is it listed | [`lib/live/wallet.ts`](apps/web/src/lib/live/wallet.ts) |
 | `/onchain/networks/solana/tokens/{mint}/info` and `/pools` | Liquidity and honeypot signals behind the wallet check's verdict | [`lib/live/wallet.ts`](apps/web/src/lib/live/wallet.ts), [`lib/live/verdict.ts`](apps/web/src/lib/live/verdict.ts) |
 
@@ -125,7 +125,7 @@ The Consumer Apps track asks for "something people would actually use in their e
 
 | Suite | Count | Command |
 |---|---|---|
-| Web app (vitest) | 2,317 | `pnpm --filter web test` |
+| Web app (vitest) | 2,327 | `pnpm --filter web test` |
 | CoinGecko client | 38 | `pnpm --filter ./packages/coingecko test` |
 | Pockets client | 206 | `pnpm --filter ./packages/pockets-client test` |
 | Tax engine | 306 | `pnpm --filter ./packages/tax test` |

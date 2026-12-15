@@ -32,12 +32,12 @@ export function buildTax(c: Context, official: { table: RateTable; at: number } 
   if (c.historyNext) return refused("You’ve had more payments than Pawket can read in one go, so an estimate would leave some out.");
 
   const byId = new Map(transactions(c).map((t) => [t.id, t]));
-  const types = new Map<IncomeType["kind"], { local: number; count: number }>();
-  const add = (kind: IncomeType["kind"], local: number) => {
-    const x = types.get(kind) ?? { local: 0, count: 0 };
-    types.set(kind, { local: x.local + local, count: x.count + 1 });
+  const types = new Map<IncomeType["kind"], { local: number; usdc: number; count: number }>();
+  const add = (kind: IncomeType["kind"], local: number, dollars: number) => {
+    const x = types.get(kind) ?? { local: 0, usdc: 0, count: 0 };
+    types.set(kind, { local: x.local + local, usdc: x.usdc + dollars, count: x.count + 1 });
   };
-  const unsorted = { count: 0, local: 0 };
+  const unsorted = { count: 0, local: 0, usdc: 0 };
   const atMarketRate = { count: 0, local: 0 };
   const entries: Parameters<typeof estimate>[0]["entries"] = [];
   let incomeUsdc = 0;
@@ -53,10 +53,11 @@ export function buildTax(c: Context, official: { table: RateTable; at: number } 
     if (!kind) {
       unsorted.count++;
       unsorted.local += t.localAtTime;
+      unsorted.usdc += t.amountUsdc;
       continue;
     }
     if (!ARRIVAL_INFO[kind].income) {
-      add(kind, t.localAtTime);
+      add(kind, t.localAtTime, t.amountUsdc);
       continue;
     }
     incomeUsdc += t.amountUsdc;
@@ -88,7 +89,7 @@ export function buildTax(c: Context, official: { table: RateTable; at: number } 
 
   const incomeLocal = Number(r.grossIncomeNgn);
   const payments = entries.length + atMarketRate.count;
-  if (payments) types.set("work", { local: incomeLocal, count: payments + (types.get("work")?.count ?? 0) });
+  if (payments) types.set("work", { local: incomeLocal, usdc: incomeUsdc, count: payments });
   const src = (s: { citation: string; url: string; verifiedOn: string }) => ({ title: s.citation, url: s.url, verifiedOn: s.verifiedOn });
   return {
     state: "estimate",
@@ -112,9 +113,9 @@ export function buildTax(c: Context, official: { table: RateTable; at: number } 
     earner: "self-employed",
     incomeTypes: (["work", "own", "refund", "other"] as const).flatMap((kind) => {
       const x = types.get(kind);
-      return x ? [{ kind, label: LABEL[kind], local: r2(x.local), count: x.count, counted: kind === "work", line: COUNTED_AS[kind] }] : [];
+      return x ? [{ kind, label: LABEL[kind], local: r2(x.local), usdc: r2(x.usdc), count: x.count, counted: kind === "work", line: COUNTED_AS[kind] }] : [];
     }),
-    unsorted: { count: unsorted.count, local: r2(unsorted.local) },
+    unsorted: { count: unsorted.count, local: r2(unsorted.local), usdc: r2(unsorted.usdc) },
     accountant: null,
     remindInMarch: false,
     sources: { bands: src(rules.pit), rent: src(rules.rentRelief), income: src(rules.virtualAssetIncome), valuation: { title: "Central Bank of Nigeria, official exchange rates", url: CBN_RATES_PAGE_URL, verifiedOn: lagosDay(nowMs) }, stamp: src(rules.stampDuty) },

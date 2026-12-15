@@ -1975,7 +1975,7 @@ export const EARNER_INFO: Record<Earner, { label: string; line: string }> = {
   unsure: { label: "Not sure", line: "Pawket treats you as self-employed until you choose. An accountant can tell you which fits." },
 };
 /** Income by what it was (from invoices, the pay link and "Money arrived" sorting). */
-export type IncomeType = { kind: "work" | "own" | "refund" | "other"; label: string; local: number; count: number; counted: boolean; line: string };
+export type IncomeType = { kind: "work" | "own" | "refund" | "other"; label: string; local: number; /** the exact dollars, for the NGN | USD switch */ usdc?: number; count: number; counted: boolean; line: string };
 export type TaxBand = { from: number; to: number | null; rate: number; taxedLocal: number; taxLocal: number };
 export type TaxMonth = { month: string; usdc: number; cbnRate: number; local: number; payments: number };
 export type TaxPage =
@@ -1986,7 +1986,7 @@ export type TaxPage =
       setAsideLocal: number; sharePercent: number;
       earner: Earner;
       incomeTypes: IncomeType[];
-      unsorted: { count: number; local: number };
+      unsorted: { count: number; local: number; usdc?: number };
       accountant: { name: string; email: string } | null;
       remindInMarch: boolean;
       sources: { bands: TaxSource; rent: TaxSource; income: TaxSource; valuation: TaxSource; stamp: TaxSource };
@@ -2069,7 +2069,7 @@ export async function getTax(opts: { year?: number; country?: CountryCode; state
       opts.state === "new"
         ? []
         : [
-            { kind: "work", label: "Pay for work", local: incomeLocal, count: months.reduce((a, m) => a + m.payments, 0), counted: true, line: "Invoices, your pay link and payments you sorted as work" },
+            { kind: "work", label: "Pay for work", local: incomeLocal, usdc: incomeUsdc, count: months.reduce((a, m) => a + m.payments, 0), counted: true, line: "Invoices, your pay link and payments you sorted as work" },
             { kind: "own", label: "Your own money", local: 310000, count: 2, counted: false, line: "Moved in from your other wallets. Not income." },
             { kind: "refund", label: "Refunds", local: 96000, count: 1, counted: false, line: "Money coming back to you. Not income." },
             { kind: "other", label: "Something else", local: 50000, count: 1, counted: false, line: "Gifts and the like. Not counted here; ask your accountant if unsure." },

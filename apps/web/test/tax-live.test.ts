@@ -88,7 +88,8 @@ describe("buildTax", () => {
     expect(t.incomeUsdc).toBe(10);
     expect(t.payments).toBe(1);
     expect(t.incomeTypes.map((x) => [x.kind, x.count, x.counted])).toEqual([["work", 1, true], ["own", 1, false], ["refund", 1, false], ["other", 1, false]]);
-    expect(t.unsorted).toEqual({ count: 1, local: 72_500 });
+    // CHANGED (adversary r1): the exact dollars travel with the naira, for the USD switch
+    expect(t.unsorted).toEqual({ count: 1, local: 72_500, usdc: 50 });
   });
   it("the year is the Lagos one: 23:30 UTC on 31 December is already next year", () => {
     const t = est(buildTax(account([{ at: "2025-12-31T23:30:00Z", usdc: 5, invoice: true }, { at: "2025-12-31T22:30:00Z", usdc: 7, invoice: true }]), official));

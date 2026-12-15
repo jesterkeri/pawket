@@ -86,8 +86,9 @@ function Hero({ t, onSheet }: { t: Est; onSheet: () => void }) {
         {t.incomeLocal === 0
           ? "No pay for work has come into your pockets this year yet."
           : t.totalLocal === 0
-            ? `You’ve earned ${fmt.short(t.incomeLocal)} from ${paid(t.payments)}. The first ${millions(t.bands[0].to ?? 0)} a year is tax-free.`
-            : `${pct(t.effectiveRate)} of ${fmt.short(t.incomeLocal)} you earned from ${paid(t.payments)}.`}{" "}
+            ? `You’ve earned ${fmt.short(t.incomeLocal, t.incomeUsdc)} from ${paid(t.payments)}. The first ${millions(t.bands[0].to ?? 0)} a year is tax-free.`
+            : // a percentage worked out in naira would not match the dollars: each side uses a different day's rate
+              `${fmt.usd ? "On" : `${pct(t.effectiveRate)} of`} ${fmt.short(t.incomeLocal, t.incomeUsdc)} you earned from ${paid(t.payments)}.`}{" "}
         An estimate, not tax advice.
       </p>
       <div className="mt-5 grid grid-cols-2 gap-2">
@@ -213,6 +214,7 @@ function IncomeTypes({ t }: { t: Est }) {
       title: x.label,
       sub: `${paid(x.count)}, ${!x.counted ? "not counted" : t.totalLocal > 0 ? "taxed" : "counted"}`,
       local: x.local,
+      usdc: x.usdc,
       line: x.line,
       tag: !x.counted ? "Not counted" : t.totalLocal > 0 ? "Taxed" : "Counted",
       link: null as null | { href: string; label: string },
@@ -223,6 +225,7 @@ function IncomeTypes({ t }: { t: Est }) {
           title: `${paid(t.unsorted.count)} to sort`,
           sub: "Not counted until you say what they were",
           local: t.unsorted.local,
+          usdc: t.unsorted.usdc,
           line: "No invoice came with them. Say what they were so the estimate is right.",
           tag: "To sort",
           link: { href: "/activity", label: "Sort them" },
@@ -260,7 +263,7 @@ function IncomeTypes({ t }: { t: Est }) {
                   <span className="block truncate text-[12.5px] opacity-70">{c.sub}</span>
                 </span>
                 <span className={`num whitespace-nowrap text-[15px] font-semibold transition-opacity duration-200 ${isOpen ? "opacity-0" : "opacity-100"}`} aria-hidden={isOpen}>
-                  {fmt.short(c.local)}
+                  {fmt.short(c.local, c.usdc)}
                 </span>
               </button>
               <div
@@ -272,7 +275,7 @@ function IncomeTypes({ t }: { t: Est }) {
                 <div className="min-h-0 overflow-hidden">
                   <div className={`px-4 transition-[opacity,translate] duration-300 ease-[var(--ease-enter)] ${isOpen ? "translate-y-0 opacity-100 delay-75" : "translate-y-2 opacity-0"} ${isLast ? "pb-4" : "pb-[42px]"}`}>
                     <div className="mt-2 flex items-end justify-between gap-3">
-                      <span className="num text-[34px] font-light leading-none tracking-[-0.045em]">{fmt.short(c.local)}</span>
+                      <span className="num text-[34px] font-light leading-none tracking-[-0.045em]">{fmt.short(c.local, c.usdc)}</span>
                       <span className="mb-1 rounded-full bg-[color-mix(in_srgb,currentColor_12%,transparent)] px-2.5 py-0.5 text-[12px] font-semibold">{c.tag}</span>
                     </div>
                     <p className="mt-2 text-[13px] leading-snug opacity-75">{c.line}</p>
@@ -301,7 +304,7 @@ function IncomeTypes({ t }: { t: Est }) {
 /* which naira rate the income was counted at: the CBN's, or CoinGecko's on a day the CBN has none */
 function valued(t: Est) {
   const m = t.atMarketRate;
-  const why = "the CBN’s rate for the day isn’t out, or couldn’t be read.";
+  const why = "the CBN has no rate out for the day, or it couldn’t be read.";
   if (m?.count === t.payments) return `valued at CoinGecko’s naira rate: ${why}`;
   const cbn = "valued at the official CBN naira rate on the day each arrived";
   return m ? `${cbn}, except ${m.count} (${ngn(m.local)}) at CoinGecko’s rate: ${why}` : `${cbn}.`;
