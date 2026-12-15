@@ -130,7 +130,10 @@ function amountOf(tx: Transaction): bigint | null {
   const isPay = (ix: Transaction["instructions"][number]) => ix.programId.equals(PROGRAM_ID) && ix.data.length === 16 && PAY_INVOICE.every((x, i) => ix.data[i] === x);
   const pays = tx.instructions.filter(isPay);
   const others = tx.instructions.filter((ix) => !isPay(ix) && !ix.programId.equals(ComputeBudgetProgram.programId));
-  return pays.length === 1 && others.length === 0 ? Buffer.from(pays[0].data).readBigUInt64LE(8) : null;
+  if (pays.length !== 1 || others.length !== 0) return null;
+  // DataView, not Buffer: the browser's Buffer stand-in has no readBigUInt64LE
+  const { buffer, byteOffset, byteLength } = pays[0].data;
+  return new DataView(buffer, byteOffset, byteLength).getBigUint64(8, true);
 }
 
 class SendFailed extends Error {
