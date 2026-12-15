@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useId, useLayoutEffect, useRef, useState } from "react";
 import { CatLink, useDayPart } from "@/components/brand/Peek";
 import { CatPaws } from "@/components/brand/PeekingCat";
@@ -172,7 +173,19 @@ export function Hero({ data }: { data: HomeSummary }) {
         </div>
         <ul className="mr-[84px] mt-3 grid gap-1 text-[13px] text-on-tux-muted">
           {empty ? (
-            <li>{data.recentActivity.length ? "Your next payment fills Bills, Tax, Goals and Buffer, then the rest shows here." : "Your first payment fills Bills, Tax, Goals and Buffer, then the rest shows here."}</li>
+            <>
+              <li>{data.recentActivity.length ? "Your next payment fills Bills, Tax, Goals and Buffer, then the rest shows here." : "Your first payment fills Bills, Tax, Goals and Buffer, then the rest shows here."}</li>
+              {/* a new account: the sign-up test dollars are in the wallet, not here (setup may have gone on without them) */}
+              {!data.recentActivity.length && (
+                <li>
+                  Looking for your sign-up test dollars? They go to{" "}
+                  <Link href="/wallet" className="font-medium text-on-tux underline underline-offset-2">
+                    Your wallet
+                  </Link>
+                  , not your pockets.
+                </li>
+              )}
+            </>
           ) : (
             <>
               <li className="flex items-center gap-2">

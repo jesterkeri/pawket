@@ -76,12 +76,9 @@ export default function PrivacyPage() {
         <li>Supabase, which runs the sign-in and the database, and sees the address your browser connects from.</li>
         <li>Vercel, which hosts the app and, like any web host, sees the address your requests come from.</li>
         <li>
-          LazorKit, whose passkey wallet Pawket uses, and whose service pays the network fees of your wallet&apos;s
-          transactions. It sees the address your browser connects from.
-        </li>
-        <li>
-          Pawket itself pays the network fee when someone pays an invoice from its pay page, so Pawket&apos;s server
-          sees the payer&apos;s wallet address.
+          Pawket itself pays the network fees of your wallet&apos;s transactions, and of invoices paid from its pay
+          page, so Pawket&apos;s server sees those transactions and the payer&apos;s wallet address. The passkey wallet
+          is made with LazorKit&apos;s software, which runs in your browser.
         </li>
         <li>
           The Solana devnet node Pawket reads and sends through, which sees your transactions, as the whole network

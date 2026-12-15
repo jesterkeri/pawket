@@ -339,7 +339,11 @@ function WalletContent({
         ) : (
           <Row first last>
             <Loader size={30} label="" />
-            <span className="flex-1 text-[15px]" aria-live="polite">Making your wallet and opening your pockets...</span>
+            <span className="flex-1" aria-live="polite">
+              <span className="block text-[15px]">Making your wallet and opening your pockets...</span>
+              {/* LazorKit looks for a passkey first and makes one only once that window is closed */}
+              <span className="mt-1 block text-[13px] text-muted">If you’re asked to choose a passkey and don’t have one for Pawket yet, press Cancel. You’ll then be asked to make one.</span>
+            </span>
           </Row>
         )}
       </div>
