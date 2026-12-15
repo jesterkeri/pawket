@@ -23,7 +23,7 @@ const unlockOf = (g: Pick<Goal, "lock" | "dueDate">) => (g.lock === "vault" ? Bi
 
 // What an attempt that was not seen to land would have done. It may land after we looked, and pressing the button again
 // must then finish that one, not do it twice. (While it is unresolved, LazorKit itself refuses to sign another.)
-let lateGoal: { me: string; id: number; name: string } | null = null;
+let lateGoal: { me: string; id: number; name: string; price: string } | null = null;
 let lateMove: { me: string; goal: number; asked: number; before: GoalsNow; into: bigint } | null = null;
 
 type Start = { me: string; owner: PublicKey; now: GoalsNow };
@@ -61,17 +61,18 @@ export async function saveGoal(g: GoalDetails & { onchainId?: number }, rate: nu
   let target = targetBase(g.targetLocal, rate);
   const unlockAt = unlockOf(g);
   const name = g.name.trim();
+  const price = [g.targetLocal, g.currency, g.dueDate, g.lock].join();
   let id = g.onchainId ?? -1;
   const same = (x: GoalsNow["goals"][number] | undefined) => !!x && BigInt(x.target) === target && BigInt(x.unlockAt) === unlockAt;
   return change(
     ({ me, owner, now }) => {
       const ended = g.lock === "vault" && unlockAt <= BigInt(Math.floor(Date.now() / 1000));
-      if (id < 0 && lateGoal?.me === me && lateGoal.name === name && now.goals.some((x) => x.id === lateGoal!.id)) id = lateGoal.id;
+      if (id < 0 && lateGoal?.me === me && (lateGoal.name === name || lateGoal.price === price) && now.goals.some((x) => x.id === lateGoal!.id)) id = lateGoal.id;
       if (id < 0) {
         if (ended) return VAULT_DATE;
         if (now.goals.length >= MAX_GOALS) return `You can have ${MAX_GOALS} goals at a time. Delete one to add another.`;
         id = now.nextGoalId;
-        lateGoal = { me, id, name };
+        lateGoal = { me, id, name, price };
         return [createGoal({ payer: owner, owner, goalId: id, target, unlockAt })];
       }
       const old = now.goals.find((x) => x.id === id);
@@ -84,8 +85,9 @@ export async function saveGoal(g: GoalDetails & { onchainId?: number }, rate: nu
     },
     (after) => same(after.goals.find((x) => x.id === id)),
     async ({ me }) => {
+      // it is on the network: from here the form carries its number (`made`), and another form is another goal
+      lateGoal = null;
       const r = await storeGoal(id, { name: g.name, icon: g.icon, targetLocal: g.targetLocal, currency: g.currency, dueDate: g.dueDate, lock: g.lock }, me).catch(() => no(""));
-      if (r.ok) lateGoal = null;
       return r.ok ? { ok: true } : { ok: false, made: id, reason: "Your goal is made, but we couldn’t save its name and date. Press the button again to finish." };
     },
   );
@@ -141,10 +143,11 @@ async function move(g: Goal, asked: number, plan: (s: Start, old: GoalsNow["goal
 }
 
 const savedIn = (n: GoalsNow, id: number) => BigInt(n.goals.find((x) => x.id === id)?.saved ?? -1);
-/** The goal gained exactly this; or, when a payment filled it in the same moment, at least this while Spend shows the move. */
+/** The goal gained exactly this (and Spend went down: a payment that fills a goal by the same amount raises it); or, when a
+ *  payment filled it in the same moment, at least this while Spend shows the move. */
 function moved(before: GoalsNow, after: GoalsNow, id: number, into: bigint): boolean {
   const gained = savedIn(after, id) - savedIn(before, id);
-  return gained === into || (gained > into && BigInt(after.spend) === BigInt(before.spend) - into);
+  return (gained === into && (into < 0n || BigInt(after.spend) < BigInt(before.spend))) || (gained > into && BigInt(after.spend) === BigInt(before.spend) - into);
 }
 
 /** Deletes a goal; what it holds goes back to Spend. A locked one that holds money refuses until its date. */

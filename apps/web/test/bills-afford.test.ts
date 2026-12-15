@@ -110,4 +110,22 @@ describe("Can I afford this?", () => {
     expect(whatIf({ kind: "buy", amountLocal: 1_000_000, months: 3, label: "" }, t, f).verdict).toBe("fine");
     expect(whatIf({ kind: "buy", amountLocal: 2_000_000, months: 3, label: "" }, t, f)).toMatchObject({ verdict: "no", sentence: expect.stringContaining("about 4 months") });
   });
+  it("the goals take only what they still need: past it their share reaches Spend", () => {
+    const c = account([0, 0, 0, 0, 100], [{ at: "2026-11-10T10:00:00Z", usdc: 1000 }]);
+    const withRoom = (usdc: number) => buildTwin(c, buildBills(c, [], rateOf), true, 0, usdc);
+    const share = withRoom(0).shares.goals * 1_500_000;
+    const save = (usdc: number) => {
+      const r = whatIf({ kind: "save", extra: 0.05 }, withRoom(usdc), f);
+      return [r.headline, r.sentence, r.checks[2]?.detail, r.months[11].then - r.months[11].now];
+    };
+    // the share already fills them in a month
+    expect(save(share / 1500)).toEqual(["Your goals are nearly full", expect.stringContaining(`only ${f(share)} more`), undefined, 0]);
+    // four usual months' worth: sooner, and nothing more in the year
+    expect(save((4 * share) / 1500)).toEqual([`${f(75_000)} more a month for Goals`, expect.stringContaining(", until your goals are full."), "Full in about 3 months instead of 4", 0]);
+    // far more than a year brings
+    expect(save(100_000)).toEqual([`${f(75_000)} more a month for Goals`, expect.not.stringContaining("until"), `About ${f(900_000)} more in a year`, -900_000]);
+    // 1,725,000 in three months, and the one month of the share that the goals can't take
+    const buy = (usdc: number) => whatIf({ kind: "buy", amountLocal: 1_725_000 + share, months: 3, label: "" }, withRoom(usdc), f).verdict;
+    expect([buy((2 * share) / 1500), buy(100_000)]).toEqual(["tight", "no"]);
+  });
 });

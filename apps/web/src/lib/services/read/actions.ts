@@ -79,7 +79,7 @@ export async function loadBills(): Promise<ReadResult<BillsPage>> {
 export async function loadTwin(): Promise<ReadResult<Twin>> {
   return read({ history: (now) => ({ since: monthStart(now, 3), min: 0, cap: HISTORY_CAP }), tags: true, lookup: { max: 40, names: ["PaymentSplit", "Withdrawn"] } }, async (c) => {
     const [bills, goals] = await Promise.all([billsOf(c), goalsOf(c)]);
-    return buildTwin(c, bills, goalsRoom(goals) > BigInt(0), usdc(goalsLocked(goals, c.now)));
+    return buildTwin(c, bills, goalsRoom(goals) > BigInt(0), usdc(goalsLocked(goals, c.now)), usdc(goalsRoom(goals)));
   });
 }
 

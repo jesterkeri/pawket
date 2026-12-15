@@ -13,6 +13,8 @@ export type Twin = {
   goalsLocal: number;
   /** no goal can take the Goals share now, so the program sends it to Spend */
   noGoalToFill?: true;
+  /** what the goals can still take in all; past it their share goes to Spend too. Absent: no limit known */
+  goalsRoomLocal?: number;
   /** what usually comes in a month, and what usually goes out of Spend and Buffer */
   incomeLocal: number;
   everydayLocal: number;
@@ -74,17 +76,19 @@ export function whatIf(s: WhatIf, t: Twin, f: (local: number) => string): WhatIf
   };
   const before = runway();
   // tax is owed and Goals is put by, so neither share is money to live on
-  const monthly = t.incomeLocal * (1 - t.shares.tax - t.shares.goals) - costs;
+  const monthly = t.incomeLocal * (1 - t.shares.tax) - costs - goalsTake(t, 1);
 
   const months: WhatIfResult["months"] = [];
   let now = t.liveOnLocal;
   let then = t.liveOnLocal + (s.kind === "stop" && s.useGoals ? t.goalsLocal : 0);
   for (let m = 1; m <= 12; m++) {
-    now += monthly;
-    then += monthly;
-    if (s.kind === "stop" && m <= s.months) then -= monthly + costs;
+    // a usual month before the Goals share, then what the goals still take of it that month
+    const usual = t.incomeLocal * (1 - t.shares.tax) - costs;
+    now += usual - (goalsTake(t, m) - goalsTake(t, m - 1));
+    const paid = s.kind === "stop" ? Math.max(0, m - s.months) : m;
+    const extra = s.kind === "save" ? s.extra : 0;
+    then += paid > 0 ? usual - (goalsTake(t, paid, extra) - goalsTake(t, paid - 1, extra)) : -costs;
     if (s.kind === "cost") then -= s.monthlyLocal;
-    if (s.kind === "save") then -= t.incomeLocal * s.extra;
     if (s.kind === "cut") then += s.lessLocal;
     if (s.kind === "buy" && m === Math.max(1, s.months)) then -= s.amountLocal;
     months.push({ month: addMonths(`${t.today.slice(0, 7)}-01`, m).slice(0, 7), now: r2(now), then: r2(then) });
@@ -145,22 +149,29 @@ export function whatIf(s: WhatIf, t: Twin, f: (local: number) => string): WhatIf
   if (s.kind === "save") {
     if (t.noGoalToFill) return unknown("There’s no goal to fill", "With no goal that still needs money, the Goals share goes to Spend, so a bigger one would add nothing. Add a goal first, and this shows what saving more would add up to.");
     if (t.incomeLocal <= 0) return unknown("Pawket can’t tell yet", "Goals fills from each payment you receive, and nothing has come in yet. Once it does, this shows what saving more would add up to.");
-    const more = r2(t.incomeLocal * s.extra);
+    const was = goalsTake(t, 1);
+    const would = goalsTake(t, 1, s.extra);
+    const more = r2(would - was);
     const pct = Math.round(s.extra * 100);
     if (s.extra > t.shares.spend + 1e-9) {
       return done({ verdict: "no", headline: "Spend doesn’t get that much", sentence: `${pct}% more for Goals would come out of Spend, which gets ${Math.round(t.shares.spend * 1000) / 10}% of each payment.`, runwayDays: before, checks: [] });
     }
+    const left = t.goalsRoomLocal ?? Infinity;
+    if (more <= 0) return unknown("Your goals are nearly full", `They need only ${f(r2(left))} more, and a usual month already brings that. A bigger share would add nothing, because what they can’t take goes to Spend.`);
+    const fullIn = (extra: number) => Math.ceil(left / (t.incomeLocal * (t.shares.goals + extra)) - 1e-9);
+    const soon = fullIn(s.extra);
+    const later = t.shares.goals > 0 ? fullIn(0) : Infinity;
     // what Spend has over after everyday spending, and the bills its own pocket's share does not reach
     const room = roomOf(t) - more;
     return done({
       verdict: room >= 0 ? "fine" : "tight",
       headline: `${f(more)} more a month for Goals`,
-      sentence: `Goals would get about ${f(r2(t.incomeLocal * (t.shares.goals + s.extra)))} a month instead of ${f(r2(t.incomeLocal * t.shares.goals))}. Spend gets about ${f(more)} less.`,
+      sentence: `Goals would get about ${f(r2(would))} a month instead of ${f(r2(was))}${soon <= 12 ? ", until your goals are full" : ""}. Spend gets about ${f(more)} less.`,
       runwayDays: before,
       checks: [
         bills(room >= 0 ? "covered" : "short", room >= 0 ? "Still covered by a usual month" : `Spend would be ${f(r2(-room))} a month short`),
         tax,
-        { name: "Goals", status: "on-track", detail: `About ${f(r2(more * 12))} more in a year` },
+        { name: "Goals", status: "on-track", detail: soon <= 12 ? `Full in about ${count(soon, "month")}${later > soon && later <= 120 ? ` instead of ${later}` : ""}` : `About ${f(r2(goalsTake(t, 12, s.extra) - goalsTake(t, 12)))} more in a year` },
       ],
     });
   }
@@ -205,20 +216,26 @@ export function whatIf(s: WhatIf, t: Twin, f: (local: number) => string): WhatIf
   // by a date: what Spend holds now, plus what a usual month leaves in it until then
   const by = dayLabel(addMonths(t.today, s.months), t.today);
   const room = roomOf(t);
-  const ready = r2(t.spendLocal + room * s.months);
+  // once the goals are full, their share reaches Spend too
+  const spill = (n: number) => t.incomeLocal * t.shares.goals * n - goalsTake(t, n);
+  const held = (n: number) => r2(t.spendLocal + room * n + spill(n));
+  const ready = held(s.months);
   const verdict = ready >= s.amountLocal * 1.25 ? "fine" : ready >= s.amountLocal ? "tight" : "no";
-  const wait = room > 0 ? Math.ceil((s.amountLocal - t.spendLocal) / room) : null;
+  const wait = Array.from({ length: 120 }, (_, i) => i + 1).find((n) => held(n) >= s.amountLocal);
   return done({
     verdict,
     headline: verdict === "no" ? `Not by ${by}` : verdict === "tight" ? `Yes, by ${by}, but it’s tight` : `Yes, by ${by}`,
     sentence:
       verdict === "no"
-        ? `By then Spend would hold about ${f(Math.max(0, ready))}, so you’d be ${f(r2(s.amountLocal - Math.max(0, ready)))} short.${t.incomeLocal <= 0 ? " Nothing has come in yet to add to it." : wait !== null && wait <= 120 ? ` At this pace it takes about ${count(wait, "month")}.` : ""}`
+        ? `By then Spend would hold about ${f(Math.max(0, ready))}, so you’d be ${f(r2(s.amountLocal - Math.max(0, ready)))} short.${t.incomeLocal <= 0 ? " Nothing has come in yet to add to it." : wait !== undefined ? ` At this pace it takes about ${count(wait, "month")}.` : ""}`
         : `By then Spend would hold about ${f(ready)}, so you’d have ${f(r2(ready - s.amountLocal))} left after ${s.label ? `buying the ${s.label}` : "buying it"}.`,
-    runwayDays: verdict === "no" ? before : runway({ hold: t.liveOnLocal + monthly * s.months - s.amountLocal }),
+    runwayDays: verdict === "no" ? before : runway({ hold: t.liveOnLocal + (t.incomeLocal * (1 - t.shares.tax) - costs) * s.months - goalsTake(t, s.months) - s.amountLocal }),
     checks: [bills(room >= 0 || t.incomeLocal <= 0 ? "covered" : "short", t.incomeLocal <= 0 ? "Kept apart in Bills" : room >= 0 ? "Still covered by a usual month" : `A usual month leaves Spend ${f(r2(-room))} short`), tax, goals],
   });
 }
 
 /** What a usual month leaves in Spend: its share, less everyday spending and the bills the Bills share does not reach. */
 const roomOf = (t: Twin) => t.incomeLocal * t.shares.spend - t.everydayLocal - Math.max(0, t.billsMonthlyLocal - t.incomeLocal * t.shares.bills);
+
+/** What the goals take of the first `n` usual months, with `extra` on top of their share: never more than they still need. */
+const goalsTake = (t: Twin, n: number, extra = 0) => Math.min(t.incomeLocal * (t.shares.goals + extra) * n, t.goalsRoomLocal ?? Infinity);
