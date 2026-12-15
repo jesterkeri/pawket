@@ -4,7 +4,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { PGlite } from "@electric-sql/pglite";
 import { beforeEach } from "vitest";
-import { limitsOver, type LimitStore, type Rpc } from "../src/lib/pay/limits";
+import { limitsOver, type Counter, type LimitStore, type Rpc } from "../src/lib/pay/limits";
 
 const MIGRATIONS = fileURLToPath(new URL("../../../supabase/migrations/", import.meta.url));
 
@@ -28,7 +28,10 @@ export async function freshDb(): Promise<PGlite> {
 const CALLS: Record<string, string> = {
   pay_take_attempt: "select * from public.pay_take_attempt(p_client_key => $1, p_client_max => $2, p_global_max => $3, p_window_s => $4)",
   pay_take_sponsor: "select * from public.pay_take_sponsor(p_budget_max => $1, p_window_s => $2, p_keys => $3::text[], p_maxes => $4::integer[])",
+  // a scalar function: PostgREST answers its bare value, as SCALAR below returns it
+  pay_hit: "select public.pay_hit(p_key => $1, p_max => $2, p_window_s => $3) as value",
 };
+const SCALAR = new Set(["pay_hit"]);
 
 /** One call as service_role. PGlite is one connection, so calls are serialised; the functions are atomic regardless. */
 export function pgRpc(db: PGlite, role = "service_role"): Rpc {
@@ -39,13 +42,13 @@ export function pgRpc(db: PGlite, role = "service_role"): Rpc {
     return db.transaction(async (tx) => {
       await tx.exec(`set local role ${role}`);
       const { rows } = await tx.query<Record<string, unknown>>(sql, Object.values(args));
-      return rows;
+      return SCALAR.has(fn) ? (rows[0]?.value ?? null) : rows;
     });
   };
 }
 
 /** A store over `db`, as the routes use it. */
-export const limitsFor = (db: PGlite): LimitStore => limitsOver(pgRpc(db));
+export const limitsFor = (db: PGlite): LimitStore & Counter => limitsOver(pgRpc(db));
 
 export const clearLimits = (db: PGlite) => db.exec("truncate public.pay_limit_counters");
 

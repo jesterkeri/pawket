@@ -12,7 +12,8 @@ vi.mock("../src/lib/data/shared", async (orig) => {
   return { ...real, session: async () => (sessionCalls++, { ok: false, reason: real.SIGNED_OUT }) };
 });
 vi.mock("../src/lib/pay/limits", () => ({
-  defaultLimits: { sponsor: vi.fn(async () => ({ ok: true as const })), attempt: vi.fn(async () => ({ ok: true as const })) },
+// CHANGED (harness, Codex relay r1): the relay counts requests through its own counter (hit) and asks whether a resend already landed
+  defaultLimits: { sponsor: vi.fn(async () => ({ ok: true as const })), attempt: vi.fn(async () => ({ ok: true as const })), hit: vi.fn(async () => ({ ok: true as const })) },
 }));
 
 import { POST } from "../src/app/api/relay/route";
@@ -39,6 +40,7 @@ function deps(spend: number): { d: RelayDeps; sent: Uint8Array[] } {
     blockhash: async () => "11111111111111111111111111111111",
     // CHANGED (harness, adversary r3): the balance before comes with the simulation, as devnet answers it
     simulate: async () => ({ err: null, logs: [], sponsorBefore: START, sponsorAfter: { lamports: START - spend, owner: SystemProgram.programId.toBase58(), dataLength: 0, executable: false } }),
+    landed: async () => false, // CHANGED (harness, Codex relay r1): the relay counts requests through its own counter (hit) and asks whether a resend already landed
     send: async (raw) => (sent.push(raw), "ignored"),
   };
   return { d, sent };
@@ -57,17 +59,20 @@ describe("legitimate LazorKit calls the SDK sends through its paymaster", () => 
     ["RemoveAuthority", () => ix.createRemoveAuthorityIx({ payer: SPONSOR.publicKey, walletPda: key(), adminAuthorityPda: key(), targetAuthorityPda: key(), refundDestination: SPONSOR.publicKey, authorizerSigner: key(), programId: PROGRAM })],
   ];
 
-  it("control: a LazorKit instruction that names the relayer only as its payer is signed", async () => {
+  // CHANGED (Codex relay r1, R1): the relayer now sponsors only the two LazorKit instructions Pawket's wallet uses,
+  // CreateWallet and Execute, so these rent-returning operations are refused before anything is signed, whoever the
+  // refund goes to
+  it("a LazorKit instruction Pawket's wallet does not use is refused even when it names the relayer only as its payer", async () => {
     const tx = compile([ix.createReclaimDeferredIx({ payer: SPONSOR.publicKey, deferredExecPda: key(), refundDestination: key(), programId: PROGRAM })]);
-    expect(() => assertRelaySafe(tx, SPONSOR.publicKey)).not.toThrow();
+    expect(() => assertRelaySafe(tx, SPONSOR.publicKey)).toThrow(/does not use/);
   });
 
-  it.each(refunds)("%s, paid by the relayer and refunding the relayer, is signed", async (_name, build) => {
+  it.each(refunds)("%s, paid by the relayer and refunding the relayer, is refused and nothing is sent", async (_name, build) => {
     const tx = compile([build()]);
     const out = deps(5_000);
     const r = await relay(tx, out.d);
     const msg = ((await r.clone().json()) as { error?: { message: string } }).error?.message;
-    expect({ status: r.status, sent: out.sent.length, msg }).toEqual({ status: 200, sent: 1, msg: undefined });
+    expect({ status: r.status, sent: out.sent.length, msg }).toEqual({ status: 400, sent: 0, msg: "This transaction is not allowed: a LazorKit instruction Pawket's wallet does not use" });
   });
 });
 
@@ -115,7 +120,7 @@ describe("the route's own cost before anything is counted", () => {
     // the pay routes' own limiter, as the database function counts it: per client, 60 in a window
     const hits = new Map<string, number>();
     const { defaultLimits } = await import("../src/lib/pay/limits");
-    vi.mocked(defaultLimits.attempt).mockImplementation(async (client, clientMax) => {
+    vi.mocked(defaultLimits.hit).mockImplementation(async (client, clientMax) => { // CHANGED (harness, Codex relay r1): the relay counts requests through its own counter (hit) and asks whether a resend already landed
       const n = (hits.get(client) ?? 0) + 1;
       hits.set(client, n);
       return n > clientMax ? { ok: false as const, retryAfterSec: 600 } : { ok: true as const };

@@ -14,7 +14,8 @@ vi.mock("../src/lib/data/shared", async (orig) => {
   return { ...real, session: async () => ({ ok: true, data: { userId: "user-1", db: {} } }) };
 });
 vi.mock("../src/lib/pay/limits", () => ({
-  defaultLimits: { sponsor: vi.fn(async () => ({ ok: true as const })), attempt: vi.fn(async () => ({ ok: true as const })) },
+// CHANGED (harness, Codex relay r1): the relay counts requests through its own counter (hit) and asks whether a resend already landed
+  defaultLimits: { sponsor: vi.fn(async () => ({ ok: true as const })), attempt: vi.fn(async () => ({ ok: true as const })), hit: vi.fn(async () => ({ ok: true as const })) },
 }));
 
 import { POST } from "../src/app/api/relay/route";
@@ -60,6 +61,7 @@ function chain(readNode: Node, simNode: Node, cost: number) {
   const answer = (method: string, params: unknown[]): object => {
     const config = (params[params.length - 1] ?? {}) as { minContextSlot?: number };
     if (method === "getGenesisHash") return { jsonrpc: "2.0", result: DEVNET };
+    if (method === "getSignatureStatuses") return okAt(readNode.slot, [null]); // CHANGED (harness, Codex relay r1): the relay counts requests through its own counter (hit) and asks whether a resend already landed
     if (method === "getBalance") {
       const n = pick(readNode, simNode, config.minContextSlot);
       return n ? okAt(n.slot, n.balance) : tooNew;

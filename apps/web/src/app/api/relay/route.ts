@@ -2,7 +2,7 @@
 // users only, and only from Pawket's own pages. See lib/relay.
 import { Connection, VersionedTransaction } from "@solana/web3.js";
 import { UNREACHABLE, session } from "@/lib/data/shared";
-import { ATTEMPT_LIMIT, LIMIT_CALL_MS, SPONSOR_BUDGET, WINDOW_S, loadPayConfig, DEVNET_GENESIS_HASH } from "@/lib/pay/config";
+import { LIMIT_CALL_MS, SPONSOR_BUDGET, WINDOW_S, loadPayConfig, DEVNET_GENESIS_HASH } from "@/lib/pay/config";
 import { UNKNOWN_CLIENT, clientOf } from "@/lib/pay/handlers";
 import { defaultLimits } from "@/lib/pay/limits";
 import { readBody } from "@/lib/read-body";
@@ -14,6 +14,8 @@ export const maxDuration = 60;
 const SESSION_DEADLINE_MS = 8_000;
 /** Why: every request from one address, counted before anything is read; a wallet action is about three, a script thousands. */
 const RELAY_CLIENT_MAX = 300;
+/** Why: every relay request together, on a counter of the relay's own, so relay traffic never fills the pay routes' attempt limit. */
+const RELAY_ATTEMPT_MAX = 3_000;
 const BUDGET_MS = 45_000;
 const CALL_MS = 15_000;
 
@@ -42,24 +44,34 @@ export async function POST(request: Request): Promise<Response> {
   // a page of Pawket's own, in a browser (another site cannot spend a signed-in visitor's share)
   if (!fromOwnPage(request)) return busy(403, "Forbidden: the relayer only answers Pawket's own pages.");
   let config;
+  // a refusal that nothing will change, and nothing was signed: 400, which LazorKit's SDK reports at once and never
+  // treats as a send that may have landed (it reads any 5xx on a send that way)
   try {
     config = loadPayConfig();
   } catch {
-    return busy(503, "The relayer is not switched on.");
+    return busy(400, "The relayer is not switched on.");
   }
-  if (config.cluster !== "devnet") return busy(503, "The relayer runs on devnet only.");
+  if (config.cluster !== "devnet") return busy(400, "The relayer runs on devnet only.");
   // counted first, as the pay routes do: before the body, the session (a Supabase call) or the network is used
-  try {
-    const taken = await within(defaultLimits.attempt(`relayip:${clientOf(request) ?? UNKNOWN_CLIENT}`, RELAY_CLIENT_MAX, ATTEMPT_LIMIT.max, WINDOW_S), LIMIT_CALL_MS);
-    if (taken === "late") return busy(429, "Pawket's limits can't be checked right now. Try again in a moment.");
-    if (!taken.ok) return busy(429, "Too many requests: try again later.", taken.retryAfterSec);
-  } catch {
-    return busy(429, "Pawket's limits can't be checked right now. Try again in a moment.");
+  // (the address's own count first, so one address over its limit adds nothing to the relay's total)
+  for (const [key, max] of [[`relayip:${clientOf(request) ?? UNKNOWN_CLIENT}`, RELAY_CLIENT_MAX], ["relay-attempts", RELAY_ATTEMPT_MAX]] as const) {
+    try {
+      const taken = await within(defaultLimits.hit(key, max, WINDOW_S), LIMIT_CALL_MS);
+      if (taken === "late") return busy(429, "Pawket's limits can't be checked right now. Try again in a moment.");
+      if (!taken.ok) return busy(429, "Too many requests: try again later.", taken.retryAfterSec);
+    } catch {
+      return busy(429, "Pawket's limits can't be checked right now. Try again in a moment.");
+    }
   }
-  const connection = new Connection(config.rpcUrl, { commitment: "confirmed", fetch: fetchWithin(start + BUDGET_MS, CALL_MS), disableRetryOnRateLimit: true });
+  let connection: Connection;
+  try {
+    connection = new Connection(config.rpcUrl, { commitment: "confirmed", fetch: fetchWithin(start + BUDGET_MS, CALL_MS), disableRetryOnRateLimit: true });
+  } catch {
+    return busy(400, "The relayer is not switched on.");
+  }
   try {
     if (!devnetChecked) {
-      if ((await connection.getGenesisHash()) !== DEVNET_GENESIS_HASH) return busy(503, "The relayer runs on devnet only.");
+      if ((await connection.getGenesisHash()) !== DEVNET_GENESIS_HASH) return busy(400, "The relayer runs on devnet only.");
       devnetChecked = true;
     }
   } catch {
@@ -89,6 +101,7 @@ export async function POST(request: Request): Promise<Response> {
         sponsorAfter: a ? { lamports: a.lamports, owner: a.owner, dataLength: Buffer.from(a.data[0] ?? "", "base64").length, executable: a.executable } : null,
       };
     },
+    landed: async (signature) => (await connection.getSignatureStatuses([signature])).value[0] != null,
     send: (raw) => connection.sendRawTransaction(raw, { skipPreflight: true, maxRetries: 5 }),
   };
   try {

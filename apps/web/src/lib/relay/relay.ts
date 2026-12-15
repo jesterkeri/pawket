@@ -11,6 +11,11 @@ import { UnsafeToRelay, assertRelaySafe } from "./check";
  * simulation on 15 Dec) plus the largest priority fee check.ts allows, and never two wallets' rent in one signature.
  */
 export const MAX_SPEND_LAMPORTS = 1_500_000;
+/**
+ * What the sponsor keeps for the pay routes' fees (about 4,000 payments at 5,000 lamports): the relay signs nothing that
+ * would leave it less. The relay's own share of the signature budget is RELAY_ALL_MAX of the 300, so 100 stay for Pay.
+ */
+export const RELAY_RESERVE_LAMPORTS = 20_000_000;
 /** Each user's signatures in one sponsor window (10 minutes), and everyone's: setting up a wallet takes two or three. */
 export const RELAY_USER_MAX = 20;
 export const RELAY_ALL_MAX = 200;
@@ -28,6 +33,8 @@ export type RelayDeps = {
   take: (userId: string) => Promise<Take>;
   blockhash: () => Promise<string>;
   simulate: (tx: VersionedTransaction) => Promise<Simulated>;
+  /** Whether the network already has this signature (a resend of a transaction whose answer was lost). */
+  landed: (signature: string) => Promise<boolean>;
   send: (raw: Uint8Array) => Promise<string>;
 };
 
@@ -75,6 +82,10 @@ export async function handleRelay(rpc: Rpc, deps: RelayDeps): Promise<Response> 
   }
 
   tx.sign([deps.sponsor]);
+  const signature = bs58.encode(tx.signatures[0]!);
+  // the same bytes again (the SDK retries a send whose answer it lost): the sponsor's signature is deterministic, so
+  // this is the first send's signature; answered with it, counted and sent once
+  if (method === "signAndSendTransaction" && (await deps.landed(signature))) return reply(id, { signature });
   // what this exact transaction takes from the sponsor, both ends from the one simulation (a separate balance read can
   // come from a node at another slot): never more than the cap, and still a plain system account afterwards
   const sim = await deps.simulate(tx);
@@ -84,6 +95,7 @@ export async function handleRelay(rpc: Rpc, deps: RelayDeps): Promise<Response> 
     return refuse(id, 400, "This transaction is not allowed: it would change the relayer's account.");
   }
   if (sim.sponsorBefore === null) return refuse(id, 400, "This transaction is not allowed: the relayer could not measure its cost.");
+  if (after.lamports < RELAY_RESERVE_LAMPORTS) return refuse(id, 400, "This transaction is not allowed: the relayer is keeping what is left for payments.");
   if (sim.sponsorBefore - after.lamports > MAX_SPEND_LAMPORTS) return refuse(id, 400, "This transaction is not allowed: it costs the relayer too much.");
 
   // counted only once a signature would be released: a node that is down spends nobody's share while the SDK retries
@@ -97,7 +109,6 @@ export async function handleRelay(rpc: Rpc, deps: RelayDeps): Promise<Response> 
 
   const raw = tx.serialize();
   if (method === "signTransaction") return reply(id, { signed_transaction: Buffer.from(raw).toString("base64") });
-  const signature = bs58.encode(tx.signatures[0]!);
   try {
     await deps.send(raw);
   } catch (e) {

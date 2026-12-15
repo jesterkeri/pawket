@@ -44,7 +44,8 @@ function hasHost(url: string): boolean {
 export function loadPayConfig(env: Record<string, string | undefined> = process.env): PayConfig {
   const cluster = env.PAWKET_SOLANA_CLUSTER?.trim();
   if (cluster !== "devnet" && cluster !== "mainnet") throw new PayConfigError('PAWKET_SOLANA_CLUSTER must be "devnet" or "mainnet".');
-  const rpcUrl = env.SOLANA_RPC_URL?.trim();
+  // the scheme in lower case: web3.js's Connection accepts no other (HTTPS:// would throw where it is built)
+  const rpcUrl = env.SOLANA_RPC_URL?.trim().replace(/^https?:/i, (s) => s.toLowerCase());
   if (!rpcUrl || !/^https?:\/\//i.test(rpcUrl) || !hasHost(rpcUrl)) throw new PayConfigError("SOLANA_RPC_URL must be an http or https URL.");
   const rawKey = env.PAWKET_SPONSOR_SECRET_KEY;
   if (!rawKey?.trim()) throw new PayConfigError("PAWKET_SPONSOR_SECRET_KEY is not set.");

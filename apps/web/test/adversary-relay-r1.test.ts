@@ -16,7 +16,8 @@ vi.mock("../src/lib/data/shared", async (orig) => {
   };
 });
 vi.mock("../src/lib/pay/limits", () => ({
-  defaultLimits: { sponsor: vi.fn(async (max: number, _w: number, keys: [string, number][]) => (takes.push([max, keys]), { ok: true as const })), attempt: async () => ({ ok: true }) },
+// CHANGED (harness, Codex relay r1): the relay counts requests through its own counter (hit) and asks whether a resend already landed
+  defaultLimits: { sponsor: vi.fn(async (max: number, _w: number, keys: [string, number][]) => (takes.push([max, keys]), { ok: true as const })), attempt: async () => ({ ok: true }), hit: async () => ({ ok: true }) },
 }));
 
 import { POST } from "../src/app/api/relay/route";
@@ -59,6 +60,7 @@ const baseRpc = (over: Rpc = {}): Rpc => ({
   getLatestBlockhash: () => ok({ blockhash: "11111111111111111111111111111111", lastValidBlockHeight: 100 }),
   simulateTransaction: () => ok(goodSim),
   sendTransaction: () => ({ jsonrpc: "2.0", result: "ignored" }),
+  getSignatureStatuses: () => ({ jsonrpc: "2.0", result: { context: { slot: 1 }, value: [null] } }), // CHANGED (harness, Codex relay r1): the relay counts requests through its own counter (hit) and asks whether a resend already landed
   ...over,
 });
 const call = (method: string, params: unknown) => POST(new Request("https://pawket.test/api/relay", { method: "POST", headers: { "sec-fetch-site": "same-origin" }, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }) }));

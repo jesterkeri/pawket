@@ -78,25 +78,27 @@ describe("what the relayer signs (assertRelaySafe)", () => {
     expect(() => assertRelaySafe(rebuilt((ixs) => ixs, [lut]), SPONSOR.publicKey)).toThrow(/lookup tables/);
   });
 
-  it("names the relayer a second time only as the refund destination of an instruction that returns rent", () => {
+  // CHANGED (Codex relay r1, R1): only CreateWallet (0) and Execute (4) are sponsored, and the relayer is named only as
+  // their payer; the rent-returning operations this test let through before are refused
+  it("sponsors only CreateWallet and Execute, with the relayer named only as their payer", () => {
     const LK = new PublicKey("57bTNWqtYTJbWuLWASKo6GqUTAK6oFDUR5c6hEc6V8nv");
     const k = () => Keypair.generate().publicKey;
-    // first data byte, then where the relayer is named again (as LazorKit's SDK lays these out)
     const lk = (disc: number, accounts: PublicKey[]) =>
       new TransactionInstruction({ programId: LK, keys: accounts.map((pubkey, i) => ({ pubkey, isSigner: i === 0, isWritable: true })), data: Buffer.from([disc]) });
     const tx = (ix: TransactionInstruction) => rebuilt(() => [ix]);
     const S = SPONSOR.publicKey;
-    // RemoveAuthority (2) and ReclaimDeferred (8) refund to slots 4 and 2
-    expect(() => assertRelaySafe(tx(lk(2, [S, k(), k(), k(), S])), S)).not.toThrow();
-    expect(() => assertRelaySafe(tx(lk(8, [S, k(), S])), S)).not.toThrow();
-    // the same instructions naming it anywhere else, an Execute (4) or a CreateWallet (0) naming it at slot 4, or it
-    // named as something other than the payer at slot 0
-    expect(() => assertRelaySafe(tx(lk(2, [S, k(), k(), S, k()])), S)).toThrow(UnsafeToRelay);
-    expect(() => assertRelaySafe(tx(lk(2, [S, k(), k(), k(), S, S])), S)).toThrow(UnsafeToRelay);
-    expect(() => assertRelaySafe(tx(lk(8, [S, k(), k(), k(), S])), S)).toThrow(UnsafeToRelay);
-    expect(() => assertRelaySafe(tx(lk(4, [S, k(), k(), k(), S])), S)).toThrow(UnsafeToRelay);
-    expect(() => assertRelaySafe(tx(lk(0, [S, k(), k(), k(), S])), S)).toThrow(UnsafeToRelay);
-    expect(() => assertRelaySafe(tx(lk(2, [k(), k(), k(), k(), S])), S)).toThrow(UnsafeToRelay);
+    expect(() => assertRelaySafe(tx(lk(0, [S, k(), k(), k()])), S)).not.toThrow();
+    expect(() => assertRelaySafe(tx(lk(4, [S, k(), k(), k()])), S)).not.toThrow();
+    // every other LazorKit instruction, paid by the relayer and refunding to it or to anyone else
+    for (const disc of [1, 2, 3, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 255]) {
+      expect(() => assertRelaySafe(tx(lk(disc, [S, k(), k(), k(), k()])), S)).toThrow(/does not use/);
+      expect(() => assertRelaySafe(tx(lk(disc, [S, k(), k(), k(), S])), S)).toThrow(UnsafeToRelay);
+    }
+    // CreateWallet or Execute naming the relayer anywhere but as payer
+    expect(() => assertRelaySafe(tx(lk(4, [S, k(), k(), k(), S])), S)).toThrow(/outside LazorKit's payer/);
+    expect(() => assertRelaySafe(tx(lk(0, [k(), S, k(), k()])), S)).toThrow(/outside LazorKit's payer/);
+    // no data at all
+    expect(() => assertRelaySafe(tx(new TransactionInstruction({ programId: LK, keys: [{ pubkey: S, isSigner: true, isWritable: true }], data: Buffer.alloc(0) })), S)).toThrow(/does not use/);
   });
 
   it("lets through the shape of an inner step that names the fee payer: LazorKit's program refuses it, and the simulation catches it", () => {
@@ -115,6 +117,7 @@ function deps(over: Partial<RelayDeps> = {}): { d: RelayDeps; calls: Calls } {
     blockhash: async () => "11111111111111111111111111111111",
     // CHANGED (harness, adversary r3): the balance before comes with the simulation, as devnet answers it
     simulate: async () => (calls.simulate++, { err: null, logs: [], sponsorBefore: 2_000_000_000, sponsorAfter: { lamports: 2_000_000_000 - 978_200, owner: SystemProgram.programId.toBase58(), dataLength: 0, executable: false } }),
+    landed: async () => false, // CHANGED (harness, Codex relay r1): the relay counts requests through its own counter (hit) and asks whether a resend already landed
     send: async (raw) => (calls.send.push(raw), "ignored"),
     ...over,
   };
