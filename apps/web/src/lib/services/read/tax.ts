@@ -109,6 +109,7 @@ export function buildTax(c: Context, official: { table: RateTable; at: number } 
     totalLocal: Number(r.totalTaxNgn),
     effectiveRate: incomeLocal ? Number(r.totalTaxNgn) / incomeLocal : 0,
     setAsideLocal: r2(pocket.usdc * c.rate.usdcToLocal),
+    setAsideUsdc: pocket.usdc,
     sharePercent: pocket.percent,
     earner: "self-employed",
     incomeTypes: (["work", "own", "refund", "other"] as const).flatMap((kind) => {

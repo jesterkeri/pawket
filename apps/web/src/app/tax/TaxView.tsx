@@ -94,7 +94,7 @@ function Hero({ t, onSheet }: { t: Est; onSheet: () => void }) {
       <div className="mt-5 grid grid-cols-2 gap-2">
         <div className="frost rounded-[18px] px-4 py-3">
           <p className="text-[12px] text-on-tux-muted">In your Tax pocket</p>
-          <p className="num mt-0.5 text-[17px] font-semibold">{fmt.short(t.setAsideLocal)}</p>
+          <p className="num mt-0.5 text-[17px] font-semibold">{fmt.short(t.setAsideLocal, t.setAsideUsdc)}</p>
         </div>
         <div className="frost rounded-[18px] px-4 py-3">
           <p className="text-[12px] text-on-tux-muted">{t.totalLocal === 0 || still > 0 ? "Still to set aside" : "Covered"}</p>
@@ -172,7 +172,7 @@ const KIND_LOOK: Record<Est["incomeTypes"][number]["kind"] | "unsorted", Look> =
 function Climb({ t }: { t: Est }) {
   const levels = [5e6, 20e6, 50e6, 100e6];
   const rows = [...levels.map((v) => ({ v, you: false })), { v: t.incomeLocal, you: true }].sort((a, b) => a.v - b.v);
-  const max = rateAt(t, 100e6) || 1;
+  const max = Math.max(rateAt(t, 100e6), t.effectiveRate) || 1;
   return (
     <Card title="Earn more, owe a bigger share" i={2}>
       <div className="rounded-[24px] bg-card p-4 shadow-[0_0_0_1px_var(--border),var(--shadow-card)] lg:p-5">
@@ -719,11 +719,11 @@ export function TaxPanel() {
                 )}
               </Peek>
               {est && <ShareTile t={est} onEdit={() => setSheet("share")} />}
-              <InfoNote label="About this estimate" attribution={false}>
+              {est && <InfoNote label="About this estimate" attribution={false}>
                 An estimate from the rules shown, for planning. It isn’t tax advice, and your actual tax can differ. Pawket values your income at the official CBN rate on the day
                 it arrived, as the tax guidelines ask, so it differs from the market rate shown elsewhere.
-                {est?.live && " On a day the CBN has no rate, CoinGecko’s is used. It counts everything you were paid this year, even what you’ve since spent. The rules come from published summaries of Nigeria’s 2026 tax law, linked as Source, not from the law’s own text."}
-              </InfoNote>
+                {est.live && " On a day the CBN has no rate, CoinGecko’s is used. It counts everything you were paid this year, even what you’ve since spent. The rules come from published summaries of Nigeria’s 2026 tax law, linked as Source, not from the law’s own text."}
+              </InfoNote>}
               {est?.live && <CoinGeckoCredit className="px-1" />}
             </StickyColumn>
 

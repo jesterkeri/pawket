@@ -43,7 +43,7 @@ On [pawket-beta.vercel.app](https://pawket-beta.vercel.app), on devnet:
 5. **Pay it as the client.** Open the invoice link in another browser that has Phantom or Solflare, with the wallet switched to Solana devnet. Connect it, press **Get test dollars for this invoice**, and pay. Pawket's sponsor pays the fee, so the client needs no SOL ([`lib/pay/sponsor.ts`](apps/web/src/lib/pay/sponsor.ts)). The program's `pay_invoice` splits the money into the pockets in that same transaction ([`programs/pockets`](programs/pockets/src/lib.rs)). The same invoice is also a Solana Action, so a Blink-aware wallet can pay it from a link.
 6. **See it land.** Home shows the balance in your currency at the live CoinGecko rate, and what came in over the last six months. Activity lists each payment at what it was worth on the day it arrived, each linking to its transaction on the Solana explorer.
 7. **Check your wallet.** Your wallet lists every token in it and checks each one: is it the real mint, who can make more of it, is it a known scam pattern. CoinGecko only covers mainnet tokens, so on devnet the card says it has nothing on them; for a mainnet wallet the same check also asks CoinGecko whether the token is listed and whether anyone trades it ([`lib/live/wallet.ts`](apps/web/src/lib/live/wallet.ts), [`lib/live/verdict.ts`](apps/web/src/lib/live/verdict.ts)).
-8. **See the tax on it.** Tax estimates Nigeria's 2026 income tax on what you've been paid this year, so choose Nigeria at setup to see it; any other country gets a plain "Pawket can't estimate this one". The first ₦800,000 a year is tax-free, so a single payment needs to be near the 1,000 dollars the test-dollar button gives to show any tax ([`read/tax.ts`](apps/web/src/lib/services/read/tax.ts), [`packages/tax`](packages/tax)).
+8. **See the tax on it.** Tax estimates Nigeria's 2026 income tax on what you've been paid this year, so choose Nigeria at setup to see it; any other country gets a plain "Pawket can't estimate this one". The first ₦800,000 a year is tax-free, so tax shows once payments pass about 600 dollars; the test-dollar button covers an invoice of up to 1,000 ([`read/tax.ts`](apps/web/src/lib/services/read/tax.ts), [`packages/tax`](packages/tax)).
 
 Bills, Goals, Book, Your week, Send money and Can I afford this? are designed and built on sample data, and each says so at its top ("Coming soon"). See [What is live and what is a preview](#what-is-live-and-what-is-a-preview).
 
@@ -125,7 +125,7 @@ The Consumer Apps track asks for "something people would actually use in their e
 
 | Suite | Count | Command |
 |---|---|---|
-| Web app (vitest) | 2,327 | `pnpm --filter web test` |
+| Web app (vitest) | 2,330 | `pnpm --filter web test` |
 | CoinGecko client | 38 | `pnpm --filter ./packages/coingecko test` |
 | Pockets client | 206 | `pnpm --filter ./packages/pockets-client test` |
 | Tax engine | 306 | `pnpm --filter ./packages/tax test` |

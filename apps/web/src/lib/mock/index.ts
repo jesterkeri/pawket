@@ -1983,7 +1983,7 @@ export type TaxPage =
       months: TaxMonth[]; incomeLocal: number; incomeUsdc: number; payments: number;
       rentPaidLocal: number; rentReliefLocal: number; taxableLocal: number;
       bands: TaxBand[]; totalLocal: number; effectiveRate: number;
-      setAsideLocal: number; sharePercent: number;
+      setAsideLocal: number; /** the exact dollars, for the NGN | USD switch */ setAsideUsdc?: number; sharePercent: number;
       earner: Earner;
       incomeTypes: IncomeType[];
       unsorted: { count: number; local: number; usdc?: number };
