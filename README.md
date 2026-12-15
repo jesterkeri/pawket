@@ -44,14 +44,26 @@ On [pawket-beta.vercel.app](https://pawket-beta.vercel.app), on devnet:
 6. **See it land.** Home shows the balance in your currency at the live CoinGecko rate, and what came in over the last six months. Activity lists each payment at what it was worth on the day it arrived, each linking to its transaction on the Solana explorer.
 7. **Check your wallet.** Your wallet lists every token in it and checks each one: is it the real mint, who can make more of it, is it a known scam pattern. CoinGecko only covers mainnet tokens, so on devnet the card says it has nothing on them; for a mainnet wallet the same check also asks CoinGecko whether the token is listed and whether anyone trades it ([`lib/live/wallet.ts`](apps/web/src/lib/live/wallet.ts), [`lib/live/verdict.ts`](apps/web/src/lib/live/verdict.ts)).
 8. **See the tax on it.** Tax estimates Nigeria's 2026 income tax on what you've been paid this year, so choose Nigeria at setup to see it; any other country gets a plain "Pawket can't estimate this one". The first ₦800,000 a year is tax-free, so tax shows once payments pass about 600 dollars; the test-dollar button covers an invoice of up to 1,000 ([`read/tax.ts`](apps/web/src/lib/services/read/tax.ts), [`packages/tax`](packages/tax)).
-
 9. **Add a bill and ask a question.** Bills saves to your account and counts your Bills pocket against what is due ([`read/bills.ts`](apps/web/src/lib/services/read/bills.ts)). Can I afford this? answers from what your pockets hold, your bills and your last months of payments ([`read/afford.ts`](apps/web/src/lib/services/read/afford.ts), [`lib/afford`](apps/web/src/lib/afford/what-if.ts)).
-
 10. **Save for something.** Add a goal with a price and a date, then move money in from Spend. Both are signed with your passkey and happen on chain ([`lib/services/goals`](apps/web/src/lib/services/goals/index.ts)). From then on the Goals share of every payment fills it. A locked vault refuses to give money back before its date, and the program enforces that, not the page.
 
 Book, Your week and Send money are designed and built on sample data, and each says so at its top ("Coming soon"). See [What is live and what is a preview](#what-is-live-and-what-is-a-preview).
 
-<!-- Screenshots (2 to 4): Home with the local-currency balance, the Pay page, Activity, the wallet check. Added from the preview walk. -->
+### Screenshots
+
+Taken from the app's own screens with its sample data (`?state=ready`, or a sample invoice), so the names and amounts are made up.
+
+**Home**: what you can spend, in your own currency at the CoinGecko rate, beside the pockets each payment filled.
+
+![Home: available to spend in naira, the five pockets, recent payments and money in by month](docs/screenshots/home.png)
+
+**Pay page**: what the client sees from the invoice link.
+
+![Pay page: the invoice, the checked USDC mint, and the wallet buttons](docs/screenshots/pay.png)
+
+**Tax**: what this year's payments likely owe, and how much is already set aside.
+
+![Tax: the estimate for Nigeria in 2026, income by type, and the Tax pocket](docs/screenshots/tax.png)
 
 ## Demo video
 
@@ -68,7 +80,7 @@ CoinGecko is how Pawket turns dollars on a chain into an answer in someone's own
 | `/coins/solana/contract/{mint}` | Is this token the verified mint, and is it listed | [`lib/live/wallet.ts`](apps/web/src/lib/live/wallet.ts) |
 | `/onchain/networks/solana/tokens/{mint}/info` and `/pools` | Liquidity and honeypot signals behind the wallet check's verdict | [`lib/live/wallet.ts`](apps/web/src/lib/live/wallet.ts), [`lib/live/verdict.ts`](apps/web/src/lib/live/verdict.ts) |
 
-A linked CoinGecko credit sits next to every place its data is shown: Home and Me ("Data by CoinGecko API", with today's rate), Activity, Invoices, a new invoice priced in your currency, a Pay page priced in another currency, the updates bell, Tax and Your wallet ([`CoinGeckoCredit`](apps/web/src/components/ui/CoinGeckoCredit.tsx)). Each Activity entry shows the rate it used, its source and the time it was taken, or says when CoinGecko had no price for that day and today's rate was used instead ([`ActivityView.tsx`](apps/web/src/app/activity/ActivityView.tsx)).
+A linked CoinGecko credit sits next to every place its data is shown: Home and Me ("Data by CoinGecko API", with today's rate), Activity, Invoices, a new invoice priced in your currency, a Pay page priced in another currency, the updates bell, Bills, Goals, Can I afford this?, Tax and Your wallet ([`CoinGeckoCredit`](apps/web/src/components/ui/CoinGeckoCredit.tsx)). Each Activity entry shows the rate it used, its source and the time it was taken, or says when CoinGecko had no price for that day and today's rate was used instead ([`ActivityView.tsx`](apps/web/src/app/activity/ActivityView.tsx)).
 
 ## How Solana is used
 
@@ -138,7 +150,7 @@ The Consumer Apps track asks for "something people would actually use in their e
 | Tax engine | 306 | `pnpm --filter ./packages/tax test` |
 | Pockets program (Rust, LiteSVM) | 126 | `cargo test` after `cargo build-sbf` |
 
-CI runs all of them, plus typecheck and lint, on every push ([`.github/workflows`](.github/workflows)). Every change was attacked by an adversarial test writer and reviewed before it landed; the tests it proved are kept as regression tests (the `adversary-*` files).
+CI runs all of them, plus typecheck and lint, on every push ([`.github/workflows`](.github/workflows)). Features were attacked by an adversarial test writer while they were built; the tests that proved a defect are kept as regression tests (the `adversary-*` files).
 
 ## Code map
 
@@ -200,4 +212,4 @@ Running the app needs a Supabase project (apply `supabase/migrations`) and a Coi
 - **Rates.** Home's price lookup uses CoinGecko's hourly history for recent days.
 - **No users yet.** Pawket has not been tested with outside users; the demo account is there so a judge can try it without sharing an email.
 
-Pawket was built during the hackathon, from 6 Dec 2026. Parts of its sign-in and setup were adapted from the author's earlier project, Caracal, with permission.
+Pawket was built during the hackathon, from 6 Dec 2026. Parts of its sign-in, setup and tax estimate were adapted from the author's earlier project, Caracal, with permission.
