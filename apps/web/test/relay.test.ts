@@ -78,6 +78,27 @@ describe("what the relayer signs (assertRelaySafe)", () => {
     expect(() => assertRelaySafe(rebuilt((ixs) => ixs, [lut]), SPONSOR.publicKey)).toThrow(/lookup tables/);
   });
 
+  it("names the relayer a second time only as the refund destination of an instruction that returns rent", () => {
+    const LK = new PublicKey("57bTNWqtYTJbWuLWASKo6GqUTAK6oFDUR5c6hEc6V8nv");
+    const k = () => Keypair.generate().publicKey;
+    // first data byte, then where the relayer is named again (as LazorKit's SDK lays these out)
+    const lk = (disc: number, accounts: PublicKey[]) =>
+      new TransactionInstruction({ programId: LK, keys: accounts.map((pubkey, i) => ({ pubkey, isSigner: i === 0, isWritable: true })), data: Buffer.from([disc]) });
+    const tx = (ix: TransactionInstruction) => rebuilt(() => [ix]);
+    const S = SPONSOR.publicKey;
+    // RemoveAuthority (2) and ReclaimDeferred (8) refund to slots 4 and 2
+    expect(() => assertRelaySafe(tx(lk(2, [S, k(), k(), k(), S])), S)).not.toThrow();
+    expect(() => assertRelaySafe(tx(lk(8, [S, k(), S])), S)).not.toThrow();
+    // the same instructions naming it anywhere else, an Execute (4) or a CreateWallet (0) naming it at slot 4, or it
+    // named as something other than the payer at slot 0
+    expect(() => assertRelaySafe(tx(lk(2, [S, k(), k(), S, k()])), S)).toThrow(UnsafeToRelay);
+    expect(() => assertRelaySafe(tx(lk(2, [S, k(), k(), k(), S, S])), S)).toThrow(UnsafeToRelay);
+    expect(() => assertRelaySafe(tx(lk(8, [S, k(), k(), k(), S])), S)).toThrow(UnsafeToRelay);
+    expect(() => assertRelaySafe(tx(lk(4, [S, k(), k(), k(), S])), S)).toThrow(UnsafeToRelay);
+    expect(() => assertRelaySafe(tx(lk(0, [S, k(), k(), k(), S])), S)).toThrow(UnsafeToRelay);
+    expect(() => assertRelaySafe(tx(lk(2, [k(), k(), k(), k(), S])), S)).toThrow(UnsafeToRelay);
+  });
+
   it("lets through the shape of an inner step that names the fee payer: LazorKit's program refuses it, and the simulation catches it", () => {
     // the payer is referenced through LazorKit's payer slot, which is all the static check can see
     expect(() => assertRelaySafe(load(innerSpends.tx), SPONSOR.publicKey)).not.toThrow();

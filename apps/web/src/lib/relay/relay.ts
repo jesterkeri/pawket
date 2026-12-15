@@ -6,8 +6,11 @@ import bs58 from "bs58";
 import type { Take } from "@/lib/pay/limits";
 import { UnsafeToRelay, assertRelaySafe } from "./check";
 
-/** The most the sponsor may lose to one transaction, fee included, in lamports (making a wallet costs about 1.2M). */
-export const MAX_SPEND_LAMPORTS = 5_000_000;
+/**
+ * The most the sponsor may lose to one transaction, fee included, in lamports: one passkey wallet (1,140,575 in a devnet
+ * simulation on 15 Dec) plus the largest priority fee check.ts allows, and never two wallets' rent in one signature.
+ */
+export const MAX_SPEND_LAMPORTS = 1_500_000;
 /** Each user's signatures in one sponsor window (10 minutes), and everyone's: setting up a wallet takes two or three. */
 export const RELAY_USER_MAX = 20;
 export const RELAY_ALL_MAX = 200;

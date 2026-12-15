@@ -2,7 +2,8 @@
 // users only, and only from Pawket's own pages. See lib/relay.
 import { Connection, VersionedTransaction } from "@solana/web3.js";
 import { UNREACHABLE, session } from "@/lib/data/shared";
-import { SPONSOR_BUDGET, WINDOW_S, loadPayConfig, DEVNET_GENESIS_HASH } from "@/lib/pay/config";
+import { ATTEMPT_LIMIT, LIMIT_CALL_MS, SPONSOR_BUDGET, WINDOW_S, loadPayConfig, DEVNET_GENESIS_HASH } from "@/lib/pay/config";
+import { UNKNOWN_CLIENT, clientOf } from "@/lib/pay/handlers";
 import { defaultLimits } from "@/lib/pay/limits";
 import { readBody } from "@/lib/read-body";
 import { fetchWithin } from "@/lib/supabase/deadline";
@@ -11,13 +12,22 @@ import { RELAY_ALL_MAX, RELAY_USER_MAX, handleRelay, parseRpc, type RelayDeps, t
 export const maxDuration = 60;
 
 const SESSION_DEADLINE_MS = 8_000;
+/** Why: every request from one address, counted before anything is read; a wallet action is about three, a script thousands. */
+const RELAY_CLIENT_MAX = 300;
 const BUDGET_MS = 45_000;
 const CALL_MS = 15_000;
 
 let devnetChecked = false;
 
-const busy = (status: number, message: string) =>
-  Response.json({ jsonrpc: "2.0", id: null, error: { code: -32000, message } }, { status, headers: { "Cache-Control": "no-store", ...(status === 429 ? { "Retry-After": "5" } : {}) } });
+const busy = (status: number, message: string, retryAfterSec = 5) =>
+  Response.json({ jsonrpc: "2.0", id: null, error: { code: -32000, message } }, { status, headers: { "Cache-Control": "no-store", ...(status === 429 ? { "Retry-After": String(retryAfterSec) } : {}) } });
+
+/** `work`, or "late" once `ms` have passed. */
+async function within<T>(work: Promise<T>, ms: number): Promise<T | "late"> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<"late">((r) => (timer = setTimeout(() => r("late"), ms)));
+  return Promise.race([work, late]).finally(() => clearTimeout(timer));
+}
 
 // as app/api/demo-account: Sec-Fetch-Site when the browser sends it, else an Origin that is this site's own
 function fromOwnPage(request: Request): boolean {
@@ -38,6 +48,14 @@ export async function POST(request: Request): Promise<Response> {
     return busy(503, "The relayer is not switched on.");
   }
   if (config.cluster !== "devnet") return busy(503, "The relayer runs on devnet only.");
+  // counted first, as the pay routes do: before the body, the session (a Supabase call) or the network is used
+  try {
+    const taken = await within(defaultLimits.attempt(`relayip:${clientOf(request) ?? UNKNOWN_CLIENT}`, RELAY_CLIENT_MAX, ATTEMPT_LIMIT.max, WINDOW_S), LIMIT_CALL_MS);
+    if (taken === "late") return busy(429, "Pawket's limits can't be checked right now. Try again in a moment.");
+    if (!taken.ok) return busy(429, "Too many requests: try again later.", taken.retryAfterSec);
+  } catch {
+    return busy(429, "Pawket's limits can't be checked right now. Try again in a moment.");
+  }
   const connection = new Connection(config.rpcUrl, { commitment: "confirmed", fetch: fetchWithin(start + BUDGET_MS, CALL_MS), disableRetryOnRateLimit: true });
   try {
     if (!devnetChecked) {
@@ -54,9 +72,7 @@ export async function POST(request: Request): Promise<Response> {
   const deps: RelayDeps = {
     sponsor,
     user: async () => {
-      let timer: ReturnType<typeof setTimeout> | undefined;
-      const late = new Promise<"late">((r) => (timer = setTimeout(() => r("late"), SESSION_DEADLINE_MS)));
-      const s = await Promise.race([session(), late]).finally(() => clearTimeout(timer));
+      const s = await within(session(), SESSION_DEADLINE_MS);
       if (s === "late" || (!s.ok && s.reason === UNREACHABLE)) return "unreachable";
       return s.ok ? { userId: s.data.userId } : "signed-out";
     },

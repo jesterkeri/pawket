@@ -21,6 +21,19 @@ export const SECP256R1_PROGRAM = new PublicKey("Secp256r1SigVerify11111111111111
 export const MAX_INSTRUCTIONS = 6;
 /** The highest compute-unit price the sponsor pays, in micro-lamports (a priority fee is the fee payer's cost). */
 export const MAX_CU_PRICE = 100_000;
+/**
+ * LazorKit instructions that close an account and send its rent to a refund destination, by their first data byte, with
+ * that account's index (@lazorkit/sdk-legacy utils/instructions.js). The program refunds only the account that paid the
+ * rent, so on Pawket's flows the refund destination is the relayer itself: receiving rent, it may be named there too.
+ */
+const REFUND_SLOT: ReadonlyMap<number, number> = new Map([
+  [2, 4], // RemoveAuthority
+  [3, 4], // TransferOwnership
+  [7, 4], // ExecuteDeferred
+  [8, 2], // ReclaimDeferred
+  [9, 4], // RevokeSession
+  [18, 2], // CloseExpiredSession
+]);
 
 export function assertRelaySafe(tx: VersionedTransaction, sponsor: PublicKey): void {
   const m = tx.message;
@@ -38,9 +51,11 @@ export function assertRelaySafe(tx: VersionedTransaction, sponsor: PublicKey): v
     const program = keys[ix.programIdIndex];
     if (!program || ix.programIdIndex === 0) throw new UnsafeToRelay("an instruction for an unknown program");
     if (program.equals(LAZORKIT_PROGRAM)) {
-      // LazorKit takes its payer as its first account; the sponsor may be that, once, and nowhere else, so the program
-      // gets no second handle on the sponsor's signature to pass on to another program
-      if (ix.accountKeyIndexes[0] !== 0 || ix.accountKeyIndexes.indexOf(0, 1) !== -1) throw new UnsafeToRelay("the relayer is named outside LazorKit's payer");
+      // LazorKit takes its payer as its first account; the sponsor may be that, once, and otherwise only the refund
+      // destination of an instruction that returns rent, so the program gets no other handle on the sponsor's signature
+      const refund = REFUND_SLOT.get(ix.data[0] ?? -1);
+      const named = ix.accountKeyIndexes.flatMap((k, i) => (k === 0 ? [i] : []));
+      if (named[0] !== 0 || named.some((i) => i !== 0 && i !== refund)) throw new UnsafeToRelay("the relayer is named outside LazorKit's payer");
       lazorkit++;
     } else if (program.equals(SECP256R1_PROGRAM)) {
       if (ix.accountKeyIndexes.length !== 0) throw new UnsafeToRelay("unexpected signature-check accounts");
