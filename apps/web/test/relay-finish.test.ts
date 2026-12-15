@@ -1,4 +1,4 @@
-// The relay route answers before Vercel's 60 s cut even when the database is slow late in a request (adversary relay
+// The relay route answers in time (25 s since Codex r2: the SDK waits 30 s; Vercel cuts at 60 s) even when the database is slow late in a request (adversary relay
 // r11's suspicion: a 504 on a send reads as maybe sent). Real route, devnet-shaped node stub as in adversary-relay-r5.
 import { Keypair } from "@solana/web3.js";
 import { readFileSync } from "node:fs";
@@ -27,7 +27,7 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-it("a request whose database waits come late in its time answers 429 before 55 s, and sends nothing", async () => {
+it("a request whose database waits come late in its time answers 429 in time, and sends nothing", async () => {
   vi.stubEnv("PAWKET_SOLANA_CLUSTER", "devnet");
   vi.stubEnv("SOLANA_RPC_URL", "https://rpc.test");
   vi.stubEnv("PAWKET_SPONSOR_SECRET_KEY", JSON.stringify(Array.from(SPONSOR.secretKey)));
@@ -53,6 +53,6 @@ it("a request whose database waits come late in its time answers 429 before 55 s
   const t0 = realNow();
   const r = await POST(new Request("https://pawket.test/api/relay", { method: "POST", headers: { "sec-fetch-site": "same-origin" }, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "signAndSendTransaction", params: { transaction: fx.tx } }) }));
   expect(r.status).toBe(429);
-  expect(realNow() - t0).toBeLessThan(2_500); // 1 s left of the 55, not the 5 s a database call may take
+  expect(realNow() - t0).toBeLessThan(2_500); // its time is gone, so not the 5 s a database call may take
   expect(sent).toBe(0);
 });

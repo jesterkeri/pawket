@@ -24,10 +24,11 @@ const SPEND_BUCKET_S = 150;
  * shortcut: these rows are not deleted (one per bucket, at most 576 a day), a cleanup if the relay outlives the hackathon.
  */
 const SPEND_ROW_S = 2_000_000_000;
-const BUDGET_MS = 45_000;
-/** Why: every database wait ends by then too, so the route answers before Vercel's 60 s cut (a 504 on a send reads as maybe sent). */
-const FINISH_MS = 55_000;
-const CALL_MS = 15_000;
+/** Why: LazorKit's SDK waits 30 s for one request, then treats a send as maybe sent with no signature; the network's share of that. */
+const BUDGET_MS = 20_000;
+/** Why: every database wait ends by then too, leaving 5 s of the SDK's 30 for the answer to travel. */
+const FINISH_MS = 25_000;
+const CALL_MS = 10_000;
 
 let devnetChecked = false;
 

@@ -151,9 +151,9 @@ export async function handleRelay(rpc: Rpc, deps: RelayDeps): Promise<Response> 
     const text = e instanceof Error ? e.message : String(e);
     // never sent: the node did not know the blockhash yet, which LazorKit tries again
     if (/blockhash not found/i.test(text)) return refuse(id, 400, "Blockhash not found.");
-    // never sent: the node turned the request away (an HTTP 4xx, or an error in its answer: with preflight skipped the node
+    // never sent: the node turned the request away (an HTTP 4xx but 408, which may come after forwarding, or an error in its answer: with preflight skipped the node
     // answers one only before forwarding), the connection never opened, or the request's time ran out before the send began
-    if (e instanceof SendTransactionError || neverConnected(e) || /^4\d\d\b|out of time for this request/.test(text)) return refuse(id, 429, "The network is busy. Try again in a moment.", undefined, { "Retry-After": "2" });
+    if (e instanceof SendTransactionError || neverConnected(e) || /^4(?!08)\d\d\b|out of time for this request/.test(text)) return refuse(id, 429, "The network is busy. Try again in a moment.", undefined, { "Retry-After": "2" });
     // it may have reached the network: the signature lets the wallet check before sending again
     return refuse(id, 502, "The relayer could not confirm the send.", { signature });
   }
