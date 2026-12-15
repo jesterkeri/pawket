@@ -8,8 +8,9 @@ import { currencyOf, transactions, usdc, type Context } from "./build";
 
 const r2 = (n: number) => Math.round(n * 100) / 100;
 
-/** `goalsFill`: some goal can still take the Goals share. With none, the program sends that share to Spend. */
-export function buildTwin(c: Context, b: BillsPage, goalsFill: boolean): Twin {
+/** `goalsFill`: some goal can still take the Goals share. With none, the program sends that share to Spend.
+ *  `lockedUsdc`: what locked vaults hold, which nobody can live on. */
+export function buildTwin(c: Context, b: BillsPage, goalsFill: boolean, lockedUsdc = 0): Twin {
   const rate = c.rate.usdcToLocal;
   const p = c.pockets?.profile;
   const held = (i: number) => (p ? usdc(p.balances[i]) * rate : 0);
@@ -49,7 +50,8 @@ export function buildTwin(c: Context, b: BillsPage, goalsFill: boolean): Twin {
     today: c.now.toISOString().slice(0, 10),
     spendLocal: r2(held(4)),
     liveOnLocal: r2(held(0) + held(3) + held(4)),
-    goalsLocal: r2(held(2)),
+    goalsLocal: r2(Math.max(0, held(2) - lockedUsdc * rate)),
+    ...(goalsFill ? {} : { noGoalToFill: true as const }),
     incomeLocal: average((m) => m.inLocal),
     everydayLocal: average((m) => m.outLocal),
     billsMonthlyLocal: r2(open.reduce((a, x) => a + monthlyBill(x), 0)),

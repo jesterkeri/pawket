@@ -1,6 +1,6 @@
 import "server-only";
 import { PROGRAM_ID, decodeGoal, goalPda, type Goal as ChainGoal } from "@pawket/pockets-client";
-import type { StoredGoal } from "@/lib/data/goals";
+import { goalKey, type StoredGoal } from "@/lib/data/goals";
 import { goalView } from "@/lib/goals/plan";
 import type { GoalsPage } from "@/lib/mock";
 import { currencyOf, usdc, type Context } from "./build";
@@ -45,6 +45,9 @@ export async function readGoals(conn: Pick<ChainReader, "getAccountInfo">, p: Po
 /** What the goals can still take from the Goals share. With none, the program sends that share to Spend. */
 export const goalsRoom = (goals: ChainGoal[]) => goals.reduce((a, g) => a + (g.target > g.saved ? g.target - g.saved : 0n), 0n);
 
+/** What locked vaults hold: not the owner's to use before their dates. */
+export const goalsLocked = (goals: ChainGoal[], now: Date) => goals.reduce((a, g) => a + (g.unlockAt > BigInt(Math.floor(now.getTime() / 1000)) ? g.saved : 0n), 0n);
+
 export function buildGoals(c: Context, stored: StoredGoal[], chain: ChainGoal[]): GoalsPage {
   const rate = c.rate.usdcToLocal;
   const today = c.now.toISOString().slice(0, 10);
@@ -52,7 +55,7 @@ export function buildGoals(c: Context, stored: StoredGoal[], chain: ChainGoal[])
   const rows = new Map(stored.map((s) => [s.onchainGoalId, s]));
   const r2 = (n: number) => Math.round(n * 100) / 100;
   const all = chain.map((g) => {
-    const s = rows.get(String(g.id));
+    const s = rows.get(goalKey(c.wallet ?? "", g.id));
     const until = g.unlockAt > 0n ? new Date(Number(g.unlockAt) * 1000).toISOString().slice(0, 10) : "";
     return goalView(
       {

@@ -344,7 +344,8 @@ export function GoalsPanel() {
         }}
       />
       <GoalFormSheet
-        open={form.open}
+        // a price is turned into USDC, so not before the rate and the currency are known
+        open={form.open && !!data}
         goal={form.goal}
         currency={money_.currency}
         sample={!!demo}

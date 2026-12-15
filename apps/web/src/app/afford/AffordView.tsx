@@ -459,7 +459,7 @@ function Afford({ t, initialAmount, initialKind }: { t: Twin; initialAmount: str
                     <div className="flex items-center gap-3">
                       <span className="min-w-0 flex-1">
                         <span className="block text-[14.5px] font-medium">Count my Goals pocket</span>
-                        <span className="block text-[12.5px] text-muted">Use what you’ve saved if you had to.</span>
+                        <span className="block text-[12.5px] text-muted">Use what you’ve saved if you had to. Locked vaults stay locked.</span>
                       </span>
                       <button
                         type="button"

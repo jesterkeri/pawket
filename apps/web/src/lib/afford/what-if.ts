@@ -7,10 +7,12 @@ export type Twin = {
   currency: CurrencyCode;
   rate: HomeSummary["rate"];
   today: string;
-  /** what Spend holds, what can be lived on (Bills, Buffer and Spend) and what Goals holds, in the account's currency */
+  /** what Spend holds, what can be lived on (Bills, Buffer and Spend) and what Goals holds outside locked vaults, in the account's currency */
   spendLocal: number;
   liveOnLocal: number;
   goalsLocal: number;
+  /** no goal can take the Goals share now, so the program sends it to Spend */
+  noGoalToFill?: true;
   /** what usually comes in a month, and what usually goes out of Spend and Buffer */
   incomeLocal: number;
   everydayLocal: number;
@@ -141,6 +143,7 @@ export function whatIf(s: WhatIf, t: Twin, f: (local: number) => string): WhatIf
   }
 
   if (s.kind === "save") {
+    if (t.noGoalToFill) return unknown("There’s no goal to fill", "With no goal that still needs money, the Goals share goes to Spend, so a bigger one would add nothing. Add a goal first, and this shows what saving more would add up to.");
     if (t.incomeLocal <= 0) return unknown("Pawket can’t tell yet", "Goals fills from each payment you receive, and nothing has come in yet. Once it does, this shows what saving more would add up to.");
     const more = r2(t.incomeLocal * s.extra);
     const pct = Math.round(s.extra * 100);

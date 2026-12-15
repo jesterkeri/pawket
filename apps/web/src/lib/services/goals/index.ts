@@ -14,11 +14,17 @@ export type GoalDetails = Pick<Goal, "name" | "icon" | "targetLocal" | "currency
 const no = (reason: string) => ({ ok: false as const, reason });
 const GONE = "That goal isn’t there any more. Reload the page to see your goals.";
 const OFFLINE = "The connection dropped, so we can’t tell if that went through. Reload the page to check.";
+const VAULT_DATE = "A locked vault needs a later date: that one has already started.";
 const CENT = 10_000n;
 const base = (usdc: number) => BigInt(Math.round(usdc * 1e6));
 /** The target as the network holds it: USDC at today's rate, rounded up so reaching it covers the local price. */
 const targetBase = (targetLocal: number, rate: number) => BigInt(Math.ceil((targetLocal / rate) * 1e6));
 const unlockOf = (g: Pick<Goal, "lock" | "dueDate">) => (g.lock === "vault" ? BigInt(Date.parse(`${g.dueDate}T00:00:00Z`) / 1000) : 0n);
+
+// What an attempt that was not seen to land would have done. It may land after we looked, and pressing the button again
+// must then finish that one, not do it twice. (While it is unresolved, LazorKit itself refuses to sign another.)
+let lateGoal: { me: string; id: number; name: string } | null = null;
+let lateMove: { me: string; goal: number; asked: number; before: GoalsNow; into: bigint } | null = null;
 
 type Start = { me: string; owner: PublicKey; now: GoalsNow };
 
@@ -52,80 +58,93 @@ async function change(plan: (s: Start) => TransactionInstruction[] | string, lan
 export async function saveGoal(g: GoalDetails & { onchainId?: number }, rate: number): Promise<GoalResult> {
   if (!g.name.trim() || !(g.targetLocal > 0) || !/^\d{4}-\d{2}-\d{2}$/.test(g.dueDate)) return no("Give the goal a name, a price and a date.");
   if (!(rate > 0) || g.targetLocal / rate > 1e9) return no("That price is more than a goal can hold.");
-  const target = targetBase(g.targetLocal, rate);
+  let target = targetBase(g.targetLocal, rate);
   const unlockAt = unlockOf(g);
+  const name = g.name.trim();
   let id = g.onchainId ?? -1;
   const same = (x: GoalsNow["goals"][number] | undefined) => !!x && BigInt(x.target) === target && BigInt(x.unlockAt) === unlockAt;
   return change(
-    ({ owner, now }) => {
-      if (g.onchainId === undefined) {
+    ({ me, owner, now }) => {
+      const ended = g.lock === "vault" && unlockAt <= BigInt(Math.floor(Date.now() / 1000));
+      if (id < 0 && lateGoal?.me === me && lateGoal.name === name && now.goals.some((x) => x.id === lateGoal!.id)) id = lateGoal.id;
+      if (id < 0) {
+        if (ended) return VAULT_DATE;
         if (now.goals.length >= MAX_GOALS) return `You can have ${MAX_GOALS} goals at a time. Delete one to add another.`;
         id = now.nextGoalId;
+        lateGoal = { me, id, name };
         return [createGoal({ payer: owner, owner, goalId: id, target, unlockAt })];
       }
       const old = now.goals.find((x) => x.id === id);
       if (!old) return GONE;
       if (BigInt(old.unlockAt) > BigInt(Math.floor(Date.now() / 1000)) && unlockAt < BigInt(old.unlockAt)) return "A locked vault’s date can only move later.";
+      if (ended && BigInt(old.unlockAt) !== unlockAt) return VAULT_DATE;
+      // the same price keeps the target it was given: today's rate would ask more of a goal that is already reached
+      if (old.price?.local === g.targetLocal && old.price.currency === g.currency) target = BigInt(old.target);
       return same(old) ? [] : [updateGoal({ owner, goalId: id, target, unlockAt })];
     },
     (after) => same(after.goals.find((x) => x.id === id)),
     async ({ me }) => {
       const r = await storeGoal(id, { name: g.name, icon: g.icon, targetLocal: g.targetLocal, currency: g.currency, dueDate: g.dueDate, lock: g.lock }, me).catch(() => no(""));
+      if (r.ok) lateGoal = null;
       return r.ok ? { ok: true } : { ok: false, made: id, reason: "Your goal is made, but we couldn’t save its name and date. Press the button again to finish." };
     },
   );
 }
 
 /** Moves money from Spend into a goal. Never more than it still needs, and its target is set to today's price first. */
-export async function moveIn(g: Goal, amountUsdc: number, rate: number): Promise<GoalResult> {
-  let before: GoalsNow | null = null;
-  let amount = 0n;
-  return change(
-    ({ owner, now }) => {
-      const old = now.goals.find((x) => x.id === g.onchainId);
-      if (!old) return GONE;
-      const target = targetBase(g.targetLocal, rate);
-      const room = target - BigInt(old.saved);
-      const spend = BigInt(now.spend);
-      if (room <= 0n) return "This goal already holds all it needs.";
-      amount = base(amountUsdc);
-      // within a cent of all it needs, or of all there is, means all of it
-      if (amount > room - CENT) amount = room;
-      if (amount > spend && amount - spend <= CENT) amount = spend;
-      if (amount > spend) return "That’s more than you have in Spend.";
-      if (amount <= 0n) return "Enter an amount above zero.";
-      before = now;
-      const reprice = BigInt(old.target) === target ? [] : [updateGoal({ owner, goalId: old.id, target, unlockAt: BigInt(old.unlockAt) })];
-      return [...reprice, fundGoal({ owner, goalId: old.id, from: SPEND, amount })];
-    },
-    (after) => moved(before, after, g.onchainId, amount),
-  );
-}
+export const moveIn = (g: Goal, amountUsdc: number, rate: number): Promise<GoalResult> =>
+  move(g, amountUsdc, ({ owner, now }, old) => {
+    const target = targetBase(g.targetLocal, rate);
+    const room = target - BigInt(old.saved);
+    const spend = BigInt(now.spend);
+    if (room <= 0n) return "This goal already holds all it needs.";
+    let amount = base(amountUsdc);
+    // within a cent of all it needs, or of all there is, means all of it
+    if (amount > room - CENT) amount = room;
+    if (amount > spend && amount - spend <= CENT) amount = spend;
+    if (amount > spend) return "That’s more than you have in Spend.";
+    if (amount <= 0n) return "Enter an amount above zero.";
+    const reprice = BigInt(old.target) === target ? [] : [updateGoal({ owner, goalId: old.id, target, unlockAt: BigInt(old.unlockAt) })];
+    return { into: amount, ix: [...reprice, fundGoal({ owner, goalId: old.id, from: SPEND, amount })] };
+  });
 
 /** Moves money from a goal back to Spend; a locked one refuses until its date. */
-export async function moveOut(g: Goal, amountUsdc: number): Promise<GoalResult> {
-  let before: GoalsNow | null = null;
-  let amount = 0n;
-  return change(
-    ({ owner, now }) => {
-      const old = now.goals.find((x) => x.id === g.onchainId);
+export const moveOut = (g: Goal, amountUsdc: number): Promise<GoalResult> =>
+  move(g, -amountUsdc, ({ owner }, old) => {
+    const saved = BigInt(old.saved);
+    let amount = base(amountUsdc);
+    if (amount > saved - CENT && amount - saved <= CENT) amount = saved;
+    if (amount > saved) return "That’s more than this goal holds.";
+    if (amount <= 0n) return "Enter an amount above zero.";
+    return { into: -amount, ix: [releaseGoal({ owner, goalId: old.id, amount })] };
+  });
+
+/** `asked`: the amount typed, below zero for one out of the goal; `into`: what the goal gains by the plan. */
+async function move(g: Goal, asked: number, plan: (s: Start, old: GoalsNow["goals"][number]) => { into: bigint; ix: TransactionInstruction[] } | string): Promise<GoalResult> {
+  const id = g.onchainId ?? -1;
+  const r = await change(
+    (s) => {
+      const late = lateMove;
+      // the same move again, from a screen that still shows what the goal held before it: it landed after all
+      if (late?.me === s.me && late.goal === id && late.asked === asked && base(g.coveredUsdc) === savedIn(late.before, id) && moved(late.before, s.now, id, late.into)) return [];
+      const old = s.now.goals.find((x) => x.id === id);
       if (!old) return GONE;
-      const saved = BigInt(old.saved);
-      amount = base(amountUsdc);
-      if (amount > saved - CENT && amount - saved <= CENT) amount = saved;
-      if (amount > saved) return "That’s more than this goal holds.";
-      if (amount <= 0n) return "Enter an amount above zero.";
-      before = now;
-      return [releaseGoal({ owner, goalId: old.id, amount })];
+      const p = plan(s, old);
+      if (typeof p === "string") return p;
+      lateMove = { me: s.me, goal: id, asked, before: s.now, into: p.into };
+      return p.ix;
     },
-    (after) => moved(before, after, g.onchainId, -amount),
+    (after) => !!lateMove && moved(lateMove.before, after, id, lateMove.into),
   );
+  if (r.ok) lateMove = null;
+  return r;
 }
 
-/** Both sides of the move show on the network: the goal and Spend. */
-function moved(before: GoalsNow | null, after: GoalsNow, id: number | undefined, amount: bigint): boolean {
-  const saved = (n: GoalsNow | null) => BigInt(n?.goals.find((x) => x.id === id)?.saved ?? -1);
-  return !!before && saved(after) === saved(before) + amount && BigInt(after.spend) === BigInt(before.spend) - amount;
+const savedIn = (n: GoalsNow, id: number) => BigInt(n.goals.find((x) => x.id === id)?.saved ?? -1);
+/** The goal gained exactly this; or, when a payment filled it in the same moment, at least this while Spend shows the move. */
+function moved(before: GoalsNow, after: GoalsNow, id: number, into: bigint): boolean {
+  const gained = savedIn(after, id) - savedIn(before, id);
+  return gained === into || (gained > into && BigInt(after.spend) === BigInt(before.spend) - into);
 }
 
 /** Deletes a goal; what it holds goes back to Spend. A locked one that holds money refuses until its date. */
