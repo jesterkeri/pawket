@@ -61,6 +61,8 @@ function Src({ s }: { s: TaxSource }) {
    (the builder supplies each country's bands, tax-free amounts and what counts as income). */
 const rateAt = (t: Est, income: number) =>
   income > 0 ? t.bands.reduce((a, b) => a + Math.max(0, Math.min(income, b.to ?? Infinity) - b.from) * b.rate, 0) / income : 0;
+/** the tax as a share of the pay, in the currency on screen: in dollars, pay is what arrived and tax is at today's rate, so it differs a little from the naira share */
+const shareOf = (t: Est, usd: boolean) => (usd && t.incomeUsdc > 0 ? t.totalLocal / t.rate / t.incomeUsdc : t.effectiveRate);
 const millions = (n: number) => `₦${n >= 1e6 ? `${Math.round(n / 1e5) / 10}m` : Math.round(n).toLocaleString("en-US")}`;
 const bandsLine = (t: Est) => {
   const free = t.bands.find((b) => b.rate === 0);
@@ -87,8 +89,7 @@ function Hero({ t, onSheet }: { t: Est; onSheet: () => void }) {
           ? "No pay for work has come into your pockets this year yet."
           : t.totalLocal === 0
             ? `You’ve earned ${fmt.short(t.incomeLocal, t.incomeUsdc)} from ${paid(t.payments)}. The first ${millions(t.bands[0].to ?? 0)} a year is tax-free.`
-            : // a percentage worked out in naira would not match the dollars: each side uses a different day's rate
-              `${fmt.usd ? "On" : `${pct(t.effectiveRate)} of`} ${fmt.short(t.incomeLocal, t.incomeUsdc)} you earned from ${paid(t.payments)}.`}{" "}
+            : `${pct(shareOf(t, fmt.usd))} of ${fmt.short(t.incomeLocal, t.incomeUsdc)} you earned from ${paid(t.payments)}.`}{" "}
         An estimate, not tax advice.
       </p>
       <div className="mt-5 grid grid-cols-2 gap-2">
@@ -114,7 +115,7 @@ function Hero({ t, onSheet }: { t: Est; onSheet: () => void }) {
 
 /* the split: what share of every payment goes to Tax, and whether it's enough */
 function ShareTile({ t, onEdit }: { t: Est; onEdit: () => void }) {
-  const need = Math.ceil(t.effectiveRate * 100);
+  const need = Math.ceil(shareOf(t, useMoney().usd) * 100);
   const short_ = t.sharePercent < need;
   const box = "state flex w-full items-center gap-4 rounded-[24px] bg-card p-4 text-left shadow-[0_0_0_1px_var(--border),var(--shadow-card)] lg:p-5";
   const inside = (
@@ -170,9 +171,11 @@ const KIND_LOOK: Record<Est["incomeTypes"][number]["kind"] | "unsorted", Look> =
 
 /* the share you need climbs with what you earn: effective rate at a few yearly incomes, and you */
 function Climb({ t }: { t: Est }) {
+  const { usd } = useMoney();
+  const mine = shareOf(t, usd);
   const levels = [5e6, 20e6, 50e6, 100e6];
   const rows = [...levels.map((v) => ({ v, you: false })), { v: t.incomeLocal, you: true }].sort((a, b) => a.v - b.v);
-  const max = Math.max(rateAt(t, 100e6), t.effectiveRate) || 1;
+  const max = Math.max(rateAt(t, 100e6), mine) || 1;
   return (
     <Card title="Earn more, owe a bigger share" i={2}>
       <div className="rounded-[24px] bg-card p-4 shadow-[0_0_0_1px_var(--border),var(--shadow-card)] lg:p-5">
@@ -180,10 +183,10 @@ function Climb({ t }: { t: Est }) {
         <ul className="mt-4 grid gap-2.5">
           {rows.map((r) => {
             // you: the real estimate (rent relief included), so it matches the card above
-            const rate = r.you ? t.effectiveRate : rateAt(t, r.v);
+            const rate = r.you ? mine : rateAt(t, r.v);
             return (
               <li key={`${r.v}-${r.you}`} className="grid grid-cols-[104px_minmax(0,1fr)_48px] items-center gap-3 text-[13px]">
-                <span className={`whitespace-nowrap ${r.you ? "font-semibold" : "text-muted"}`}>{r.you ? `You, ${millions(r.v)}` : `${millions(r.v)} a year`}</span>
+                <span className={`whitespace-nowrap ${r.you ? "font-semibold" : "text-muted"}`}>{r.you ? `You, ${usd ? `$${Math.round(t.incomeUsdc).toLocaleString("en-US")}` : millions(r.v)}` : `${millions(r.v)} a year`}</span>
                 <span className="h-2.5 rounded-full bg-sunken">
                   <span
                     className={`block h-full rounded-full ${r.you ? "bg-ink" : "bg-[color-mix(in_srgb,var(--pk-tax)_80%,var(--text))]"}`}
@@ -223,10 +226,10 @@ function IncomeTypes({ t }: { t: Est }) {
       ? [{
           key: "unsorted" as const,
           title: `${paid(t.unsorted.count)} to sort`,
-          sub: "Not counted until you say what they were",
+          sub: `Not counted until you say what ${t.unsorted.count === 1 ? "it was" : "they were"}`,
           local: t.unsorted.local,
           usdc: t.unsorted.usdc,
-          line: "No invoice came with them. Say what they were so the estimate is right.",
+          line: t.unsorted.count === 1 ? "No invoice came with it. Say what it was so the estimate is right." : "No invoice came with them. Say what they were so the estimate is right.",
           tag: "To sort",
           link: { href: "/activity", label: "Sort them" },
         }]
@@ -306,7 +309,7 @@ function valued(t: Est) {
   const m = t.atMarketRate;
   const why = "the CBN has no rate out for the day, or it couldn’t be read.";
   if (m?.count === t.payments) return `valued at CoinGecko’s naira rate: ${why}`;
-  const cbn = "valued at the official CBN naira rate on the day each arrived";
+  const cbn = `valued at the official CBN naira rate on the day ${t.payments === 1 ? "it" : "each"} arrived`;
   return m ? `${cbn}, except ${m.count} (${ngn(m.local)}) at CoinGecko’s rate: ${why}` : `${cbn}.`;
 }
 
@@ -722,7 +725,7 @@ export function TaxPanel() {
               {est && <InfoNote label="About this estimate" attribution={false}>
                 An estimate from the rules shown, for planning. It isn’t tax advice, and your actual tax can differ. Pawket values your income at the official CBN rate on the day
                 it arrived, as the tax guidelines ask, so it differs from the market rate shown elsewhere.
-                {est.live && " On a day the CBN has no rate, CoinGecko’s is used. It counts everything you were paid this year, even what you’ve since spent. The rules come from published summaries of Nigeria’s 2026 tax law, linked as Source, not from the law’s own text."}
+                {est.live && " On a day the CBN has no rate, CoinGecko’s is used. It counts all your pay for work this year, even what you’ve since spent. The rules come from published summaries of Nigeria’s 2026 tax law, linked as Source, not from the law’s own text."}
               </InfoNote>}
               {est?.live && <CoinGeckoCredit className="px-1" />}
             </StickyColumn>

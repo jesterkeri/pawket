@@ -69,8 +69,8 @@ export function BalanceSheet({ data }: { data: HomeSummary }) {
           promised.
         </li>
         <li>
-          <b className="font-semibold text-text">Shown in {cur === "USD" || fmt.usd ? "US dollars" : "your currency"}.</b> Your money stays in USDC; we
-          convert it at the live CoinGecko rate.
+          <b className="font-semibold text-text">Shown in {fmt.usd ? "USDC" : cur === "USD" ? "US dollars" : "your currency"}.</b>{" "}
+          {fmt.usd ? "That’s what you hold, so nothing is converted." : "Your money stays in USDC; we convert it at the live CoinGecko rate."}
         </li>
       </ol>
       <p className="mt-4 text-[12px] text-muted">

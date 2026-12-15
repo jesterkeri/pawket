@@ -37,7 +37,7 @@ Pawket does those steps for them. The freelancer chooses once how a payment divi
 On [pawket-beta.vercel.app](https://pawket-beta.vercel.app), on devnet:
 
 1. **Sign in** with Google, email, or **Try Pawket with a demo account** (a real account made for you, with a random password shown once). Choose your country.
-2. **Get a wallet.** Pawket creates a LazorKit passkey wallet ([`lib/wallet`](apps/web/src/lib/wallet/index.ts)), sends it 50 test dollars ([`lib/testdollars`](apps/web/src/lib/testdollars/chain.ts)), and sets up your pockets on chain with `init_profile` ([`lib/services/account`](apps/web/src/lib/services/account/index.ts)). If your device first asks you to choose a passkey, press Cancel: the next window makes yours. The 50 test dollars are in **Your wallet**, not your pockets; only a payment fills those.
+2. **Get a wallet.** Pawket creates a LazorKit passkey wallet ([`lib/wallet`](apps/web/src/lib/wallet/index.ts)), sends it 50 test dollars ([`lib/testdollars`](apps/web/src/lib/testdollars/chain.ts)), and sets up your pockets on chain with `init_profile` ([`lib/services/account`](apps/web/src/lib/services/account/index.ts)). If your device first asks you to choose a passkey, press Cancel: the next window makes yours. Setup can ask for your passkey up to four times. The 50 test dollars are in **Your wallet**, not your pockets; only a payment fills those.
 3. **Choose your split** on Split. It is saved on chain with `set_split`.
 4. **Send an invoice** from Invoices. Price it in **US dollars** for this walk: the test-dollar button in step 5 covers dollar invoices. Your own currency works too, converted at the CoinGecko rate. It opens on chain with `open_invoice` ([`invoices/client.ts`](apps/web/src/lib/services/invoices/client.ts)).
 5. **Pay it as the client.** Open the invoice link in another browser that has Phantom or Solflare, with the wallet switched to Solana devnet. Connect it, press **Get test dollars for this invoice**, and pay. Pawket's sponsor pays the fee, so the client needs no SOL ([`lib/pay/sponsor.ts`](apps/web/src/lib/pay/sponsor.ts)). The program's `pay_invoice` splits the money into the pockets in that same transaction ([`programs/pockets`](programs/pockets/src/lib.rs)). The same invoice is also a Solana Action, so a Blink-aware wallet can pay it from a link.
@@ -125,7 +125,7 @@ The Consumer Apps track asks for "something people would actually use in their e
 
 | Suite | Count | Command |
 |---|---|---|
-| Web app (vitest) | 2,330 | `pnpm --filter web test` |
+| Web app (vitest) | 2,338 | `pnpm --filter web test` |
 | CoinGecko client | 38 | `pnpm --filter ./packages/coingecko test` |
 | Pockets client | 206 | `pnpm --filter ./packages/pockets-client test` |
 | Tax engine | 306 | `pnpm --filter ./packages/tax test` |

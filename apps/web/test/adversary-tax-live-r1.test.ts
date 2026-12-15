@@ -147,7 +147,8 @@ describe("the page on the USD switch", () => {
     const t = est(buildTax(account([{ at, usdc: 30, from: OWNER }, { at, usdc: 50 }]), official));
     const page = await shown(t, true);
     expect(page).toMatch(/Your own money 1 payment, not counted \$30(\.00)?/);
-    expect(page).toMatch(/1 payment to sort Not counted until you say what they were \$50(\.00)?/);
+    // CHANGED (adversary r3): one payment is "it"
+    expect(page).toMatch(/1 payment to sort Not counted until you say what it was \$50(\.00)?/);
   });
 });
 
