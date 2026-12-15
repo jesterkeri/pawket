@@ -6,7 +6,7 @@ Send an invoice anyone can pay, watch each payment split itself into your pocket
 
 <p align="center"><b><a href="https://pawket-beta.vercel.app">Open the app</a> · <a href="#demo-video">Demo</a> · <a href="#proof">Proof</a> · <a href="programs/pockets/README.md">The program</a></b></p>
 
-Pawket helps a freelancer who is paid in dollars know what they can safely spend. They send an invoice as a link. The client opens it, pays in USDC from any Solana wallet, and needs no SOL for fees. On chain, the Pawket program splits that payment into the freelancer's own pockets (Bills, Tax, Goals, Buffer, Spend) in the same transaction. Pawket then shows the balance in the freelancer's own currency at the live CoinGecko rate, and every past payment at what it was worth on the day it landed. A wallet check reads every token in the wallet against CoinGecko, so a scam token posing as USDC is named before anyone trusts it. Sign-in is email or Google, and the wallet is a passkey: no seed phrase to write down and no SOL to buy.
+Pawket helps a freelancer who is paid in dollars know what they can safely spend. They send an invoice as a link. The client opens it, pays in USDC from any Solana wallet, and needs no SOL for fees. On chain, the Pawket program splits that payment into the freelancer's own pockets (Bills, Tax, Goals, Buffer, Spend) in the same transaction. Pawket then shows the balance in the freelancer's own currency at the live CoinGecko rate, and every past payment at what it was worth on the day it landed. A wallet check reads every token in the wallet, so a scam token posing as USDC is named before anyone trusts it, and on mainnet asks CoinGecko whether each one is listed and traded. Sign-in is email or Google, and the wallet is a passkey: no seed phrase to write down and no SOL to buy.
 
 Built for the CoinGecko Long Tail hackathon · Consumer Apps track ([how Pawket meets it](#how-pawket-meets-the-hackathon)). Built from 6 Dec 2026, on Solana devnet with test dollars.
 
@@ -16,7 +16,7 @@ Built for the CoinGecko Long Tail hackathon · Consumer Apps track ([how Pawket 
 |---|---|
 | **What it is** | A web app: invoices anyone can pay, an on-chain split into pockets, a balance and history in your own currency, and a token safety check |
 | **Who it is for** | Freelancers and remote workers paid in USDC who live and spend in another currency (naira, rupees, pounds, and more) |
-| **CoinGecko** | Live rates for the balance and invoice pricing, historical rates for each past payment, and token verification for the wallet check ([how](#how-the-coingecko-api-is-used)) |
+| **CoinGecko** | Live rates for the balance and invoice pricing, historical rates for each past payment, and token verification for the wallet check, on mainnet tokens ([how](#how-the-coingecko-api-is-used)) |
 | **Solana** | A passkey smart wallet, an Anchor program that splits payments, Solana Pay and Actions (Blinks) for invoices, sponsored fees ([how](#how-solana-is-used)) |
 | **Network** | Devnet only. Money is Pawket's devnet test dollars, a stand-in for USDC that the app hands out, worth nothing |
 | **Try it** | [pawket-beta.vercel.app](https://pawket-beta.vercel.app), with Google, email, or the one-click demo account for judges |
@@ -42,7 +42,7 @@ On [pawket-beta.vercel.app](https://pawket-beta.vercel.app), on devnet:
 4. **Send an invoice** from Invoices. Price it in **US dollars** for this walk: the test-dollar button in step 5 covers dollar invoices. Your own currency works too, converted at the CoinGecko rate. It opens on chain with `open_invoice` ([`invoices/client.ts`](apps/web/src/lib/services/invoices/client.ts)).
 5. **Pay it as the client.** Open the invoice link in another browser that has Phantom or Solflare, with the wallet switched to Solana devnet. Connect it, press **Get test dollars for this invoice**, and pay. Pawket's sponsor pays the fee, so the client needs no SOL ([`lib/pay/sponsor.ts`](apps/web/src/lib/pay/sponsor.ts)). The program's `pay_invoice` splits the money into the pockets in that same transaction ([`programs/pockets`](programs/pockets/src/lib.rs)). The same invoice is also a Solana Action, so a Blink-aware wallet can pay it from a link.
 6. **See it land.** Home shows the balance in your currency at the live CoinGecko rate, and what came in over the last six months. Activity lists each payment at what it was worth on the day it arrived, each linking to its transaction on the Solana explorer.
-7. **Check your wallet.** Your wallet lists every token in it, each checked with CoinGecko: is it the real mint, is it listed, does anyone trade it, is it a known scam pattern ([`lib/live/wallet.ts`](apps/web/src/lib/live/wallet.ts), [`lib/live/verdict.ts`](apps/web/src/lib/live/verdict.ts)).
+7. **Check your wallet.** Your wallet lists every token in it and checks each one: is it the real mint, who can make more of it, is it a known scam pattern. CoinGecko only covers mainnet tokens, so on devnet the card says it has nothing on them; for a mainnet wallet the same check also asks CoinGecko whether the token is listed and whether anyone trades it ([`lib/live/wallet.ts`](apps/web/src/lib/live/wallet.ts), [`lib/live/verdict.ts`](apps/web/src/lib/live/verdict.ts)).
 
 Bills, Goals, Tax, Book, Your week, Send money and Can I afford this? are designed and built on sample data, and each says so at its top ("Coming soon"). See [What is live and what is a preview](#what-is-live-and-what-is-a-preview).
 
@@ -54,7 +54,7 @@ The three-minute walkthrough follows the journey above: sign in, send an invoice
 
 ## How the CoinGecko API is used
 
-CoinGecko is how Pawket turns dollars on a chain into an answer in someone's own currency, and how it decides whether a token can be trusted. The client is [`packages/coingecko`](packages/coingecko/src/index.ts).
+CoinGecko is how Pawket turns dollars on a chain into an answer in someone's own currency, and how it checks whether a mainnet token is listed and traded (it has no devnet tokens). The client is [`packages/coingecko`](packages/coingecko/src/index.ts).
 
 | Endpoint | What Pawket decides with it | Where |
 |---|---|---|
@@ -110,10 +110,10 @@ The Consumer Apps track asks for "something people would actually use in their e
 
 | Criterion | How Pawket meets it | Where to check |
 |---|---|---|
-| Eligibility: CoinGecko API data a core part | Every amount in the user's currency, every past payment's value and every wallet verdict comes from the CoinGecko API | [How the CoinGecko API is used](#how-the-coingecko-api-is-used), [`packages/coingecko`](packages/coingecko/src/index.ts) |
+| Eligibility: CoinGecko API data a core part | Every amount in the user's currency and every past payment's value comes from the CoinGecko API, and so do the listing and trading checks on a mainnet token | [How the CoinGecko API is used](#how-the-coingecko-api-is-used), [`packages/coingecko`](packages/coingecko/src/index.ts) |
 | Eligibility: uses Solana | A passkey wallet, an Anchor program that splits each payment, invoices as Solana Pay requests and Actions | [How Solana is used](#how-solana-is-used) |
 | Usefulness: "a real problem for a specific user. Would someone use it next week?" | A freelancer paid in USDC sends an invoice, gets paid, and sees what is theirs to spend in their own currency | [The problem](#the-problem), steps 4 to 6 of [What a judge can do today](#what-a-judge-can-do-today) |
-| CoinGecko data at work: "the data drives the product, and it's used well" | Live rates price invoices and balances, historical rates value each past payment on its own day, token data decides whether a token is trusted | [`read/deps.ts`](apps/web/src/lib/services/read/deps.ts), [`lib/live/verdict.ts`](apps/web/src/lib/live/verdict.ts) |
+| CoinGecko data at work: "the data drives the product, and it's used well" | Live rates price invoices and balances, historical rates value each past payment on its own day, token data feeds the wallet check's verdict on mainnet tokens | [`read/deps.ts`](apps/web/src/lib/services/read/deps.ts), [`lib/live/verdict.ts`](apps/web/src/lib/live/verdict.ts) |
 | Execution: "it works end to end, and a judge can run it from the README" | The demo account, test dollars and sponsored fees let a judge go from sign-in to a split payment with no setup | [What a judge can do today](#what-a-judge-can-do-today), [Run it locally](#run-it-locally) |
 | Solana integration: "onchain data, wallets, payments, programs, Actions or Blinks" | All of them: the program, the passkey wallet, sponsored payments, Actions, and history read from the chain | [`programs/pockets`](programs/pockets/src/lib.rs), [`api/actions/pay/[id]`](apps/web/src/app/api/actions/pay/[id]/route.ts) |
 | Design and demo: "clear UX and a clear 3-minute story" | No seed phrase and no SOL to buy; the screens talk about money, with amounts in the user's own currency | [Demo video](#demo-video) |

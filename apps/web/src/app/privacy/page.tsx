@@ -7,7 +7,7 @@ export const metadata: Metadata = {
   description: "What Pawket keeps about you, where, and who else sees it.",
 };
 
-const UPDATED = "12 December 2026";
+const UPDATED = "15 December 2026";
 
 export default function PrivacyPage() {
   return (
@@ -43,9 +43,9 @@ export default function PrivacyPage() {
           records your wallet address and that invoice with the gift, and keeps the record.
         </li>
         <li>
-          <strong>Your connection.</strong> To limit how often payments are tried, Pawket counts requests by the
-          network address they come from, the wallet and the invoice. A count whose window has ended is deleted the
-          next time anyone tries a payment. When a demo account is made, Pawket records the network address it was asked from with that
+          <strong>Your connection.</strong> To limit how often payments and wallet transactions are tried, Pawket counts requests by the
+          network address they come from, the account, the wallet and the invoice. A count whose window has ended is deleted the
+          next time anyone tries one. When a demo account is made, Pawket records the network address it was asked from with that
           demo account; that record is not deleted automatically.
         </li>
         <li>
