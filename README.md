@@ -1,12 +1,14 @@
 <h1 align="center">Pawket</h1>
 
 <p align="center"><i>Every penny, with purpose.</i><br>
-<b>A money companion for people paid in dollars on Solana.</b><br>
-Send an invoice anyone can pay, watch each payment split itself into your pockets, and see your money in your own currency, priced by CoinGecko.</p>
+<b>Kakeibo, the Japanese art of mindful money, rebuilt on Solana.</b><br>
+Every dollar that comes in gets a purpose before you spend it: bills, tax, goals, a buffer, and what's left is yours, shown in your own currency with live CoinGecko rates.</p>
 
 <p align="center"><b><a href="https://pawket-beta.vercel.app">Open the app</a> · <a href="#demo-video">Demo</a> · <a href="#proof">Proof</a> · <a href="programs/pockets/README.md">The program</a></b></p>
 
-Pawket helps a freelancer who is paid in dollars know what they can safely spend. They send an invoice as a link. The client opens it, pays in USDC from any Solana wallet, and needs no SOL for fees. On chain, the Pawket program splits that payment into the freelancer's own pockets (Bills, Tax, Goals, Buffer, Spend) in the same transaction. Pawket then shows the balance in the freelancer's own currency at the live CoinGecko rate, and every past payment at what it was worth on the day it landed. A wallet check reads every token in the wallet, so a scam token posing as USDC is named before anyone trusts it, and on mainnet asks CoinGecko whether each one is listed and traded. Sign-in is email or Google, and the wallet is a passkey: no seed phrase to write down and no SOL to buy.
+Kakeibo is the Japanese household money journal: you give money a purpose before you spend it. Pawket is that journal on Solana, and it fills itself in. Each payment divides into five pockets as it lands, bills are counted against the pocket that pays them, savings goals can be locked until a date, Tax shows what this year may owe (Nigeria for now), and "Can I afford this?" answers from what the pockets really hold.
+
+It is built first for people paid in dollars who live in another currency, like a freelancer who needs to know what they can safely spend. They send an invoice as a link. The client opens it, pays in USDC from any Solana wallet, and needs no SOL for fees. On chain, the Pawket program splits that payment into the freelancer's own pockets (Bills, Tax, Goals, Buffer, Spend) in the same transaction. Pawket then shows the balance in the freelancer's own currency at the live CoinGecko rate, and every past payment at what it was worth on the day it landed. A wallet check reads every token in the wallet, so a scam token posing as USDC is named before anyone trusts it, and on mainnet asks CoinGecko whether each one is listed and traded. Sign-in is email or Google, and the wallet is a passkey: no seed phrase to write down and no SOL to buy.
 
 Built for the CoinGecko Long Tail hackathon · Consumer Apps track ([how Pawket meets it](#how-pawket-meets-the-hackathon)). Built from 6 Dec 2026, on Solana devnet with test dollars.
 
@@ -14,7 +16,7 @@ Built for the CoinGecko Long Tail hackathon · Consumer Apps track ([how Pawket 
 
 | | |
 |---|---|
-| **What it is** | A web app: invoices anyone can pay, an on-chain split into pockets, a balance and history in your own currency, and a token safety check |
+| **What it is** | A web app for mindful money: an on-chain split into pockets, bills, savings goals, a tax estimate, "Can I afford this?", invoices anyone can pay, a balance and history in your own currency, and a token safety check |
 | **Who it is for** | Freelancers and remote workers paid in USDC who live and spend in another currency (naira, rupees, pounds, and more) |
 | **CoinGecko** | Live rates for the balance and invoice pricing, historical rates for each past payment, and token verification for the wallet check, on mainnet tokens ([how](#how-the-coingecko-api-is-used)) |
 | **Solana** | A passkey smart wallet, an Anchor program that splits payments, Solana Pay and Actions (Blinks) for invoices, sponsored fees ([how](#how-solana-is-used)) |
