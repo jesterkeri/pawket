@@ -6,7 +6,7 @@ type Tab = "activity" | "book" | "bills" | "goals" | "yield" | "split";
 const TABS: { key: Tab; label: string; href: string; title: string; line: string; soon?: true }[] = [
   { key: "activity", label: "Activity", href: "/activity", title: "Activity", line: "Every payment in and out, worth what it was on the day." },
   { key: "book", label: "Book", href: "/book", title: "Book", line: "What your Spend pocket went on this month, needs to treats.", soon: true },
-  { key: "bills", label: "Bills", href: "/bills", title: "Bills", line: "Pawket sets money aside for these before anything reaches Spend.", soon: true },
+  { key: "bills", label: "Bills", href: "/bills", title: "Bills", line: "Pawket sets money aside for these before anything reaches Spend." },
   { key: "goals", label: "Goals", href: "/goals", title: "Goals", line: "What you’re saving for, in your own currency.", soon: true },
   { key: "yield", label: "Yield", href: "/yield", title: "Yield", line: "Let the USDC you’re saving earn while it waits.", soon: true },
   { key: "split", label: "Split", href: "/split", title: "Split", line: "How every payment is shared out across your pockets, and in what order." },

@@ -17,9 +17,9 @@ export type NavKey = "home" | "agent" | "afford" | "invoices" | "bills" | "goals
 export type NavItem = { key: NavKey | "money"; label: string; href: string; Icon: typeof Home; where: "both" | "desktop" | "phone"; soon?: true };
 export const NAV: NavItem[] = [
   { key: "home", label: "Home", href: "/home", Icon: Home, where: "both" },
-  { key: "afford", label: "Can I afford this?", href: "/afford", Icon: Calculator, where: "desktop", soon: true },
+  { key: "afford", label: "Can I afford this?", href: "/afford", Icon: Calculator, where: "desktop" },
   { key: "invoices", label: "Invoices", href: "/invoices", Icon: Invoice, where: "both" },
-  { key: "bills", label: "Bills", href: "/bills", Icon: Calendar, where: "desktop", soon: true },
+  { key: "bills", label: "Bills", href: "/bills", Icon: Calendar, where: "desktop" },
   { key: "goals", label: "Goals", href: "/goals", Icon: Flag, where: "desktop", soon: true },
   { key: "activity", label: "Activity", href: "/activity", Icon: Activity, where: "desktop" },
   { key: "book", label: "Book", href: "/book", Icon: Invoice, where: "desktop", soon: true },

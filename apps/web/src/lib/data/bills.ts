@@ -58,19 +58,21 @@ export async function saveBill(input: BillInput): Promise<Result<StoredBill>> {
   return ok(billFromRow(data as BillRow));
 }
 
-/** Repeating bills move to their next due date. One-off bills are marked paid. */
-export async function markBillPaid(id: string): Promise<Result<StoredBill>> {
+/** Repeating bills move to their next due date. One-off bills are marked paid. Only while the bill is still due on
+ *  `dueDate`, so paying the same one twice (a double tap, another tab) changes nothing more. */
+export async function markBillPaid(id: string, dueDate: string): Promise<Result<StoredBill>> {
   const s = await session();
   if (!s.ok) return s;
   const found = await s.data.db.from("bills").select("*").eq("id", id).maybeSingle();
   if (found.error) return fail(dbReason(found.error, "loaded"));
   if (!found.data) return fail("We couldn't find that bill.");
   const bill = billFromRow(found.data as BillRow);
+  if (bill.dueDate !== dueDate || bill.paidAt) return ok(bill);
   const next = nextDueDate(bill.dueDate, bill.repeat);
   const patch = next ? { due_date: next } : { paid_at: new Date().toISOString() };
-  const { data, error } = await s.data.db.from("bills").update(patch).eq("id", id).select("*").maybeSingle();
+  const { data, error } = await s.data.db.from("bills").update(patch).eq("id", id).eq("due_date", dueDate).select("*").maybeSingle();
   if (error) return fail(dbReason(error, "saved"));
-  if (!data) return fail("We couldn't find that bill.");
+  if (!data) return fail("That bill changed while you were paying it. Look at it again.");
   return ok(billFromRow(data as BillRow));
 }
 

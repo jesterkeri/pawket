@@ -1,8 +1,12 @@
 "use server";
 import bs58 from "bs58";
 import { saveSortedAs } from "@/lib/data/activity-tags";
-import { ARRIVAL_INFO, type ActivityPage, type ArrivalKind, type HomeSummary, type MePage, type SplitPage, type TaxPage, type Transaction } from "@/lib/mock";
-import { buildActivity, buildHome, buildMe, buildMore, buildSplit } from "./build";
+import { listBills } from "@/lib/data/bills";
+import type { Twin } from "@/lib/afford/what-if";
+import { ARRIVAL_INFO, type ActivityPage, type ArrivalKind, type BillsPage, type CurrencyCode, type HomeSummary, type MePage, type SplitPage, type TaxPage, type Transaction } from "@/lib/mock";
+import { buildTwin } from "./afford";
+import { buildBills, nextBillOf } from "./bills";
+import { buildActivity, buildHome, buildMe, buildMore, buildSplit, currencyOf } from "./build";
 import { ChainReadError, HISTORY_CAP } from "./chain";
 import { realDeps } from "./deps";
 import { loadContext, ReadError, type Need } from "./load";
@@ -39,7 +43,39 @@ export async function loadHome(): Promise<ReadResult<HomeSummary>> {
   // shortcut: prices at the time are looked up for the newest 8 payment hours only (each is a CoinGecko call, on every
   // Home and bell load); older payments use today's rate, so with more, "This month" in local money can differ from
   // Activity's (40). Fix after 15 Dec with stored monthly totals.
-  return read({ user: true, history: (now) => ({ since: monthStart(now, 5), min: PAGE, cap: HISTORY_CAP }), tags: true, invoices: true, lookup: { max: 8, names: ["PaymentSplit", "Withdrawn"] } }, buildHome);
+  return read({ user: true, history: (now) => ({ since: monthStart(now, 5), min: PAGE, cap: HISTORY_CAP }), tags: true, invoices: true, lookup: { max: 8, names: ["PaymentSplit", "Withdrawn"] } }, async (c) => {
+    const home = buildHome(c);
+    // the next bill is one line in the bell: bills that cannot be read leave it out, and Home still opens
+    try {
+      return { ...home, ...nextBillOf(await billsOf(c), c.now) };
+    } catch (e) {
+      if (!(e instanceof ReadError)) throw e;
+      return home;
+    }
+  });
+}
+
+/** The saved bills against the Bills pocket. A bill from before a change of country needs its own currency's rate. */
+async function billsOf(c: Context): Promise<BillsPage> {
+  const stored = await listBills();
+  if (!stored.ok) throw new ReadError(stored.reason);
+  const rates = new Map<CurrencyCode, number>([[currencyOf(c), c.rate.usdcToLocal], ["USD", 1]]);
+  for (const cur of new Set(stored.data.map((b) => b.currency))) {
+    if (rates.has(cur)) continue;
+    const r = await realDeps().rate(cur);
+    if (!r.ok) throw new ReadError(r.reason);
+    rates.set(cur, r.data.usdcToLocal);
+  }
+  return buildBills(c, stored.data, (cur) => rates.get(cur)!);
+}
+
+export async function loadBills(): Promise<ReadResult<BillsPage>> {
+  return read({}, billsOf);
+}
+
+/** Can I afford this?: the pockets, the bills, and this month's payments and the three months' before it. */
+export async function loadTwin(): Promise<ReadResult<Twin>> {
+  return read({ history: (now) => ({ since: monthStart(now, 3), min: 0, cap: HISTORY_CAP }), tags: true, lookup: { max: 40, names: ["PaymentSplit", "Withdrawn"] } }, async (c) => buildTwin(c, await billsOf(c)));
 }
 
 export async function loadSplit(): Promise<ReadResult<SplitPage>> {

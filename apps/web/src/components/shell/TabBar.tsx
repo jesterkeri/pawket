@@ -10,9 +10,9 @@ const ACTIONS = [
   { label: "Send money", href: "/send", Icon: Send, soon: true },
   { label: "Receive money", href: "#receive", Icon: QrCode },
   { label: "New invoice", href: "/invoices/new", Icon: Invoice },
-  { label: "Add a bill", href: "/bills?add=1", Icon: Calendar, soon: true },
+  { label: "Add a bill", href: "/bills?add=1", Icon: Calendar },
   { label: "Add a goal", href: "/goals?add=1", Icon: Flag, soon: true },
-  { label: "Can I afford this?", href: "/afford", Icon: Calculator, soon: true },
+  { label: "Can I afford this?", href: "/afford", Icon: Calculator },
 ];
 
 /* Phones only: Caracal's floating tab bar (icons, the current one with its label) and, apart from it,

@@ -12,7 +12,10 @@ import { useMoney } from "@/components/ui/money";
 import { isOn } from "@/lib/features";
 import { billDate, currencySymbol, moneyShort } from "@/lib/format";
 import { mockMarkBillPaid, mockSaveBill, type Bill, type BillInput, type CurrencyCode } from "@/lib/mock";
+import { payBill, removeBill, storeBill } from "@/lib/services/bills";
 import { StatusChip, dueLine } from "./BillsView";
+
+const OFFLINE = "Pawket couldn’t be reached, so nothing changed. Check your connection and try again.";
 
 /* -------------------------------------------------------------- detail */
 
@@ -27,27 +30,36 @@ function Line({ k, v }: { k: string; v: React.ReactNode }) {
 
 export function BillDetailSheet({
   bill,
+  sample,
   onClose,
   onPaid,
   onEdit,
 }: {
   bill: Bill | null;
+  /** sample data (?state=): nothing is saved to the account */
+  sample: boolean;
   onClose: () => void;
-  onPaid: (id: string, nextDueDate: string) => void;
+  onPaid: () => void;
   onEdit: (b: Bill) => void;
 }) {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const b = bill;
   const fmt = useMoney();
+  // a reason shown for one bill is not left on the next
+  const [seen, setSeen] = useState(b?.id);
+  if (seen !== b?.id) {
+    setSeen(b?.id);
+    setErr(null);
+  }
 
   const markPaid = async () => {
     if (!b) return;
     setBusy(true);
     setErr(null);
-    const r = await mockMarkBillPaid(b);
+    const r = await (sample ? mockMarkBillPaid(b) : payBill(b.id, b.dueDate)).catch(() => ({ ok: false as const, reason: OFFLINE }));
     setBusy(false);
-    if (r.ok) onPaid(b.id, r.nextDueDate);
+    if (r.ok) onPaid();
     else setErr(r.reason);
   };
 
@@ -96,7 +108,7 @@ export function BillDetailSheet({
           </div>
 
           {b.currency === "USD" && (
-            <p className="mt-3 px-1 text-[12.5px] text-muted">Held in USDC, so the naira rate can’t leave this short.</p>
+            <p className="mt-3 px-1 text-[12.5px] text-muted">Held in USDC, so the exchange rate can’t leave this short.</p>
           )}
 
           {err && (
@@ -123,7 +135,7 @@ export function BillDetailSheet({
 
 type Draft = { name: string; kind: "bill" | "subscription"; amount: string; currency: CurrencyCode; repeat: Bill["repeat"]; dueDate: string; priority: "1" | "2"; card: boolean };
 
-const fromBill = (b: Bill | null): Draft =>
+const fromBill = (b: Bill | null, currency: CurrencyCode): Draft =>
   b
     ? {
         name: b.name,
@@ -135,31 +147,47 @@ const fromBill = (b: Bill | null): Draft =>
         priority: b.priority <= 1 ? "1" : "2",
         card: !!b.payWithCard,
       }
-    : { name: "", kind: "bill", amount: "", currency: "NGN", repeat: "monthly", dueDate: "", priority: "2", card: false };
+    : { name: "", kind: "bill", amount: "", currency, repeat: "monthly", dueDate: "", priority: "2", card: false };
 
 export function BillFormSheet({
   open,
   bill,
   fail,
+  sample,
+  currency,
   onClose,
   onSaved,
 }: {
   open: boolean;
   bill: Bill | null;
   fail?: boolean;
+  /** sample data (?state=): nothing is saved to the account */
+  sample: boolean;
+  /** the account's own currency */
+  currency: CurrencyCode;
   onClose: () => void;
-  onSaved: (b: Bill) => void;
+  /** the bill was saved or removed */
+  onSaved: () => void;
 }) {
-  const [d, setD] = useState<Draft>(() => fromBill(bill));
+  const [d, setD] = useState<Draft>(() => fromBill(bill, currency));
   const [seen, setSeen] = useState<Bill | null | undefined>(undefined);
+  const [removing, setRemoving] = useState(false);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
 
-  // reset the draft whenever the sheet opens for a different bill
+  // reset the draft each time the sheet opens
   if (open && seen !== bill) {
     setSeen(bill);
-    setD(fromBill(bill));
+    setD(fromBill(bill, currency));
     setErr(null);
+    setRemoving(false);
+  }
+  if (!open && seen !== undefined) setSeen(undefined);
+  // opened by ?add=1 before the account's currency was read
+  const [was, setWas] = useState(currency);
+  if (was !== currency) {
+    setWas(currency);
+    if (!bill) setD((x) => ({ ...x, currency }));
   }
 
   const set = <K extends keyof Draft>(k: K, v: Draft[K]) => setD((x) => ({ ...x, [k]: v }));
@@ -182,11 +210,23 @@ export function BillFormSheet({
       priority: Number(d.priority),
       payWithCard: d.card,
     };
-    const r = await mockSaveBill(input, { fail });
+    const r = await (sample ? mockSaveBill(input, { fail }) : storeBill(input)).catch(() => ({ ok: false as const, reason: OFFLINE }));
     setBusy(false);
-    if (r.ok) onSaved(r.bill);
+    if (r.ok) onSaved();
     else setErr(r.reason);
   };
+  const remove = async () => {
+    if (!bill) return;
+    if (!removing) return setRemoving(true);
+    setBusy(true);
+    setErr(null);
+    const r = await (sample ? Promise.resolve({ ok: true as const }) : removeBill(bill.id)).catch(() => ({ ok: false as const, reason: OFFLINE }));
+    setBusy(false);
+    if (r.ok) onSaved();
+    else setErr(r.reason);
+  };
+  // dollars, the account's own currency, and the bill's when it is from before a change of country
+  const currencies = [...new Set<CurrencyCode>([currency, "USD", d.currency])];
 
   const field = "mt-2 h-[52px] w-full min-w-0 rounded-full bg-sunken px-5 text-[15px] outline-none placeholder:text-faint focus:ring-2 focus:ring-ink";
   const label = "block text-[13px] font-medium text-muted";
@@ -227,23 +267,16 @@ export function BillFormSheet({
                 id="bill-amount"
                 inputMode="decimal"
                 value={d.amount}
-                onChange={(e) => set("amount", e.target.value.replace(/[^\d.]/g, ""))}
+                onChange={(e) => set("amount", e.target.value.replace(/[^\d.]/g, "").replace(/^(\d{0,12})\d*(\.\d{0,2})?.*$/, "$1$2"))}
                 placeholder="0"
                 className="num min-w-0 flex-1 bg-transparent text-[15px] outline-none placeholder:text-faint"
               />
             </div>
-            <Segmented
-              className="w-[132px] shrink-0"
-              label="Currency"
-              value={d.currency}
-              onChange={(v) => set("currency", v)}
-              options={[
-                { value: "NGN", label: "₦" },
-                { value: "USD", label: "$" },
-              ]}
-            />
+            {currencies.length > 1 && (
+              <Segmented className="w-[132px] shrink-0" label="Currency" value={d.currency} onChange={(v) => set("currency", v)} options={currencies.map((c) => ({ value: c, label: currencySymbol(c) }))} />
+            )}
           </div>
-          {d.currency === "USD" && <p className="mt-2 px-1 text-[12.5px] text-muted">Held in USDC, so a weaker naira can’t leave it short.</p>}
+          {d.currency === "USD" && currency !== "USD" && <p className="mt-2 px-1 text-[12.5px] text-muted">Held in USDC, so the exchange rate can’t leave it short.</p>}
         </div>
 
         <div>
@@ -311,6 +344,11 @@ export function BillFormSheet({
 
         {err && <ErrorNote>{err}</ErrorNote>}
 
+        {bill && (
+          <button type="button" onClick={remove} disabled={busy} className="justify-self-start px-1 text-[13.5px] font-medium text-error underline underline-offset-2">
+            {removing ? "Tap again to remove it" : "Remove this bill"}
+          </button>
+        )}
         <div className="flex gap-2">
           <Button type="button" variant="tonal" onClick={onClose} disabled={busy}>
             Cancel

@@ -45,7 +45,9 @@ On [pawket-beta.vercel.app](https://pawket-beta.vercel.app), on devnet:
 7. **Check your wallet.** Your wallet lists every token in it and checks each one: is it the real mint, who can make more of it, is it a known scam pattern. CoinGecko only covers mainnet tokens, so on devnet the card says it has nothing on them; for a mainnet wallet the same check also asks CoinGecko whether the token is listed and whether anyone trades it ([`lib/live/wallet.ts`](apps/web/src/lib/live/wallet.ts), [`lib/live/verdict.ts`](apps/web/src/lib/live/verdict.ts)).
 8. **See the tax on it.** Tax estimates Nigeria's 2026 income tax on what you've been paid this year, so choose Nigeria at setup to see it; any other country gets a plain "Pawket can't estimate this one". The first ₦800,000 a year is tax-free, so tax shows once payments pass about 600 dollars; the test-dollar button covers an invoice of up to 1,000 ([`read/tax.ts`](apps/web/src/lib/services/read/tax.ts), [`packages/tax`](packages/tax)).
 
-Bills, Goals, Book, Your week, Send money and Can I afford this? are designed and built on sample data, and each says so at its top ("Coming soon"). See [What is live and what is a preview](#what-is-live-and-what-is-a-preview).
+9. **Add a bill and ask a question.** Bills saves to your account and counts your Bills pocket against what is due ([`read/bills.ts`](apps/web/src/lib/services/read/bills.ts)). Can I afford this? answers from what your pockets hold, your bills and your last months of payments ([`read/afford.ts`](apps/web/src/lib/services/read/afford.ts), [`lib/afford`](apps/web/src/lib/afford/what-if.ts)).
+
+Goals, Book, Your week and Send money are designed and built on sample data, and each says so at its top ("Coming soon"). See [What is live and what is a preview](#what-is-live-and-what-is-a-preview).
 
 <!-- Screenshots (2 to 4): Home with the local-currency balance, the Pay page, Activity, the wallet check. Added from the preview walk. -->
 
@@ -93,6 +95,8 @@ A linked CoinGecko credit sits next to every place its data is shown: Home and M
 | Split | The split, saved on chain | [`app/split`](apps/web/src/app/split) |
 | Your wallet | The token check | [`lib/services/wallet`](apps/web/src/lib/services/wallet/actions.ts) |
 | Tax | This year's payments for work at the Central Bank of Nigeria's official rate for the day (CoinGecko's when the bank has none), Nigeria's 2026 bands, and what is in the Tax pocket. Nigeria only | [`read/tax.ts`](apps/web/src/lib/services/read/tax.ts), [`lib/tax`](apps/web/src/lib/tax/cbn-rates.ts) |
+| Bills | The bills you saved, and how far the Bills pocket covers each, the ones to fill first and then the soonest due | [`read/bills.ts`](apps/web/src/lib/services/read/bills.ts) |
+| Can I afford this? | Pocket balances, bills due in the next 30 days, and the last three whole months of payments. It says so when there is not enough to answer from | [`read/afford.ts`](apps/web/src/lib/services/read/afford.ts), [`lib/afford`](apps/web/src/lib/afford/what-if.ts) |
 | Me | Profile, currency, CoinGecko credit | [`app/me`](apps/web/src/app/me) |
 
 Any live screen also has sample states for design review, reached only by adding `?state=` to its URL.
@@ -102,7 +106,7 @@ Any live screen also has sample states for design review, reached only by adding
 <details>
 <summary><b>Previews</b>: designed and built on sample data, marked "Coming soon"</summary>
 
-Bills, Goals, Book, Your week, Send money and Can I afford this? render sample data from [`lib/mock`](apps/web/src/lib/mock/index.ts) and open with a note saying so ([`PreviewNote`](apps/web/src/components/ui/PreviewNote.tsx)). The program already has the instructions for goals, moving between pockets and withdrawals; the screens are not wired to them yet. Escrow, debts, the card, yield and the agent are switched off ([`lib/features.ts`](apps/web/src/lib/features.ts)).
+Goals, Book, Your week and Send money render sample data from [`lib/mock`](apps/web/src/lib/mock/index.ts) and open with a note saying so ([`PreviewNote`](apps/web/src/components/ui/PreviewNote.tsx)). The program already has the instructions for goals, moving between pockets and withdrawals; the screens are not wired to them yet. Escrow, debts, the card, yield and the agent are switched off ([`lib/features.ts`](apps/web/src/lib/features.ts)).
 
 </details>
 
@@ -125,7 +129,7 @@ The Consumer Apps track asks for "something people would actually use in their e
 
 | Suite | Count | Command |
 |---|---|---|
-| Web app (vitest) | 2,346 | `pnpm --filter web test` |
+| Web app (vitest) | 2,352 | `pnpm --filter web test` |
 | CoinGecko client | 38 | `pnpm --filter ./packages/coingecko test` |
 | Pockets client | 206 | `pnpm --filter ./packages/pockets-client test` |
 | Tax engine | 306 | `pnpm --filter ./packages/tax test` |
@@ -184,7 +188,7 @@ Running the app needs a Supabase project (apply `supabase/migrations`) and a Coi
 ## Honest limits
 
 - **Devnet only.** Money is test dollars with no value. The program is upgradeable by Pawket's deploy key on devnet; before mainnet it is audited and made immutable or put behind a multisig ([trust model](programs/pockets/README.md#trust-model)).
-- **Previews.** The six screens above are sample data. Withdrawing, moving between pockets and goals exist in the program and its client but no screen calls them yet.
+- **Previews.** The four screens above are sample data. Withdrawing, moving between pockets and goals exist in the program and its client but no screen calls them yet.
 - **History depth.** Home and Activity read up to 200 recent transactions per load, covering six months; older history is not shown. A stored monthly summary is the next step.
 - **Tax.** An estimate for Nigeria in 2026 only, not tax advice. It counts what came into the pockets, not a salary or other pay, and leaves out rent relief, withholding tax and stamp duty (the page says so). The rules come from published summaries of the law (PwC, KPMG and others), not from its text. Past 200 transactions it refuses rather than leave payments out.
 - **Payments the app does not see.** Money sent straight to the wallet, outside an invoice, is not split until it is sorted.

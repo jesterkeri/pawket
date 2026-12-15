@@ -14,13 +14,14 @@ vi.mock("next/navigation", () => ({
 vi.mock("../src/components/shell/AppShell", () => ({ AppShell: ({ children }: { children: unknown }) => children }));
 
 import AffordPage from "../src/app/afford/page";
-import BillsPage from "../src/app/bills/page";
+import GoalsPage from "../src/app/goals/page";
 
 describe("preview note is in the server-rendered page, before the client takes over", () => {
-  it("control: Bills (note outside Suspense) carries the note", () => {
-    expect(renderToString(createElement(BillsPage))).toContain("sample data, not your account");
+  // CHANGED (15 Dec): Bills and Can I afford this? are real now, so neither says it is a preview; Goals is the control
+  it("control: Goals (note outside Suspense) carries the note", () => {
+    expect(renderToString(createElement(GoalsPage))).toContain("sample data, not your account");
   });
-  it("Can I afford this? carries the note", () => {
-    expect(renderToString(createElement(AffordPage))).toContain("sample data, not your account");
+  it("Can I afford this? is real, so it does not carry the note", () => {
+    expect(renderToString(createElement(AffordPage))).not.toContain("sample data, not your account");
   });
 });

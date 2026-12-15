@@ -1,23 +1,29 @@
 "use client";
 
+import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { useId, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { Peek } from "@/components/brand/Peek";
 import { LOOK } from "@/components/pockets/look";
+import { Button } from "@/components/ui/Button";
 import { CardStack, type StackItem } from "@/components/ui/CardStack";
+import { CoinGeckoCredit } from "@/components/ui/CoinGeckoCredit";
 import { InfoNote } from "@/components/ui/InfoNote";
+import { LoadingHero } from "@/components/ui/LoadingHero";
 import { Segmented } from "@/components/ui/Segmented";
 import { StickyColumn } from "@/components/ui/StickyColumn";
+import { ErrorNote } from "@/components/ui/bits";
 import { Alert, Calendar, Check, Flag, Gift, Piggy, Pockets, Tax, TrendUp, Wallet } from "@/components/ui/icons";
 import { MoneyProvider, useMoney } from "@/components/ui/money";
-import { TWIN, whatIf, type WhatIf, type WhatIfResult } from "@/lib/mock";
+import { RUNWAY_CAP, whatIf, type Twin, type WhatIf, type WhatIfResult } from "@/lib/afford/what-if";
+import { getTwin } from "@/lib/services/read";
 
 /* Can I afford this? (Joshua, 7 Dec: "look at the ux flow tho, is it direct?" then "Yes, rework it").
    One question, one answer. The question card (with Pawket) holds what you're checking: buying
    something (now, the old purchase check, or by a date), income stopping, a new monthly cost,
    spending less, saving more. The answer sits right next to it: a verdict, one sentence, the runway
    before and after, then one stack: a year ahead, what it means, and the numbers it's all based on.
-   Every figure comes from `whatIf()` in lib/mock (the financial digital twin). Not financial advice.
+   The account's own numbers come from services/read/afford.ts and the answer from lib/afford/what-if.ts. Not financial advice.
    Looking back (bookkeeping) lives under Money; this page only looks ahead. */
 
 type Kind = WhatIf["kind"];
@@ -31,14 +37,19 @@ const KINDS: { kind: Kind; label: string; Icon: (p: { size?: number }) => React.
 const VERDICT: Record<WhatIfResult["verdict"], { chip: string; tone: string }> = {
   fine: { chip: "Looks fine", tone: "bg-[color-mix(in_srgb,var(--good)_26%,transparent)] text-white" },
   tight: { chip: "Tight", tone: "bg-amber text-on-amber" },
+  unknown: { chip: "Not enough to go on", tone: "bg-white/14 text-white/85" },
   no: { chip: "Not as it stands", tone: "bg-[color-mix(in_srgb,var(--error)_34%,transparent)] text-white" },
 };
-const QUICK = [20000, 60000, 150000, 500000];
+/** Amounts to tap, sized to what the account holds: 47 gives 5, 9, 20 and 70. */
+const quick = (base: number, parts: number[]) =>
+  [...new Set(parts.map((x) => base * x).filter((n) => n >= 1).map((n) => Math.round(n / 10 ** Math.floor(Math.log10(n))) * 10 ** Math.floor(Math.log10(n))))];
+/** What was typed, grouped, with up to two decimals: "1250.5" shows as "1,250.5". */
 const group = (raw: string) => {
-  const w = raw.replace(/[^\d]/g, "");
-  return w ? Number(w).toLocaleString("en-US") : "";
+  const [w, ...rest] = raw.replace(/[^\d.]/g, "").split(".");
+  const whole = w.slice(0, 12);
+  return (whole ? Number(whole).toLocaleString("en-US") : rest.length ? "0" : "") + (rest.length ? `.${rest.join("").slice(0, 2)}` : "");
 };
-const num = (s: string) => Number(s.replace(/[^\d]/g, "")) || 0;
+const num = (s: string) => Number(s.replace(/,/g, "")) || 0;
 
 /* scissors for "Spend less" (not in the shared icon set) */
 function Scissors({ size = 18 }: { size?: number }) {
@@ -57,7 +68,8 @@ function Answer({ r }: { r: WhatIfResult }) {
   const fmt = useMoney();
   const v = VERDICT[r.verdict];
   const changed = r.runwayDays !== r.runwayBefore;
-  const worse = r.runwayDays < r.runwayBefore;
+  const worse = r.runwayDays !== null && (r.runwayBefore === null || r.runwayDays < r.runwayBefore);
+  const days = (n: number) => (n >= RUNWAY_CAP ? "3,650+" : n.toLocaleString("en-US"));
   return (
     <section className="hero rounded-[28px] p-6 lg:p-7" aria-label="The answer" aria-live="polite">
       <span className={`inline-flex h-7 items-center rounded-full px-3 text-[13px] font-semibold ${v.tone}`}>{v.chip}</span>
@@ -69,6 +81,11 @@ function Answer({ r }: { r: WhatIfResult }) {
         </div>
       )}
       <p className="mt-3 text-[14.5px] leading-relaxed text-white/85">{r.sentence}</p>
+      {r.checks.some((c) => c.status === "none") && (
+        <Link href="/bills?add=1" className="mt-2 inline-block text-[13.5px] font-medium text-white underline underline-offset-2">
+          Add your bills for a fuller answer
+        </Link>
+      )}
       {/* the runway, before and after, in every answer */}
       <div className="frost mt-5 flex items-center justify-between gap-3 rounded-[18px] px-4 py-3">
         <span className="min-w-0">
@@ -76,12 +93,13 @@ function Answer({ r }: { r: WhatIfResult }) {
           <span className="block text-[12px] text-on-tux-muted">Days your money would last</span>
         </span>
         <span className="num shrink-0 text-right text-[17px] font-semibold">
-          {changed ? (
-            <>
-              <span className="text-on-tux-muted line-through decoration-1">{r.runwayBefore}</span> <span className={worse ? "text-amber" : ""}>{r.runwayDays}</span> days
-            </>
+          {r.runwayDays === null ? (
+            <span className="text-[13px] font-medium text-on-tux-muted">No costs known yet</span>
           ) : (
-            `${r.runwayDays} days`
+            <>
+              {changed && r.runwayBefore !== null && <span className="text-on-tux-muted line-through decoration-1">{days(r.runwayBefore)}</span>}{" "}
+              <span className={changed && worse ? "text-amber" : ""}>{days(r.runwayDays)}</span> {r.runwayDays === 1 ? "day" : "days"}
+            </>
           )}
         </span>
       </div>
@@ -156,23 +174,25 @@ const CHECK: Record<WhatIfResult["checks"][number]["status"], { tint: string; Ic
   "on-track": { tint: "bg-good text-white", Icon: Check },
   slips: { tint: "bg-amber text-on-amber", Icon: Flag },
   short: { tint: "bg-error text-white", Icon: Alert },
+  none: { tint: "bg-sunken text-muted", Icon: Calendar },
 };
 
 /* one stack under the answer: the answer's detail first, then the numbers it's based on */
-function More({ r }: { r: WhatIfResult }) {
+function More({ r, t }: { r: WhatIfResult; t: Twin }) {
   const fmt = useMoney();
-  const b = TWIN.basis;
-  const max = Math.max(...b.categories.map((c) => c.monthlyLocal));
+  const max = Math.max(0, ...t.categories.map((c) => c.monthlyLocal));
+  const costs = t.billsMonthlyLocal + t.everydayLocal;
   const monthName = (m: string) => new Date(`${m}-01T12:00:00Z`).toLocaleDateString("en-GB", { month: "short", timeZone: "UTC" });
   const watch = r.checks.filter((c) => c.status === "slips" || c.status === "short").length;
   const tile = "rounded-[18px] bg-[color-mix(in_srgb,currentColor_9%,transparent)] px-4 py-3";
+  const basis = t.months.length === 0 ? "Nothing has come in or gone out yet" : t.partial ? "Based on this month so far" : t.months.length === 1 ? `Based on ${monthName(t.months[0].month)}` : `Based on ${monthName(t.months[0].month)} to ${monthName(t.months[t.months.length - 1].month)}`;
   const items: StackItem[] = [
     { key: "ahead", look: { ...LOOK.bills, Icon: TrendUp }, title: "A year ahead", line: "With this change vs as things are", aside: fmt.short(r.months[r.months.length - 1].then), children: <Ahead r={r} /> },
-    {
+    ...(r.checks.length ? [{
       key: "means",
       look: { ...LOOK.tax, Icon: Flag },
       title: "What it means",
-      line: "For your bills, tax and goal",
+      line: "For your bills, tax and goals",
       aside: watch ? `${watch} to watch` : "All fine",
       children: (
         <ul className="grid gap-[3px]">
@@ -193,31 +213,31 @@ function More({ r }: { r: WhatIfResult }) {
           })}
         </ul>
       ),
-    },
+    }] : []),
     {
       key: "month",
       look: { ...LOOK.goals, Icon: Calendar },
       title: "Your usual month",
-      line: `Based on ${monthName(b.months[0].month)} to ${monthName(b.months[b.months.length - 1].month)}`,
-      aside: `${fmt.short(TWIN.monthlyCostsLocal)} out`,
+      line: basis,
+      aside: `${fmt.short(costs)} out`,
       children: (
         <div>
           <div className="grid grid-cols-2 gap-2">
             <div className={tile}>
               <p className="text-[12px] opacity-70">Usually comes in</p>
-              <p className="num mt-0.5 text-[17px] font-semibold">{fmt.short(TWIN.monthlyIncomeLocal)}</p>
+              <p className="num mt-0.5 text-[17px] font-semibold">{fmt.short(t.incomeLocal)}</p>
             </div>
             <div className={tile}>
-              <p className="text-[12px] opacity-70">Usually goes out</p>
-              <p className="num mt-0.5 text-[17px] font-semibold">{fmt.short(TWIN.monthlyCostsLocal)}</p>
+              <p className="text-[12px] opacity-70">Usually goes out, bills included</p>
+              <p className="num mt-0.5 text-[17px] font-semibold">{fmt.short(costs)}</p>
             </div>
           </div>
           <ul className="mt-3 grid gap-1 text-[13px]">
-            {b.months.map((m) => (
+            {t.months.map((m) => (
               <li key={m.month} className="flex justify-between gap-3">
                 <span className="opacity-70">{monthName(m.month)}</span>
                 <span className="num">
-                  {fmt.short(m.inLocal)} in, {fmt.short(m.outLocal)} out
+                  {fmt.short(m.inLocal)} in, {fmt.short(m.outLocal)} spent
                 </span>
               </li>
             ))}
@@ -225,7 +245,7 @@ function More({ r }: { r: WhatIfResult }) {
         </div>
       ),
     },
-    {
+    ...(t.categories.length ? [{
       key: "where",
       look: { ...LOOK.spend, Icon: Pockets },
       title: "Where a month goes",
@@ -233,7 +253,7 @@ function More({ r }: { r: WhatIfResult }) {
       children: (
         <div>
           <ul className="grid gap-2">
-            {b.categories.map((c) => (
+            {t.categories.map((c) => (
               <li key={c.name} className="grid grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)_76px] items-center gap-3 text-[13.5px]">
                 <span className="truncate">{c.name}</span>
                 <span className="h-2 rounded-full bg-[color-mix(in_srgb,currentColor_12%,transparent)]">
@@ -244,11 +264,11 @@ function More({ r }: { r: WhatIfResult }) {
             ))}
           </ul>
           <p className="mt-3 text-[12.5px] leading-snug opacity-75">
-            Faint bars are bills, solid bars everyday spending. Categories come from your bills and the “What was it for?” tags on what you send; anything untagged is Other.
+            Faint bars are bills, solid bars everyday spending. Bills come from your list. Spending is what left Spend and Buffer.
           </p>
         </div>
       ),
-    },
+    }] : []),
   ];
   return <CardStack label="More about this answer" items={items} />;
 }
@@ -257,14 +277,48 @@ function More({ r }: { r: WhatIfResult }) {
 
 export function AffordView() {
   const params = useSearchParams();
+  const [t, setT] = useState<Twin | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [attempt, setAttempt] = useState(0);
+  useEffect(() => {
+    let live = true;
+    getTwin()
+      .then((d) => live && setT(d))
+      .catch((e: Error) => live && setError(e.message));
+    return () => {
+      live = false;
+    };
+  }, [attempt]);
+
+  if (error)
+    return (
+      <div className="card mx-auto mt-8 max-w-[480px] p-6">
+        <ErrorNote>{error} Your money is safe: this only affects what you see.</ErrorNote>
+        <Button
+          className="mt-4"
+          onClick={() => {
+            setError(null);
+            setAttempt((a) => a + 1);
+          }}
+        >
+          Try again
+        </Button>
+      </div>
+    );
+  if (!t)
+    return (
+      <div className="mt-8 grid gap-5 lg:grid-cols-2" aria-busy="true" aria-label="Loading your numbers">
+        <LoadingHero className="mt-14 h-[330px] rounded-[28px]">Reading your numbers</LoadingHero>
+      </div>
+    );
   return (
-    <MoneyProvider currency={TWIN.currency} rate={TWIN.rate}>
-      <Afford initialAmount={params.get("amount") ?? ""} />
+    <MoneyProvider currency={t.currency} rate={t.rate.usdcToLocal}>
+      <Afford t={t} initialAmount={params.get("amount") ?? ""} />
     </MoneyProvider>
   );
 }
 
-function Afford({ initialAmount }: { initialAmount: string }) {
+function Afford({ t, initialAmount }: { t: Twin; initialAmount: string }) {
   const uid = useId();
   const fmt = useMoney();
   const [kind, setKind] = useState<Kind>("buy");
@@ -275,24 +329,26 @@ function Afford({ initialAmount }: { initialAmount: string }) {
   const [useGoals, setUseGoals] = useState(false);
   const [costAmt, setCostAmt] = useState("");
   const [costLabel, setCostLabel] = useState("");
-  const cuttable = TWIN.basis.categories.filter((c) => c.kind === "spend");
-  const [cutCat, setCutCat] = useState(cuttable[0].name);
+  const cuttable = t.categories.filter((c) => c.kind === "spend");
+  const [cutCat, setCutCat] = useState(cuttable[0]?.name ?? "");
   const [cutAmt, setCutAmt] = useState("");
   const cutMax = cuttable.find((c) => c.name === cutCat)?.monthlyLocal ?? 0;
+  // amounts are typed in the currency on screen, and worked out in the account's own
+  const typed = (v: string) => (fmt.usd ? num(v) * t.rate.usdcToLocal : num(v));
   const [extra, setExtra] = useState<"5" | "10" | "15">("5");
 
   const s: WhatIf =
     kind === "buy"
-      ? { kind, amountLocal: num(buyAmt), months: Number(buyWhen), label: buyLabel.trim() }
+      ? { kind, amountLocal: typed(buyAmt), months: Number(buyWhen), label: buyLabel.trim() }
       : kind === "stop"
         ? { kind, months: Number(stopMonths), useGoals }
         : kind === "cost"
-          ? { kind, monthlyLocal: num(costAmt), label: costLabel.trim() }
+          ? { kind, monthlyLocal: typed(costAmt), label: costLabel.trim() }
           : kind === "save"
             ? { kind, extra: Number(extra) / 100 }
-            : { kind, category: cutCat, lessLocal: Math.min(num(cutAmt), cutMax) };
-  const ready = (kind !== "buy" || num(buyAmt) > 0) && (kind !== "cost" || num(costAmt) > 0) && (kind !== "cut" || num(cutAmt) > 0);
-  const r = ready ? whatIf(s) : null;
+            : { kind, category: cutCat, lessLocal: Math.min(typed(cutAmt), cutMax) };
+  const ready = (kind !== "buy" || num(buyAmt) > 0) && (kind !== "cost" || num(costAmt) > 0) && (kind !== "cut" || (cutMax > 0 && num(cutAmt) > 0));
+  const r = ready ? whatIf(s, t, (n) => fmt.short(n)) : null;
 
   const field = "mt-2 h-[52px] w-full min-w-0 rounded-full bg-sunken px-5 text-[15px] outline-none placeholder:text-faint focus:ring-2 focus:ring-ink";
   const label = "block text-[13px] font-medium text-muted";
@@ -301,7 +357,7 @@ function Afford({ initialAmount }: { initialAmount: string }) {
       <span className="text-[28px] font-light text-muted">{fmt.sym}</span>
       <input
         id={id}
-        inputMode="numeric"
+        inputMode="decimal"
         autoComplete="off"
         value={value}
         onChange={(e) => set(group(e.target.value))}
@@ -321,7 +377,7 @@ function Afford({ initialAmount }: { initialAmount: string }) {
     </div>
   );
 
-  // the page draws the title and the preview note (afford/page.tsx), so they are there before this part loads
+  // the page draws the title (afford/page.tsx), so it is there before this part loads
   return (
       <div className="mt-8 grid grid-cols-[minmax(0,1fr)] gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.05fr)] lg:items-start lg:gap-6">
         {/* the question */}
@@ -352,7 +408,7 @@ function Afford({ initialAmount }: { initialAmount: string }) {
                         How much is it?
                       </label>
                       {money(`${uid}-buy`, buyAmt, setBuyAmt)}
-                      {chips(QUICK, setBuyAmt)}
+                      {chips(quick(fmt.value(t.spendLocal, t.spendLocal / t.rate.usdcToLocal), [0.1, 0.2, 0.5, 1.5]), setBuyAmt)}
                     </div>
                     <div>
                       <label htmlFor={`${uid}-buyl`} className={label}>
@@ -378,7 +434,7 @@ function Afford({ initialAmount }: { initialAmount: string }) {
                     <p className="flex items-start gap-2 text-[13px] text-muted">
                       <Wallet size={16} className="mt-px shrink-0" />
                       <span>
-                        You have <b className="num font-semibold text-text">{fmt.short(TWIN.spendLocal)}</b> to spend right now.
+                        You have <b className="num font-semibold text-text">{fmt.short(t.spendLocal)}</b> to spend right now.
                       </span>
                     </p>
                   </>
@@ -425,7 +481,7 @@ function Afford({ initialAmount }: { initialAmount: string }) {
                         How much a month?
                       </label>
                       {money(`${uid}-cost`, costAmt, setCostAmt)}
-                      {chips([5000, 15000, 40000, 120000], setCostAmt)}
+                      {chips(quick(fmt.value(t.liveOnLocal, t.liveOnLocal / t.rate.usdcToLocal), [0.02, 0.05, 0.1, 0.3]), setCostAmt)}
                     </div>
                     <div>
                       <label htmlFor={`${uid}-costl`} className={label}>
@@ -435,7 +491,10 @@ function Afford({ initialAmount }: { initialAmount: string }) {
                     </div>
                   </>
                 )}
-                {kind === "cut" && (
+                {kind === "cut" && cuttable.length === 0 && (
+                  <p className="text-[14px] text-muted">Nothing has gone out of Spend yet, so there’s nothing to spend less on.</p>
+                )}
+                {kind === "cut" && cuttable.length > 0 && (
                   <>
                     <div>
                       <span className={label}>On what?</span>
@@ -459,8 +518,8 @@ function Afford({ initialAmount }: { initialAmount: string }) {
                         How much less a month?
                       </label>
                       {money(`${uid}-cut`, cutAmt, setCutAmt)}
-                      <p className={`mt-2 px-1 text-[12.5px] ${num(cutAmt) > cutMax ? "text-error" : "text-muted"}`}>
-                        {num(cutAmt) > cutMax
+                      <p className={`mt-2 px-1 text-[12.5px] ${typed(cutAmt) > cutMax ? "text-error" : "text-muted"}`}>
+                        {typed(cutAmt) > cutMax
                           ? `You only spend about ${fmt.short(cutMax)} a month on ${cutCat.toLowerCase()}, so Pawket uses that.`
                           : `You spend about ${fmt.short(cutMax)} a month on ${cutCat.toLowerCase()}.`}
                       </p>
@@ -481,7 +540,7 @@ function Afford({ initialAmount }: { initialAmount: string }) {
                         { value: "15", label: "+15%" },
                       ]}
                     />
-                    <p className="mt-2 px-1 text-[12.5px] text-muted">It comes out of Spend. Today {Math.round(TWIN.goalsShare * 100)}% of each payment goes to Goals.</p>
+                    <p className="mt-2 px-1 text-[12.5px] text-muted">It comes out of Spend. Today {Math.round(t.shares.goals * 1000) / 10}% of each payment goes to Goals.</p>
                   </div>
                 )}
               </div>
@@ -494,7 +553,8 @@ function Afford({ initialAmount }: { initialAmount: string }) {
           {r ? (
             <>
               <Answer r={r} />
-              <More r={r} />
+              <More r={r} t={t} />
+              {t.currency !== "USD" && <CoinGeckoCredit label="Today’s rate from" className="px-1" />}
               <p className="px-1 text-[12.5px] text-muted">Not financial advice: a check against your own numbers.</p>
             </>
           ) : (
@@ -504,7 +564,7 @@ function Afford({ initialAmount }: { initialAmount: string }) {
           )}
           <InfoNote label="How this is worked out">
             <span className="grid gap-2">
-              <span className="block">Pawket uses your last three months: what usually comes in, what bills and everyday spending usually cost, and your split.</span>
+              <span className="block">Pawket uses your last three whole months (or this month so far, if you’re new): what came in, what left Spend and Buffer, plus your bills and your split. Your own money, refunds and gifts don’t count as coming in.</span>
               <span className="block">What you live on is Bills, Buffer and Spend. Tax is owed, so it never counts. Goals only count if you say so.</span>
               <span className="block">Amounts are at today’s rate. It’s a projection from your own numbers, not a promise, and not financial advice.</span>
             </span>
