@@ -69,7 +69,9 @@ Taken from the app's own screens with its sample data (`?state=ready`, or a samp
 
 ## Demo video
 
-The three-minute walkthrough follows the journey above: sign in, send an invoice, pay it from another wallet, watch it split and land in naira. Until the link is posted here, start from [the live app](https://pawket-beta.vercel.app).
+[![Watch the Pawket demo](https://i.ytimg.com/vi/-DeLzyvn0yk/hqdefault.jpg)](https://youtu.be/-DeLzyvn0yk)
+
+**[Watch the demo on YouTube](https://youtu.be/-DeLzyvn0yk)** (2:52). One real payment on devnet, start to finish: send a $1,000 invoice, pay it from another wallet, and watch it split into pockets and land in naira. Then Can I afford this?, Bills, Goals, Activity and Tax, all on the same account.
 
 ## How the CoinGecko API is used
 
