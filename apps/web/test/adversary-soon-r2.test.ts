@@ -9,10 +9,11 @@ const tag = (html: string, href: string) => new RegExp(`<a[^>]*href="${href}"[^>
 // what a sighted person can see: the link's markup without its aria-label attribute
 const visual = (a: string) => a.replace(/aria-label="[^"]*"/, "").replace(/<svg.*?<\/svg>/gs, "");
 
-describe("phone tab bar marks Tax visually when Tax is the active tab", () => {
-  it.each(["home", "tax"] as const)("active=%s: Tax shows a dot or the word Soon, not only its aria-label", (active) => {
+// CHANGED (15 Dec): Tax shows the account's own figures now (services/read/tax.ts), so the bar must not mark it Soon
+describe("phone tab bar does not mark Tax, whichever tab is active", () => {
+  it.each(["home", "tax"] as const)("active=%s: no dot, no word Soon, in what is seen or read out", (active) => {
     const a = tag(renderToStaticMarkup(createElement(TabBar, { active })), "/tax");
-    expect(a).toMatch(/aria-label="Tax, Soon"/);
-    expect(visual(a)).toMatch(/Soon|<span[^>]*aria-hidden/);
+    expect(a).toMatch(/aria-label="Tax"/);
+    expect(visual(a)).not.toMatch(/Soon|<span[^>]*aria-hidden/);
   });
 });

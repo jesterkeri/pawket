@@ -1991,8 +1991,16 @@ export type TaxPage =
       remindInMarch: boolean;
       sources: { bands: TaxSource; rent: TaxSource; income: TaxSource; valuation: TaxSource; stamp: TaxSource };
       notIncluded: { title: string; reason: string }[];
-      asOf: string }
-  | { state: "refused"; country: CountryCode; year: number; reason: string };
+      asOf: string;
+      /** NGN for one USDC today, for the NGN | USD switch */
+      rate: number;
+      /** the signed-in account's own figures: the parts not built yet (earner, accountant, reminder) are left out */
+      live?: true;
+      /** payments counted at CoinGecko's naira rate because the CBN has no official one for their day (yet) */
+      atMarketRate?: { count: number; local: number } }
+  | { state: "refused"; country: CountryCode; year: number; reason: string;
+      /** what is in the Tax pocket all the same, and the share of each payment that goes there */
+      pocket?: { usdc: number; percent: number } };
 
 const SRC = {
   bands: { title: "Nigeria Tax Act 2025, s.58 and Fourth Schedule (PwC Tax Summaries)", url: "https://taxsummaries.pwc.com/nigeria/individual", verifiedOn: "2026-11-25" },
@@ -2070,14 +2078,17 @@ export async function getTax(opts: { year?: number; country?: CountryCode; state
     accountant: opts.state === "new" ? null : { name: "Tolu Okeke", email: "tolu@okekeaccounting.ng" },
     remindInMarch: true,
     sources: SRC,
-    notIncluded: [
-      { title: "Withholding tax on fees paid in crypto", reason: "It applies, but no source gives the rate for professional fees yet, so Pawket leaves it out rather than guess." },
-      { title: "Stamp duty on cashing out (1.5%)", reason: "Charged when tokens become naira or naira becomes tokens. It’s a cost on cash-outs, not income tax." },
-      { title: "Gains from selling crypto", reason: "Pawket only counts what you were paid for work, not trading." },
-    ],
+    rate: 1612.4,
+    notIncluded: TAX_NOT_INCLUDED,
     asOf: "2026-12-06",
   };
 }
+
+export const TAX_NOT_INCLUDED = [
+  { title: "Withholding tax on fees paid in crypto", reason: "It applies, but no source gives the rate for professional fees yet, so Pawket leaves it out rather than guess." },
+  { title: "Stamp duty on cashing out (1.5%)", reason: "Charged when tokens become naira or naira becomes tokens. It’s a cost on cash-outs, not income tax." },
+  { title: "Gains from selling crypto", reason: "Pawket only counts what you were paid for work, not trading." },
+];
 
 /** The tax estimate as CSV, for an accountant. */
 export function taxCsv(t: Extract<TaxPage, { state: "estimate" }>): string {

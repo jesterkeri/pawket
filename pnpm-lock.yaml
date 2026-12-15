@@ -19,6 +19,9 @@ importers:
       '@pawket/pockets-client':
         specifier: workspace:*
         version: link:../../packages/pockets-client
+      '@pawket/tax':
+        specifier: workspace:*
+        version: link:../../packages/tax
       '@solana/kit':
         specifier: ^8.6.0
         version: 8.6.0(bufferutil@4.2.0)(fastestsmallesttextencoderdecoder@1.0.22)(typescript@5.6.3)(utf-8-validate@6.1.0)

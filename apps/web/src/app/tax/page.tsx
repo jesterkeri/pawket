@@ -1,4 +1,3 @@
-import { PreviewNote } from "@/components/ui/PreviewNote";
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import { AppShell } from "@/components/shell/AppShell";
@@ -8,7 +7,7 @@ export const metadata: Metadata = { title: "Tax" };
 
 // Tax: preparation and records only; Pawket never files or pays for you. Every number shows its
 // source and "an estimate, not tax advice".
-// Demo states (mock data only): ?state=new | loading | error, ?year=2025 or ?country=GB (refused),
+// The figures are the account's own (services/read/tax.ts). Demo states (sample data only): ?state=new | loading | error, with ?state=ready: ?year=2025 or ?country=GB (refused),
 // ?fail=share | send.
 export default function TaxPage() {
   return (
@@ -18,7 +17,6 @@ export default function TaxPage() {
           <h1 className="text-[34px] font-medium leading-[1.08] tracking-[-0.035em] lg:text-[40px]">Tax</h1>
           <p className="mt-3 max-w-[560px] text-[15px] text-muted lg:mt-2">What you’ll likely owe this year, how it’s worked out, and what to do about it.</p>
         </header>
-        <PreviewNote className="mt-5" />
         <Suspense>
           <TaxPanel />
         </Suspense>

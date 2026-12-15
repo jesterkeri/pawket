@@ -1,14 +1,16 @@
 "use server";
 import bs58 from "bs58";
 import { saveSortedAs } from "@/lib/data/activity-tags";
-import { ARRIVAL_INFO, type ActivityPage, type ArrivalKind, type HomeSummary, type MePage, type SplitPage, type Transaction } from "@/lib/mock";
+import { ARRIVAL_INFO, type ActivityPage, type ArrivalKind, type HomeSummary, type MePage, type SplitPage, type TaxPage, type Transaction } from "@/lib/mock";
 import { buildActivity, buildHome, buildMe, buildMore, buildSplit } from "./build";
 import { ChainReadError, HISTORY_CAP } from "./chain";
 import { realDeps } from "./deps";
 import { loadContext, ReadError, type Need } from "./load";
+import { buildTax } from "./tax";
+import { officialRates } from "@/lib/tax/cbn-rates";
 import type { Context } from "./build";
 
-// Server side of the real getHome, getSplit, getActivity, getMe and mockSortPayment in lib/mock (./index.ts is the
+// Server side of the real getHome, getSplit, getActivity, getTax, getMe and mockSortPayment in lib/mock (./index.ts is the
 // side screens import). Each returns a result instead of throwing, because Next hides the message of an error
 // thrown out of a server action in production.
 
@@ -16,9 +18,9 @@ export type ReadResult<T> = { ok: true; data: T } | { ok: false; reason: string 
 
 const READ_FAILED = "We couldn’t load this just now.";
 
-async function read<T>(need: Need, build: (c: Context) => T): Promise<ReadResult<T>> {
+async function read<T>(need: Need, build: (c: Context) => T | Promise<T>): Promise<ReadResult<T>> {
   try {
-    return { ok: true, data: build(await loadContext(realDeps(), need)) };
+    return { ok: true, data: await build(await loadContext(realDeps(), need)) };
   } catch (e) {
     if (e instanceof ReadError || e instanceof ChainReadError) return { ok: false, reason: e.message };
     console.error("read: unexpected failure", e instanceof Error ? e.name : typeof e);
@@ -65,6 +67,12 @@ export async function loadMoreActivity(before: string): Promise<ReadResult<{ ite
 
 export async function loadMe(): Promise<ReadResult<MePage>> {
   return read({ user: true, rate: false }, buildMe);
+}
+
+/** Tax: every payment there is, up to the cap (buildTax refuses past it, as a part of the year would be missing). */
+export async function loadTax(): Promise<ReadResult<TaxPage>> {
+  return read({ history: () => ({ min: HISTORY_CAP, cap: HISTORY_CAP }), tags: true, invoices: true, lookup: { max: 40, names: ["PaymentSplit"] } }, async (c) =>
+    buildTax(c, c.stored?.country === "NG" ? await officialRates() : null));
 }
 
 const SORT_FAILED = "We couldn’t sort it just now. The money is safe in your wallet.";

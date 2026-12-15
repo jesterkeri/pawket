@@ -20,11 +20,12 @@ describe("phone navigation marks previews as Soon", () => {
   });
 
   const tabs = renderToStaticMarkup(createElement(TabBar, { active: "home" }));
-  it("phone tab bar marks the Tax tab (a preview) and not Home, Invoices, Me", () => {
+  it("phone tab bar marks none of its tabs: Home, Invoices, Tax and Me are all real", () => {
     // CHANGED (Claude, after the fix): an inactive phone tab shows only its icon, so the marker is a dot plus the
     // link's accessible name; the check reads the whole <a> tag, its aria-label included.
     const tag = (href: string) => new RegExp(`<a[^>]*href="${href}"[^>]*>.*?</a>`, "s").exec(tabs)?.[0] ?? "";
-    expect(tag("/tax")).toMatch(/aria-label="Tax, Soon"/);
+    // CHANGED (15 Dec): Tax shows the account's own figures now (services/read/tax.ts), so it is no longer a preview
+    expect(tag("/tax")).toMatch(/aria-label="Tax"/);
     expect(tag("/home")).not.toMatch(/soon/i);
     expect(tag("/invoices")).not.toMatch(/soon/i);
     expect(tag("/me")).not.toMatch(/soon/i);

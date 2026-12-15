@@ -28,7 +28,7 @@ export const NAV: NavItem[] = [
   { key: "split", label: "Split", href: "/split", Icon: Pockets, where: "desktop" },
   // opens Activity, the first Money tab
   { key: "money", label: "Money", href: "/activity", Icon: Activity, where: "phone" },
-  { key: "tax", label: "Tax", href: "/tax", Icon: Tax, where: "both", soon: true },
+  { key: "tax", label: "Tax", href: "/tax", Icon: Tax, where: "both" },
   // Me = profile and settings in one place (Joshua, 6 Dec: "profile = settings")
   { key: "me", label: "Me", href: "/me", Icon: Person, where: "both" },
 ];
