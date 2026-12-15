@@ -20,6 +20,7 @@ function deps(over: Partial<RelayDeps> = {}) {
     take: async () => (calls.take++, { ok: true }),
     blockhash: async () => "11111111111111111111111111111111",
     simulate: async () => (calls.simulate++, { err: null, logs: [], sponsorBefore: START, sponsorAfter: { lamports: START - 978_200, owner: SystemProgram.programId.toBase58(), dataLength: 0, executable: false } }),
+    spend: async () => ({ ok: true }), // CHANGED (harness, adversary relay r5): the relay counts recent sends against its reserve
     landed: async () => false,
     send: async () => (calls.send++, "ignored"),
     ...over,

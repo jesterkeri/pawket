@@ -89,6 +89,13 @@ export async function POST(request: Request): Promise<Response> {
       return s.ok ? { userId: s.data.userId } : "signed-out";
     },
     take: (userId) => defaultLimits.sponsor(SPONSOR_BUDGET.max, WINDOW_S, [[`relay:${userId}`, RELAY_USER_MAX], ["relay", RELAY_ALL_MAX]]),
+    // shortcut: a fixed window, so sends made just before it turns over are forgotten while they may still land (about
+    // a minute); a sliding count if the sponsor ever runs near its reserve
+    spend: async (max) => {
+      const t = await within(defaultLimits.hit("relay-spend", max, WINDOW_S), LIMIT_CALL_MS);
+      if (t === "late") throw new Error("late");
+      return t;
+    },
     blockhash: async () => (await connection.getLatestBlockhash("confirmed")).blockhash,
     simulate: async (tx: VersionedTransaction): Promise<Simulated> => {
       const r = await connection.simulateTransaction(tx, { sigVerify: false, replaceRecentBlockhash: false, commitment: "confirmed", accounts: { encoding: "base64", addresses: [sponsor.publicKey.toBase58()] } });

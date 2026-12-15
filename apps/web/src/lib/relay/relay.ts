@@ -1,7 +1,7 @@
 // Pawket's fee relayer: the four JSON-RPC methods LazorKit's SDK asks a relayer (Kora's API) for, answered with
 // Pawket's sponsor key on devnet. Only a signed-in Pawket user may use it; every signature counts against the sponsor
 // budget the pay routes share, and the user's own share of it. See check.ts for what is signed.
-import { SystemProgram, VersionedTransaction, type Keypair, type PublicKey } from "@solana/web3.js";
+import { SystemProgram, VersionedTransaction, type Keypair } from "@solana/web3.js";
 import bs58 from "bs58";
 import type { Take } from "@/lib/pay/limits";
 import { UnsafeToRelay, assertRelaySafe } from "./check";
@@ -33,6 +33,11 @@ export type RelayDeps = {
   take: (userId: string) => Promise<Take>;
   blockhash: () => Promise<string>;
   simulate: (tx: VersionedTransaction) => Promise<Simulated>;
+  /**
+   * Counts one signature against what the relay released recently, refused past `max`. A sent transaction takes a
+   * moment to land, so a simulation does not yet show it in the sponsor's balance; this count stands in for those.
+   */
+  spend: (max: number) => Promise<Take>;
   /** Whether the network already has this signature (a resend of a transaction whose answer was lost). */
   landed: (signature: string) => Promise<boolean>;
   send: (raw: Uint8Array) => Promise<string>;
@@ -89,6 +94,8 @@ export async function handleRelay(rpc: Rpc, deps: RelayDeps): Promise<Response> 
   // what this exact transaction takes from the sponsor, both ends from the one simulation (a separate balance read can
   // come from a node at another slot): never more than the cap, and still a plain system account afterwards
   const sim = await deps.simulate(tx);
+  // a resend of bytes that already landed, seen by the simulating node before the status one: the first send's signature
+  if (method === "signAndSendTransaction" && sim.err === "AlreadyProcessed") return reply(id, { signature });
   if (sim.err) return refuse(id, 400, `Transaction simulation failed: ${JSON.stringify(sim.err)}`, { logs: sim.logs.slice(-40) });
   const after = sim.sponsorAfter;
   if (!after || after.owner !== SystemProgram.programId.toBase58() || after.dataLength !== 0 || after.executable) {
@@ -106,6 +113,16 @@ export async function handleRelay(rpc: Rpc, deps: RelayDeps): Promise<Response> 
     return refuse(id, 429, "Pawket's limits can't be checked right now. Try again in a moment.", undefined, { "Retry-After": "2" });
   }
   if (!taken.ok) return refuse(id, 429, "Too many requests: try again later.", undefined, { "Retry-After": String(taken.retryAfterSec) });
+  // every signature released recently and not yet landed may still cost up to the cap: this one plus all of them must
+  // leave the reserve, so the count may reach `room` (counted after `take`, which bounds it per user)
+  const room = Math.floor((after.lamports - RELAY_RESERVE_LAMPORTS) / MAX_SPEND_LAMPORTS) + 1;
+  let spent: Take;
+  try {
+    spent = await deps.spend(room);
+  } catch {
+    return refuse(id, 429, "Pawket's limits can't be checked right now. Try again in a moment.", undefined, { "Retry-After": "2" });
+  }
+  if (!spent.ok) return refuse(id, 400, "This transaction is not allowed: the relayer is keeping what is left for payments.");
 
   const raw = tx.serialize();
   if (method === "signTransaction") return reply(id, { signed_transaction: Buffer.from(raw).toString("base64") });
@@ -115,6 +132,8 @@ export async function handleRelay(rpc: Rpc, deps: RelayDeps): Promise<Response> 
     const text = e instanceof Error ? e.message : String(e);
     // never sent: the node did not know the blockhash yet, which LazorKit tries again
     if (/blockhash not found/i.test(text)) return refuse(id, 400, "Blockhash not found.");
+    // never sent: the node turned the request away (HTTP 429), or the request's time ran out before the send began
+    if (/^429\b|out of time for this request/.test(text)) return refuse(id, 429, "The network is busy. Try again in a moment.", undefined, { "Retry-After": "2" });
     // it may have reached the network: the signature lets the wallet check before sending again
     return refuse(id, 502, "The relayer could not confirm the send.", { signature });
   }

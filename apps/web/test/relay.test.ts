@@ -117,6 +117,7 @@ function deps(over: Partial<RelayDeps> = {}): { d: RelayDeps; calls: Calls } {
     blockhash: async () => "11111111111111111111111111111111",
     // CHANGED (harness, adversary r3): the balance before comes with the simulation, as devnet answers it
     simulate: async () => (calls.simulate++, { err: null, logs: [], sponsorBefore: 2_000_000_000, sponsorAfter: { lamports: 2_000_000_000 - 978_200, owner: SystemProgram.programId.toBase58(), dataLength: 0, executable: false } }),
+    spend: async () => ({ ok: true }), // CHANGED (harness, adversary relay r5): the relay counts recent sends against its reserve
     landed: async () => false, // CHANGED (harness, Codex relay r1): the relay counts requests through its own counter (hit) and asks whether a resend already landed
     send: async (raw) => (calls.send.push(raw), "ignored"),
     ...over,
@@ -225,3 +226,42 @@ describe("the relay route's answers (handleRelay)", () => {
 });
 
 vi.restoreAllMocks();
+
+describe("signatures released but not yet landed (adversary relay r5)", () => {
+  it("counts each one against the reserve at the cap, sends nothing past it, and waits when the count can't be read", async () => {
+    const { RELAY_RESERVE_LAMPORTS } = await import("../src/lib/relay/relay");
+    const after = RELAY_RESERVE_LAMPORTS + 3 * MAX_SPEND_LAMPORTS + 10;
+    const sim = { err: null, logs: [], sponsorBefore: after + 978_200, sponsorAfter: { lamports: after, owner: SystemProgram.programId.toBase58(), dataLength: 0, executable: false } };
+    const asked: number[] = [];
+    const ok = deps({ simulate: async () => sim, spend: async (max) => (asked.push(max), { ok: true }) });
+    expect((await handleRelay(call("signAndSendTransaction", { transaction: createExecute.tx }), ok.d)).status).toBe(200);
+    expect(asked).toEqual([4]); // this one and three more at the cap still leave the reserve
+    const full = deps({ simulate: async () => sim, spend: async () => ({ ok: false, retryAfterSec: 60 }) });
+    const r = await handleRelay(call("signAndSendTransaction", { transaction: createExecute.tx }), full.d);
+    expect(r.status).toBe(400);
+    expect((await body(r)).error?.message).toMatch(/keeping what is left for payments/);
+    expect(full.calls.send).toHaveLength(0);
+    const down = deps({ spend: async () => Promise.reject(new Error("db")) });
+    const d = await handleRelay(call("signTransaction", { transaction: createExecute.tx }), down.d);
+    expect(d.status).toBe(429);
+    expect((await body(d)).result).toBeUndefined();
+  });
+
+  it("answers a resend the simulation already sees as landed with its signature, and a send the node turned away with a wait", async () => {
+    const seen = deps({ simulate: async () => ({ err: "AlreadyProcessed", logs: [], sponsorBefore: null, sponsorAfter: null }) });
+    const r = await handleRelay(call("signAndSendTransaction", { transaction: createExecute.tx }), seen.d);
+    expect(r.status).toBe(200);
+    expect((await body(r)).result?.signature).toBeTruthy();
+    expect(seen.calls.take + seen.calls.send.length).toBe(0);
+    // signing only is not a resend: refused as the simulation found it
+    expect((await handleRelay(call("signTransaction", { transaction: createExecute.tx }), seen.d)).status).toBe(400);
+    for (const message of ["429 Too Many Requests: slow down", "out of time for this request"]) {
+      const busy = await handleRelay(call("signAndSendTransaction", { transaction: createExecute.tx }), deps({ send: async () => Promise.reject(new Error(message)) }).d);
+      expect(busy.status).toBe(429);
+      expect((await body(busy)).error?.data?.signature).toBeUndefined();
+    }
+    const maybe = await handleRelay(call("signAndSendTransaction", { transaction: createExecute.tx }), deps({ send: async () => Promise.reject(new Error("socket hang up")) }).d);
+    expect(maybe.status).toBe(502);
+    expect((await body(maybe)).error?.data?.signature).toBeTruthy();
+  });
+});

@@ -40,6 +40,7 @@ function deps(spend: number): { d: RelayDeps; sent: Uint8Array[] } {
     blockhash: async () => "11111111111111111111111111111111",
     // CHANGED (harness, adversary r3): the balance before comes with the simulation, as devnet answers it
     simulate: async () => ({ err: null, logs: [], sponsorBefore: START, sponsorAfter: { lamports: START - spend, owner: SystemProgram.programId.toBase58(), dataLength: 0, executable: false } }),
+    spend: async () => ({ ok: true }), // CHANGED (harness, adversary relay r5): the relay counts recent sends against its reserve
     landed: async () => false, // CHANGED (harness, Codex relay r1): the relay counts requests through its own counter (hit) and asks whether a resend already landed
     send: async (raw) => (sent.push(raw), "ignored"),
   };
