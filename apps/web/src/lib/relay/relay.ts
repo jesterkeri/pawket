@@ -66,13 +66,15 @@ export function parseRpc(text: string | null): Rpc | null {
 }
 
 /**
- * fetch's error when the request was never written: no connection (refused, name not resolved, connect timeout) or a
- * TLS handshake that failed. A reset or timeout after connecting is not one of these: the request may have gone.
+ * fetch's error when the request was never written: no connection (refused, unreachable, name not resolved, connect
+ * timeout) or a TLS handshake that failed. A reset or timeout after connecting is not one of these: the request may have gone.
  */
 const neverConnected = (e: unknown): boolean => {
   for (let c: unknown = e, i = 0; c && i < 4; c = (c as { cause?: unknown }).cause, i++) {
     const code = String((c as { code?: unknown }).code);
-    if (["ECONNREFUSED", "ENOTFOUND", "EAI_AGAIN", "UND_ERR_CONNECT_TIMEOUT"].includes(code) || /CERT|^ERR_TLS|^ERR_SSL/.test(code)) return true;
+    // connect() failing (no listener, no route, no name, no answer to the handshake) or TLS refusing the node's certificate
+    if (/^(ECONNREFUSED|ENOTFOUND|EAI_AGAIN|ENETUNREACH|EHOSTUNREACH|EADDRNOTAVAIL|UND_ERR_CONNECT_TIMEOUT)$/.test(code)) return true;
+    if (/CERT|SIGNATURE|^UNABLE_TO_|SELF_SIGNED|^DEPTH_ZERO|^ERR_TLS|^ERR_SSL|^HOSTNAME_MISMATCH$/.test(code)) return true;
   }
   return false;
 };
