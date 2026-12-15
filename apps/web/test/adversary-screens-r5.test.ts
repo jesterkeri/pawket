@@ -317,11 +317,14 @@ describe("Activity says money from the person's own wallet came from an address 
     const c = await loadContext(deps({ reader: reader(ADA, profileData(ADA, [0n, 0n, 0n, 0n, 100_000000n]), txs) }), ALL);
     const page = buildActivity(c);
     expect(page.items[0].counterparty, "control: the row names the payer").toBe("Your own wallet");
-    expect(page.items[0].unsorted).toBe(true);
+    // CHANGED (15 Dec): setup puts the sign-up test dollars into Spend, so the owner's own deposit is never left to sort
+    expect(page.items[0].unsorted).toBeUndefined();
+    expect(page.items[0].detail).toBe("Moved into your pockets");
     feed.activity = page;
     const { ActivityPanel } = await import("../src/app/activity/ActivityView");
     const html = await loaded(() => createElement(ActivityPanel));
-    expect(html, "control: the Money arrived card is on the page").toContain("Money arrived");
+    expect(html, "control: the payment is on the page").toContain("Your own wallet");
+    expect(html, "nothing is left to sort").not.toContain("Money arrived");
     expect(html, "the card says Pawket does not know the address, which is the person's own wallet").not.toMatch(/an address Pawket doesn.t know/);
   }, 20_000);
 });

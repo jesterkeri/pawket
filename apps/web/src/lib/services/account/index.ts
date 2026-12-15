@@ -1,12 +1,12 @@
 // Account service, browser side: setup, split and order changes, country, sign-out. Same names and return types as
 // the mock's (without the `mock` prefix). Anything that needs the passkey runs here; what must be stored goes through
 // the server actions in ./actions. Devnet only.
-import { initProfile, setSplit } from "@pawket/pockets-client";
+import { deposit, initProfile, setSplit } from "@pawket/pockets-client";
 import { PublicKey } from "@solana/web3.js";
 import { connectWallet, createWallet as createPasskeyWallet, disconnectWallet, signAndSend, signMessage } from "@/lib/wallet";
 import { signOut as authSignOut } from "@/lib/auth/session";
 import { COUNTRIES, type CountryCode, type CountryOption, type FundedPocket, type PocketKind, type Profile, type WalletResult } from "@/lib/mock";
-import { accountId, loadAccount, readChainProfile, storeCountry, storeSetup, storeSplit } from "./actions";
+import { accountId, loadAccount, readChainProfile, readSignupDollars, storeCountry, storeSetup, storeSplit } from "./actions";
 import { ACCOUNT_CHANGED, CHANGE_NOT_SAVED, WALLET_CHANGED } from "./messages";
 import { DEFAULT_SHARES, orderToIndexes, sharesToBps, splitIsValid, type Shares } from "./convert";
 
@@ -114,7 +114,8 @@ async function requestTestDollars(me: string): Promise<{ stop: string | null; re
  * Sets up the account. Safe to run again after any step fails: the passkey wallet is reused, a wallet already linked
  * to the account is not linked again (each link is a fresh proof), the sign-up test dollars (and the devnet SOL for the profile's deposit) are granted
  * once by the server (a second ask is answered "already sent"), the on-chain profile is made only if the chain does
- * not have it, and the settings are overwritten with the same values.
+ * not have it, and the settings are overwritten with the same values. The test dollars end in Spend, where Home shows
+ * them: moved in by the transaction that makes the profile, or by one of their own when the two do not fit together.
  */
 export async function createWallet(profile: Profile): Promise<WalletResult> {
   // A server action whose request itself fails (offline, the host's 5xx) throws; setup awaits this with no catch, so
@@ -170,8 +171,18 @@ async function setUp(profile: Profile): Promise<WalletResult> {
   // A profile already on chain is never made twice; if the chain has one it is the truth for what we store.
   const existing = await readChainProfile(owner);
   if (!existing.ok) return { ok: false, reason: existing.reason };
+  // what the sign-up sent, into Spend: the owner's own deposit, so the split takes none of it
+  // shortcut: setup run again after the person took the dollars back to their wallet moves up to 50 in again (still theirs,
+  // and they sign it); fix with a stored marker when the next migration goes in
+  const toSpend = async () => {
+    const d = await readSignupDollars(owner);
+    if (!d.ok) return d;
+    const a = d.data;
+    return { ok: true as const, ix: a.amount > 0 ? [deposit({ payer: key, payerToken: new PublicKey(a.account), profileOwner: key, cluster: "devnet", amount: BigInt(a.amount), useSplit: false, goalIds: [] })] : [] };
+  };
   let shares: Shares = DEFAULT_SHARES;
   let order: FundedPocket[] = profile.fundingOrder;
+  let inSpend = false;
   if (existing.data) {
     shares = existing.data.shares;
     order = existing.data.order;
@@ -185,7 +196,12 @@ async function setUp(profile: Profile): Promise<WalletResult> {
     }
   } else {
     if (!splitIsValid(wantedBps, wantedOrder)) return { ok: false, reason: "Setting up your wallet didn’t work. Go back, check your choices, and try again." };
-    const sent = await signAndSend([initProfile({ payer: key, owner: key, cluster: "devnet", shares: wantedBps, order: wantedOrder })]);
+    const make = initProfile({ payer: key, owner: key, cluster: "devnet", shares: wantedBps, order: wantedOrder });
+    const dollarsIn = await toSpend();
+    if (!dollarsIn.ok) return { ok: false, reason: dollarsIn.reason };
+    let sent = await signAndSend([make, ...dollarsIn.ix]);
+    inSpend = sent.ok;
+    if (!sent.ok && sent.tooLarge && dollarsIn.ix.length) sent = await signAndSend([make]);
     if (!sent.ok) {
       // the send may have landed even though we were told it failed: look before reporting
       const again = await readChainProfile(owner);
@@ -197,11 +213,19 @@ async function setUp(profile: Profile): Promise<WalletResult> {
 
   const stored = await storeSetup({ country: country.code, fundingOrder: order, shares, account: me, wallet: owner });
   if (!stored.ok) return { ok: false, reason: stored.reason };
+
+  if (!inSpend) {
+    const left = await toSpend();
+    const sent = left.ok && left.ix.length ? await signAndSend(left.ix) : left;
+    // it may have landed even though we were told it failed: nothing left to move means it did
+    const landed = !sent.ok && left.ok && left.ix.length > 0 ? await toSpend() : null;
+    if (!sent.ok && !(landed?.ok && !landed.ix.length)) return { ok: false, reason: `Your pockets are ready, but your test dollars aren’t in them yet. ${sent.reason}` };
+  }
   return { ok: true, address: owner };
 }
 
 /** The passkey wallet for this account, or the reason there is none. It must be the wallet stored for the account. */
-async function ownWallet(): Promise<{ ok: true; owner: PublicKey; address: string } | Fail> {
+export async function ownWallet(): Promise<{ ok: true; owner: PublicKey; address: string } | Fail> {
   const account = await loadAccount();
   if (!account.ok) return { ok: false, reason: account.reason };
   if (!account.data.address) return { ok: false, reason: "Finish setting up your wallet first." };
@@ -216,7 +240,7 @@ async function ownWallet(): Promise<{ ok: true; owner: PublicKey; address: strin
 }
 
 /** The account signed in now, which a change is then saved for only, or why there is none. */
-async function startAccount(): Promise<{ ok: true; id: string } | Fail> {
+export async function startAccount(): Promise<{ ok: true; id: string } | Fail> {
   const who = await accountId();
   if ("unreachable" in who) return { ok: false, reason: who.unreachable };
   return who.id ? { ok: true, id: who.id } : { ok: false, reason: "You’re signed out. Sign in again to continue." };

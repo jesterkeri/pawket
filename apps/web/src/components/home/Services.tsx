@@ -42,11 +42,12 @@ const ALL: Record<string, Tile> = {
   card: { key: "card", label: "Card", Icon: CreditCard, well: quiet, href: "/card", feature: "card" },
   wallet: { key: "wallet", label: "Your wallet", Icon: Wallet, well: quiet, href: "/wallet" }, // token check (Joshua, 7 Dec)
 };
-const ROW = ["send", "receive", "escrow", "debts", "savings", "yield", "bills"];
-/* responsive to the card's own width: phones show 4 + More, wider cards up to 7 + More */
-const SHOW = ["", "", "", "", "hidden @[26rem]:block", "hidden @[32rem]:block", "hidden @[38rem]:block"];
+// what works first; the locked ones are in More (15 Dec)
+const ROW = ["send", "receive", "bills", "savings", "wallet"];
+/* responsive to the card's own width: phones show 4 + More, wider cards 5 + More */
+const SHOW = ["", "", "", "", "hidden @[26rem]:block"];
 // "Can I afford this?" lives in the + menu and the sidebar, not here (Joshua, 7 Dec)
-const MORE = ["send", "receive", "escrow", "debts", "bills", "savings", "yield", "referrals", "card", "wallet"];
+const MORE = ["send", "receive", "bills", "savings", "wallet", "escrow", "debts", "yield", "referrals", "card"];
 
 const MoreIcon = ({ size = 22 }: { size?: number }) => (
   <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden fill="currentColor">

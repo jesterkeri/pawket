@@ -2,7 +2,10 @@
 // Supabase and the test dollar route faked. Each retry test checks nothing is made or granted twice.
 import { Keypair, type TransactionInstruction } from "@solana/web3.js";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { getAssociatedTokenAddressSync } from "@solana/spl-token";
+import { decodeProfile, profilePda } from "@pawket/pockets-client";
 import { Chain } from "../../../packages/pockets-client/test/harness";
+import { SIGNUP_GRANT, TEST_DOLLAR_MINT } from "../src/lib/testdollars/config";
 
 let owner = Keypair.generate();
 const other = Keypair.generate();
@@ -15,6 +18,8 @@ const st = {
   walletCreate: "ok" as "ok" | "fail",
   connectAs: owner.publicKey.toBase58(),
   sendMode: "ok" as "ok" | "fail" | "lands-then-fails",
+  /** instructions one transaction has room for, as when the browser pads the passkey's data */
+  room: 9,
   sends: 0,
   rpcDown: false,
   dollars: [] as { status: number; body: unknown }[] | "network",
@@ -84,6 +89,7 @@ vi.mock("../src/lib/wallet", () => {
     connectWallet: async () => ({ ok: true, address: st.connectAs }),
     signAndSend: async (ix: TransactionInstruction[]) => {
       st.sends++;
+      if (ix.length > st.room) return { ok: false, reason: "Too large.", tooLarge: true };
       if (st.sendMode === "fail") return { ok: false, reason: "The wallet could not send that." };
       run(ix);
       if (st.sendMode === "lands-then-fails") return { ok: false, reason: "Timed out waiting for the network." };
@@ -112,6 +118,7 @@ beforeEach(() => {
   st.walletCreate = "ok";
   st.connectAs = ADDR;
   st.sendMode = "ok";
+  st.room = 9;
   st.sends = 0;
   st.rpcDown = false;
   st.dollars = [{ status: 200, body: { ok: true, amount: "50000000", signature: "s" } }];
@@ -284,6 +291,53 @@ describe("createWallet (setup)", () => {
     expect((await createWallet({ country: "NG", currency: "NGN", fundingOrder: ["bills", "bills", "tax", "buffer"] })).ok).toBe(false);
     expect((await createWallet({ country: "ZZ" as never, currency: "NGN", fundingOrder: ["bills", "tax", "goals", "buffer"] })).ok).toBe(false);
     expect(st.upserts).toHaveLength(0);
+  });
+});
+
+describe("the sign-up test dollars end in Spend, where Home shows them", () => {
+  const setUp = () => createWallet({ ...profile, fundingOrder: [...profile.fundingOrder] });
+  const ata = () => getAssociatedTokenAddressSync(TEST_DOLLAR_MINT, owner.publicKey, true);
+  /** what the sign-up grant leaves in the wallet */
+  const hold = (amount: bigint) => {
+    const from = chain.svm.getAccount(chain.tokenAccount(owner.publicKey, amount).toBase58() as never) as unknown as { data: Uint8Array };
+    chain.svm.setAccount({ ...from, address: ata().toBase58() } as never);
+  };
+  const balances = () => decodeProfile(Buffer.from(chain.data(profilePda(owner.publicKey)[0])!)).balances;
+
+  it("in the same transaction as the pockets: all of it in Spend, one prompt, the wallet emptied", async () => {
+    hold(50_000_000n);
+    expect(await setUp()).toEqual({ ok: true, address: ADDR });
+    expect(st.sends).toBe(1);
+    expect(balances()).toEqual([0n, 0n, 0n, 0n, 50_000_000n]);
+    expect(chain.tokenBalance(ata())).toBe(0n);
+  });
+
+  it("in a transaction of its own when the two do not fit in one, and running setup again moves nothing twice", async () => {
+    hold(50_000_000n);
+    st.room = 1;
+    expect(await setUp()).toEqual({ ok: true, address: ADDR });
+    expect(st.sends).toBe(3);
+    expect(balances()[4]).toBe(50_000_000n);
+    expect(await setUp()).toEqual({ ok: true, address: ADDR });
+    expect(st.sends).toBe(3);
+  });
+
+  it("moves no more than the sign-up grant from a wallet that holds more", async () => {
+    hold(80_000_000n);
+    expect((await setUp()).ok).toBe(true);
+    expect(balances()[4]).toBe(SIGNUP_GRANT);
+    expect(chain.tokenBalance(ata())).toBe(30_000_000n);
+  });
+
+  it("a move that fails after the pockets were made says so, keeps the settings, and Try again finishes it", async () => {
+    await setUp(); // made with no test dollars yet
+    hold(50_000_000n);
+    st.sendMode = "fail";
+    expect(await setUp()).toEqual({ ok: false, reason: "Your pockets are ready, but your test dollars aren’t in them yet. The wallet could not send that." });
+    expect(st.tables.profiles).toMatchObject({ country: "NG" });
+    st.sendMode = "ok";
+    expect((await setUp()).ok).toBe(true);
+    expect(balances()[4]).toBe(50_000_000n);
   });
 });
 

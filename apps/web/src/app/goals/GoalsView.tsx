@@ -7,15 +7,17 @@ import { Peek } from "@/components/brand/Peek";
 import { CatTile } from "@/components/brand/TuxedoCat";
 import { Button } from "@/components/ui/Button";
 import { LoadingHero } from "@/components/ui/LoadingHero";
+import { CoinGeckoCredit } from "@/components/ui/CoinGeckoCredit";
 import { InfoNote } from "@/components/ui/InfoNote";
 import { ErrorNote } from "@/components/ui/bits";
 import { Check, ChevronRight, Gift, Heart, Home, Laptop, Lock, Plane, Plus, Spark } from "@/components/ui/icons";
 import { MoneyProvider, useMoney } from "@/components/ui/money";
 import { Shape, type ShapeName } from "@/components/ui/Shape";
 import { StickyColumn } from "@/components/ui/StickyColumn";
-import { billDate, splitFigure } from "@/lib/format";
-import { getGoals, type Goal, type GoalIcon, type GoalsPage, type HomeState } from "@/lib/mock";
-import { GoalDetailSheet, GoalFormSheet, MoveToGoalSheet } from "./GoalSheets";
+import { billDate, currencyPlural, money, splitFigure } from "@/lib/format";
+import { getGoals as getSampleGoals, type Goal, type GoalIcon, type GoalsPage, type HomeState } from "@/lib/mock";
+import { getGoals } from "@/lib/services/read";
+import { GoalDetailSheet, GoalFormSheet, MoveGoalSheet } from "./GoalSheets";
 
 /* each goal's picture: an M3 shape behind a line icon */
 export const GOAL_LOOK: Record<GoalIcon, { Icon: typeof Laptop; shape: ShapeName; fill: string; ink: string }> = {
@@ -30,7 +32,9 @@ export const GOAL_LOOK: Record<GoalIcon, { Icon: typeof Laptop; shape: ShapeName
 /** "By 28 Feb, 12 weeks left" */
 export function dueText(g: Goal) {
   const day = (iso: string) => billDate(iso).replace(/^\S+ /, "");
-  if (g.status === "reached") return g.reachedAt ? `Reached ${day(g.reachedAt)}` : "Reached";
+  if (g.unnamed) return "Edit it to add its name and date";
+  if (g.status === "reached") return g.reachedAt ? `Reached ${day(g.reachedAt)}` : `For ${day(g.dueDate)}`;
+  if (g.dueDate < new Date().toISOString().slice(0, 10)) return `Was due ${day(g.dueDate)}`;
   const w = g.weeksLeft;
   const left = w < 1 ? "this week" : w < 9 ? `${w} ${w === 1 ? "week" : "weeks"} left` : `${Math.round(w / 4.35)} months left`;
   return `By ${day(g.dueDate)}, ${left}`;
@@ -64,7 +68,7 @@ function GoalCard({ g, onOpen }: { g: Goal; onOpen: () => void }) {
         <span className="min-w-0 flex-1">
           <span className="block truncate text-[16px] font-semibold">{g.name}</span>
           <span className="block truncate text-[13px] text-muted">
-            {g.lock === "vault" && (
+            {g.locked && (
               <span className="mr-1 inline-flex items-center gap-1 font-medium text-text">
                 <Lock size={12} /> Locked vault,
               </span>
@@ -83,7 +87,7 @@ function GoalCard({ g, onOpen }: { g: Goal; onOpen: () => void }) {
       </span>
       {/* the wavy progress line lives in the opened goal only (Joshua, 6 Dec) */}
       <span className="mt-2 flex items-center justify-between gap-3 text-[13px] text-muted">
-        <span className="num">{fmt.short(g.monthlyLocal)} a month gets you there on time</span>
+        <span className="num">{g.weeksLeft >= 4 ? `${fmt.short(g.monthlyLocal)} a month gets you there on time` : `${fmt.short(g.shortfallLocal)} still to save`}</span>
         <ChevronRight size={16} className="shrink-0" />
       </span>
     </button>
@@ -92,11 +96,9 @@ function GoalCard({ g, onOpen }: { g: Goal; onOpen: () => void }) {
 
 function Summary({ d, goals, onAdd }: { d: GoalsPage; goals: Goal[]; onAdd: () => void }) {
   const fmt = useMoney();
-  const savedUsdc = goals.reduce((a, g) => a + g.coveredUsdc, 0);
-  const savedLocal = goals.reduce((a, g) => a + g.coveredLocal, 0);
   const still = goals.reduce((a, g) => a + g.shortfallLocal, 0);
   const monthly = goals.reduce((a, g) => a + g.monthlyLocal, 0);
-  const fig = splitFigure(fmt.value(savedLocal, savedUsdc));
+  const fig = splitFigure(fmt.value(d.savedLocal, d.savedUsdc));
   return (
     <section className="hero rounded-[28px] p-6 lg:p-7" aria-label="Saved for your goals">
       <p className="text-[15px] font-medium text-on-tux-muted">Saved for your goals</p>
@@ -105,7 +107,9 @@ function Summary({ d, goals, onAdd }: { d: GoalsPage; goals: Goal[]; onAdd: () =
         {fig.whole}
         <span className="align-top text-[0.42em] text-on-tux-muted">.{fig.cents}</span>
       </p>
-      <p className="mt-2 text-[13px] text-on-tux-muted">In your Goals pocket. {d.sharePercent}% of every payment goes here.</p>
+      <p className="mt-2 text-[13px] text-on-tux-muted">
+        In your Goals pocket. {d.shareToSpend ? `${d.sharePercent}% of every payment is for goals: with none to fill, it goes to Spend.` : `${d.sharePercent}% of every payment goes here, to your oldest goal first.`}
+      </p>
 
       <div className="mt-5 grid grid-cols-2 gap-2">
         <div className="frost rounded-[18px] px-4 py-3">
@@ -173,13 +177,10 @@ export function GoalsPanel() {
   const fail = params.get("fail");
   const [attempt, setAttempt] = useState(0);
   const [data, setData] = useState<GoalsPage | null>(null);
-  const [goals, setGoals] = useState<Goal[]>([]);
-  const [reached, setReached] = useState<Goal[]>([]);
-  const [spend, setSpend] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [open, setOpen] = useState<Goal | null>(null);
   const [form, setForm] = useState<{ open: boolean; goal: Goal | null }>(() => ({ open: params.get("add") === "1", goal: null }));
-  const [move, setMove] = useState<{ goal: Goal | null; preset?: number }>({ goal: null });
+  const [move, setMove] = useState<{ goal: Goal | null; preset?: number; out?: boolean }>({ goal: null });
   const [cheer, setCheer] = useState(false);
 
   // ?add=1 (from the + menu) opens the form once
@@ -195,13 +196,10 @@ export function GoalsPanel() {
   useEffect(() => {
     if (demo === "loading") return;
     let live = true;
-    getGoals({ state: demo ?? "ready" })
+    (demo ? getSampleGoals({ state: demo }) : getGoals())
       .then((d) => {
         if (!live) return;
         setData(d);
-        setGoals(d.goals);
-        setReached(d.reached);
-        setSpend(d.spendLocal);
         // /goals#goal_laptop (from the bell or Can I afford this?) opens that goal
         const hit = d.goals.find((g) => `#${g.id}` === window.location.hash);
         if (hit) setOpen(hit);
@@ -219,16 +217,19 @@ export function GoalsPanel() {
     setAttempt((a) => a + 1);
   };
 
-  const money = data ? { currency: data.currency, rate: data.rate.usdcToLocal } : { currency: "NGN" as const, rate: 1 };
+  const money_ = data ? { currency: data.currency, rate: data.rate.usdcToLocal } : { currency: "NGN" as const, rate: 1 };
+  const goals = data?.goals ?? [];
+  const reached = data?.reached ?? [];
   const alerted = goals.find((g) => g.rateAlert);
-  const upsert = (g: Goal) => setGoals((list) => (list.some((x) => x.id === g.id) ? list.map((x) => (x.id === g.id ? g : x)) : [...list, g]));
+  // any change moves Spend and what the share fills, so the page is read again (what is on screen stays till then)
+  const reload = () => setAttempt((a) => a + 1);
   const celebrate = () => {
     setCheer(true);
     setTimeout(() => setCheer(false), 4000);
   };
 
   return (
-    <MoneyProvider {...money}>
+    <MoneyProvider {...money_}>
       <div className="mt-2">
         {error ? (
           <div className="card mx-auto max-w-[480px] p-6">
@@ -247,15 +248,17 @@ export function GoalsPanel() {
               </Peek>
               {goals.length > 0 && <WhatIfTile monthly={goals.reduce((a, g) => a + g.monthlyLocal, 0)} />}
               <InfoNote label="How goals are counted">
-                Goals are saved as USDC and shown in naira at today’s rate, so a stronger naira can make them look smaller. Pawket tells you when that
-                happens.
+                {data.currency === "USD"
+                  ? "Goals are saved as USDC, in your own pockets. Only you can move the money."
+                  : `Goals are saved as USDC and shown in ${currencyPlural(data.currency)} at today’s rate, so what they’re worth moves with it. 1 USDC is ${money(data.rate.usdcToLocal, data.currency)} today.`}
               </InfoNote>
+              {data.currency !== "USD" && <CoinGeckoCredit label="Today’s rate from" className="px-1" />}
             </StickyColumn>
 
             <div className="grid min-w-0 gap-6">
               {alerted?.rateAlert && <RateNote g={alerted} onCatchUp={() => setMove({ goal: alerted, preset: alerted.behindByLocal })} />}
 
-              {goals.length === 0 ? (
+              {goals.length + reached.length === 0 ? (
                 <div className="card enter flex flex-col items-center gap-3 p-8 text-center">
                   <CatTile size={48} />
                   <p className="text-[17px] font-semibold">No goals yet</p>
@@ -266,7 +269,7 @@ export function GoalsPanel() {
                     Add your first goal
                   </Button>
                 </div>
-              ) : (
+              ) : goals.length === 0 ? null : (
                 <section className="enter" style={{ "--i": 2 } as React.CSSProperties} aria-label="Saving now">
                   <div className="mb-2.5 flex items-baseline justify-between gap-3 px-1">
                     <h2 className="flex items-center gap-2 text-[22px] font-normal tracking-[-0.02em]">
@@ -297,10 +300,10 @@ export function GoalsPanel() {
                   </h2>
                   <div className="grid gap-[3px]">
                     {reached.map((g, i) => (
-                      <ReachedRow key={g.id} g={g} first={i === 0} last={i === reached.length - 1} />
+                      <ReachedRow key={g.id} g={g} first={i === 0} last={i === reached.length - 1} onOpen={() => setOpen(g)} />
                     ))}
                   </div>
-                  <p className="mt-2 px-1 text-[12.5px] text-muted">When a goal is reached, its money moves to Spend so you can buy it.</p>
+                  <p className="mt-2 px-1 text-[12.5px] text-muted">The money stays in the goal until you move it to Spend.</p>
                 </section>
               )}
             </div>
@@ -310,49 +313,46 @@ export function GoalsPanel() {
 
       <GoalDetailSheet
         goal={open}
+        sample={!!demo}
         failDelete={fail === "delete"}
         onClose={() => setOpen(null)}
-        onMove={(g) => {
+        onMove={(g, out) => {
           setOpen(null);
-          setMove({ goal: g });
+          setMove({ goal: g, out });
         }}
         onEdit={(g) => {
           setOpen(null);
           setForm({ open: true, goal: g });
         }}
-        onDeleted={(id) => {
-          const gone = goals.find((g) => g.id === id);
-          if (gone) setSpend((s) => s + gone.coveredLocal);
-          setGoals((list) => list.filter((g) => g.id !== id));
+        onDeleted={() => {
+          reload();
           setOpen(null);
         }}
       />
-      <MoveToGoalSheet
+      <MoveGoalSheet
         goal={move.goal}
+        out={!!move.out}
         preset={move.preset}
-        spendLocal={spend}
+        spend={{ local: data?.spendLocal ?? 0, usdc: data?.spendUsdc ?? 0 }}
+        sample={!!demo}
         fail={fail === "move"}
         onClose={() => setMove({ goal: null })}
-        onMoved={(g, s) => {
-          setSpend(s);
+        onMoved={() => {
+          if (!move.out) celebrate();
+          reload();
           setMove({ goal: null });
-          if (g.status === "reached") {
-            setGoals((list) => list.filter((x) => x.id !== g.id));
-            setReached((list) => [g, ...list]);
-            celebrate();
-          } else {
-            upsert(g);
-            if (!g.behindByLocal) celebrate();
-          }
         }}
       />
       <GoalFormSheet
-        open={form.open}
+        // a price is turned into USDC, so not before the rate and the currency are known
+        open={form.open && !!data}
         goal={form.goal}
+        currency={money_.currency}
+        sample={!!demo}
         fail={fail === "save"}
         onClose={() => setForm({ open: false, goal: null })}
-        onSaved={(g) => {
-          upsert(g);
+        onSaved={() => {
+          reload();
           setForm({ open: false, goal: null });
         }}
       />
@@ -382,12 +382,14 @@ function RateNote({ g, onCatchUp }: { g: Goal; onCatchUp: () => void }) {
   );
 }
 
-function ReachedRow({ g, first, last }: { g: Goal; first: boolean; last: boolean }) {
+function ReachedRow({ g, first, last, onOpen }: { g: Goal; first: boolean; last: boolean; onOpen: () => void }) {
   const fmt = useMoney();
   const L = GOAL_LOOK[g.icon];
   return (
-    <div
-      className={`flex items-center gap-3 bg-card px-3.5 py-3 shadow-[0_0_0_1px_var(--border)] ${first ? "rounded-t-[20px]" : "rounded-t-[6px]"} ${
+    <button
+      type="button"
+      onClick={onOpen}
+      className={`state flex w-full items-center gap-3 bg-card text-left px-3.5 py-3 shadow-[0_0_0_1px_var(--border)] ${first ? "rounded-t-[20px]" : "rounded-t-[6px]"} ${
         last ? "rounded-b-[20px]" : "rounded-b-[6px]"
       }`}
     >
@@ -401,6 +403,6 @@ function ReachedRow({ g, first, last }: { g: Goal; first: boolean; last: boolean
         <span className="block truncate text-[13px] text-muted">{dueText(g)}</span>
       </span>
       <span className="num text-[15px] font-semibold">{fmt.short(g.targetLocal)}</span>
-    </div>
+    </button>
   );
 }

@@ -343,6 +343,7 @@ function WalletContent({
               <span className="block text-[15px]">Making your wallet and opening your pockets...</span>
               {/* LazorKit looks for a passkey first and makes one only once that window is closed */}
               <span className="mt-1 block text-[13px] text-muted">If you’re asked to choose a passkey and don’t have one for Pawket yet, press Cancel. You’ll then be asked to make one.</span>
+              <span className="mt-1 block text-[13px] text-muted">Your device can ask a few times: to find a passkey, to make yours, to link your wallet, and to open your pockets with your test dollars in Spend.</span>
             </span>
           </Row>
         )}

@@ -47,4 +47,4 @@ TO FILL if wanted. A candidate: CoinGecko has no devnet data, so on devnet every
 | Demo video, up to 3 minutes, public | TO RECORD |
 | README with setup, `.env.example`, CoinGecko and Solana sections | In the repository |
 | Two to four screenshots | TO ADD from the preview walk |
-| CoinGecko attribution where its data is shown | A linked credit beside every place CoinGecko data appears: Home, Me, Activity, Invoices, new invoice, Pay page, the bell, Your wallet |
+| CoinGecko attribution where its data is shown | A linked credit beside every place CoinGecko data appears: Home, Me, Activity, Invoices, new invoice, Pay page, the bell, Tax, Your wallet |

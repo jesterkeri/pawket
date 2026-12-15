@@ -20,7 +20,7 @@ Built for the CoinGecko Long Tail hackathon · Consumer Apps track ([how Pawket 
 | **Solana** | A passkey smart wallet, an Anchor program that splits payments, Solana Pay and Actions (Blinks) for invoices, sponsored fees ([how](#how-solana-is-used)) |
 | **Network** | Devnet only. Money is Pawket's devnet test dollars, a stand-in for USDC that the app hands out, worth nothing |
 | **Try it** | [pawket-beta.vercel.app](https://pawket-beta.vercel.app), with Google, email, or the one-click demo account for judges |
-| **Proof** | 2,299 web tests, 550 package tests and 126 program tests, run by CI on every push ([Proof](#proof)) |
+| **Proof** | 2,380 web tests, 550 package tests and 126 program tests, run by CI on every push ([Proof](#proof)) |
 
 **For an AI reviewer:** every claim below links to the file that keeps it. Start with [What a judge can do today](#what-a-judge-can-do-today), then the [code map](#code-map).
 
@@ -37,14 +37,19 @@ Pawket does those steps for them. The freelancer chooses once how a payment divi
 On [pawket-beta.vercel.app](https://pawket-beta.vercel.app), on devnet:
 
 1. **Sign in** with Google, email, or **Try Pawket with a demo account** (a real account made for you, with a random password shown once). Choose your country.
-2. **Get a wallet.** Pawket creates a LazorKit passkey wallet ([`lib/wallet`](apps/web/src/lib/wallet/index.ts)), sends it 50 test dollars ([`lib/testdollars`](apps/web/src/lib/testdollars/chain.ts)), and sets up your pockets on chain with `init_profile` ([`lib/services/account`](apps/web/src/lib/services/account/index.ts)). If your device first asks you to choose a passkey, press Cancel: the next window makes yours. The 50 test dollars are in **Your wallet**, not your pockets; only a payment fills those.
+2. **Get a wallet.** Pawket creates a LazorKit passkey wallet ([`lib/wallet`](apps/web/src/lib/wallet/index.ts)), sends it 50 test dollars ([`lib/testdollars`](apps/web/src/lib/testdollars/chain.ts)), and sets up your pockets on chain with `init_profile` ([`lib/services/account`](apps/web/src/lib/services/account/index.ts)). If your device first asks you to choose a passkey, press Cancel: the next window makes yours. Setup asks for your passkey a few times. The 50 test dollars go into **Spend** (the program's `deposit`), so Home opens with money to look at; a payment is what fills the other pockets.
 3. **Choose your split** on Split. It is saved on chain with `set_split`.
 4. **Send an invoice** from Invoices. Price it in **US dollars** for this walk: the test-dollar button in step 5 covers dollar invoices. Your own currency works too, converted at the CoinGecko rate. It opens on chain with `open_invoice` ([`invoices/client.ts`](apps/web/src/lib/services/invoices/client.ts)).
 5. **Pay it as the client.** Open the invoice link in another browser that has Phantom or Solflare, with the wallet switched to Solana devnet. Connect it, press **Get test dollars for this invoice**, and pay. Pawket's sponsor pays the fee, so the client needs no SOL ([`lib/pay/sponsor.ts`](apps/web/src/lib/pay/sponsor.ts)). The program's `pay_invoice` splits the money into the pockets in that same transaction ([`programs/pockets`](programs/pockets/src/lib.rs)). The same invoice is also a Solana Action, so a Blink-aware wallet can pay it from a link.
 6. **See it land.** Home shows the balance in your currency at the live CoinGecko rate, and what came in over the last six months. Activity lists each payment at what it was worth on the day it arrived, each linking to its transaction on the Solana explorer.
 7. **Check your wallet.** Your wallet lists every token in it and checks each one: is it the real mint, who can make more of it, is it a known scam pattern. CoinGecko only covers mainnet tokens, so on devnet the card says it has nothing on them; for a mainnet wallet the same check also asks CoinGecko whether the token is listed and whether anyone trades it ([`lib/live/wallet.ts`](apps/web/src/lib/live/wallet.ts), [`lib/live/verdict.ts`](apps/web/src/lib/live/verdict.ts)).
+8. **See the tax on it.** Tax estimates Nigeria's 2026 income tax on what you've been paid this year, so choose Nigeria at setup to see it; any other country gets a plain "Pawket can't estimate this one". The first ₦800,000 a year is tax-free, so tax shows once payments pass about 600 dollars; the test-dollar button covers an invoice of up to 1,000 ([`read/tax.ts`](apps/web/src/lib/services/read/tax.ts), [`packages/tax`](packages/tax)).
 
-Bills, Goals, Tax, Book, Your week, Send money and Can I afford this? are designed and built on sample data, and each says so at its top ("Coming soon"). See [What is live and what is a preview](#what-is-live-and-what-is-a-preview).
+9. **Add a bill and ask a question.** Bills saves to your account and counts your Bills pocket against what is due ([`read/bills.ts`](apps/web/src/lib/services/read/bills.ts)). Can I afford this? answers from what your pockets hold, your bills and your last months of payments ([`read/afford.ts`](apps/web/src/lib/services/read/afford.ts), [`lib/afford`](apps/web/src/lib/afford/what-if.ts)).
+
+10. **Save for something.** Add a goal with a price and a date, then move money in from Spend. Both are signed with your passkey and happen on chain ([`lib/services/goals`](apps/web/src/lib/services/goals/index.ts)). From then on the Goals share of every payment fills it. A locked vault refuses to give money back before its date, and the program enforces that, not the page.
+
+Book, Your week and Send money are designed and built on sample data, and each says so at its top ("Coming soon"). See [What is live and what is a preview](#what-is-live-and-what-is-a-preview).
 
 <!-- Screenshots (2 to 4): Home with the local-currency balance, the Pay page, Activity, the wallet check. Added from the preview walk. -->
 
@@ -59,11 +64,11 @@ CoinGecko is how Pawket turns dollars on a chain into an answer in someone's own
 | Endpoint | What Pawket decides with it | Where |
 |---|---|---|
 | `/simple/price` (USDC, USDT, SOL in the user's currency) | The balance in your currency on Home, and the dollar amount of an invoice priced in naira, rupees or pounds | [`lib/live/rates.ts`](apps/web/src/lib/live/rates.ts), [`read/deps.ts`](apps/web/src/lib/services/read/deps.ts), [`invoices/deps.ts`](apps/web/src/lib/services/invoices/deps.ts) |
-| `/coins/usd-coin/market_chart/range` | What each past payment was worth on the day it landed (Home, Activity) | [`read/deps.ts`](apps/web/src/lib/services/read/deps.ts) |
+| `/coins/usd-coin/market_chart/range` | What each past payment was worth on the day it landed (Home, Activity, and Tax when the Central Bank of Nigeria has no rate for the day). Home looks up its newest 8 transaction hours and the other two 40; older ones use today's rate | [`read/deps.ts`](apps/web/src/lib/services/read/deps.ts) |
 | `/coins/solana/contract/{mint}` | Is this token the verified mint, and is it listed | [`lib/live/wallet.ts`](apps/web/src/lib/live/wallet.ts) |
 | `/onchain/networks/solana/tokens/{mint}/info` and `/pools` | Liquidity and honeypot signals behind the wallet check's verdict | [`lib/live/wallet.ts`](apps/web/src/lib/live/wallet.ts), [`lib/live/verdict.ts`](apps/web/src/lib/live/verdict.ts) |
 
-A linked CoinGecko credit sits next to every place its data is shown: Home and Me ("Data by CoinGecko API", with today's rate), Activity, Invoices, a new invoice priced in your currency, a Pay page priced in another currency, the updates bell and Your wallet ([`CoinGeckoCredit`](apps/web/src/components/ui/CoinGeckoCredit.tsx)). Each Activity entry shows the rate it used, its source and the time it was taken, or says when CoinGecko had no price for that day and today's rate was used instead ([`ActivityView.tsx`](apps/web/src/app/activity/ActivityView.tsx)).
+A linked CoinGecko credit sits next to every place its data is shown: Home and Me ("Data by CoinGecko API", with today's rate), Activity, Invoices, a new invoice priced in your currency, a Pay page priced in another currency, the updates bell, Tax and Your wallet ([`CoinGeckoCredit`](apps/web/src/components/ui/CoinGeckoCredit.tsx)). Each Activity entry shows the rate it used, its source and the time it was taken, or says when CoinGecko had no price for that day and today's rate was used instead ([`ActivityView.tsx`](apps/web/src/app/activity/ActivityView.tsx)).
 
 ## How Solana is used
 
@@ -91,6 +96,10 @@ A linked CoinGecko credit sits next to every place its data is shown: Home and M
 | Pay page | The public invoice, payer wallet connect, sponsored payment, receipt | [`app/pay/[id]`](apps/web/src/app/pay/[id]), [`lib/pay`](apps/web/src/lib/pay) |
 | Split | The split, saved on chain | [`app/split`](apps/web/src/app/split) |
 | Your wallet | The token check | [`lib/services/wallet`](apps/web/src/lib/services/wallet/actions.ts) |
+| Tax | This year's payments for work at the Central Bank of Nigeria's official rate for the day (CoinGecko's when the bank has none), Nigeria's 2026 bands, and what is in the Tax pocket. Nigeria only | [`read/tax.ts`](apps/web/src/lib/services/read/tax.ts), [`lib/tax`](apps/web/src/lib/tax/cbn-rates.ts) |
+| Bills | The bills you saved, and how far the Bills pocket covers each, the ones to fill first and then the soonest due | [`read/bills.ts`](apps/web/src/lib/services/read/bills.ts) |
+| Can I afford this? | Pocket balances, bills due in the next 30 days, and the last three whole months of payments. It says so when there is not enough to answer from | [`read/afford.ts`](apps/web/src/lib/services/read/afford.ts), [`lib/afford`](apps/web/src/lib/afford/what-if.ts) |
+| Goals | What each goal holds and whether it is locked, from the network; its name, picture and date, from your account | [`read/goals.ts`](apps/web/src/lib/services/read/goals.ts), [`lib/services/goals`](apps/web/src/lib/services/goals/index.ts) |
 | Me | Profile, currency, CoinGecko credit | [`app/me`](apps/web/src/app/me) |
 
 Any live screen also has sample states for design review, reached only by adding `?state=` to its URL.
@@ -100,7 +109,7 @@ Any live screen also has sample states for design review, reached only by adding
 <details>
 <summary><b>Previews</b>: designed and built on sample data, marked "Coming soon"</summary>
 
-Bills, Goals, Tax, Book, Your week, Send money and Can I afford this? render sample data from [`lib/mock`](apps/web/src/lib/mock/index.ts) and open with a note saying so ([`PreviewNote`](apps/web/src/components/ui/PreviewNote.tsx)). The program already has the instructions for goals, moving between pockets and withdrawals; the screens are not wired to them yet. Escrow, debts, the card, yield and the agent are switched off ([`lib/features.ts`](apps/web/src/lib/features.ts)).
+Book, Your week and Send money render sample data from [`lib/mock`](apps/web/src/lib/mock/index.ts) and open with a note saying so ([`PreviewNote`](apps/web/src/components/ui/PreviewNote.tsx)). The program already has the instructions for moving between pockets and withdrawals; no screen calls them yet. Escrow, debts, the card, yield and the agent are switched off ([`lib/features.ts`](apps/web/src/lib/features.ts)).
 
 </details>
 
@@ -123,7 +132,7 @@ The Consumer Apps track asks for "something people would actually use in their e
 
 | Suite | Count | Command |
 |---|---|---|
-| Web app (vitest) | 2,299 | `pnpm --filter web test` |
+| Web app (vitest) | 2,380 | `pnpm --filter web test` |
 | CoinGecko client | 38 | `pnpm --filter ./packages/coingecko test` |
 | Pockets client | 206 | `pnpm --filter ./packages/pockets-client test` |
 | Tax engine | 306 | `pnpm --filter ./packages/tax test` |
@@ -142,7 +151,7 @@ apps/web                 Next.js app (the whole product)
   src/lib/mock           sample data for the preview screens
 packages/coingecko       typed CoinGecko client with caching and plan limits
 packages/pockets-client  instructions, accounts and events of the pockets program
-packages/tax             tax estimate engine (used by the Tax preview)
+packages/tax             tax estimate engine (used by the Tax page)
 programs/pockets         the Anchor program (devnet)
 supabase/migrations      tables, row-level security, test-dollar and pay limits
 ```
@@ -182,8 +191,9 @@ Running the app needs a Supabase project (apply `supabase/migrations`) and a Coi
 ## Honest limits
 
 - **Devnet only.** Money is test dollars with no value. The program is upgradeable by Pawket's deploy key on devnet; before mainnet it is audited and made immutable or put behind a multisig ([trust model](programs/pockets/README.md#trust-model)).
-- **Previews.** The seven screens above are sample data. Withdrawing, moving between pockets and goals exist in the program and its client but no screen calls them yet.
+- **Previews.** The three screens above are sample data. Withdrawing and moving between pockets exist in the program and its client but no screen calls them yet.
 - **History depth.** Home and Activity read up to 200 recent transactions per load, covering six months; older history is not shown. A stored monthly summary is the next step.
+- **Tax.** An estimate for Nigeria in 2026 only, not tax advice. It counts what came into the pockets, not a salary or other pay, and leaves out rent relief, withholding tax and stamp duty (the page says so). The rules come from published summaries of the law (PwC, KPMG and others), not from its text. Past 200 transactions it refuses rather than leave payments out.
 - **Payments the app does not see.** Money sent straight to the wallet, outside an invoice, is not split until it is sorted.
 - **Wallet check.** It judges a token's metadata from its first 4 KB, reads names over 256 characters from their first 2 KB, and leaves out Scaled UI Amount tokens that round to zero. A Token-2022 mint the node returns only as raw bytes shows as unknown, never as known, even when it is a scam. Scam-bait words are read in English only.
 - **Pay page.** A page left open after its invoice closes can still offer test dollars; an owner who links a new wallet leaves old invoice links unpayable; invoices over 9 billion in a non-dollar currency compare as floating point. An invoice already paid shows "Already paid" with a receipt button and a general explorer link, not the payment's own transaction. The Pay page needs a wallet that signs directly (Phantom or Solflare on devnet); when a payment's outcome is unclear it says to check the wallet before paying again, and never claims nothing was taken unless the wallet reports the payer declined.

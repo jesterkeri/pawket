@@ -6,6 +6,7 @@ import { Peek } from "@/components/brand/Peek";
 import { CatTile } from "@/components/brand/TuxedoCat";
 import { Button } from "@/components/ui/Button";
 import { LoadingHero } from "@/components/ui/LoadingHero";
+import { CoinGeckoCredit } from "@/components/ui/CoinGeckoCredit";
 import { InfoNote } from "@/components/ui/InfoNote";
 import { CardFeature } from "@/components/features/CardFeature";
 import { MoneyProvider, useMoney, type MoneyFmt } from "@/components/ui/money";
@@ -13,7 +14,8 @@ import { ErrorNote, Note } from "@/components/ui/bits";
 import { ChevronRight, CreditCard, Plus } from "@/components/ui/icons";
 import { StickyColumn } from "@/components/ui/StickyColumn";
 import { billDate, money, splitFigure } from "@/lib/format";
-import { getBills, type Bill, type BillsPage, type HomeState } from "@/lib/mock";
+import { getBills as getSampleBills, type Bill, type BillsPage, type HomeState } from "@/lib/mock";
+import { getBills } from "@/lib/services/read";
 import { BillDetailSheet, BillFormSheet } from "./BillSheets";
 
 const GROUPS: { key: string; title: string; test: (b: Bill) => boolean; note?: string }[] = [
@@ -22,7 +24,7 @@ const GROUPS: { key: string; title: string; test: (b: Bill) => boolean; note?: s
     key: "subs",
     title: "Subscriptions",
     test: (b) => b.repeat === "monthly" && b.kind === "subscription",
-    note: "Dollar subscriptions are held in USDC, so a weaker naira can’t leave you short.",
+    note: "Dollar subscriptions are held in USDC, so the exchange rate can’t leave you short.",
   },
   { key: "yearly", title: "Yearly", test: (b) => b.repeat === "yearly", note: "Yearly bills are set aside a month at a time, so they never land all at once." },
   { key: "oneoff", title: "One-off", test: (b) => b.repeat === "one-off" },
@@ -43,9 +45,10 @@ export function StatusChip({ b }: { b: Bill }) {
   if (b.status === "short")
     return (
       <span className="num rounded-full bg-error-soft px-2.5 py-0.5 text-[12px] font-semibold text-error">
-        Short {fmt.short(Math.round(b.shortByLocal ?? 0))}
+        Short {fmt.short(b.shortByLocal ?? 0)}
       </span>
     );
+  if ((b.daysUntil ?? 0) < 0) return <span className="rounded-full bg-amber-soft px-2.5 py-0.5 text-[12px] font-semibold text-on-amber-soft">Overdue</span>;
   if ((b.daysUntil ?? 99) <= 3)
     return (
       <span className="rounded-full bg-amber-soft px-2.5 py-0.5 text-[12px] font-semibold text-on-amber-soft">
@@ -56,9 +59,9 @@ export function StatusChip({ b }: { b: Bill }) {
 }
 
 export function dueLine(b: Bill, fmt: MoneyFmt) {
-  if (b.status === "paid") return `Paid. Next one ${billDate(b.dueDate)}`;
+  if (b.status === "paid") return b.repeat === "one-off" ? "Paid" : `Paid. Next one ${billDate(b.dueDate)}`;
   if (b.repeat === "yearly" && b.monthlyShareLocal && (b.daysUntil ?? 0) > 31)
-    return `Due ${billDate(b.dueDate)}, ${fmt.short(Math.round(b.monthlyShareLocal))} a month`;
+    return `Due ${billDate(b.dueDate)}, ${fmt.short(b.monthlyShareLocal)} a month`;
   return `${b.kind === "subscription" ? "Renews" : "Due"} ${billDate(b.dueDate)}`;
 }
 
@@ -105,7 +108,7 @@ function Row({ b, onOpen, first, last }: { b: Bill; onOpen: () => void; first: b
 
 function Summary({ d, onAdd }: { d: BillsPage; onAdd: () => void }) {
   const fmt = useMoney();
-  const fig = splitFigure(fmt.value(d.setAsideLocal));
+  const fig = splitFigure(fmt.value(d.setAsideLocal, d.setAsideUsdc));
   return (
     <section className="hero rounded-[28px] p-6 lg:p-7" aria-label="Set aside for bills">
       <p className="text-[15px] font-medium text-on-tux-muted">Set aside for bills</p>
@@ -114,11 +117,11 @@ function Summary({ d, onAdd }: { d: BillsPage; onAdd: () => void }) {
         {fig.whole}
         <span className="align-top text-[0.42em] text-on-tux-muted">.{fig.cents}</span>
       </p>
-      <p className="mt-2 text-[13px] text-on-tux-muted">In your Bills pocket, filled first from every payment.</p>
+      <p className="mt-2 text-[13px] text-on-tux-muted">In your Bills pocket.{d.sharePercent === undefined ? "" : ` ${d.sharePercent}% of every payment goes there.`}</p>
 
       <div className="mt-5 grid grid-cols-2 gap-2">
         <div className="frost rounded-[18px] px-4 py-3">
-          <p className="text-[12px] text-on-tux-muted">Due this month</p>
+          <p className="text-[12px] text-on-tux-muted">Due by the end of the month</p>
           <p className="num mt-0.5 text-[17px] font-semibold">{fmt.m(d.dueThisMonthLocal)}</p>
         </div>
         <div className="frost rounded-[18px] px-4 py-3">
@@ -177,7 +180,7 @@ export function BillsPanel() {
   useEffect(() => {
     if (demo === "loading") return;
     let live = true;
-    getBills({ state: demo ?? "ready" })
+    (demo ? getSampleBills({ state: demo }) : getBills())
       .then((d) => {
         if (!live) return;
         setData(d);
@@ -196,12 +199,14 @@ export function BillsPanel() {
     setAttempt((a) => a + 1);
   };
 
-  const sorted = [...bills].sort((a, b) => (a.daysUntil ?? 0) - (b.daysUntil ?? 0));
+  // a bill paid once and done is listed last
+  const sorted = [...bills].sort((a, b) => Number(a.status === "paid") - Number(b.status === "paid") || (a.daysUntil ?? 0) - (b.daysUntil ?? 0));
   const risen = bills.filter((b) => b.priceChange && b.status !== "paid");
 
   const money_ = data ? { currency: data.currency, rate: data.rate.usdcToLocal } : { currency: "NGN" as const, rate: 1 };
   const fmt = useMoney(money_);
-  const upsert = (b: Bill) => setBills((list) => (list.some((x) => x.id === b.id) ? list.map((x) => (x.id === b.id ? b : x)) : [...list, b]));
+  // any change moves what the pocket covers of the others, so the page is read again (what is on screen stays till then)
+  const reload = () => setAttempt((a) => a + 1);
 
   return (
     <MoneyProvider {...money_}>
@@ -226,9 +231,10 @@ export function BillsPanel() {
                 <CardFeature />
               </div>
               <InfoNote label="How bills work">
-                Pawket doesn’t pay bills for you. It keeps the money ready so it’s there when they’re due. Naira at{" "}
-                {money(data.rate.usdcToLocal, data.currency)} per USDC, from CoinGecko.
+                Pawket doesn’t pay bills for you. It keeps the money ready in your Bills pocket, and counts it against the bills you marked “Fill first”, then the soonest due.
+                {data.currency !== "USD" && ` 1 USDC is ${money(data.rate.usdcToLocal, data.currency)} today.`}
               </InfoNote>
+              {data.currency !== "USD" && <CoinGeckoCredit label="Today’s rate from" className="px-1" />}
             </StickyColumn>
 
             <div className="grid min-w-0 gap-6">
@@ -258,7 +264,7 @@ export function BillsPanel() {
                   const list = sorted.filter(g.test);
                   if (!list.length) return null;
                   const monthly = list.reduce(
-                    (a, b) => a + (b.repeat === "yearly" ? (b.monthlyShareLocal ?? 0) : b.currency === "USD" ? b.amount * data.rate.usdcToLocal : b.amount),
+                    (a, b) => a + (b.repeat === "yearly" ? (b.monthlyShareLocal ?? 0) : (b.amountLocal ?? (b.currency === "USD" ? b.amount * data.rate.usdcToLocal : b.amount))),
                     0,
                   );
                   return (
@@ -270,7 +276,10 @@ export function BillsPanel() {
                             {list.length}
                           </span>
                         </h2>
-                        <span className="num text-[13px] text-muted">{fmt.short(Math.round(monthly))} a month</span>
+                        <span className="num text-[13px] text-muted">
+                          {fmt.short(Math.round(monthly * 100) / 100)}
+                          {g.key === "oneoff" ? " in all" : " a month"}
+                        </span>
                       </div>
                       <div className="grid gap-[3px]">
                         {list.map((b, i) => (
@@ -290,8 +299,9 @@ export function BillsPanel() {
       <BillDetailSheet
         bill={open}
         onClose={() => setOpen(null)}
-        onPaid={(id, next) => {
-          setBills((list) => list.map((x) => (x.id === id ? { ...x, status: "paid", dueDate: next } : x)));
+        sample={!!demo}
+        onPaid={() => {
+          reload();
           setOpen(null);
         }}
         onEdit={(b) => {
@@ -303,9 +313,11 @@ export function BillsPanel() {
         open={form.open}
         bill={form.bill}
         fail={failSave}
+        sample={!!demo}
+        currency={money_.currency}
         onClose={() => setForm({ open: false, bill: null })}
-        onSaved={(b) => {
-          upsert(b);
+        onSaved={() => {
+          reload();
           setForm({ open: false, bill: null });
         }}
       />

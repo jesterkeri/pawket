@@ -2,6 +2,7 @@
 // The build agent swaps the mock functions at the bottom for real ones (Supabase, CoinGecko, the pockets program)
 // without touching components. Amounts in USDC are plain numbers (not base units); local amounts are in the
 // profile's currency. No business logic or chain calls live in components.
+import { goalView, type GoalFacts } from "@/lib/goals/plan";
 
 /* ---------------------------------------------------------------- contracts */
 
@@ -41,6 +42,8 @@ export type Bill = {
   priceChange?: { from: number; to: number; since: string };
   /** Paid with the Pawket card (locked feature) */
   payWithCard?: boolean;
+  /** `amount` in the account's currency, at today's rate */
+  amountLocal?: number;
 };
 
 export type GoalIcon = "laptop" | "gift" | "plane" | "home" | "heart" | "spark";
@@ -75,6 +78,12 @@ export type Goal = {
   /** Flexible: money can come out any time (and can earn yield). Locked vault: it stays until the due date
    *  (Caracal's two savings types, Joshua 6 Dec). */
   lock: "flexible" | "vault";
+  /** Its id on the network (none for sample data) */
+  onchainId?: number;
+  /** A vault whose date has not come: the program refuses to take money out */
+  locked?: boolean;
+  /** On the network, but its name and date were never saved */
+  unnamed?: true;
 };
 
 export type Pocket = {
@@ -422,316 +431,8 @@ export async function getHome(opts: { state?: HomeState } = {}): Promise<HomeSum
   return opts.state === "new" ? HOME_NEW : HOME_READY;
 }
 
-/* ------------------------------------------------------- Can I afford this? */
-// Mock rules (the real answer comes from the ledger): up to ₦400k is fine; up to everything in Spend,
-// the laptop goal slips; more than Spend would dip into money promised to bills.
-
-const fmtLocal = (n: number) => `₦${n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
-
-/** `amount` is in the local currency; `show: "usd"` writes the sentences in US dollars (the currency flip). */
-export async function mockCanIAfford(q: { amount: number; label?: string; show?: "usd" }, opts: { fail?: boolean } = {}): Promise<AffordAnswer> {
-  await wait(800);
-  if (opts.fail) throw new Error("We couldn’t check that just now.");
-  const fmtNgn = q.show === "usd" ? (n: number) => `$${(n / HOME_READY.rate.usdcToLocal).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` : fmtLocal;
-  const spend = HOME_READY.availableLocal;
-  const amount = Math.round(q.amount * 100) / 100;
-  const left = Math.round((spend - amount) * 100) / 100;
-  const thing = q.label?.trim() ? q.label.trim() : "this";
-  const base = {
-    amount,
-    currency: "NGN" as const,
-    label: q.label?.trim() || undefined,
-    spendBefore: spend,
-    rate: HOME_READY.rate,
-  };
-  if (left < 0) {
-    return {
-      ...base,
-      verdict: "no",
-      leftAfter: 0,
-      coveredBills: false,
-      shortBy: -left,
-      sentence: `${thing === "this" ? "It" : `The ${thing}`} costs ${fmtNgn(-left)} more than you have to spend, so it would take money set aside for rent.`,
-      checks: [
-        { name: "Rent and subscriptions", status: "short", detail: `Would be ${fmtNgn(-left)} short` },
-        { name: "Tax", status: "covered", detail: "Not touched" },
-        { name: "New laptop goal", status: "slips", detail: "Would stop growing this month" },
-      ],
-    };
-  }
-  if (amount > 400000) {
-    return {
-      ...base,
-      verdict: "yes-goal-slips",
-      leftAfter: left,
-      coveredBills: true,
-      goalImpact: "Your laptop goal slips by about 3 weeks.",
-      sentence: `If you spend ${fmtNgn(amount)} today you’ll have ${fmtNgn(left)} left. Rent and your planned subscriptions are covered, but your laptop goal slips by about 3 weeks.`,
-      checks: [
-        { name: "Rent and subscriptions", status: "covered", detail: "Covered for December" },
-        { name: "Tax", status: "covered", detail: "Not touched" },
-        { name: "New laptop goal", status: "slips", detail: "About 3 weeks later, now mid-March" },
-      ],
-    };
-  }
-  return {
-    ...base,
-    verdict: "yes",
-    leftAfter: left,
-    coveredBills: true,
-    sentence: `If you spend ${fmtNgn(amount)} today you’ll have ${fmtNgn(left)} left. Rent and your planned subscriptions are covered.`,
-    checks: [
-      { name: "Rent and subscriptions", status: "covered", detail: "Covered for December" },
-      { name: "Tax", status: "covered", detail: "Not touched" },
-      { name: "New laptop goal", status: "on-track", detail: "Still on track for 28 Feb" },
-    ],
-  };
-}
-
 /** What Spend holds now, for the question screen before an answer. */
 export const AFFORD_CONTEXT = { spend: HOME_READY.availableLocal, currency: "NGN" as CurrencyCode, rate: HOME_READY.rate };
-
-/* ------------------------------------------------------------- What if (twin) */
-// FRONTEND_SCOPE "What-if simulator (financial digital twin)" and "Runway". A small model of the user's
-// money: what they can live on (Bills + Buffer + Spend; Tax is owed, Goals are optional), what a month
-// costs, and what a month usually brings in. The build agent replaces these with the user's real
-// averages (last 3 months of Activity and Bills). Not financial advice.
-
-export type Twin = {
-  currency: CurrencyCode;
-  rate: number;
-  liveOnLocal: number; // Bills + Buffer + Spend pockets
-  spendLocal: number; // what's in Spend right now
-  goalsLocal: number;
-  monthlyCostsLocal: number; // bills, subscriptions and usual spending
-  monthlyIncomeLocal: number; // average of the last 3 months
-  taxShare: number;
-  goalsShare: number;
-  spendShare: number;
-  goal: { name: string; leftLocal: number; date: string };
-  today: string;
-  /** what the averages come from (Joshua 7 Dec: "Yes, show it"): the last three months, and monthly
-   *  spending by category from Bills and the "What was it for?" tags (untagged goes under Other) */
-  basis: {
-    from: string;
-    to: string;
-    months: { month: string; inLocal: number; outLocal: number }[];
-    categories: { name: string; monthlyLocal: number; kind: "bill" | "spend" }[];
-  };
-};
-export const TWIN: Twin = {
-  currency: "NGN",
-  rate: 1612.4,
-  liveOnLocal: 2535983,
-  spendLocal: 665598.72,
-  goalsLocal: 838448,
-  monthlyCostsLocal: 780000,
-  monthlyIncomeLocal: 2600000,
-  taxShare: 0.15,
-  goalsShare: 0.1,
-  spendShare: 0.3,
-  goal: { name: "New laptop", leftLocal: 690000, date: "2027-02-28" },
-  today: "2026-12-07",
-  basis: {
-    from: "2026-09-01",
-    to: "2026-11-30",
-    months: [
-      { month: "2026-09", inLocal: 2410000, outLocal: 745000 },
-      { month: "2026-10", inLocal: 2860000, outLocal: 812000 },
-      { month: "2026-11", inLocal: 2530000, outLocal: 783000 },
-    ],
-    categories: [
-      { name: "Rent", monthlyLocal: 300000, kind: "bill" },
-      { name: "Other bills", monthlyLocal: 150000, kind: "bill" },
-      { name: "Food", monthlyLocal: 140000, kind: "spend" },
-      { name: "Transport", monthlyLocal: 70000, kind: "spend" },
-      { name: "Family", monthlyLocal: 60000, kind: "spend" },
-      { name: "Shopping", monthlyLocal: 40000, kind: "spend" },
-      { name: "Other", monthlyLocal: 20000, kind: "spend" },
-    ],
-  },
-};
-
-export type WhatIf =
-  | { kind: "buy"; amountLocal: number; months: number; label: string } // months 0 = now
-  | { kind: "stop"; months: number; useGoals: boolean }
-  | { kind: "cost"; monthlyLocal: number; label: string }
-  | { kind: "save"; extra: number }
-  | { kind: "cut"; category: string; lessLocal: number };
-export type WhatIfResult = {
-  verdict: "fine" | "tight" | "no";
-  headline: string;
-  /** one big number, when the answer has one (buying now: what's left, or what you're short) */
-  figure?: { label: string; value: number };
-  sentence: string;
-  runwayDays: number;
-  runwayBefore: number;
-  months: { month: string; now: number; then: number }[];
-  checks: { name: string; status: "covered" | "on-track" | "slips" | "short"; detail: string }[];
-};
-
-const addDays = (iso: string, days: number) => new Date(Date.parse(`${iso}T12:00:00Z`) + days * 864e5).toISOString().slice(0, 10);
-const addMonths = (iso: string, n: number) => {
-  const d = new Date(`${iso}T12:00:00Z`);
-  d.setUTCMonth(d.getUTCMonth() + n);
-  return d.toISOString().slice(0, 10);
-};
-const ngnShort = (n: number) => `₦${Math.round(n).toLocaleString("en-US")}`;
-const dayLabel = (iso: string) => new Date(`${iso}T12:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
-
-/** Days the money you live on lasts if nothing more came in. */
-export const runwayDays = (t: Twin, extraCosts = 0, useGoals = false) => Math.floor(((t.liveOnLocal + (useGoals ? t.goalsLocal : 0)) / (t.monthlyCostsLocal + extraCosts)) * 30);
-
-/** Runs a what-if against the twin: 12 months ahead, now vs with the change. */
-export function whatIf(s: WhatIf, t: Twin = TWIN): WhatIfResult {
-  const kept = 1 - t.taxShare; // tax is owed, so it never counts as money to live on
-  const runwayBefore = runwayDays(t);
-  const months: WhatIfResult["months"] = [];
-  let now = t.liveOnLocal;
-  let then = t.liveOnLocal + (s.kind === "stop" && s.useGoals ? t.goalsLocal : 0);
-  const monthly = t.monthlyIncomeLocal * (kept - t.goalsShare) - t.monthlyCostsLocal;
-  for (let m = 1; m <= 12; m++) {
-    now += monthly;
-    let change = monthly;
-    if (s.kind === "stop" && m <= s.months) change = -t.monthlyCostsLocal;
-    if (s.kind === "cost") change = monthly - s.monthlyLocal;
-    if (s.kind === "save") change = monthly - t.monthlyIncomeLocal * s.extra;
-    if (s.kind === "cut") change = monthly + s.lessLocal;
-    if (s.kind === "buy" && m === Math.max(1, s.months)) change = monthly - s.amountLocal;
-    then += change;
-    months.push({ month: addMonths(t.today, m).slice(0, 7), now: Math.round(now), then: Math.round(then) });
-  }
-  const tax = { name: "Tax", status: "covered" as const, detail: "Not touched: it’s owed" };
-
-  if (s.kind === "stop") {
-    const days = runwayDays(t, 0, s.useGoals);
-    const need = s.months * 30;
-    const verdict = days >= need * 1.25 ? "fine" : days >= need ? "tight" : "no";
-    const out = addDays(t.today, days);
-    return {
-      verdict,
-      headline: verdict === "no" ? `Money runs out around ${dayLabel(out)}` : verdict === "tight" ? "You’d just get through it" : "You’d get through it",
-      sentence:
-        verdict === "no"
-          ? `With no income for ${s.months} months, what you live on lasts ${days} days. ${s.useGoals ? "That already counts your Goals pocket." : "Counting your Goals pocket would add " + (runwayDays(t, 0, true) - days) + " days."}`
-          : `With no income for ${s.months} ${s.months === 1 ? "month" : "months"}, what you live on lasts ${days} days, ${days - need} days more than you’d need.`,
-      runwayDays: days,
-      runwayBefore,
-      months,
-      checks: [
-        { name: "Rent and subscriptions", status: days >= need ? "covered" : "short", detail: days >= need ? "Paid all the way through" : `Covered until ${dayLabel(out)}` },
-        tax,
-        { name: t.goal.name, status: s.useGoals ? "slips" : "slips", detail: s.useGoals ? "You’d spend what’s saved" : "Stops growing while nothing comes in" },
-      ],
-    };
-  }
-  if (s.kind === "cost") {
-    const days = runwayDays(t, s.monthlyLocal);
-    const left = monthly - s.monthlyLocal;
-    const verdict = left > t.monthlyCostsLocal * 0.25 ? "fine" : left > 0 ? "tight" : "no";
-    return {
-      verdict,
-      headline: verdict === "no" ? "That’s more than a month leaves" : verdict === "tight" ? "You can carry it, just" : "You can carry it",
-      sentence: `${s.label ? `The ${s.label}` : "It"} takes ${ngnShort(s.monthlyLocal)} a month from Spend. If your income stopped, your money would last ${days} days instead of ${runwayBefore}.`,
-      runwayDays: days,
-      runwayBefore,
-      months,
-      checks: [
-        { name: "Rent and subscriptions", status: "covered", detail: "Still covered every month" },
-        tax,
-        { name: t.goal.name, status: verdict === "no" ? "slips" : "on-track", detail: verdict === "no" ? "Would stop growing" : `Still on track for ${dayLabel(t.goal.date)}` },
-      ],
-    };
-  }
-  if (s.kind === "save") {
-    const perMonthNow = t.monthlyIncomeLocal * t.goalsShare;
-    const perMonthThen = t.monthlyIncomeLocal * (t.goalsShare + s.extra);
-    const daysNow = Math.ceil((t.goal.leftLocal / perMonthNow) * 30);
-    const daysThen = Math.ceil((t.goal.leftLocal / perMonthThen) * 30);
-    const date = addDays(t.today, daysThen);
-    const spendLess = t.monthlyIncomeLocal * s.extra;
-    return {
-      verdict: monthly - spendLess > 0 ? "fine" : "tight",
-      headline: `${t.goal.name} by ${dayLabel(date)}`,
-      sentence: `Putting ${Math.round(s.extra * 100)}% more of each payment into Goals gets you there ${daysNow - daysThen} days sooner. Spend gets about ${ngnShort(spendLess)} less a month.`,
-      runwayDays: runwayBefore,
-      runwayBefore,
-      months,
-      checks: [
-        { name: "Rent and subscriptions", status: "covered", detail: "Still covered every month" },
-        tax,
-        { name: t.goal.name, status: "on-track", detail: `${dayLabel(date)} instead of ${dayLabel(t.goal.date)}` },
-      ],
-    };
-  }
-  if (s.kind === "cut") {
-    const days = runwayDays(t, -s.lessLocal);
-    const cat = s.category.toLowerCase();
-    return {
-      verdict: "fine",
-      headline: `${days - runwayBefore} more ${days - runwayBefore === 1 ? "day" : "days"} of runway`,
-      sentence: `Spending ${ngnShort(s.lessLocal)} less on ${cat} a month leaves that much more in Spend, about ${ngnShort(s.lessLocal * 12)} over a year, and stretches your runway from ${runwayBefore} to ${days} days.`,
-      runwayDays: days,
-      runwayBefore,
-      months,
-      checks: [
-        { name: "Rent and subscriptions", status: "covered", detail: "Still covered every month" },
-        tax,
-        { name: t.goal.name, status: "on-track", detail: `On track for ${dayLabel(t.goal.date)}, sooner if you move the difference to Goals` },
-      ],
-    };
-  }
-  // buy something now: is it in Spend after bills, tax and goals? (the old "Can I afford this?")
-  if (s.kind === "buy" && s.months === 0) {
-    const left = t.spendLocal - s.amountLocal;
-    const what = s.label ? `the ${s.label}` : "it";
-    const verdict = left < 0 ? "no" : s.amountLocal <= 400000 ? "fine" : "tight";
-    const runwayAfter = Math.max(0, Math.floor(((t.liveOnLocal - Math.min(s.amountLocal, t.spendLocal)) / t.monthlyCostsLocal) * 30));
-    return {
-      verdict,
-      headline: verdict === "no" ? "Not right now" : verdict === "tight" ? "Yes, but your goal slips" : "Yes, you can",
-      figure: verdict === "no" ? { label: "You’d be short by", value: -left } : { label: "Left to spend after", value: left },
-      sentence:
-        verdict === "no"
-          ? `That’s ${ngnShort(-left)} more than Spend has. Bills, tax and goals are kept apart, so they stay safe.`
-          : verdict === "tight"
-            ? `You can buy ${what}, but it takes money your ${t.goal.name.toLowerCase()} goal was going to get this month, so it lands about three weeks later.`
-            : `Buy ${what} today and you’ll have ${ngnShort(left)} left to spend. Rent and your subscriptions stay covered.`,
-      runwayDays: runwayAfter,
-      runwayBefore,
-      months,
-      checks: [
-        { name: "Rent and subscriptions", status: "covered", detail: "Kept apart in Bills, so still covered" },
-        tax,
-        verdict === "fine"
-          ? { name: t.goal.name, status: "on-track", detail: `Still on track for ${dayLabel(t.goal.date)}` }
-          : { name: t.goal.name, status: "slips", detail: verdict === "no" ? "Untouched, but you can’t buy it from Spend" : "About three weeks later, mid-March" },
-      ],
-    };
-  }
-  // buy something by a date: put a little aside from Spend each month
-  const perMonth = s.amountLocal / s.months;
-  const room = t.monthlyIncomeLocal * t.spendShare - t.monthlyCostsLocal * 0.45; // what Spend has left a month after everyday spending
-  const share = perMonth / room;
-  const verdict = share <= 0.7 ? "fine" : share <= 1 ? "tight" : "no";
-  const by = addMonths(t.today, s.months);
-  return {
-    verdict,
-    headline: verdict === "no" ? `Not by ${dayLabel(by)}` : verdict === "tight" ? `Yes, by ${dayLabel(by)}, but it’s tight` : `Yes, by ${dayLabel(by)}`,
-    sentence:
-      verdict === "no"
-        ? `You’d need ${ngnShort(perMonth)} a month, more than Spend has left after everyday spending. Give it ${Math.ceil(s.amountLocal / (room * 0.7))} months instead.`
-        : `Put ${ngnShort(perMonth)} a month aside from Spend and ${s.label ? `the ${s.label}` : "it"} is yours by ${dayLabel(by)}.`,
-    runwayDays: runwayDays(t) - Math.round((s.amountLocal / t.monthlyCostsLocal) * 30),
-    runwayBefore,
-    months,
-    checks: [
-      { name: "Rent and subscriptions", status: "covered", detail: "Still covered every month" },
-      tax,
-      { name: t.goal.name, status: verdict === "fine" ? "on-track" : "slips", detail: verdict === "fine" ? `Still on track for ${dayLabel(t.goal.date)}` : "Would grow more slowly" },
-    ],
-  };
-}
 
 /* ------------------------------------------------------------------ Pockets */
 
@@ -751,6 +452,8 @@ export type SplitPage = {
   shares: Record<PocketKind, number>;
   order: FundedPocket[];
   last: { usdc: number; from: string; at: string };
+  /** What the goals can still take, in USDC: the rest of their share of a payment goes to Spend. */
+  goalsRoomUsdc?: number;
 };
 
 export async function getSplit(opts: { state?: HomeState } = {}): Promise<SplitPage> {
@@ -815,6 +518,9 @@ export type BillsPage = {
   rate: HomeSummary["rate"];
   /** What the Bills pocket holds now */
   setAsideLocal: number;
+  setAsideUsdc?: number;
+  /** The Bills share of every payment */
+  sharePercent?: number;
   /** Everything due this calendar month (incl. this month's share of yearly bills) */
   dueThisMonthLocal: number;
   shortLocal: number;
@@ -895,37 +601,22 @@ export type GoalsPage = {
   savedLocal: number;
   /** Share of each payment that goes to Goals */
   sharePercent: number;
+  /** No goal can take more, so the Goals share goes to Spend */
+  shareToSpend?: boolean;
   /** What Spend holds now: money can move from there into a goal */
   spendLocal: number;
+  spendUsdc: number;
   goals: Goal[];
-  /** Goals already reached (their money has gone to Spend) */
+  /** Goals that hold all they need (the money stays in them until it is moved to Spend) */
   reached: Goal[];
 };
 
-type GoalRaw = Pick<Goal, "id" | "name" | "icon" | "targetLocal" | "currency" | "dueDate" | "startDate" | "coveredUsdc" | "rateAlert" | "reachedAt" | "behindByLocal" | "lock">;
+type GoalRaw = GoalFacts;
 
 const TODAY = "2026-12-06";
-const dayGap = (a: string, b: string) => Math.round((new Date(`${b}T12:00:00Z`).getTime() - new Date(`${a}T12:00:00Z`).getTime()) / 86400000);
 const r2 = (n: number) => Math.round(n * 100) / 100;
 
-/** Works out a goal's display fields from what is stored. */
-function deriveGoal(g: GoalRaw): Goal {
-  const coveredLocal = r2(g.coveredUsdc * NGN_RATE);
-  const shortfallLocal = Math.max(0, r2(g.targetLocal - coveredLocal));
-  const days = Math.max(0, dayGap(TODAY, g.dueDate));
-  const months = days / 30.44;
-  const reached = !!g.reachedAt || shortfallLocal === 0;
-  return {
-    ...g,
-    coveredLocal,
-    shortfallLocal,
-    usdcToClose: r2(shortfallLocal / NGN_RATE),
-    // whole naira: what to put aside, not an accounting figure
-    monthlyLocal: reached ? 0 : Math.ceil(shortfallLocal / Math.max(1, months)),
-    weeksLeft: Math.floor(days / 7),
-    status: reached ? "reached" : g.behindByLocal ? "behind" : "on-track",
-  };
-}
+const deriveGoal = (g: GoalRaw): Goal => goalView({ ...g, locked: g.lock === "vault" && g.dueDate > TODAY }, TODAY, NGN_RATE);
 
 const GOALS: GoalRaw[] = [
   {
@@ -961,66 +652,13 @@ export async function getGoals(opts: { state?: HomeState } = {}): Promise<GoalsP
     savedLocal: r2(savedUsdc * NGN_RATE),
     sharePercent: 10,
     spendLocal: HOME_READY.availableLocal,
+    spendUsdc: HOME_READY.availableUsdc,
     goals,
     reached: opts.state === "new" ? [] : REACHED.map(deriveGoal),
   };
 }
 
 export type GoalInput = { id?: string; name: string; icon: GoalIcon; targetLocal: number; dueDate: string; coveredUsdc?: number; lock?: Goal["lock"] };
-
-/** Adds or edits a goal. The build agent writes it to the ledger and updates the Goals target on chain. */
-export async function mockSaveGoal(input: GoalInput, opts: { fail?: boolean } = {}): Promise<{ ok: true; goal: Goal } | { ok: false; reason: string }> {
-  await wait(700);
-  if (opts.fail) return { ok: false, reason: "We couldn’t save this goal. Nothing changed." };
-  const old = GOALS.find((g) => g.id === input.id);
-  const goal = deriveGoal({
-    id: input.id ?? `goal_${Date.now()}`,
-    name: input.name,
-    icon: input.icon,
-    targetLocal: input.targetLocal,
-    currency: "NGN",
-    dueDate: input.dueDate,
-    startDate: old?.startDate ?? TODAY,
-    coveredUsdc: input.coveredUsdc ?? old?.coveredUsdc ?? 0,
-    behindByLocal: old?.behindByLocal,
-    rateAlert: old?.rateAlert,
-    lock: input.lock ?? old?.lock ?? "flexible",
-  });
-  return { ok: true, goal };
-}
-
-/** Moves money from Spend into a goal, inside the user's own wallet (Spend pocket to Goals pocket).
- *  Catching up (moving at least what it is behind by) clears the rate alert. */
-export async function mockMoveToGoal(
-  goal: Goal,
-  amountLocal: number,
-  opts: { fail?: boolean } = {},
-): Promise<{ ok: true; goal: Goal; spendLocal: number } | { ok: false; reason: string }> {
-  await wait(900);
-  if (opts.fail) return { ok: false, reason: "The move didn’t go through. Your money is where it was." };
-  if (amountLocal > HOME_READY.availableLocal) return { ok: false, reason: "That’s more than you have in Spend." };
-  const behind = Math.max(0, (goal.behindByLocal ?? 0) - amountLocal);
-  const next = deriveGoal({
-    ...goal,
-    coveredUsdc: Math.round((goal.coveredUsdc + amountLocal / NGN_RATE) * 1e6) / 1e6, // USDC has 6 decimals
-    behindByLocal: behind || undefined,
-    rateAlert: behind ? goal.rateAlert : undefined,
-  });
-  return { ok: true, goal: next.status === "reached" ? { ...next, reachedAt: TODAY } : next, spendLocal: r2(HOME_READY.availableLocal - amountLocal) };
-}
-
-/** Deletes a goal; what it held goes back to Spend. */
-export async function mockDeleteGoal(goal: Pick<Goal, "id">, opts: { fail?: boolean } = {}): Promise<{ ok: true; id: string } | { ok: false; reason: string }> {
-  await wait(600);
-  if (opts.fail) return { ok: false, reason: "We couldn’t delete it. Try again." };
-  return { ok: true, id: goal.id };
-}
-
-/** What a goal would ask for, before it is saved (the form's preview line). */
-export function goalPlan(targetLocal: number, dueDate: string, coveredUsdc = 0): Pick<Goal, "monthlyLocal" | "usdcToClose" | "shortfallLocal" | "weeksLeft"> {
-  const g = deriveGoal({ id: "preview", name: "", icon: "spark", targetLocal, currency: "NGN", dueDate, startDate: TODAY, coveredUsdc, lock: "flexible" });
-  return { monthlyLocal: g.monthlyLocal, usdcToClose: g.usdcToClose, shortfallLocal: g.shortfallLocal, weeksLeft: g.weeksLeft };
-}
 
 /* ----------------------------------------------------------------- Activity */
 
@@ -1043,6 +681,8 @@ export type Transaction = Omit<ActivityItem, "direction"> & {
   unsorted?: boolean;
   /** what the user said it was, once sorted */
   sortedAs?: ArrivalKind;
+  /** Money in from the owner's own wallet: shown as a row, never counted as money that came in */
+  own?: true;
   /** how money without an invoice came in: the permanent pay link (any chain, via CCTP) or the address */
   via?: "link" | "address";
   /** what the payer wrote on the pay link */
@@ -1129,7 +769,7 @@ export function activityCsv(items: Transaction[], currency: CurrencyCode): strin
   const rows = items.map((t) =>
     [
       t.at.slice(0, 10),
-      t.direction === "in" ? "Money in" : t.direction === "out" ? "Money out" : "Between pockets",
+      t.own ? "From your own wallet" : t.direction === "in" ? "Money in" : t.direction === "out" ? "Money out" : "Between pockets",
       t.counterparty,
       t.detail,
       (t.direction === "out" ? -t.amountUsdc : t.amountUsdc).toFixed(2),
@@ -1975,7 +1615,7 @@ export const EARNER_INFO: Record<Earner, { label: string; line: string }> = {
   unsure: { label: "Not sure", line: "Pawket treats you as self-employed until you choose. An accountant can tell you which fits." },
 };
 /** Income by what it was (from invoices, the pay link and "Money arrived" sorting). */
-export type IncomeType = { kind: "work" | "own" | "refund" | "other"; label: string; local: number; count: number; counted: boolean; line: string };
+export type IncomeType = { kind: "work" | "own" | "refund" | "other"; label: string; local: number; /** the exact dollars, for the NGN | USD switch */ usdc?: number; count: number; counted: boolean; line: string };
 export type TaxBand = { from: number; to: number | null; rate: number; taxedLocal: number; taxLocal: number };
 export type TaxMonth = { month: string; usdc: number; cbnRate: number; local: number; payments: number };
 export type TaxPage =
@@ -1983,16 +1623,24 @@ export type TaxPage =
       months: TaxMonth[]; incomeLocal: number; incomeUsdc: number; payments: number;
       rentPaidLocal: number; rentReliefLocal: number; taxableLocal: number;
       bands: TaxBand[]; totalLocal: number; effectiveRate: number;
-      setAsideLocal: number; sharePercent: number;
+      setAsideLocal: number; /** the exact dollars, for the NGN | USD switch */ setAsideUsdc?: number; sharePercent: number;
       earner: Earner;
       incomeTypes: IncomeType[];
-      unsorted: { count: number; local: number };
+      unsorted: { count: number; local: number; usdc?: number };
       accountant: { name: string; email: string } | null;
       remindInMarch: boolean;
       sources: { bands: TaxSource; rent: TaxSource; income: TaxSource; valuation: TaxSource; stamp: TaxSource };
       notIncluded: { title: string; reason: string }[];
-      asOf: string }
-  | { state: "refused"; country: CountryCode; year: number; reason: string };
+      asOf: string;
+      /** NGN for one USDC today, for the NGN | USD switch */
+      rate: number;
+      /** the signed-in account's own figures: the parts not built yet (earner, accountant, reminder) are left out */
+      live?: true;
+      /** payments counted at CoinGecko's naira rate because the CBN has no official one for their day (yet) */
+      atMarketRate?: { count: number; local: number } }
+  | { state: "refused"; country: CountryCode; year: number; reason: string;
+      /** what is in the Tax pocket all the same, and the share of each payment that goes there */
+      pocket?: { usdc: number; percent: number } };
 
 const SRC = {
   bands: { title: "Nigeria Tax Act 2025, s.58 and Fourth Schedule (PwC Tax Summaries)", url: "https://taxsummaries.pwc.com/nigeria/individual", verifiedOn: "2026-11-25" },
@@ -2061,7 +1709,7 @@ export async function getTax(opts: { year?: number; country?: CountryCode; state
       opts.state === "new"
         ? []
         : [
-            { kind: "work", label: "Pay for work", local: incomeLocal, count: months.reduce((a, m) => a + m.payments, 0), counted: true, line: "Invoices, your pay link and payments you sorted as work" },
+            { kind: "work", label: "Pay for work", local: incomeLocal, usdc: incomeUsdc, count: months.reduce((a, m) => a + m.payments, 0), counted: true, line: "Invoices, your pay link and payments you sorted as work" },
             { kind: "own", label: "Your own money", local: 310000, count: 2, counted: false, line: "Moved in from your other wallets. Not income." },
             { kind: "refund", label: "Refunds", local: 96000, count: 1, counted: false, line: "Money coming back to you. Not income." },
             { kind: "other", label: "Something else", local: 50000, count: 1, counted: false, line: "Gifts and the like. Not counted here; ask your accountant if unsure." },
@@ -2070,14 +1718,17 @@ export async function getTax(opts: { year?: number; country?: CountryCode; state
     accountant: opts.state === "new" ? null : { name: "Tolu Okeke", email: "tolu@okekeaccounting.ng" },
     remindInMarch: true,
     sources: SRC,
-    notIncluded: [
-      { title: "Withholding tax on fees paid in crypto", reason: "It applies, but no source gives the rate for professional fees yet, so Pawket leaves it out rather than guess." },
-      { title: "Stamp duty on cashing out (1.5%)", reason: "Charged when tokens become naira or naira becomes tokens. It’s a cost on cash-outs, not income tax." },
-      { title: "Gains from selling crypto", reason: "Pawket only counts what you were paid for work, not trading." },
-    ],
+    rate: 1612.4,
+    notIncluded: TAX_NOT_INCLUDED,
     asOf: "2026-12-06",
   };
 }
+
+export const TAX_NOT_INCLUDED = [
+  { title: "Withholding tax on fees paid in crypto", reason: "It applies, but no source gives the rate for professional fees yet, so Pawket leaves it out rather than guess." },
+  { title: "Stamp duty on cashing out (1.5%)", reason: "Charged when tokens become naira or naira becomes tokens. It’s a cost on cash-outs, not income tax." },
+  { title: "Gains from selling crypto", reason: "Pawket only counts what you were paid for work, not trading." },
+];
 
 /** The tax estimate as CSV, for an accountant. */
 export function taxCsv(t: Extract<TaxPage, { state: "estimate" }>): string {

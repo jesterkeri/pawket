@@ -127,7 +127,7 @@ export function Hero({ data }: { data: HomeSummary }) {
                   onClick={() => setShowUsd(usd)}
                   className={`relative h-7 w-12 rounded-full transition-colors duration-200 ${showUsd === usd ? "text-[#0b0b0c]" : "text-on-tux"}`}
                 >
-                  {usd ? "USD" : cur}
+                  {usd ? "USDC" : cur}
                 </button>
               ))}
             </div>
@@ -137,7 +137,7 @@ export function Hero({ data }: { data: HomeSummary }) {
         {/* on wide screens the figure sits in the middle of the card, the split at the bottom */}
         <div className="lg:my-auto lg:py-3">
         <p className="num mt-5 whitespace-nowrap text-[clamp(2.4rem,11.2vw,3.75rem)] font-light leading-[1.02] tracking-[-0.05em] lg:mt-4">
-          <span className="sr-only">{showUsd ? `${real.whole}.${real.cents} US dollars` : money(data.availableLocal, cur)}</span>
+          <span className="sr-only">{showUsd ? `${real.whole}.${real.cents} USDC` : money(data.availableLocal, cur)}</span>
           <span aria-hidden>
             {sym}
             {fig.whole}
@@ -175,14 +175,14 @@ export function Hero({ data }: { data: HomeSummary }) {
           {empty ? (
             <>
               <li>{data.recentActivity.length ? "Your next payment fills Bills, Tax, Goals and Buffer, then the rest shows here." : "Your first payment fills Bills, Tax, Goals and Buffer, then the rest shows here."}</li>
-              {/* a new account: the sign-up test dollars are in the wallet, not here (setup may have gone on without them) */}
+              {/* setup puts the sign-up test dollars in Spend; an account made before it did, or without them, has none here */}
               {!data.recentActivity.length && (
                 <li>
-                  Looking for your sign-up test dollars? They go to{" "}
+                  Looking for your sign-up test dollars? If you got them, they’re in{" "}
                   <Link href="/wallet" className="font-medium text-on-tux underline underline-offset-2">
                     Your wallet
                   </Link>
-                  , not your pockets.
+                  .
                 </li>
               )}
             </>

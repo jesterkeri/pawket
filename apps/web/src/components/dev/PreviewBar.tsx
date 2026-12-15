@@ -129,7 +129,7 @@ export function PreviewBar() {
             value={usd ? "usd" : "local"}
             options={[
               { value: "local", label: "Local" },
-              { value: "usd", label: "USD" },
+              { value: "usd", label: "USDC" },
             ]}
             onPick={(v) => setShowUsd(v === "usd")}
           />

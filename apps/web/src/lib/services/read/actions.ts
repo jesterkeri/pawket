@@ -1,14 +1,22 @@
 "use server";
 import bs58 from "bs58";
 import { saveSortedAs } from "@/lib/data/activity-tags";
-import { ARRIVAL_INFO, type ActivityPage, type ArrivalKind, type HomeSummary, type MePage, type SplitPage, type Transaction } from "@/lib/mock";
-import { buildActivity, buildHome, buildMe, buildMore, buildSplit } from "./build";
+import { listBills } from "@/lib/data/bills";
+import { listGoals } from "@/lib/data/goals";
+import type { Twin } from "@/lib/afford/what-if";
+import { ARRIVAL_INFO, type ActivityPage, type ArrivalKind, type BillsPage, type CurrencyCode, type GoalsPage, type HomeSummary, type MePage, type SplitPage, type TaxPage, type Transaction } from "@/lib/mock";
+import { buildTwin } from "./afford";
+import { buildBills, nextBillOf } from "./bills";
+import { buildActivity, buildHome, buildMe, buildMore, buildSplit, currencyOf, usdc } from "./build";
 import { ChainReadError, HISTORY_CAP } from "./chain";
 import { realDeps } from "./deps";
+import { buildGoals, goalsLocked, goalsRoom, readGoals } from "./goals";
 import { loadContext, ReadError, type Need } from "./load";
+import { buildTax } from "./tax";
+import { officialRates } from "@/lib/tax/cbn-rates";
 import type { Context } from "./build";
 
-// Server side of the real getHome, getSplit, getActivity, getMe and mockSortPayment in lib/mock (./index.ts is the
+// Server side of the real getHome, getSplit, getActivity, getTax, getMe and mockSortPayment in lib/mock (./index.ts is the
 // side screens import). Each returns a result instead of throwing, because Next hides the message of an error
 // thrown out of a server action in production.
 
@@ -16,9 +24,9 @@ export type ReadResult<T> = { ok: true; data: T } | { ok: false; reason: string 
 
 const READ_FAILED = "We couldn’t load this just now.";
 
-async function read<T>(need: Need, build: (c: Context) => T): Promise<ReadResult<T>> {
+async function read<T>(need: Need, build: (c: Context) => T | Promise<T>): Promise<ReadResult<T>> {
   try {
-    return { ok: true, data: build(await loadContext(realDeps(), need)) };
+    return { ok: true, data: await build(await loadContext(realDeps(), need)) };
   } catch (e) {
     if (e instanceof ReadError || e instanceof ChainReadError) return { ok: false, reason: e.message };
     console.error("read: unexpected failure", e instanceof Error ? e.name : typeof e);
@@ -37,11 +45,56 @@ export async function loadHome(): Promise<ReadResult<HomeSummary>> {
   // shortcut: prices at the time are looked up for the newest 8 payment hours only (each is a CoinGecko call, on every
   // Home and bell load); older payments use today's rate, so with more, "This month" in local money can differ from
   // Activity's (40). Fix after 15 Dec with stored monthly totals.
-  return read({ user: true, history: (now) => ({ since: monthStart(now, 5), min: PAGE, cap: HISTORY_CAP }), tags: true, invoices: true, lookup: { max: 8, names: ["PaymentSplit", "Withdrawn"] } }, buildHome);
+  return read({ user: true, history: (now) => ({ since: monthStart(now, 5), min: PAGE, cap: HISTORY_CAP }), tags: true, invoices: true, lookup: { max: 8, names: ["PaymentSplit", "Withdrawn"] } }, async (c) => {
+    const home = buildHome(c);
+    // the next bill is one line in the bell: bills that cannot be read leave it out, and Home still opens
+    try {
+      return { ...home, ...nextBillOf(await billsOf(c), c.now) };
+    } catch (e) {
+      if (!(e instanceof ReadError)) throw e;
+      return home;
+    }
+  });
+}
+
+/** The saved bills against the Bills pocket. A bill from before a change of country needs its own currency's rate. */
+async function billsOf(c: Context): Promise<BillsPage> {
+  const stored = await listBills();
+  if (!stored.ok) throw new ReadError(stored.reason);
+  const rates = new Map<CurrencyCode, number>([[currencyOf(c), c.rate.usdcToLocal], ["USD", 1]]);
+  for (const cur of new Set(stored.data.map((b) => b.currency))) {
+    if (rates.has(cur)) continue;
+    const r = await realDeps().rate(cur);
+    if (!r.ok) throw new ReadError(r.reason);
+    rates.set(cur, r.data.usdcToLocal);
+  }
+  return buildBills(c, stored.data, (cur) => rates.get(cur)!);
+}
+
+export async function loadBills(): Promise<ReadResult<BillsPage>> {
+  return read({}, billsOf);
+}
+
+/** Can I afford this?: the pockets, the bills, and this month's payments and the three months' before it. */
+export async function loadTwin(): Promise<ReadResult<Twin>> {
+  return read({ history: (now) => ({ since: monthStart(now, 3), min: 0, cap: HISTORY_CAP }), tags: true, lookup: { max: 40, names: ["PaymentSplit", "Withdrawn"] } }, async (c) => {
+    const [bills, goals] = await Promise.all([billsOf(c), goalsOf(c)]);
+    return buildTwin(c, bills, goalsRoom(goals) > BigInt(0), usdc(goalsLocked(goals, c.now)), usdc(goalsRoom(goals)));
+  });
+}
+
+const goalsOf = (c: Context) => (c.pockets ? readGoals(realDeps().reader, c.pockets) : Promise.resolve([]));
+
+export async function loadGoals(): Promise<ReadResult<GoalsPage>> {
+  return read({}, async (c) => {
+    const [stored, chain] = await Promise.all([listGoals(), goalsOf(c)]);
+    if (!stored.ok) throw new ReadError(stored.reason);
+    return buildGoals(c, stored.data, chain);
+  });
 }
 
 export async function loadSplit(): Promise<ReadResult<SplitPage>> {
-  return read({ history: true, invoices: true, lookup: { max: 1, names: ["PaymentSplit"] } }, buildSplit);
+  return read({ history: true, invoices: true, lookup: { max: 1, names: ["PaymentSplit"] } }, async (c) => buildSplit(c, usdc(goalsRoom(await goalsOf(c)))));
 }
 
 const ACTIVITY_LOOKUP = { max: 40, names: ["PaymentSplit", "Withdrawn", "Moved", "GoalMoved"] } as const;
@@ -65,6 +118,12 @@ export async function loadMoreActivity(before: string): Promise<ReadResult<{ ite
 
 export async function loadMe(): Promise<ReadResult<MePage>> {
   return read({ user: true, rate: false }, buildMe);
+}
+
+/** Tax: every payment there is, up to the cap (buildTax refuses past it, as a part of the year would be missing). */
+export async function loadTax(): Promise<ReadResult<TaxPage>> {
+  return read({ history: () => ({ min: HISTORY_CAP, cap: HISTORY_CAP }), tags: true, invoices: true, lookup: { max: 40, names: ["PaymentSplit"] } }, async (c) =>
+    buildTax(c, c.stored?.country === "NG" ? await officialRates() : null));
 }
 
 const SORT_FAILED = "We couldn’t sort it just now. The money is safe in your wallet.";

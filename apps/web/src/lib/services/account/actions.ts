@@ -2,7 +2,8 @@
 // Server side of the account service: the signed-in user, what is stored for them, and the chain read that makes
 // account setup safe to run again. Every function is a server action the browser part (index.ts) calls.
 import { Connection, PublicKey, SystemProgram } from "@solana/web3.js";
-import { decodeProfile, profilePda } from "@pawket/pockets-client";
+import { AccountLayout, getAssociatedTokenAddressSync } from "@solana/spl-token";
+import { decodeProfile, mintFor, profilePda } from "@pawket/pockets-client";
 import { saveProfile as saveStoredProfile, getProfile, type StoredProfile } from "@/lib/data/profile";
 import { getWalletAddress } from "@/lib/data/wallet";
 import { SIGNED_OUT, fail, ok, session, type Result } from "@/lib/data/shared";
@@ -14,6 +15,8 @@ import { ACCOUNT_CHANGED, WALLET_CHANGED } from "./messages";
 const DEFAULT_RPC = "https://api.devnet.solana.com";
 const RPC_DEADLINE_MS = 12_000;
 const UNREACHABLE_CHAIN = "We can't reach the network right now. Try again in a moment.";
+/** The sign-up grant, in base units: its own constant is for the grant code only, and a test keeps the two equal. */
+const SIGNUP_DOLLARS = BigInt(50_000_000);
 const BAD_INPUT = "That doesn't look right, so it wasn't saved. Check the details and try again.";
 
 /** How a signed-in user is shown: a demo account is named as one, a Google user by their Google profile name. Null when signed out or unconfirmable. */
@@ -72,6 +75,28 @@ export async function readChainProfile(owner: string): Promise<Result<ChainProfi
     const shares = bpsToShares(p.sharesBps);
     if (!shares) return fail("Your split on the network isn't in whole percents, so we can't use it here.");
     return ok({ shares, order: indexesToOrder(p.order) });
+  } catch {
+    return fail(UNREACHABLE_CHAIN);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/**
+ * The test dollars waiting in a wallet for setup to move into Spend: its token account, and what it holds in base units,
+ * never more than the sign-up grant (the rest, if any, is the person's to move). 0 when it has none.
+ */
+export async function readSignupDollars(owner: string): Promise<Result<{ account: string; amount: number }>> {
+  const s = await session();
+  if (!s.ok) return s;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    const account = getAssociatedTokenAddressSync(mintFor("devnet"), new PublicKey(owner), true);
+    const conn = new Connection(process.env.SOLANA_RPC_URL || DEFAULT_RPC, "confirmed");
+    const late = new Promise<never>((_, rej) => (timer = setTimeout(() => rej(new Error("timeout")), RPC_DEADLINE_MS)));
+    const info = await Promise.race([conn.getAccountInfo(account), late]);
+    const held = info && info.data.length >= AccountLayout.span ? AccountLayout.decode(info.data).amount : BigInt(0);
+    return ok({ account: account.toBase58(), amount: Number(held < SIGNUP_DOLLARS ? held : SIGNUP_DOLLARS) });
   } catch {
     return fail(UNREACHABLE_CHAIN);
   } finally {

@@ -417,7 +417,7 @@ function ShowAmounts({ i, n, plural, symbol, usd }: { i: number; n: number; plur
           onChange={(v) => setShowUsd(v === "usd")}
           options={[
             { value: "local", label: plural, icon: glyph(symbol) },
-            { value: "usd", label: "Dollar", icon: glyph("$") },
+            { value: "usd", label: "USDC", icon: glyph("$") },
           ]}
         />
       )}

@@ -6,6 +6,9 @@ export type StoredGoal = Pick<Goal, "id" | "name" | "icon" | "targetLocal" | "cu
   onchainGoalId: string | null;
 };
 
+/** How a row names its goal: ids start at 0 in every wallet, so one from an account's earlier wallet must not match. */
+export const goalKey = (wallet: string, id: number) => `${wallet}:${id}`;
+
 export type GoalRow = {
   id: string; name: string; icon: Goal["icon"]; target_local: number; currency: Goal["currency"];
   due_date: string; start_date: string; lock: Goal["lock"]; onchain_goal_id: string | null;

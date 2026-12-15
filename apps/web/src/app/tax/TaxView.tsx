@@ -7,6 +7,7 @@ import { Peek } from "@/components/brand/Peek";
 import { LOOK, sheen, type Look } from "@/components/pockets/look";
 import { segRadius } from "@/components/pockets/OrderList";
 import { Button } from "@/components/ui/Button";
+import { CoinGeckoCredit } from "@/components/ui/CoinGeckoCredit";
 import { InfoNote } from "@/components/ui/InfoNote";
 import { LoadingHero } from "@/components/ui/LoadingHero";
 import { Segmented } from "@/components/ui/Segmented";
@@ -16,11 +17,11 @@ import { StickyColumn } from "@/components/ui/StickyColumn";
 import { CheckCircle, ErrorNote } from "@/components/ui/bits";
 import { Alert, ArrowUpRight, Check, ChevronRight, Download, Gift, Invoice, Mail, Swap, Wallet } from "@/components/ui/icons";
 import { MoneyProvider, useMoney } from "@/components/ui/money";
-import { billDate, money, splitFigure } from "@/lib/format";
+import { billDate, money, splitFigure, usdc } from "@/lib/format";
 import {
   COUNTRIES,
   EARNER_INFO,
-  getTax,
+  getTax as getSampleTax,
   mockSaveEarner,
   mockSaveTaxShare,
   mockSendToAccountant,
@@ -31,6 +32,7 @@ import {
   type TaxPage,
   type TaxSource,
 } from "@/lib/mock";
+import { getTax } from "@/lib/services/read";
 
 /* Tax (FRONTEND_SCOPE + Joshua, 6 Dec: "there is more to the tax page than in caracal... the split, how
    the user earns, what type of income it is, tracking by country, how to pay the tax, the spreadsheet,
@@ -41,6 +43,7 @@ import {
 type Est = Extract<TaxPage, { state: "estimate" }>;
 const pct = (n: number) => `${Math.round(n * 1000) / 10}%`;
 const ngn = (n: number) => money(n, "NGN");
+const paid = (n: number) => `${n} ${n === 1 ? "payment" : "payments"}`;
 const short = (n: number) => `₦${Math.round(n).toLocaleString("en-US")}`;
 
 function Src({ s }: { s: TaxSource }) {
@@ -58,6 +61,8 @@ function Src({ s }: { s: TaxSource }) {
    (the builder supplies each country's bands, tax-free amounts and what counts as income). */
 const rateAt = (t: Est, income: number) =>
   income > 0 ? t.bands.reduce((a, b) => a + Math.max(0, Math.min(income, b.to ?? Infinity) - b.from) * b.rate, 0) / income : 0;
+/** the tax as a share of the pay, in the currency on screen: in dollars, pay is what arrived and tax is at today's rate, so it differs a little from the naira share */
+const shareOf = (t: Est, usd: boolean) => (usd && t.incomeUsdc > 0 ? t.totalLocal / t.rate / t.incomeUsdc : t.effectiveRate);
 const millions = (n: number) => `₦${n >= 1e6 ? `${Math.round(n / 1e5) / 10}m` : Math.round(n).toLocaleString("en-US")}`;
 const bandsLine = (t: Est) => {
   const free = t.bands.find((b) => b.rate === 0);
@@ -80,33 +85,41 @@ function Hero({ t, onSheet }: { t: Est; onSheet: () => void }) {
         <span className="align-top text-[0.42em] text-on-tux-muted">.{fig.cents}</span>
       </p>
       <p className="mt-2 text-[13px] text-on-tux-muted">
-        {pct(t.effectiveRate)} of {fmt.short(t.incomeLocal)} you earned from {t.payments} payments. An estimate, not tax advice.
+        {t.incomeLocal === 0
+          ? "No pay for work has come into your pockets this year yet."
+          : t.totalLocal === 0
+            ? `You’ve earned ${fmt.short(t.incomeLocal, t.incomeUsdc)} from ${paid(t.payments)}. The first ${millions(t.bands[0].to ?? 0)} a year is tax-free.`
+            : `${pct(shareOf(t, fmt.usd))} of ${fmt.short(t.incomeLocal, t.incomeUsdc)} you earned from ${paid(t.payments)}.`}{" "}
+        An estimate, not tax advice.
       </p>
       <div className="mt-5 grid grid-cols-2 gap-2">
         <div className="frost rounded-[18px] px-4 py-3">
           <p className="text-[12px] text-on-tux-muted">In your Tax pocket</p>
-          <p className="num mt-0.5 text-[17px] font-semibold">{fmt.short(t.setAsideLocal)}</p>
+          <p className="num mt-0.5 text-[17px] font-semibold">{fmt.short(t.setAsideLocal, t.setAsideUsdc)}</p>
         </div>
         <div className="frost rounded-[18px] px-4 py-3">
-          <p className="text-[12px] text-on-tux-muted">{still > 0 ? "Still to set aside" : "Covered"}</p>
-          <p className="num mt-0.5 text-[17px] font-semibold">{still > 0 ? fmt.short(still) : "All of it"}</p>
+          <p className="text-[12px] text-on-tux-muted">{t.totalLocal === 0 || still > 0 ? "Still to set aside" : "Covered"}</p>
+          <p className="num mt-0.5 text-[17px] font-semibold">{t.totalLocal === 0 ? "Nothing yet" : still > 0 ? fmt.short(still) : "All of it"}</p>
         </div>
       </div>
-      <div className="mt-5">
-        <Button variant="amber" icon={<Download size={18} />} onClick={onSheet}>
-          Create spreadsheet
-        </Button>
-      </div>
+      {!t.live && (
+        <div className="mt-5">
+          <Button variant="amber" icon={<Download size={18} />} onClick={onSheet}>
+            Create spreadsheet
+          </Button>
+        </div>
+      )}
     </section>
   );
 }
 
 /* the split: what share of every payment goes to Tax, and whether it's enough */
 function ShareTile({ t, onEdit }: { t: Est; onEdit: () => void }) {
-  const need = Math.ceil(t.effectiveRate * 100);
+  const need = Math.ceil(shareOf(t, useMoney().usd) * 100);
   const short_ = t.sharePercent < need;
-  return (
-    <button type="button" onClick={onEdit} className="state flex w-full items-center gap-4 rounded-[24px] bg-card p-4 text-left shadow-[0_0_0_1px_var(--border),var(--shadow-card)] lg:p-5">
+  const box = "state flex w-full items-center gap-4 rounded-[24px] bg-card p-4 text-left shadow-[0_0_0_1px_var(--border),var(--shadow-card)] lg:p-5";
+  const inside = (
+    <>
       <span className="grid size-12 shrink-0 place-items-center rounded-[16px] bg-[color-mix(in_srgb,var(--pk-tax)_55%,var(--card))] text-[15px] font-semibold text-text">
         {t.sharePercent}%
       </span>
@@ -114,10 +127,19 @@ function ShareTile({ t, onEdit }: { t: Est; onEdit: () => void }) {
         <span className="block text-[16px] font-semibold">Your tax share</span>
         <span className="block text-[13px] leading-snug text-muted">
           {t.sharePercent}% of every payment goes to your Tax pocket.{" "}
-          {short_ ? <span className="font-medium text-error">Your tax works out near {need}%, so it’s falling short.</span> : "That covers your estimate."}
+          {short_ ? <span className="font-medium text-error">Your tax works out near {need}%, so it’s falling short.</span> : t.totalLocal === 0 ? "There’s no tax to cover yet." : "That covers your estimate."}
         </span>
       </span>
       <ChevronRight size={18} className="shrink-0 text-muted" />
+    </>
+  );
+  return t.live ? (
+    <Link href="/split" className={box}>
+      {inside}
+    </Link>
+  ) : (
+    <button type="button" onClick={onEdit} className={box}>
+      {inside}
     </button>
   );
 }
@@ -149,9 +171,11 @@ const KIND_LOOK: Record<Est["incomeTypes"][number]["kind"] | "unsorted", Look> =
 
 /* the share you need climbs with what you earn: effective rate at a few yearly incomes, and you */
 function Climb({ t }: { t: Est }) {
+  const { usd } = useMoney();
+  const mine = shareOf(t, usd);
   const levels = [5e6, 20e6, 50e6, 100e6];
   const rows = [...levels.map((v) => ({ v, you: false })), { v: t.incomeLocal, you: true }].sort((a, b) => a.v - b.v);
-  const max = rateAt(t, 100e6) || 1;
+  const max = Math.max(rateAt(t, 100e6), mine) || 1;
   return (
     <Card title="Earn more, owe a bigger share" i={2}>
       <div className="rounded-[24px] bg-card p-4 shadow-[0_0_0_1px_var(--border),var(--shadow-card)] lg:p-5">
@@ -159,10 +183,10 @@ function Climb({ t }: { t: Est }) {
         <ul className="mt-4 grid gap-2.5">
           {rows.map((r) => {
             // you: the real estimate (rent relief included), so it matches the card above
-            const rate = r.you ? t.effectiveRate : rateAt(t, r.v);
+            const rate = r.you ? mine : rateAt(t, r.v);
             return (
               <li key={`${r.v}-${r.you}`} className="grid grid-cols-[104px_minmax(0,1fr)_48px] items-center gap-3 text-[13px]">
-                <span className={`whitespace-nowrap ${r.you ? "font-semibold" : "text-muted"}`}>{r.you ? `You, ${millions(r.v)}` : `${millions(r.v)} a year`}</span>
+                <span className={`whitespace-nowrap ${r.you ? "font-semibold" : "text-muted"}`}>{r.you ? `You, ${usd ? `$${Math.round(t.incomeUsdc).toLocaleString("en-US")}` : millions(r.v)}` : `${millions(r.v)} a year`}</span>
                 <span className="h-2.5 rounded-full bg-sunken">
                   <span
                     className={`block h-full rounded-full ${r.you ? "bg-ink" : "bg-[color-mix(in_srgb,var(--pk-tax)_80%,var(--text))]"}`}
@@ -191,19 +215,21 @@ function IncomeTypes({ t }: { t: Est }) {
     ...t.incomeTypes.map((x) => ({
       key: x.kind,
       title: x.label,
-      sub: `${x.count} ${x.count === 1 ? "payment" : "payments"}, ${x.counted ? "taxed" : "not counted"}`,
+      sub: `${paid(x.count)}, ${!x.counted ? "not counted" : t.totalLocal > 0 ? "taxed" : "counted"}`,
       local: x.local,
+      usdc: x.usdc,
       line: x.line,
-      tag: x.counted ? "Taxed" : "Not counted",
+      tag: !x.counted ? "Not counted" : t.totalLocal > 0 ? "Taxed" : "Counted",
       link: null as null | { href: string; label: string },
     })),
     ...(t.unsorted.count > 0
       ? [{
           key: "unsorted" as const,
-          title: `${t.unsorted.count} payments to sort`,
-          sub: "Not counted until you say what they were",
+          title: `${paid(t.unsorted.count)} to sort`,
+          sub: `Not counted until you say what ${t.unsorted.count === 1 ? "it was" : "they were"}`,
           local: t.unsorted.local,
-          line: "No invoice came with them. Say what they were so the estimate is right.",
+          usdc: t.unsorted.usdc,
+          line: t.unsorted.count === 1 ? "No invoice came with it. Say what it was so the estimate is right." : "No invoice came with them. Say what they were so the estimate is right.",
           tag: "To sort",
           link: { href: "/activity", label: "Sort them" },
         }]
@@ -240,7 +266,7 @@ function IncomeTypes({ t }: { t: Est }) {
                   <span className="block truncate text-[12.5px] opacity-70">{c.sub}</span>
                 </span>
                 <span className={`num whitespace-nowrap text-[15px] font-semibold transition-opacity duration-200 ${isOpen ? "opacity-0" : "opacity-100"}`} aria-hidden={isOpen}>
-                  {fmt.short(c.local)}
+                  {fmt.short(c.local, c.usdc)}
                 </span>
               </button>
               <div
@@ -252,7 +278,7 @@ function IncomeTypes({ t }: { t: Est }) {
                 <div className="min-h-0 overflow-hidden">
                   <div className={`px-4 transition-[opacity,translate] duration-300 ease-[var(--ease-enter)] ${isOpen ? "translate-y-0 opacity-100 delay-75" : "translate-y-2 opacity-0"} ${isLast ? "pb-4" : "pb-[42px]"}`}>
                     <div className="mt-2 flex items-end justify-between gap-3">
-                      <span className="num text-[34px] font-light leading-none tracking-[-0.045em]">{fmt.short(c.local)}</span>
+                      <span className="num text-[34px] font-light leading-none tracking-[-0.045em]">{fmt.short(c.local, c.usdc)}</span>
                       <span className="mb-1 rounded-full bg-[color-mix(in_srgb,currentColor_12%,transparent)] px-2.5 py-0.5 text-[12px] font-semibold">{c.tag}</span>
                     </div>
                     <p className="mt-2 text-[13px] leading-snug opacity-75">{c.line}</p>
@@ -278,6 +304,15 @@ function IncomeTypes({ t }: { t: Est }) {
   );
 }
 
+/* which naira rate the income was counted at: the CBN's, or CoinGecko's on a day the CBN has none */
+function valued(t: Est) {
+  const m = t.atMarketRate;
+  const why = "the CBN has no rate out for the day, or it couldn’t be read.";
+  if (m?.count === t.payments) return `valued at CoinGecko’s naira rate: ${why}`;
+  const cbn = `valued at the official CBN naira rate on the day ${t.payments === 1 ? "it" : "each"} arrived`;
+  return m ? `${cbn}, except ${m.count} (${ngn(m.local)}) at CoinGecko’s rate: ${why}` : `${cbn}.`;
+}
+
 function AddsUp({ t }: { t: Est }) {
   const used = t.bands.filter((b) => b.taxedLocal > 0);
   return (
@@ -286,10 +321,10 @@ function AddsUp({ t }: { t: Est }) {
         <Step
           n="Income"
           v={ngn(t.incomeLocal)}
-          line={`${t.payments} payments for work, each valued at the official CBN naira rate on the day it arrived. Pay received in crypto counts as income.`}
+          line={`${paid(t.payments)} for work, ${valued(t)} Pay received in crypto counts as income.`}
           src={[t.sources.income, t.sources.valuation]}
         />
-        <Step n="Rent relief" v={`− ${ngn(t.rentReliefLocal)}`} line={`20% of the ${short(t.rentPaidLocal)} rent you paid, up to ₦500,000 (from your Bills).`} src={[t.sources.rent]} />
+        {!t.live && <Step n="Rent relief" v={`− ${ngn(t.rentReliefLocal)}`} line={`20% of the ${short(t.rentPaidLocal)} rent you paid, up to ₦500,000 (from your Bills).`} src={[t.sources.rent]} />}
         <Step n="Taxable income" v={ngn(t.taxableLocal)} strong />
         <div className="mt-2 rounded-[18px] bg-sunken/70 px-4 py-1">
           {used.map((b) => (
@@ -350,10 +385,10 @@ function NotIncluded({ t }: { t: Est }) {
 /* the steps the user takes; Pawket keeps the money and the records ready, it never files or pays */
 function Paying({ t, onSheet, onRemind, remind }: { t: Est; onSheet: () => void; onRemind: () => void; remind: boolean }) {
   const steps: [string, ReactNode][] = [
-    ["Get a Tax ID", "If you don’t have one, register for free on the Joint Tax Board’s website with your NIN."],
-    ["Get your records ready", <>Pawket’s spreadsheet has every payment, the rate used and the rules. <button type="button" onClick={onSheet} className="font-medium text-text underline underline-offset-2">Create it</button></>],
+    ["Get your Tax ID", "It’s free: look it up with your NIN on the Joint Revenue Board’s Tax ID website."],
+    ["Get your records ready", t.live ? <><Link href="/activity" className="font-medium text-text underline underline-offset-2">Activity</Link> lists every payment with its date and what it was worth, and can export them for an accountant.</> : <>Pawket’s spreadsheet has every payment, the rate used and the rules. <button type="button" onClick={onSheet} className="font-medium text-text underline underline-offset-2">Create it</button></>],
     ["File your return", `With the tax office of the state you live in. For ${t.year}, it’s usually due by 31 March ${t.year + 1}. Your accountant can do it for you.`],
-    ["Pay what the return says", "Through your state’s online portal or bank channel, from your Tax pocket. Keep the receipt."],
+    ["Pay what the return says", "Through your state’s online portal or bank channel. Keep the receipt."],
   ];
   return (
     <Card title="Paying it" i={5}>
@@ -369,7 +404,7 @@ function Paying({ t, onSheet, onRemind, remind }: { t: Est; onSheet: () => void;
             </li>
           ))}
         </ol>
-        <div className="mt-4 flex items-center gap-3 rounded-[18px] bg-sunken/70 px-4 py-3">
+        {!t.live && <div className="mt-4 flex items-center gap-3 rounded-[18px] bg-sunken/70 px-4 py-3">
           <span className="min-w-0 flex-1">
             <span className="block text-[14.5px] font-medium">Remind me in March</span>
             <span className="block text-[12.5px] text-muted">A nudge on 1 March, with your spreadsheet ready.</span>
@@ -384,8 +419,10 @@ function Paying({ t, onSheet, onRemind, remind }: { t: Est; onSheet: () => void;
           >
             <span className={`absolute left-0 top-1 size-6 rounded-full bg-card transition-[translate] duration-300 ease-[var(--spring-fast)] ${remind ? "translate-x-[24px]" : "translate-x-1"}`} />
           </button>
-        </div>
-        <p className="mt-3 px-1 text-[12.5px] leading-snug text-muted">Pawket prepares and keeps your records. It doesn’t file or pay tax for you, and this isn’t tax advice.</p>
+        </div>}
+        <p className="mt-3 px-1 text-[12.5px] leading-snug text-muted">
+          Pawket keeps your records. It doesn’t file or pay tax for you, and this isn’t tax advice.{t.live && " Pawket runs on test dollars for now, so nothing here is really owed."}
+        </p>
       </div>
     </Card>
   );
@@ -617,6 +654,7 @@ export function TaxPanel() {
   const demo = params.get("state") as HomeState | "loading" | null;
   const fail = params.get("fail");
   const [year, setYear] = useState<"2026" | "2025">(params.get("year") === "2025" ? "2025" : "2026");
+  // sample data only (?state=): the account's own country and year come with its figures
   const country = (params.get("country") as CountryCode | null) ?? "NG";
   const [attempt, setAttempt] = useState(0);
   const [data, setData] = useState<TaxPage | null>(null);
@@ -627,7 +665,7 @@ export function TaxPanel() {
   useEffect(() => {
     if (demo === "loading") return;
     let live = true;
-    getTax({ year: Number(year), country, state: demo ?? "ready" })
+    (demo ? getSampleTax({ year: Number(year), country, state: demo }) : getTax())
       .then((d) => {
         if (!live) return;
         setData(d);
@@ -639,15 +677,15 @@ export function TaxPanel() {
     };
   }, [demo, attempt, year, country]);
 
-  const countryName = COUNTRIES.find((c) => c.code === country)?.name ?? "your country";
+  const countryName = COUNTRIES.find((c) => c.code === (data?.country ?? country))?.name ?? "your country";
   const est = data?.state === "estimate" ? data : null;
 
   return (
-    <MoneyProvider currency="NGN" rate={1612.4}>
+    <MoneyProvider currency="NGN" rate={est?.rate ?? 1}>
       <div className="mt-2">
         {error ? (
           <div className="card mx-auto max-w-[480px] p-6">
-            <ErrorNote>{error} Nothing changed in your Tax pocket.</ErrorNote>
+            <ErrorNote>{error} Your money is safe: this only affects what you see.</ErrorNote>
             <Button
               className="mt-4"
               onClick={() => {
@@ -673,26 +711,35 @@ export function TaxPanel() {
                     </p>
                     <p className="mt-3 text-[26px] font-medium leading-tight tracking-[-0.02em]">Pawket can’t estimate this one</p>
                     <p className="mt-2 text-[14px] leading-relaxed text-on-tux-muted">{data.state === "refused" ? data.reason : ""}</p>
+                    {data.state === "refused" && data.pocket && (
+                      <div className="frost mt-5 rounded-[18px] px-4 py-3">
+                        <p className="text-[12px] text-on-tux-muted">In your Tax pocket</p>
+                        <p className="num mt-0.5 text-[17px] font-semibold">{usdc(data.pocket.usdc)}</p>
+                        <p className="mt-0.5 text-[12px] text-on-tux-muted">{data.pocket.percent}% of every payment goes there.</p>
+                      </div>
+                    )}
                   </section>
                 )}
               </Peek>
               {est && <ShareTile t={est} onEdit={() => setSheet("share")} />}
-              <InfoNote label="About this estimate" attribution={false}>
+              {est && <InfoNote label="About this estimate" attribution={false}>
                 An estimate from the rules shown, for planning. It isn’t tax advice, and your actual tax can differ. Pawket values your income at the official CBN rate on the day
                 it arrived, as the tax guidelines ask, so it differs from the market rate shown elsewhere.
-              </InfoNote>
+                {est.live && " On a day the CBN has no rate, CoinGecko’s is used. It counts all your pay for work this year, even what you’ve since spent. The rules come from published summaries of Nigeria’s 2026 tax law, linked as Source, not from the law’s own text."}
+              </InfoNote>}
+              {est?.live && <CoinGeckoCredit className="px-1" />}
             </StickyColumn>
 
             <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-7">
               {/* country and year */}
               <div className="enter flex flex-wrap items-center justify-between gap-3" style={{ "--i": 1 } as React.CSSProperties}>
                 <p className="text-[14px] text-muted">
-                  Rules for <b className="font-semibold text-text">{countryName}</b>
+                  {est ? "Rules for" : "Your country:"} <b className="font-semibold text-text">{countryName}</b>
                   <Link href="/me" className="ml-2 font-medium text-text underline underline-offset-2">
                     Change
                   </Link>
                 </p>
-                <Segmented
+                {!demo ? <p className="text-[14px] text-muted">Tax year {data.year}</p> : <Segmented
                   label="Tax year"
                   value={year}
                   onChange={setYear}
@@ -701,12 +748,12 @@ export function TaxPanel() {
                     { value: "2025", label: "2025" },
                   ]}
                   className="w-[200px]"
-                />
+                />}
               </div>
 
               {est ? (
                 <>
-                  <Card title="How you earn" i={1}>
+                  {!est.live && <Card title="How you earn" i={1}>
                     <button
                       type="button"
                       onClick={() => setSheet("earn")}
@@ -718,8 +765,8 @@ export function TaxPanel() {
                       </span>
                       <ChevronRight size={18} className="shrink-0 text-muted" />
                     </button>
-                  </Card>
-                  {est.incomeTypes.length > 0 ? (
+                  </Card>}
+                  {est.incomeTypes.length > 0 || est.unsorted.count > 0 ? (
                     <IncomeTypes t={est} />
                   ) : (
                     <p className="card enter p-6 text-[14px] text-muted">No income yet this year. When you’re paid, Pawket works out the tax on it here.</p>
@@ -741,7 +788,7 @@ export function TaxPanel() {
         )}
       </div>
 
-      {est && (
+      {est && !est.live && (
         <>
           <ShareSheet
             key={`share-${est.sharePercent}`}

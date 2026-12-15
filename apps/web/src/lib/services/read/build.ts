@@ -120,20 +120,23 @@ function toTransaction(h: HistoryItem, c: Context, owner: string | null, invs: M
       const inv = e.invoice ? invs.get(hex(e.invoice)) : undefined;
       const payer = e.payer.toBase58();
       const sortedAs = tag?.sortedAs ?? undefined;
-      const unsorted = !e.invoice && !sortedAs;
+      // paid from the owner's own wallet (the sign-up test dollars, or their own invoice): theirs already, never income
+      const own = payer === owner;
+      const unsorted = !e.invoice && !sortedAs && !own;
       const split: Partial<Record<PocketKind, number>> = {};
       for (const [k, v] of [["bills", e.bills], ["tax", e.tax], ["goals", e.goals], ["buffer", e.buffer], ["spend", e.spend]] as const) if (v > 0n) split[k] = usdc(v);
       return {
         ...base,
         direction: "in",
-        counterparty: inv ? inv.client.name : e.invoice ? "Invoice payment" : payer === owner ? "Your own wallet" : "An address Pawket doesn’t know",
-        detail: inv ? `Invoice ${inv.number}` : e.invoice ? "Invoice payment" : sortedAs ? ARRIVAL_INFO[sortedAs].label : "Sent straight to your address",
+        counterparty: inv ? inv.client.name : e.invoice ? "Invoice payment" : own ? "Your own wallet" : "An address Pawket doesn’t know",
+        detail: inv ? `Invoice ${inv.number}` : e.invoice ? "Invoice payment" : sortedAs ? ARRIVAL_INFO[sortedAs].label : own ? "Moved into your pockets" : "Sent straight to your address",
         amountUsdc,
         localAtTime: r2(amountUsdc * rate),
         wallet: short(payer),
         split,
         ...(inv ? { invoiceId: inv.number } : {}),
         ...(e.invoice ? {} : { via: "address" as const }),
+        ...(own ? { own: true as const } : {}),
         ...(unsorted ? { unsorted: true } : {}),
         ...(sortedAs ? { sortedAs } : {}),
       };
@@ -235,18 +238,16 @@ export function buildHome(c: Context): HomeSummary {
   const months: HomeSummary["moneyIn"]["months"] = [];
   const nowKey = monthKey(c.now);
   const perMonth = new Map<number, number>();
-  for (const h of c.history) {
-    if (h.event.name !== "PaymentSplit") continue;
-    const d = new Date(h.blockTime * 1000);
-    perMonth.set(monthKey(d), (perMonth.get(monthKey(d)) ?? 0) + usdc(h.event.amount));
-  }
+  // the owner's own deposit is not money in: it was theirs already
+  const earned = received.filter((t) => !t.own);
+  for (const t of earned) perMonth.set(monthKey(new Date(t.at)), (perMonth.get(monthKey(new Date(t.at))) ?? 0) + t.amountUsdc);
   for (let back = 5; back >= 0; back--) {
     const d = new Date(Date.UTC(c.now.getUTCFullYear(), c.now.getUTCMonth() - back, 1));
     months.push({ label: monthName(d, "short"), usdc: r2(perMonth.get(monthKey(d)) ?? 0), key: d.toISOString().slice(0, 7) });
   }
   const thisMonth = r2(perMonth.get(nowKey) ?? 0);
   // this month in the account's currency: each payment at its own day's rate, as the rows show it
-  const thisMonthLocal = r2(received.filter((t) => monthKey(new Date(t.at)) === nowKey).reduce((a, t) => a + t.localAtTime, 0));
+  const thisMonthLocal = r2(earned.filter((t) => monthKey(new Date(t.at)) === nowKey).reduce((a, t) => a + t.localAtTime, 0));
   // the average over the months shown, from the first with money in (months before it would only pull it down)
   const first = months.findIndex((m) => m.usdc > 0);
   const counted = first < 0 ? [] : months.slice(first);
@@ -261,7 +262,7 @@ export function buildHome(c: Context): HomeSummary {
     availableLocal: r2(availableUsdc * c.rate.usdcToLocal),
     setAsideUsdc,
     setAsideLocal: r2(setAsideUsdc * c.rate.usdcToLocal),
-    companion: latest && latest.event.name === "PaymentSplit" && latestTx ? { text: companionText(latest.event, latestTx), at: iso(latest.blockTime), paymentId: latestTx.id } : null,
+    companion: latest && latest.event.name === "PaymentSplit" && latestTx ? { text: companionText(latest.event, latestTx, latest.event.payer.toBase58() === c.pockets?.profile.owner.toBase58()), at: iso(latest.blockTime), paymentId: latestTx.id } : null,
     invoices: {
       waiting: waiting.length,
       overdue: waiting.filter((i) => i.dueDate < today).length,
@@ -294,9 +295,9 @@ function firstName(c: Context): string {
   return n || "there";
 }
 
-function companionText(e: Extract<PocketsEvent, { name: "PaymentSplit" }>, t: Transaction): string {
+function companionText(e: Extract<PocketsEvent, { name: "PaymentSplit" }>, t: Transaction, own: boolean): string {
   const from = t.invoiceId ? ` from ${t.counterparty}` : "";
-  const head = `You received ${money(usdc(e.amount))} USDC${from}.`;
+  const head = own && !e.invoice ? `${money(usdc(e.amount))} USDC moved in from your own wallet.` : `You received ${money(usdc(e.amount))} USDC${from}.`;
   const parts: string[] = [];
   for (const [name, v] of [["Bills", e.bills], ["tax", e.tax], ["Goals", e.goals], ["Buffer", e.buffer]] as const) if (v > 0n) parts.push(`${parts.length ? name.toLowerCase() : `${name} took`} ${money(usdc(v))}`);
   if (parts.length === 0) return `${head} All of it went to Spend.`;
@@ -306,13 +307,15 @@ function companionText(e: Extract<PocketsEvent, { name: "PaymentSplit" }>, t: Tr
 
 /* ---------------------------------------------------------------------------- Split */
 
-export function buildSplit(c: Context): SplitPage {
+/** `goalsRoomUsdc`: what the goals can still take; the program sends the rest of the Goals share to Spend. */
+export function buildSplit(c: Context, goalsRoomUsdc?: number): SplitPage {
   const latest = transactions(c).find((t) => t.direction === "in" && t.amountUsdc > 0);
   return {
     currency: currencyOf(c),
     rate: c.rate.usdcToLocal,
     shares: shares(c),
     order: fundingOrder(c),
+    ...(goalsRoomUsdc === undefined ? {} : { goalsRoomUsdc }),
     // before any payment arrives there is nothing to show: 0 USDC and no name or date
     last: latest ? { usdc: latest.amountUsdc, from: latest.counterparty, at: latest.at.slice(0, 10) } : { usdc: 0, from: "", at: "" },
   };
@@ -323,7 +326,7 @@ export function buildSplit(c: Context): SplitPage {
 export function buildActivity(c: Context): ActivityPage {
   const items = transactions(c);
   const nowKey = monthKey(c.now);
-  const of = (key: number, dir: "in" | "out") => items.filter((t) => t.direction === dir && monthKey(new Date(t.at)) === key);
+  const of = (key: number, dir: "in" | "out") => items.filter((t) => t.direction === dir && !t.own && monthKey(new Date(t.at)) === key);
   const sum = (key: number, dir: "in" | "out") => of(key, dir).reduce((a, t) => a + t.amountUsdc, 0);
   // in the local currency, the sum of the rows below it, each at its own day's rate (as each row shows)
   const sumLocal = (dir: "in" | "out") => r2(of(nowKey, dir).reduce((a, t) => a + t.localAtTime, 0));
