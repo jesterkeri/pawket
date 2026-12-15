@@ -97,6 +97,9 @@ function TryPayment({ d }: { d: SplitPage }) {
   const usdc = Number(amt);
   const kinds: PocketKind[] = [...d.order, "spend"];
   const spend = spendOf(d.shares, d.order);
+  // the program gives the goals only what they still need, and the rest of their share to Spend
+  const goalsShare = (usdc * d.shares.goals) / 100;
+  const over = goalsShare - Math.min(goalsShare, d.goalsRoomUsdc ?? goalsShare);
   return (
     <section className="enter" style={{ "--i": 2 } as React.CSSProperties} aria-label="Try a payment">
       <h2 className="mb-2.5 px-1 text-[22px] font-normal tracking-[-0.02em]">Try a payment</h2>
@@ -114,7 +117,7 @@ function TryPayment({ d }: { d: SplitPage }) {
         {kinds.map((k, i) => {
           const L = LOOK[k];
           const pct = k === "spend" ? spend : d.shares[k];
-          const part = (usdc * pct) / 100;
+          const part = (usdc * pct) / 100 + (k === "spend" ? over : k === "goals" ? -over : 0);
           return (
             <div key={k} className={`flex items-center gap-3 bg-card px-4 py-3 shadow-[0_0_0_1px_var(--border)] ${segRadius(i, kinds.length)}`}>
               <Shape name={L.shape} fill={`var(${L.bg})`} className="size-9">
@@ -134,6 +137,14 @@ function TryPayment({ d }: { d: SplitPage }) {
           );
         })}
       </div>
+      {over > 0 && (
+        <p className="mt-2 px-1 text-[12.5px] text-muted">
+          {d.goalsRoomUsdc ? "Your goals need less than their share, so the rest goes to Spend." : "You have no goal to fill, so the Goals share goes to Spend."}{" "}
+          <Link href="/goals" className="underline underline-offset-2">
+            See your goals
+          </Link>
+        </p>
+      )}
     </section>
   );
 }

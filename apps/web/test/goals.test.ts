@@ -68,7 +68,7 @@ vi.mock("../src/lib/wallet", () => ({
 
 import { goalPlan, goalView } from "../src/lib/goals/plan";
 import { moveIn, moveOut, removeGoal, saveGoal } from "../src/lib/services/goals";
-import { getGoals, getTwin } from "../src/lib/services/read";
+import { getGoals, getSplit, getTwin } from "../src/lib/services/read";
 
 const details = { name: "Laptop", icon: "laptop", targetLocal: 150_000, currency: "NGN", dueDate: "2027-06-15", lock: "flexible" } as const;
 const balances = () => decodeProfile(chain.data(profilePda(owner.publicKey)[0])!).balances.map(Number);
@@ -111,6 +111,14 @@ describe("goals on the network", () => {
     expect((await getTwin()).shares).toMatchObject({ goals: 0.1, spend: expect.closeTo(0.3) });
     pay(100, true, [0]);
     expect((await getGoals()).goals[0].coveredUsdc).toBe(10);
+  });
+  it("Split knows what the goals can still take, so its example sends the rest to Spend as the program does", async () => {
+    expect((await getSplit()).goalsRoomUsdc).toBe(0);
+    await saveGoal({ ...details, targetLocal: 30_000 }, 1500);
+    expect((await getSplit()).goalsRoomUsdc).toBe(20);
+    pay(500, true, [0]); // 10% is 50, the goal needs 20
+    expect((await getSplit()).goalsRoomUsdc).toBe(0);
+    expect(balances()).toEqual([200e6, 75e6, 20e6, 25e6, 230e6]);
   });
   it("moving in never takes more than the goal needs, or more than Spend has; a reached goal says so", async () => {
     await saveGoal({ ...details, targetLocal: 30_000 }, 1500);

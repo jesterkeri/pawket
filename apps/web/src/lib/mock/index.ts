@@ -452,6 +452,8 @@ export type SplitPage = {
   shares: Record<PocketKind, number>;
   order: FundedPocket[];
   last: { usdc: number; from: string; at: string };
+  /** What the goals can still take, in USDC: the rest of their share of a payment goes to Spend. */
+  goalsRoomUsdc?: number;
 };
 
 export async function getSplit(opts: { state?: HomeState } = {}): Promise<SplitPage> {

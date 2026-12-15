@@ -307,13 +307,15 @@ function companionText(e: Extract<PocketsEvent, { name: "PaymentSplit" }>, t: Tr
 
 /* ---------------------------------------------------------------------------- Split */
 
-export function buildSplit(c: Context): SplitPage {
+/** `goalsRoomUsdc`: what the goals can still take; the program sends the rest of the Goals share to Spend. */
+export function buildSplit(c: Context, goalsRoomUsdc?: number): SplitPage {
   const latest = transactions(c).find((t) => t.direction === "in" && t.amountUsdc > 0);
   return {
     currency: currencyOf(c),
     rate: c.rate.usdcToLocal,
     shares: shares(c),
     order: fundingOrder(c),
+    ...(goalsRoomUsdc === undefined ? {} : { goalsRoomUsdc }),
     // before any payment arrives there is nothing to show: 0 USDC and no name or date
     last: latest ? { usdc: latest.amountUsdc, from: latest.counterparty, at: latest.at.slice(0, 10) } : { usdc: 0, from: "", at: "" },
   };

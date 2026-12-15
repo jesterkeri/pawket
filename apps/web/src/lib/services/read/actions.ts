@@ -7,7 +7,7 @@ import type { Twin } from "@/lib/afford/what-if";
 import { ARRIVAL_INFO, type ActivityPage, type ArrivalKind, type BillsPage, type CurrencyCode, type GoalsPage, type HomeSummary, type MePage, type SplitPage, type TaxPage, type Transaction } from "@/lib/mock";
 import { buildTwin } from "./afford";
 import { buildBills, nextBillOf } from "./bills";
-import { buildActivity, buildHome, buildMe, buildMore, buildSplit, currencyOf } from "./build";
+import { buildActivity, buildHome, buildMe, buildMore, buildSplit, currencyOf, usdc } from "./build";
 import { ChainReadError, HISTORY_CAP } from "./chain";
 import { realDeps } from "./deps";
 import { buildGoals, goalsRoom, readGoals } from "./goals";
@@ -94,7 +94,7 @@ export async function loadGoals(): Promise<ReadResult<GoalsPage>> {
 }
 
 export async function loadSplit(): Promise<ReadResult<SplitPage>> {
-  return read({ history: true, invoices: true, lookup: { max: 1, names: ["PaymentSplit"] } }, buildSplit);
+  return read({ history: true, invoices: true, lookup: { max: 1, names: ["PaymentSplit"] } }, async (c) => buildSplit(c, usdc(goalsRoom(await goalsOf(c)))));
 }
 
 const ACTIVITY_LOOKUP = { max: 40, names: ["PaymentSplit", "Withdrawn", "Moved", "GoalMoved"] } as const;

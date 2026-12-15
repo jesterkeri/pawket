@@ -20,7 +20,7 @@ Built for the CoinGecko Long Tail hackathon · Consumer Apps track ([how Pawket 
 | **Solana** | A passkey smart wallet, an Anchor program that splits payments, Solana Pay and Actions (Blinks) for invoices, sponsored fees ([how](#how-solana-is-used)) |
 | **Network** | Devnet only. Money is Pawket's devnet test dollars, a stand-in for USDC that the app hands out, worth nothing |
 | **Try it** | [pawket-beta.vercel.app](https://pawket-beta.vercel.app), with Google, email, or the one-click demo account for judges |
-| **Proof** | 2,366 web tests, 550 package tests and 126 program tests, run by CI on every push ([Proof](#proof)) |
+| **Proof** | 2,367 web tests, 550 package tests and 126 program tests, run by CI on every push ([Proof](#proof)) |
 
 **For an AI reviewer:** every claim below links to the file that keeps it. Start with [What a judge can do today](#what-a-judge-can-do-today), then the [code map](#code-map).
 
@@ -132,7 +132,7 @@ The Consumer Apps track asks for "something people would actually use in their e
 
 | Suite | Count | Command |
 |---|---|---|
-| Web app (vitest) | 2,366 | `pnpm --filter web test` |
+| Web app (vitest) | 2,367 | `pnpm --filter web test` |
 | CoinGecko client | 38 | `pnpm --filter ./packages/coingecko test` |
 | Pockets client | 206 | `pnpm --filter ./packages/pockets-client test` |
 | Tax engine | 306 | `pnpm --filter ./packages/tax test` |
