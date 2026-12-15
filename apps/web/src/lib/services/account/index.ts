@@ -172,6 +172,8 @@ async function setUp(profile: Profile): Promise<WalletResult> {
   const existing = await readChainProfile(owner);
   if (!existing.ok) return { ok: false, reason: existing.reason };
   // what the sign-up sent, into Spend: the owner's own deposit, so the split takes none of it
+  // shortcut: setup run again after the person took the dollars back to their wallet moves up to 50 in again (still theirs,
+  // and they sign it); fix with a stored marker when the next migration goes in
   const toSpend = async () => {
     const d = await readSignupDollars(owner);
     if (!d.ok) return d;
@@ -215,7 +217,9 @@ async function setUp(profile: Profile): Promise<WalletResult> {
   if (!inSpend) {
     const left = await toSpend();
     const sent = left.ok && left.ix.length ? await signAndSend(left.ix) : left;
-    if (!sent.ok) return { ok: false, reason: `Your pockets are ready, but your test dollars aren’t in them yet. ${sent.reason}` };
+    // it may have landed even though we were told it failed: nothing left to move means it did
+    const landed = !sent.ok && left.ok && left.ix.length > 0 ? await toSpend() : null;
+    if (!sent.ok && !(landed?.ok && !landed.ix.length)) return { ok: false, reason: `Your pockets are ready, but your test dollars aren’t in them yet. ${sent.reason}` };
   }
   return { ok: true, address: owner };
 }

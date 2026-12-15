@@ -136,6 +136,7 @@ function toTransaction(h: HistoryItem, c: Context, owner: string | null, invs: M
         split,
         ...(inv ? { invoiceId: inv.number } : {}),
         ...(e.invoice ? {} : { via: "address" as const }),
+        ...(own ? { own: true as const } : {}),
         ...(unsorted ? { unsorted: true } : {}),
         ...(sortedAs ? { sortedAs } : {}),
       };
@@ -237,18 +238,16 @@ export function buildHome(c: Context): HomeSummary {
   const months: HomeSummary["moneyIn"]["months"] = [];
   const nowKey = monthKey(c.now);
   const perMonth = new Map<number, number>();
-  for (const h of c.history) {
-    if (h.event.name !== "PaymentSplit") continue;
-    const d = new Date(h.blockTime * 1000);
-    perMonth.set(monthKey(d), (perMonth.get(monthKey(d)) ?? 0) + usdc(h.event.amount));
-  }
+  // the owner's own deposit is not money in: it was theirs already
+  const earned = received.filter((t) => !t.own);
+  for (const t of earned) perMonth.set(monthKey(new Date(t.at)), (perMonth.get(monthKey(new Date(t.at))) ?? 0) + t.amountUsdc);
   for (let back = 5; back >= 0; back--) {
     const d = new Date(Date.UTC(c.now.getUTCFullYear(), c.now.getUTCMonth() - back, 1));
     months.push({ label: monthName(d, "short"), usdc: r2(perMonth.get(monthKey(d)) ?? 0), key: d.toISOString().slice(0, 7) });
   }
   const thisMonth = r2(perMonth.get(nowKey) ?? 0);
   // this month in the account's currency: each payment at its own day's rate, as the rows show it
-  const thisMonthLocal = r2(received.filter((t) => monthKey(new Date(t.at)) === nowKey).reduce((a, t) => a + t.localAtTime, 0));
+  const thisMonthLocal = r2(earned.filter((t) => monthKey(new Date(t.at)) === nowKey).reduce((a, t) => a + t.localAtTime, 0));
   // the average over the months shown, from the first with money in (months before it would only pull it down)
   const first = months.findIndex((m) => m.usdc > 0);
   const counted = first < 0 ? [] : months.slice(first);
@@ -325,7 +324,7 @@ export function buildSplit(c: Context): SplitPage {
 export function buildActivity(c: Context): ActivityPage {
   const items = transactions(c);
   const nowKey = monthKey(c.now);
-  const of = (key: number, dir: "in" | "out") => items.filter((t) => t.direction === dir && monthKey(new Date(t.at)) === key);
+  const of = (key: number, dir: "in" | "out") => items.filter((t) => t.direction === dir && !t.own && monthKey(new Date(t.at)) === key);
   const sum = (key: number, dir: "in" | "out") => of(key, dir).reduce((a, t) => a + t.amountUsdc, 0);
   // in the local currency, the sum of the rows below it, each at its own day's rate (as each row shows)
   const sumLocal = (dir: "in" | "out") => r2(of(nowKey, dir).reduce((a, t) => a + t.localAtTime, 0));

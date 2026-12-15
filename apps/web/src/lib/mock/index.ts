@@ -1043,6 +1043,8 @@ export type Transaction = Omit<ActivityItem, "direction"> & {
   unsorted?: boolean;
   /** what the user said it was, once sorted */
   sortedAs?: ArrivalKind;
+  /** Money in from the owner's own wallet: shown as a row, never counted as money that came in */
+  own?: true;
   /** how money without an invoice came in: the permanent pay link (any chain, via CCTP) or the address */
   via?: "link" | "address";
   /** what the payer wrote on the pay link */
@@ -1129,7 +1131,7 @@ export function activityCsv(items: Transaction[], currency: CurrencyCode): strin
   const rows = items.map((t) =>
     [
       t.at.slice(0, 10),
-      t.direction === "in" ? "Money in" : t.direction === "out" ? "Money out" : "Between pockets",
+      t.own ? "From your own wallet" : t.direction === "in" ? "Money in" : t.direction === "out" ? "Money out" : "Between pockets",
       t.counterparty,
       t.detail,
       (t.direction === "out" ? -t.amountUsdc : t.amountUsdc).toFixed(2),
