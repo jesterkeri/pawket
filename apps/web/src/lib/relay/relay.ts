@@ -106,16 +106,10 @@ export async function handleRelay(rpc: Rpc, deps: RelayDeps): Promise<Response> 
   if (after.lamports < RELAY_RESERVE_LAMPORTS) return refuse(id, 400, "This transaction is not allowed: the relayer is keeping what is left for payments.");
   if (sim.sponsorBefore - after.lamports > MAX_SPEND_LAMPORTS) return refuse(id, 400, "This transaction is not allowed: it costs the relayer too much.");
 
-  // counted only once a signature would be released: a node that is down spends nobody's share while the SDK retries
-  let taken: Take;
-  try {
-    taken = await deps.take(who.userId);
-  } catch {
-    return refuse(id, 429, "Pawket's limits can't be checked right now. Try again in a moment.", undefined, { "Retry-After": "2" });
-  }
-  if (!taken.ok) return refuse(id, 429, "Too many requests: try again later.", undefined, { "Retry-After": String(taken.retryAfterSec) });
   // every signature released recently and not yet landed may still cost up to the cap: this one plus all of them must
-  // leave the reserve, so the count may reach `room` (counted after `take`, which bounds it per user)
+  // leave the reserve, so the count may reach `room`. Checked before `take`, so waiting for it spends nobody's share
+  // (a request `take` then refuses leaves one count behind: room is far above the relay's own 200 unless the sponsor
+  // is nearly down to its reserve, where it is draining anyway)
   const room = Math.floor((after.lamports - RELAY_RESERVE_LAMPORTS) / MAX_SPEND_LAMPORTS) + 1;
   let spent: Take;
   try {
@@ -125,6 +119,15 @@ export async function handleRelay(rpc: Rpc, deps: RelayDeps): Promise<Response> 
   }
   // passing: the count drops as the recent signatures age out, so the SDK waits it out
   if (!spent.ok) return refuse(id, 429, "The relayer is waiting for its recent transactions to land. Try again in a moment.", undefined, { "Retry-After": String(spent.retryAfterSec) });
+
+  // counted only once a signature would be released: a node that is down spends nobody's share while the SDK retries
+  let taken: Take;
+  try {
+    taken = await deps.take(who.userId);
+  } catch {
+    return refuse(id, 429, "Pawket's limits can't be checked right now. Try again in a moment.", undefined, { "Retry-After": "2" });
+  }
+  if (!taken.ok) return refuse(id, 429, "Too many requests: try again later.", undefined, { "Retry-After": String(taken.retryAfterSec) });
 
   const raw = tx.serialize();
   if (method === "signTransaction") return reply(id, { signed_transaction: Buffer.from(raw).toString("base64") });
