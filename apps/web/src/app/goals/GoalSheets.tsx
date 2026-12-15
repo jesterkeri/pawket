@@ -9,8 +9,10 @@ import { Segmented } from "@/components/ui/Segmented";
 import { Sheet } from "@/components/ui/Sheet";
 import { Shape } from "@/components/ui/Shape";
 import { WavyProgress } from "@/components/ui/WavyProgress";
-import { billDate } from "@/lib/format";
-import { goalPlan, mockDeleteGoal, mockMoveToGoal, mockSaveGoal, type Goal, type GoalIcon } from "@/lib/mock";
+import { goalPlan } from "@/lib/goals/plan";
+import { billDate, money } from "@/lib/format";
+import type { CurrencyCode, Goal, GoalIcon } from "@/lib/mock";
+import { moveIn, moveOut, removeGoal, saveGoal, type GoalResult } from "@/lib/services/goals";
 import { GOAL_LOOK, GoalStatus, dueText } from "./GoalsView";
 
 function Line({ k, v }: { k: string; v: ReactNode }) {
@@ -31,6 +33,9 @@ const digits = (raw: string) => {
 };
 const numberOf = (s: string) => Number(s.replace(/[^\d.]/g, "")) || 0;
 
+/* sample data (?state=): nothing is signed or saved */
+const pretend = async (fail?: boolean): Promise<GoalResult> => (fail ? { ok: false, reason: "That didn’t go through. Nothing changed." } : { ok: true });
+
 /* -------------------------------------------------------------- detail */
 
 export function GoalDetailSheet({
@@ -39,13 +44,15 @@ export function GoalDetailSheet({
   onMove,
   onEdit,
   onDeleted,
+  sample,
   failDelete,
 }: {
   goal: Goal | null;
   onClose: () => void;
-  onMove: (g: Goal) => void;
+  onMove: (g: Goal, out: boolean) => void;
   onEdit: (g: Goal) => void;
-  onDeleted: (id: string) => void;
+  onDeleted: () => void;
+  sample: boolean;
   failDelete?: boolean;
 }) {
   const fmt = useMoney();
@@ -59,11 +66,11 @@ export function GoalDetailSheet({
     if (!g) return;
     setBusy(true);
     setErr(null);
-    const r = await mockDeleteGoal(g, { fail: failDelete });
+    const r = await (sample ? pretend(failDelete) : removeGoal(g));
     setBusy(false);
     if (r.ok) {
       setConfirm(null);
-      onDeleted(r.id);
+      onDeleted();
     } else setErr(r.reason);
   };
 
@@ -71,6 +78,7 @@ export function GoalDetailSheet({
     <Sheet
       open={!!g}
       onClose={() => {
+        if (busy) return;
         setConfirm(null);
         setErr(null);
         onClose();
@@ -118,21 +126,21 @@ export function GoalDetailSheet({
                   v={
                     <span className="num">
                       {two(g.usdcToClose)} USDC
-                      <span className="block text-[12.5px] font-normal text-muted">at ₦{two(fmt.rate)} per USDC</span>
+                      {g.currency !== "USD" && <span className="block text-[12.5px] font-normal text-muted">at {money(fmt.rate, g.currency)} per USDC</span>}
                     </span>
                   }
                 />
-                <Line k="Each month from now" v={<span className="num">{fmt.m(g.monthlyLocal)}</span>} />
+                {g.monthlyLocal > 0 && <Line k="Each month from now" v={<span className="num">{fmt.m(g.monthlyLocal)}</span>} />}
               </>
             )}
-            <Line k="Started" v={billDate(g.startDate)} />
+            {!g.unnamed && <Line k="Started" v={billDate(g.startDate)} />}
             <Line
               k="Type"
               v={
                 g.lock === "vault" ? (
                   <span>
-                    Locked vault
-                    <span className="block text-[12.5px] font-normal text-muted">Stays put until {billDate(g.dueDate)}</span>
+                    {g.locked ? "Locked vault" : "Vault, now open"}
+                    <span className="block text-[12.5px] font-normal text-muted">{g.locked ? "Stays put until" : "Opened"} {billDate(g.dueDate)}</span>
                   </span>
                 ) : (
                   <span>
@@ -173,18 +181,23 @@ export function GoalDetailSheet({
           ) : (
             <div className="mt-5 grid gap-2">
               {g.status !== "reached" && (
-                <Button block onClick={() => onMove(g)}>
+                <Button block onClick={() => onMove(g, false)}>
                   Move money in
                 </Button>
               )}
-              {g.lock === "vault" && g.status !== "reached" && (
+              {g.coveredUsdc > 0 && !g.locked && (
+                <Button block variant={g.status === "reached" ? undefined : "tonal"} onClick={() => onMove(g, true)}>
+                  Move money to Spend
+                </Button>
+              )}
+              {g.locked && g.coveredUsdc > 0 && (
                 <p className="px-1 text-[12.5px] text-muted">A locked vault can’t be emptied or deleted before {billDate(g.dueDate)}.</p>
               )}
               <div className="flex gap-2">
                 <Button variant="tonal" className="flex-1" onClick={() => onEdit(g)}>
                   Edit
                 </Button>
-                <Button variant="text" className="flex-1 !text-error" onClick={() => setConfirm(g.id)} disabled={g.lock === "vault" && g.status !== "reached"}>
+                <Button variant="text" className="flex-1 !text-error" onClick={() => setConfirm(g.id)} disabled={g.locked && g.coveredUsdc > 0}>
                   Delete
                 </Button>
               </div>
@@ -196,65 +209,77 @@ export function GoalDetailSheet({
   );
 }
 
-/* -------------------------------------------------------------- move money in */
+/* -------------------------------------------------------------- move money in, or back out */
 
-export function MoveToGoalSheet({
+export function MoveGoalSheet({
   goal,
+  out,
   preset,
-  spendLocal,
+  spend,
+  sample,
   fail,
   onClose,
   onMoved,
 }: {
   goal: Goal | null;
+  /** from the goal to Spend, instead of from Spend into it */
+  out: boolean;
   /** an amount to start with (catching up after a rate change) */
   preset?: number;
-  spendLocal: number;
+  spend: { local: number; usdc: number };
+  sample: boolean;
   fail?: boolean;
   onClose: () => void;
-  onMoved: (g: Goal, spendLocal: number) => void;
+  onMoved: () => void;
 }) {
   const fmt = useMoney();
   const [seen, setSeen] = useState<Goal | null>(null);
   const [raw, setRaw] = useState("");
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
-  const shown = (local: number) => digits(String(Math.round(fmt.value(local) * 100) / 100));
+  const shown = (local: number, exactUsdc?: number) => digits(String(Math.floor(fmt.value(local, exactUsdc) * 100 + 1e-6) / 100));
 
   // start fresh each time it opens for a goal
-  if (goal && seen !== goal) {
+  if (goal !== seen) {
     setSeen(goal);
-    setRaw(preset ? shown(preset) : "");
+    setRaw(preset && goal ? shown(preset) : "");
     setErr(null);
   }
 
   const g = goal;
+  const has = g && out ? { local: g.coveredLocal, usdc: g.coveredUsdc } : spend;
   const typed = numberOf(raw);
-  const local = fmt.usd ? Math.round(typed * fmt.rate * 100) / 100 : typed;
-  const tooMuch = local > spendLocal;
-  const ok = local > 0 && !tooMuch;
+  // a cent of rounding is not "more than you have": what is on screen can always be moved
+  const tooMuch = typed > fmt.value(has.local, has.usdc) + 0.005;
+  const exact = fmt.usd ? typed : typed / fmt.rate;
+  const all = Math.abs(typed - fmt.value(has.local, has.usdc)) < 0.01;
+  const most = g && !out ? Math.min(has.usdc, g.shortfallLocal / fmt.rate) : has.usdc;
+  const amountUsdc = all ? most : Math.min(exact, most);
+  const ok = typed > 0 && !tooMuch;
 
-  const chips: { label: string; v: number }[] = g
-    ? [
-        ...(g.behindByLocal ? [{ label: "Catch up", v: g.behindByLocal }] : []),
-        ...(g.monthlyLocal ? [{ label: "This month", v: g.monthlyLocal }] : []),
-        ...(g.shortfallLocal <= spendLocal ? [{ label: "All of it", v: g.shortfallLocal }] : []),
-      ]
-    : [];
+  const chips: { label: string; v: number; usdc?: number }[] = !g
+    ? []
+    : out
+      ? [{ label: "All of it", v: g.coveredLocal, usdc: g.coveredUsdc }]
+      : [
+          ...(g.behindByLocal && g.behindByLocal <= spend.local ? [{ label: "Catch up", v: g.behindByLocal }] : []),
+          ...(g.monthlyLocal && g.weeksLeft >= 4 && g.monthlyLocal <= spend.local ? [{ label: "This month", v: g.monthlyLocal }] : []),
+          ...(g.shortfallLocal <= spend.local ? [{ label: "All of it", v: g.shortfallLocal }] : spend.usdc > 0 ? [{ label: "All of Spend", v: spend.local, usdc: spend.usdc }] : []),
+        ];
 
   const move = async (e: FormEvent) => {
     e.preventDefault();
-    if (!g || !ok) return;
+    if (!g || !ok || busy) return;
     setBusy(true);
     setErr(null);
-    const r = await mockMoveToGoal(g, Math.min(local, g.shortfallLocal), { fail });
+    const r = await (sample ? pretend(fail) : out ? moveOut(g, amountUsdc) : moveIn(g, amountUsdc, fmt.rate));
     setBusy(false);
-    if (r.ok) onMoved(r.goal, r.spendLocal);
+    if (r.ok) onMoved();
     else setErr(r.reason);
   };
 
   return (
-    <Sheet open={!!g} onClose={() => !busy && onClose()} title={g ? `Move money into ${g.name}` : "Move money in"}>
+    <Sheet open={!!g} onClose={() => !busy && onClose()} title={!g ? "Move money" : out ? `Move money from ${g.name}` : `Move money into ${g.name}`}>
       {g && (
         <form onSubmit={move}>
           <label htmlFor="move-amount" className="text-[13px] font-medium text-muted">
@@ -278,16 +303,19 @@ export function MoveToGoalSheet({
                 <button
                   key={c.label}
                   type="button"
-                  onClick={() => setRaw(shown(c.v))}
+                  onClick={() => setRaw(shown(c.v, c.usdc))}
                   className="state num h-9 rounded-[18px] bg-sunken px-3.5 text-[13px] font-medium transition-[border-radius] duration-300 active:rounded-[10px]"
                 >
-                  {c.label} {fmt.short(c.v)}
+                  {c.label} {fmt.short(c.v, c.usdc)}
                 </button>
               ))}
             </div>
           )}
           <p className={`mt-4 text-[13.5px] ${tooMuch ? "font-medium text-error" : "text-muted"}`}>
-            {tooMuch ? "That’s more than you have in Spend. " : ""}You have <b className="num font-semibold text-text">{fmt.m(spendLocal)}</b> in Spend.
+            {tooMuch ? (out ? "That’s more than this goal holds. " : "That’s more than you have in Spend. ") : ""}
+            {out ? "It holds " : "You have "}
+            <b className="num font-semibold text-text">{fmt.m(has.local, has.usdc)}</b>
+            {out ? "." : " in Spend."}
           </p>
 
           {err && (
@@ -297,9 +325,9 @@ export function MoveToGoalSheet({
           )}
 
           <Button type="submit" block className="mt-5" disabled={!ok} loading={busy}>
-            {ok ? `Move ${fmt.m(Math.min(local, g.shortfallLocal))}` : "Move"}
+            {ok ? `Move ${fmt.m(amountUsdc * fmt.rate, amountUsdc)}` : "Move"}
           </Button>
-          <p className="mt-3 text-center text-[12.5px] text-muted">It stays in your own wallet: it only moves from your Spend pocket to Goals.</p>
+          <p className="mt-3 text-center text-[12.5px] text-muted">It stays yours: it only moves {out ? "from Goals to your Spend pocket" : "from your Spend pocket to Goals"}. Your passkey signs it.</p>
         </form>
       )}
     </Sheet>
@@ -316,23 +344,29 @@ type Draft = { name: string; icon: GoalIcon; target: string; due: string; lock: 
 export function GoalFormSheet({
   open,
   goal,
+  currency,
+  sample,
   fail,
   onClose,
   onSaved,
 }: {
   open: boolean;
   goal: Goal | null;
+  currency: CurrencyCode;
+  sample: boolean;
   fail?: boolean;
   onClose: () => void;
-  onSaved: (g: Goal) => void;
+  onSaved: () => void;
 }) {
   const fmt = useMoney();
   const fresh = (g: Goal | null): Draft =>
     g
-      ? { name: g.name, icon: g.icon, target: digits(String(Math.round(fmt.value(g.targetLocal) * 100) / 100)), due: g.dueDate, lock: g.lock }
+      ? { name: g.unnamed ? "" : g.name, icon: g.icon, target: digits(String(Math.round(fmt.value(g.targetLocal) * 100) / 100)), due: g.dueDate, lock: g.lock }
       : { name: "", icon: "laptop", target: "", due: "", lock: "flexible" };
   const [d, setD] = useState<Draft>(() => fresh(goal));
   const [seen, setSeen] = useState<Goal | null | undefined>(undefined);
+  // made on the network by a try whose details did not save: the next try finishes it instead of making another
+  const [made, setMade] = useState<number | undefined>(undefined);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
 
@@ -340,14 +374,17 @@ export function GoalFormSheet({
     setSeen(goal);
     setD(fresh(goal));
     setErr(null);
+    setMade(undefined);
   }
   if (!open && seen !== undefined) setSeen(undefined);
 
   const set = <K extends keyof Draft>(k: K, v: Draft[K]) => setD((x) => ({ ...x, [k]: v }));
   const typed = numberOf(d.target);
-  const targetLocal = fmt.usd ? Math.round(typed * fmt.rate * 100) / 100 : typed;
+  // an edit that leaves the price as it is keeps it exact, whichever currency is on screen
+  const targetLocal = goal && d.target === fresh(goal).target ? goal.targetLocal : fmt.usd ? Math.round(typed * fmt.rate * 100) / 100 : typed;
+  const locked = !!goal?.locked;
   const ok = d.name.trim().length > 0 && targetLocal > 0 && d.due.length === 10;
-  const plan = ok ? goalPlan(targetLocal, d.due, goal?.coveredUsdc ?? 0) : null;
+  const plan = ok ? goalPlan(targetLocal, d.due, goal?.coveredUsdc ?? 0, todayStr(), fmt.rate) : null;
 
   const tomorrow = (() => {
     const t = new Date(`${todayStr()}T12:00:00Z`);
@@ -360,10 +397,14 @@ export function GoalFormSheet({
     if (!ok) return;
     setBusy(true);
     setErr(null);
-    const r = await mockSaveGoal({ id: goal?.id, name: d.name.trim(), icon: d.icon, targetLocal, dueDate: d.due, coveredUsdc: goal?.coveredUsdc, lock: d.lock }, { fail });
+    const details = { name: d.name.trim(), icon: d.icon, targetLocal, currency, dueDate: d.due, lock: d.lock };
+    const r = await (sample ? pretend(fail) : saveGoal({ ...details, onchainId: goal?.onchainId ?? made }, fmt.rate));
     setBusy(false);
-    if (r.ok) onSaved(r.goal);
-    else setErr(r.reason);
+    if (r.ok) onSaved();
+    else {
+      if (r.made !== undefined) setMade(r.made);
+      setErr(r.reason);
+    }
   };
 
   const label = "block text-[13px] font-medium text-muted";
@@ -434,14 +475,14 @@ export function GoalFormSheet({
           <label htmlFor="goal-due" className={label}>
             By when?
           </label>
-          <DatePicker id="goal-due" value={d.due} onChange={(v) => set("due", v)} min={tomorrow} />
+          <DatePicker id="goal-due" value={d.due} onChange={(v) => set("due", v)} min={goal && locked ? goal.dueDate : tomorrow} />
         </div>
 
         <div>
           <span className={label}>How it saves</span>
-          {goal?.lock === "vault" ? (
+          {locked ? (
             <p className="mt-2 rounded-[18px] bg-sunken px-4 py-3 text-[13.5px] leading-snug">
-              <b className="font-semibold">Locked vault.</b> It stays locked until {d.due ? billDate(d.due) : "its date"}, so it can’t become Flexible before then.
+              <b className="font-semibold">Locked vault.</b> It stays locked until {d.due ? billDate(d.due) : "its date"}, so it can’t become Flexible before then, and its date can only move later.
             </p>
           ) : (
             <>
@@ -458,7 +499,7 @@ export function GoalFormSheet({
               <p className="mt-2 px-1 text-[12.5px] leading-snug text-muted">
                 {d.lock === "vault"
                   ? "The money stays put until the date: you can’t move it out early, even if you want to. Good for money you’d otherwise spend."
-                  : "Take money out whenever you need it. Flexible goals can also earn yield."}
+                  : "Take money out whenever you need it."}
               </p>
             </>
           )}
@@ -466,8 +507,8 @@ export function GoalFormSheet({
 
         {plan && plan.shortfallLocal > 0 && (
           <p className="rounded-[18px] bg-lavender/40 px-4 py-3 text-[14px] leading-relaxed text-on-lavender">
-            That’s about <b className="num font-semibold">{fmt.short(plan.monthlyLocal)} a month</b>, or{" "}
-            <span className="num">{two(plan.usdcToClose)} USDC</span> at today’s rate. Pawket fills it from the Goals share of every payment.
+            That’s about <b className="num font-semibold">{fmt.short(plan.monthlyLocal)} a month</b>, <span className="num">{two(plan.usdcToClose)} USDC</span> in all
+            {currency === "USD" ? "" : " at today’s rate"}. Pawket fills it from the Goals share of every payment, and you can move money in from Spend.
           </p>
         )}
 

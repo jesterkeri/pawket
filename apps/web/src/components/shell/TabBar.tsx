@@ -11,7 +11,7 @@ const ACTIONS = [
   { label: "Receive money", href: "#receive", Icon: QrCode },
   { label: "New invoice", href: "/invoices/new", Icon: Invoice },
   { label: "Add a bill", href: "/bills?add=1", Icon: Calendar },
-  { label: "Add a goal", href: "/goals?add=1", Icon: Flag, soon: true },
+  { label: "Add a goal", href: "/goals?add=1", Icon: Flag },
   { label: "Can I afford this?", href: "/afford", Icon: Calculator },
 ];
 

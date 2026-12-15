@@ -29,8 +29,9 @@ export default function PrivacyPage() {
           <strong>What you set up.</strong> Your wallet address, your country and currency, and your pocket order
           and split are stored in Pawket&apos;s database for your account. So are the invoices you create, with the
           client details you type, what you said a payment that came straight to your address was, and the tokens you
-          hide on Your wallet. Bills, goals, tax, the money book, the weekly digest, sending money and the what-if
-          screen still show sample data and save nothing. Anyone with an invoice&apos;s pay link can see that invoice
+          hide on Your wallet. So are the bills you add, and each goal&apos;s name, picture, price and date; what a goal
+          holds is public on the network, like the rest of your pockets. Tax and &quot;Can I afford this?&quot; are worked
+          out from these and saved nowhere. The money book, the weekly digest and sending money still show sample data and save nothing. Anyone with an invoice&apos;s pay link can see that invoice
           and the wallet it pays to.
         </li>
         <li>

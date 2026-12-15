@@ -2,6 +2,7 @@
 // The build agent swaps the mock functions at the bottom for real ones (Supabase, CoinGecko, the pockets program)
 // without touching components. Amounts in USDC are plain numbers (not base units); local amounts are in the
 // profile's currency. No business logic or chain calls live in components.
+import { goalView, type GoalFacts } from "@/lib/goals/plan";
 
 /* ---------------------------------------------------------------- contracts */
 
@@ -77,6 +78,12 @@ export type Goal = {
   /** Flexible: money can come out any time (and can earn yield). Locked vault: it stays until the due date
    *  (Caracal's two savings types, Joshua 6 Dec). */
   lock: "flexible" | "vault";
+  /** Its id on the network (none for sample data) */
+  onchainId?: number;
+  /** A vault whose date has not come: the program refuses to take money out */
+  locked?: boolean;
+  /** On the network, but its name and date were never saved */
+  unnamed?: true;
 };
 
 export type Pocket = {
@@ -592,37 +599,22 @@ export type GoalsPage = {
   savedLocal: number;
   /** Share of each payment that goes to Goals */
   sharePercent: number;
+  /** No goal can take more, so the Goals share goes to Spend */
+  shareToSpend?: boolean;
   /** What Spend holds now: money can move from there into a goal */
   spendLocal: number;
+  spendUsdc: number;
   goals: Goal[];
-  /** Goals already reached (their money has gone to Spend) */
+  /** Goals that hold all they need (the money stays in them until it is moved to Spend) */
   reached: Goal[];
 };
 
-type GoalRaw = Pick<Goal, "id" | "name" | "icon" | "targetLocal" | "currency" | "dueDate" | "startDate" | "coveredUsdc" | "rateAlert" | "reachedAt" | "behindByLocal" | "lock">;
+type GoalRaw = GoalFacts;
 
 const TODAY = "2026-12-06";
-const dayGap = (a: string, b: string) => Math.round((new Date(`${b}T12:00:00Z`).getTime() - new Date(`${a}T12:00:00Z`).getTime()) / 86400000);
 const r2 = (n: number) => Math.round(n * 100) / 100;
 
-/** Works out a goal's display fields from what is stored. */
-function deriveGoal(g: GoalRaw): Goal {
-  const coveredLocal = r2(g.coveredUsdc * NGN_RATE);
-  const shortfallLocal = Math.max(0, r2(g.targetLocal - coveredLocal));
-  const days = Math.max(0, dayGap(TODAY, g.dueDate));
-  const months = days / 30.44;
-  const reached = !!g.reachedAt || shortfallLocal === 0;
-  return {
-    ...g,
-    coveredLocal,
-    shortfallLocal,
-    usdcToClose: r2(shortfallLocal / NGN_RATE),
-    // whole naira: what to put aside, not an accounting figure
-    monthlyLocal: reached ? 0 : Math.ceil(shortfallLocal / Math.max(1, months)),
-    weeksLeft: Math.floor(days / 7),
-    status: reached ? "reached" : g.behindByLocal ? "behind" : "on-track",
-  };
-}
+const deriveGoal = (g: GoalRaw): Goal => goalView({ ...g, locked: g.lock === "vault" && g.dueDate > TODAY }, TODAY, NGN_RATE);
 
 const GOALS: GoalRaw[] = [
   {
@@ -658,66 +650,13 @@ export async function getGoals(opts: { state?: HomeState } = {}): Promise<GoalsP
     savedLocal: r2(savedUsdc * NGN_RATE),
     sharePercent: 10,
     spendLocal: HOME_READY.availableLocal,
+    spendUsdc: HOME_READY.availableUsdc,
     goals,
     reached: opts.state === "new" ? [] : REACHED.map(deriveGoal),
   };
 }
 
 export type GoalInput = { id?: string; name: string; icon: GoalIcon; targetLocal: number; dueDate: string; coveredUsdc?: number; lock?: Goal["lock"] };
-
-/** Adds or edits a goal. The build agent writes it to the ledger and updates the Goals target on chain. */
-export async function mockSaveGoal(input: GoalInput, opts: { fail?: boolean } = {}): Promise<{ ok: true; goal: Goal } | { ok: false; reason: string }> {
-  await wait(700);
-  if (opts.fail) return { ok: false, reason: "We couldn’t save this goal. Nothing changed." };
-  const old = GOALS.find((g) => g.id === input.id);
-  const goal = deriveGoal({
-    id: input.id ?? `goal_${Date.now()}`,
-    name: input.name,
-    icon: input.icon,
-    targetLocal: input.targetLocal,
-    currency: "NGN",
-    dueDate: input.dueDate,
-    startDate: old?.startDate ?? TODAY,
-    coveredUsdc: input.coveredUsdc ?? old?.coveredUsdc ?? 0,
-    behindByLocal: old?.behindByLocal,
-    rateAlert: old?.rateAlert,
-    lock: input.lock ?? old?.lock ?? "flexible",
-  });
-  return { ok: true, goal };
-}
-
-/** Moves money from Spend into a goal, inside the user's own wallet (Spend pocket to Goals pocket).
- *  Catching up (moving at least what it is behind by) clears the rate alert. */
-export async function mockMoveToGoal(
-  goal: Goal,
-  amountLocal: number,
-  opts: { fail?: boolean } = {},
-): Promise<{ ok: true; goal: Goal; spendLocal: number } | { ok: false; reason: string }> {
-  await wait(900);
-  if (opts.fail) return { ok: false, reason: "The move didn’t go through. Your money is where it was." };
-  if (amountLocal > HOME_READY.availableLocal) return { ok: false, reason: "That’s more than you have in Spend." };
-  const behind = Math.max(0, (goal.behindByLocal ?? 0) - amountLocal);
-  const next = deriveGoal({
-    ...goal,
-    coveredUsdc: Math.round((goal.coveredUsdc + amountLocal / NGN_RATE) * 1e6) / 1e6, // USDC has 6 decimals
-    behindByLocal: behind || undefined,
-    rateAlert: behind ? goal.rateAlert : undefined,
-  });
-  return { ok: true, goal: next.status === "reached" ? { ...next, reachedAt: TODAY } : next, spendLocal: r2(HOME_READY.availableLocal - amountLocal) };
-}
-
-/** Deletes a goal; what it held goes back to Spend. */
-export async function mockDeleteGoal(goal: Pick<Goal, "id">, opts: { fail?: boolean } = {}): Promise<{ ok: true; id: string } | { ok: false; reason: string }> {
-  await wait(600);
-  if (opts.fail) return { ok: false, reason: "We couldn’t delete it. Try again." };
-  return { ok: true, id: goal.id };
-}
-
-/** What a goal would ask for, before it is saved (the form's preview line). */
-export function goalPlan(targetLocal: number, dueDate: string, coveredUsdc = 0): Pick<Goal, "monthlyLocal" | "usdcToClose" | "shortfallLocal" | "weeksLeft"> {
-  const g = deriveGoal({ id: "preview", name: "", icon: "spark", targetLocal, currency: "NGN", dueDate, startDate: TODAY, coveredUsdc, lock: "flexible" });
-  return { monthlyLocal: g.monthlyLocal, usdcToClose: g.usdcToClose, shortfallLocal: g.shortfallLocal, weeksLeft: g.weeksLeft };
-}
 
 /* ----------------------------------------------------------------- Activity */
 

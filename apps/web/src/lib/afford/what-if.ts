@@ -175,7 +175,9 @@ export function whatIf(s: WhatIf, t: Twin, f: (local: number) => string): WhatIf
 
   const what = s.label ? `the ${s.label}` : "it";
   if (s.months === 0) {
-    const left = r2(t.spendLocal - s.amountLocal);
+    const exact = r2(t.spendLocal - s.amountLocal);
+    // what is on screen is rounded to the cent, so typing it is never "more than Spend has"
+    const left = exact < 0 && -exact <= 0.005 * t.rate.usdcToLocal + 0.005 ? 0 : exact;
     const short = t.billsShortLocal;
     const verdict = left < 0 ? "no" : left < short ? "tight" : "fine";
     return done({
@@ -187,7 +189,7 @@ export function whatIf(s: WhatIf, t: Twin, f: (local: number) => string): WhatIf
           ? `That’s ${f(-left)} more than Spend has. Bills, tax and goals are kept apart, so they stay safe.`
           : verdict === "tight"
             ? `Bills due in the next 30 days are still ${f(short)} short. Buy ${what} today and Spend has only ${f(left)} to help with that.`
-            : `Buy ${what} today and you’ll have ${f(left)} left to spend.${t.billsDueLocal > 0 ? (short > 0 ? ` That’s enough for the ${f(short)} your next bills are short.` : " Your bills for the next 30 days stay covered.") : ""}`,
+            : `Buy ${what} today and ${left === 0 ? "it takes everything in Spend" : `you’ll have ${f(left)} left to spend`}.${t.billsDueLocal > 0 ? (short > 0 ? ` That’s enough for the ${f(short)} your next bills are short.` : " Your bills for the next 30 days stay covered.") : ""}`,
       runwayDays: verdict === "no" ? before : runway({ hold: t.liveOnLocal - s.amountLocal }),
       checks: [
         bills(short > 0 ? "short" : "covered", t.billsDueLocal <= 0 ? "None due in the next 30 days" : short > 0 ? `${f(short)} short for the next 30 days` : "Kept apart in Bills, so still covered"),

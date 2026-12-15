@@ -13,10 +13,11 @@ describe("phone navigation marks previews as Soon", () => {
   // CHANGED (Claude, after the fix): /yield moved here from the live list. Yield is sample data with its actions
   // switched off (lib/features.ts "yield": "locked"), so it is a preview too.
   // CHANGED (15 Dec): Bills reads the account now (services/read/bills.ts), so it is no longer a preview
-  it.each(["/goals", "/book", "/yield"])("Money switcher marks %s", (href) => {
+  // CHANGED (15 Dec): Goals are the ones on the network now (services/read/goals.ts)
+  it.each(["/book", "/yield"])("Money switcher marks %s", (href) => {
     expect(link(money, href)).toContain("Soon");
   });
-  it.each(["/activity", "/split", "/bills"])("Money switcher does not mark live %s", (href) => {
+  it.each(["/activity", "/split", "/bills", "/goals"])("Money switcher does not mark live %s", (href) => {
     expect(link(money, href)).not.toContain("Soon");
   });
 

@@ -2,13 +2,15 @@
 import bs58 from "bs58";
 import { saveSortedAs } from "@/lib/data/activity-tags";
 import { listBills } from "@/lib/data/bills";
+import { listGoals } from "@/lib/data/goals";
 import type { Twin } from "@/lib/afford/what-if";
-import { ARRIVAL_INFO, type ActivityPage, type ArrivalKind, type BillsPage, type CurrencyCode, type HomeSummary, type MePage, type SplitPage, type TaxPage, type Transaction } from "@/lib/mock";
+import { ARRIVAL_INFO, type ActivityPage, type ArrivalKind, type BillsPage, type CurrencyCode, type GoalsPage, type HomeSummary, type MePage, type SplitPage, type TaxPage, type Transaction } from "@/lib/mock";
 import { buildTwin } from "./afford";
 import { buildBills, nextBillOf } from "./bills";
 import { buildActivity, buildHome, buildMe, buildMore, buildSplit, currencyOf } from "./build";
 import { ChainReadError, HISTORY_CAP } from "./chain";
 import { realDeps } from "./deps";
+import { buildGoals, goalsRoom, readGoals } from "./goals";
 import { loadContext, ReadError, type Need } from "./load";
 import { buildTax } from "./tax";
 import { officialRates } from "@/lib/tax/cbn-rates";
@@ -75,7 +77,20 @@ export async function loadBills(): Promise<ReadResult<BillsPage>> {
 
 /** Can I afford this?: the pockets, the bills, and this month's payments and the three months' before it. */
 export async function loadTwin(): Promise<ReadResult<Twin>> {
-  return read({ history: (now) => ({ since: monthStart(now, 3), min: 0, cap: HISTORY_CAP }), tags: true, lookup: { max: 40, names: ["PaymentSplit", "Withdrawn"] } }, async (c) => buildTwin(c, await billsOf(c)));
+  return read({ history: (now) => ({ since: monthStart(now, 3), min: 0, cap: HISTORY_CAP }), tags: true, lookup: { max: 40, names: ["PaymentSplit", "Withdrawn"] } }, async (c) => {
+    const [bills, goals] = await Promise.all([billsOf(c), goalsOf(c)]);
+    return buildTwin(c, bills, goalsRoom(goals) > BigInt(0));
+  });
+}
+
+const goalsOf = (c: Context) => (c.pockets ? readGoals(realDeps().reader, c.pockets) : Promise.resolve([]));
+
+export async function loadGoals(): Promise<ReadResult<GoalsPage>> {
+  return read({}, async (c) => {
+    const [stored, chain] = await Promise.all([listGoals(), goalsOf(c)]);
+    if (!stored.ok) throw new ReadError(stored.reason);
+    return buildGoals(c, stored.data, chain);
+  });
 }
 
 export async function loadSplit(): Promise<ReadResult<SplitPage>> {

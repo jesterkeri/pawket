@@ -120,8 +120,8 @@ function toTransaction(h: HistoryItem, c: Context, owner: string | null, invs: M
       const inv = e.invoice ? invs.get(hex(e.invoice)) : undefined;
       const payer = e.payer.toBase58();
       const sortedAs = tag?.sortedAs ?? undefined;
-      // the owner's own deposit (the sign-up test dollars, say) needs no sorting: it is theirs, never income
-      const own = !e.invoice && payer === owner;
+      // paid from the owner's own wallet (the sign-up test dollars, or their own invoice): theirs already, never income
+      const own = payer === owner;
       const unsorted = !e.invoice && !sortedAs && !own;
       const split: Partial<Record<PocketKind, number>> = {};
       for (const [k, v] of [["bills", e.bills], ["tax", e.tax], ["goals", e.goals], ["buffer", e.buffer], ["spend", e.spend]] as const) if (v > 0n) split[k] = usdc(v);

@@ -225,7 +225,7 @@ async function setUp(profile: Profile): Promise<WalletResult> {
 }
 
 /** The passkey wallet for this account, or the reason there is none. It must be the wallet stored for the account. */
-async function ownWallet(): Promise<{ ok: true; owner: PublicKey; address: string } | Fail> {
+export async function ownWallet(): Promise<{ ok: true; owner: PublicKey; address: string } | Fail> {
   const account = await loadAccount();
   if (!account.ok) return { ok: false, reason: account.reason };
   if (!account.data.address) return { ok: false, reason: "Finish setting up your wallet first." };
@@ -240,7 +240,7 @@ async function ownWallet(): Promise<{ ok: true; owner: PublicKey; address: strin
 }
 
 /** The account signed in now, which a change is then saved for only, or why there is none. */
-async function startAccount(): Promise<{ ok: true; id: string } | Fail> {
+export async function startAccount(): Promise<{ ok: true; id: string } | Fail> {
   const who = await accountId();
   if ("unreachable" in who) return { ok: false, reason: who.unreachable };
   return who.id ? { ok: true, id: who.id } : { ok: false, reason: "You’re signed out. Sign in again to continue." };

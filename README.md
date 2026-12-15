@@ -20,7 +20,7 @@ Built for the CoinGecko Long Tail hackathon · Consumer Apps track ([how Pawket 
 | **Solana** | A passkey smart wallet, an Anchor program that splits payments, Solana Pay and Actions (Blinks) for invoices, sponsored fees ([how](#how-solana-is-used)) |
 | **Network** | Devnet only. Money is Pawket's devnet test dollars, a stand-in for USDC that the app hands out, worth nothing |
 | **Try it** | [pawket-beta.vercel.app](https://pawket-beta.vercel.app), with Google, email, or the one-click demo account for judges |
-| **Proof** | 2,299 web tests, 550 package tests and 126 program tests, run by CI on every push ([Proof](#proof)) |
+| **Proof** | 2,366 web tests, 550 package tests and 126 program tests, run by CI on every push ([Proof](#proof)) |
 
 **For an AI reviewer:** every claim below links to the file that keeps it. Start with [What a judge can do today](#what-a-judge-can-do-today), then the [code map](#code-map).
 
@@ -47,7 +47,9 @@ On [pawket-beta.vercel.app](https://pawket-beta.vercel.app), on devnet:
 
 9. **Add a bill and ask a question.** Bills saves to your account and counts your Bills pocket against what is due ([`read/bills.ts`](apps/web/src/lib/services/read/bills.ts)). Can I afford this? answers from what your pockets hold, your bills and your last months of payments ([`read/afford.ts`](apps/web/src/lib/services/read/afford.ts), [`lib/afford`](apps/web/src/lib/afford/what-if.ts)).
 
-Goals, Book, Your week and Send money are designed and built on sample data, and each says so at its top ("Coming soon"). See [What is live and what is a preview](#what-is-live-and-what-is-a-preview).
+10. **Save for something.** Add a goal with a price and a date, then move money in from Spend. Both are signed with your passkey and happen on chain ([`lib/services/goals`](apps/web/src/lib/services/goals/index.ts)). From then on the Goals share of every payment fills it. A locked vault refuses to give money back before its date, and the program enforces that, not the page.
+
+Book, Your week and Send money are designed and built on sample data, and each says so at its top ("Coming soon"). See [What is live and what is a preview](#what-is-live-and-what-is-a-preview).
 
 <!-- Screenshots (2 to 4): Home with the local-currency balance, the Pay page, Activity, the wallet check. Added from the preview walk. -->
 
@@ -97,6 +99,7 @@ A linked CoinGecko credit sits next to every place its data is shown: Home and M
 | Tax | This year's payments for work at the Central Bank of Nigeria's official rate for the day (CoinGecko's when the bank has none), Nigeria's 2026 bands, and what is in the Tax pocket. Nigeria only | [`read/tax.ts`](apps/web/src/lib/services/read/tax.ts), [`lib/tax`](apps/web/src/lib/tax/cbn-rates.ts) |
 | Bills | The bills you saved, and how far the Bills pocket covers each, the ones to fill first and then the soonest due | [`read/bills.ts`](apps/web/src/lib/services/read/bills.ts) |
 | Can I afford this? | Pocket balances, bills due in the next 30 days, and the last three whole months of payments. It says so when there is not enough to answer from | [`read/afford.ts`](apps/web/src/lib/services/read/afford.ts), [`lib/afford`](apps/web/src/lib/afford/what-if.ts) |
+| Goals | What each goal holds and whether it is locked, from the network; its name, picture and date, from your account | [`read/goals.ts`](apps/web/src/lib/services/read/goals.ts), [`lib/services/goals`](apps/web/src/lib/services/goals/index.ts) |
 | Me | Profile, currency, CoinGecko credit | [`app/me`](apps/web/src/app/me) |
 
 Any live screen also has sample states for design review, reached only by adding `?state=` to its URL.
@@ -106,7 +109,7 @@ Any live screen also has sample states for design review, reached only by adding
 <details>
 <summary><b>Previews</b>: designed and built on sample data, marked "Coming soon"</summary>
 
-Goals, Book, Your week and Send money render sample data from [`lib/mock`](apps/web/src/lib/mock/index.ts) and open with a note saying so ([`PreviewNote`](apps/web/src/components/ui/PreviewNote.tsx)). The program already has the instructions for goals, moving between pockets and withdrawals; the screens are not wired to them yet. Escrow, debts, the card, yield and the agent are switched off ([`lib/features.ts`](apps/web/src/lib/features.ts)).
+Book, Your week and Send money render sample data from [`lib/mock`](apps/web/src/lib/mock/index.ts) and open with a note saying so ([`PreviewNote`](apps/web/src/components/ui/PreviewNote.tsx)). The program already has the instructions for moving between pockets and withdrawals; no screen calls them yet. Escrow, debts, the card, yield and the agent are switched off ([`lib/features.ts`](apps/web/src/lib/features.ts)).
 
 </details>
 
@@ -129,7 +132,7 @@ The Consumer Apps track asks for "something people would actually use in their e
 
 | Suite | Count | Command |
 |---|---|---|
-| Web app (vitest) | 2,352 | `pnpm --filter web test` |
+| Web app (vitest) | 2,366 | `pnpm --filter web test` |
 | CoinGecko client | 38 | `pnpm --filter ./packages/coingecko test` |
 | Pockets client | 206 | `pnpm --filter ./packages/pockets-client test` |
 | Tax engine | 306 | `pnpm --filter ./packages/tax test` |
@@ -188,7 +191,7 @@ Running the app needs a Supabase project (apply `supabase/migrations`) and a Coi
 ## Honest limits
 
 - **Devnet only.** Money is test dollars with no value. The program is upgradeable by Pawket's deploy key on devnet; before mainnet it is audited and made immutable or put behind a multisig ([trust model](programs/pockets/README.md#trust-model)).
-- **Previews.** The four screens above are sample data. Withdrawing, moving between pockets and goals exist in the program and its client but no screen calls them yet.
+- **Previews.** The three screens above are sample data. Withdrawing and moving between pockets exist in the program and its client but no screen calls them yet.
 - **History depth.** Home and Activity read up to 200 recent transactions per load, covering six months; older history is not shown. A stored monthly summary is the next step.
 - **Tax.** An estimate for Nigeria in 2026 only, not tax advice. It counts what came into the pockets, not a salary or other pay, and leaves out rent relief, withholding tax and stamp duty (the page says so). The rules come from published summaries of the law (PwC, KPMG and others), not from its text. Past 200 transactions it refuses rather than leave payments out.
 - **Payments the app does not see.** Money sent straight to the wallet, outside an invoice, is not split until it is sorted.

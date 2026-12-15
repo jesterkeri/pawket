@@ -8,11 +8,12 @@ import { currencyOf, transactions, usdc, type Context } from "./build";
 
 const r2 = (n: number) => Math.round(n * 100) / 100;
 
-export function buildTwin(c: Context, b: BillsPage): Twin {
+/** `goalsFill`: some goal can still take the Goals share. With none, the program sends that share to Spend. */
+export function buildTwin(c: Context, b: BillsPage, goalsFill: boolean): Twin {
   const rate = c.rate.usdcToLocal;
   const p = c.pockets?.profile;
   const held = (i: number) => (p ? usdc(p.balances[i]) * rate : 0);
-  const share = (i: number) => (p ? p.sharesBps[i] / 10_000 : 0);
+  const share = (i: number) => (p && (i !== 2 || goalsFill) ? p.sharesBps[i] / 10_000 : 0);
   const key = (back: number) => new Date(Date.UTC(c.now.getUTCFullYear(), c.now.getUTCMonth() - back, 1)).toISOString().slice(0, 7);
 
   const tags = new Map(c.tags.map((t) => [t.signature, t]));

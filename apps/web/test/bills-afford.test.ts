@@ -55,7 +55,8 @@ describe("buildBills", () => {
   it("a yearly bill needs only the months gone by; a paid one-off needs nothing; another currency uses its own rate", () => {
     const p = buildBills(account([1000, 0, 0, 0, 0]), [bill({ id: "y", repeat: "yearly", dueDate: "2027-06-15", amount: 1_800_000 }), bill({ id: "p", repeat: "one-off", paidAt: "2026-12-01T00:00:00Z" }), bill({ id: "g", currency: "GBP", amount: 75 })], rateOf);
     const by = Object.fromEntries(p.bills.map((b) => [b.id, b]));
-    expect(by.y.neededUsdc).toBe(700); // 1,200 a year, 5 months to go: 7 of the 12 months are needed
+    // CHANGED (adversary r1): 15 December to 15 June is 6 months, not 5
+    expect(by.y.neededUsdc).toBe(600); // 1,200 a year, 6 months to go: 6 of the 12 months are needed
     expect([by.p.status, by.p.neededUsdc]).toEqual(["paid", 0]);
     expect([by.g.neededUsdc, by.g.amountLocal]).toEqual([100, 150_000]);
   });
@@ -66,7 +67,7 @@ describe("buildBills", () => {
   });
 });
 
-const twin = (c: Context, bills: StoredBill[] = []): Twin => buildTwin(c, buildBills(c, bills, rateOf));
+const twin = (c: Context, bills: StoredBill[] = []): Twin => buildTwin(c, buildBills(c, bills, rateOf), true);
 
 describe("Can I afford this?", () => {
   it("a new account with only its own 50 test dollars: income is nothing, and it answers from Spend", () => {

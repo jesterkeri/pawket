@@ -313,15 +313,15 @@ export function AffordView() {
     );
   return (
     <MoneyProvider currency={t.currency} rate={t.rate.usdcToLocal}>
-      <Afford t={t} initialAmount={params.get("amount") ?? ""} />
+      <Afford t={t} initialAmount={params.get("amount") ?? ""} initialKind={params.get("whatif") === "save-more" ? "save" : "buy"} />
     </MoneyProvider>
   );
 }
 
-function Afford({ t, initialAmount }: { t: Twin; initialAmount: string }) {
+function Afford({ t, initialAmount, initialKind }: { t: Twin; initialAmount: string; initialKind: Kind }) {
   const uid = useId();
   const fmt = useMoney();
-  const [kind, setKind] = useState<Kind>("buy");
+  const [kind, setKind] = useState<Kind>(initialKind);
   const [buyAmt, setBuyAmt] = useState(() => group(initialAmount));
   const [buyLabel, setBuyLabel] = useState("");
   const [buyWhen, setBuyWhen] = useState<"0" | "3" | "6" | "12">("0");

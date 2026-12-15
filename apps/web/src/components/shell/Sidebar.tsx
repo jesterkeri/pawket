@@ -20,7 +20,7 @@ export const NAV: NavItem[] = [
   { key: "afford", label: "Can I afford this?", href: "/afford", Icon: Calculator, where: "desktop" },
   { key: "invoices", label: "Invoices", href: "/invoices", Icon: Invoice, where: "both" },
   { key: "bills", label: "Bills", href: "/bills", Icon: Calendar, where: "desktop" },
-  { key: "goals", label: "Goals", href: "/goals", Icon: Flag, where: "desktop", soon: true },
+  { key: "goals", label: "Goals", href: "/goals", Icon: Flag, where: "desktop" },
   { key: "activity", label: "Activity", href: "/activity", Icon: Activity, where: "desktop" },
   { key: "book", label: "Book", href: "/book", Icon: Invoice, where: "desktop", soon: true },
   { key: "digest", label: "Your week", href: "/digest", Icon: Spark, where: "desktop", soon: true },
