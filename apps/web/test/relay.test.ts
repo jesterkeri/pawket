@@ -113,8 +113,8 @@ function deps(over: Partial<RelayDeps> = {}): { d: RelayDeps; calls: Calls } {
     user: async () => ({ userId: "user-1" }),
     take: async () => (calls.take++, { ok: true }),
     blockhash: async () => "11111111111111111111111111111111",
-    balance: async () => 2_000_000_000,
-    simulate: async () => (calls.simulate++, { err: null, logs: [], sponsorAfter: { lamports: 2_000_000_000 - 978_200, owner: SystemProgram.programId.toBase58(), dataLength: 0, executable: false } }),
+    // CHANGED (harness, adversary r3): the balance before comes with the simulation, as devnet answers it
+    simulate: async () => (calls.simulate++, { err: null, logs: [], sponsorBefore: 2_000_000_000, sponsorAfter: { lamports: 2_000_000_000 - 978_200, owner: SystemProgram.programId.toBase58(), dataLength: 0, executable: false } }),
     send: async (raw) => (calls.send.push(raw), "ignored"),
     ...over,
   };
@@ -178,12 +178,12 @@ describe("the relay route's answers (handleRelay)", () => {
   });
 
   it("sends nothing that would cost the relayer more than the cap, or change its account", async () => {
-    const after = (lamports: number, owner = SystemProgram.programId.toBase58(), dataLength = 0) => async () => ({ err: null, logs: [], sponsorAfter: { lamports, owner, dataLength, executable: false } });
+    const after = (lamports: number, owner = SystemProgram.programId.toBase58(), dataLength = 0) => async () => ({ err: null, logs: [], sponsorBefore: 2_000_000_000, sponsorAfter: { lamports, owner, dataLength, executable: false } });
     for (const simulate of [
       after(2_000_000_000 - MAX_SPEND_LAMPORTS - 1),
       after(2_000_000_000, Keypair.generate().publicKey.toBase58()),
       after(2_000_000_000, undefined, 8),
-      async () => ({ err: null, logs: [], sponsorAfter: null }),
+      async () => ({ err: null, logs: [], sponsorBefore: 2_000_000_000, sponsorAfter: null }),
     ]) {
       const out = deps({ simulate });
       expect((await handleRelay(call("signAndSendTransaction", { transaction: createExecute.tx }), out.d)).status).toBe(400);
@@ -195,7 +195,7 @@ describe("the relay route's answers (handleRelay)", () => {
 
   it("a failed simulation is refused with its logs, so LazorKit can name the program error", async () => {
     const logs = ["Program 57bTNWqtYTJbWuLWASKo6GqUTAK6oFDUR5c6hEc6V8nv failed: custom program error: 0xbbf"];
-    const out = deps({ simulate: async () => ({ err: { InstructionError: [0, { Custom: 3007 }] }, logs, sponsorAfter: null }) });
+    const out = deps({ simulate: async () => ({ err: { InstructionError: [0, { Custom: 3007 }] }, logs, sponsorBefore: null, sponsorAfter: null }) });
     const r = await handleRelay(call("signAndSendTransaction", { transaction: createExecute.tx }), out.d);
     const { error } = await body(r);
     expect(r.status).toBe(400);

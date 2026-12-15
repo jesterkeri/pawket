@@ -51,7 +51,8 @@ function stubNetwork(rpc: Rpc, headers: Record<string, string> = { "sec-fetch-si
 }
 afterEach(() => { vi.mocked(defaultLimits.sponsor).mockImplementation(async (max, _w, keys) => (takes.push([max, keys]), { ok: true as const })); vi.unstubAllEnvs(); vi.unstubAllGlobals(); vi.restoreAllMocks(); takes.length = 0; signedIn = "ok"; });
 
-const goodSim = { err: null, logs: [], accounts: [{ lamports: 2_000_000_000 - 978_200, owner: "11111111111111111111111111111111", data: ["", "base64"], executable: false, rentEpoch: 0 }] };
+// CHANGED (harness, adversary r3): a node answers its own pre- and post-transaction balances, as devnet's does
+const goodSim = { err: null, logs: [], preBalances: [2_000_000_000], postBalances: [2_000_000_000 - 978_200], accounts: [{ lamports: 2_000_000_000 - 978_200, owner: "11111111111111111111111111111111", data: ["", "base64"], executable: false, rentEpoch: 0 }] };
 const baseRpc = (over: Rpc = {}): Rpc => ({
   getGenesisHash: () => ({ jsonrpc: "2.0", result: DEVNET }),
   getBalance: () => ok(2_000_000_000),

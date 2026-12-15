@@ -37,8 +37,8 @@ function deps(spend: number): { d: RelayDeps; sent: Uint8Array[] } {
     user: async () => ({ userId: "user-1" }),
     take: async () => ({ ok: true }),
     blockhash: async () => "11111111111111111111111111111111",
-    balance: async () => START,
-    simulate: async () => ({ err: null, logs: [], sponsorAfter: { lamports: START - spend, owner: SystemProgram.programId.toBase58(), dataLength: 0, executable: false } }),
+    // CHANGED (harness, adversary r3): the balance before comes with the simulation, as devnet answers it
+    simulate: async () => ({ err: null, logs: [], sponsorBefore: START, sponsorAfter: { lamports: START - spend, owner: SystemProgram.programId.toBase58(), dataLength: 0, executable: false } }),
     send: async (raw) => (sent.push(raw), "ignored"),
   };
   return { d, sent };

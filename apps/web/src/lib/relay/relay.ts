@@ -17,7 +17,8 @@ export const RELAY_ALL_MAX = 200;
 /** A LazorKit transaction is at most 1232 bytes; its base64 is under 1700 characters. */
 export const MAX_TX_BASE64 = 1700;
 
-export type Simulated = { err: unknown; logs: string[]; sponsorAfter: { lamports: number; owner: string; dataLength: number; executable: boolean } | null };
+/** One simulation: `sponsorBefore` and `sponsorAfter` are the sponsor's lamports before and after it, read from the same bank. */
+export type Simulated = { err: unknown; logs: string[]; sponsorBefore: number | null; sponsorAfter: { lamports: number; owner: string; dataLength: number; executable: boolean } | null };
 
 export type RelayDeps = {
   sponsor: Keypair;
@@ -26,7 +27,6 @@ export type RelayDeps = {
   /** Counts one signature for `userId`; throws when the limits cannot be read. */
   take: (userId: string) => Promise<Take>;
   blockhash: () => Promise<string>;
-  balance: () => Promise<number>;
   simulate: (tx: VersionedTransaction) => Promise<Simulated>;
   send: (raw: Uint8Array) => Promise<string>;
 };
@@ -75,16 +75,16 @@ export async function handleRelay(rpc: Rpc, deps: RelayDeps): Promise<Response> 
   }
 
   tx.sign([deps.sponsor]);
-  // what the sponsor holds before, then what this exact transaction would leave it: never more than the cap lost,
-  // and still a plain system account (not handed to another program)
-  const before = await deps.balance();
+  // what this exact transaction takes from the sponsor, both ends from the one simulation (a separate balance read can
+  // come from a node at another slot): never more than the cap, and still a plain system account afterwards
   const sim = await deps.simulate(tx);
   if (sim.err) return refuse(id, 400, `Transaction simulation failed: ${JSON.stringify(sim.err)}`, { logs: sim.logs.slice(-40) });
   const after = sim.sponsorAfter;
   if (!after || after.owner !== SystemProgram.programId.toBase58() || after.dataLength !== 0 || after.executable) {
     return refuse(id, 400, "This transaction is not allowed: it would change the relayer's account.");
   }
-  if (before - after.lamports > MAX_SPEND_LAMPORTS) return refuse(id, 400, "This transaction is not allowed: it costs the relayer too much.");
+  if (sim.sponsorBefore === null) return refuse(id, 400, "This transaction is not allowed: the relayer could not measure its cost.");
+  if (sim.sponsorBefore - after.lamports > MAX_SPEND_LAMPORTS) return refuse(id, 400, "This transaction is not allowed: it costs the relayer too much.");
 
   // counted only once a signature would be released: a node that is down spends nobody's share while the SDK retries
   let taken: Take;

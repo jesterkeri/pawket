@@ -78,13 +78,14 @@ export async function POST(request: Request): Promise<Response> {
     },
     take: (userId) => defaultLimits.sponsor(SPONSOR_BUDGET.max, WINDOW_S, [[`relay:${userId}`, RELAY_USER_MAX], ["relay", RELAY_ALL_MAX]]),
     blockhash: async () => (await connection.getLatestBlockhash("confirmed")).blockhash,
-    balance: () => connection.getBalance(sponsor.publicKey, "confirmed"),
     simulate: async (tx: VersionedTransaction): Promise<Simulated> => {
       const r = await connection.simulateTransaction(tx, { sigVerify: false, replaceRecentBlockhash: false, commitment: "confirmed", accounts: { encoding: "base64", addresses: [sponsor.publicKey.toBase58()] } });
       const a = r.value.accounts?.[0];
       return {
         err: r.value.err,
         logs: r.value.logs ?? [],
+        // the node's pre-transaction balances (Agave 2.3 and later; devnet answers them): the fee payer's is first
+        sponsorBefore: (r.value as { preBalances?: number[] | null }).preBalances?.[0] ?? null,
         sponsorAfter: a ? { lamports: a.lamports, owner: a.owner, dataLength: Buffer.from(a.data[0] ?? "", "base64").length, executable: a.executable } : null,
       };
     },
