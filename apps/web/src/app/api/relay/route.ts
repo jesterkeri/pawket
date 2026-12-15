@@ -16,6 +16,14 @@ const SESSION_DEADLINE_MS = 8_000;
 const RELAY_CLIENT_MAX = 300;
 /** Why: every relay request together, on a counter of the relay's own, so relay traffic never fills the pay routes' attempt limit. */
 const RELAY_ATTEMPT_MAX = 3_000;
+/** Why: a released signature can land until its blockhash expires (about 60 to 90 s), so the spend count looks back at least this far. */
+const SPEND_BUCKET_S = 150;
+/**
+ * Why: each bucket has a key of its own, so its counter row must not turn over while the bucket is counted (pay_hit's
+ * windows are aligned to multiples of their length): one window, ending in 2033.
+ * shortcut: these rows are not deleted (one per bucket, at most 576 a day), a cleanup if the relay outlives the hackathon.
+ */
+const SPEND_ROW_S = 2_000_000_000;
 const BUDGET_MS = 45_000;
 const CALL_MS = 15_000;
 
@@ -89,11 +97,14 @@ export async function POST(request: Request): Promise<Response> {
       return s.ok ? { userId: s.data.userId } : "signed-out";
     },
     take: (userId) => defaultLimits.sponsor(SPONSOR_BUDGET.max, WINDOW_S, [[`relay:${userId}`, RELAY_USER_MAX], ["relay", RELAY_ALL_MAX]]),
-    // shortcut: a fixed window, so sends made just before it turns over are forgotten while they may still land (about
-    // a minute); a sliding count if the sponsor ever runs near its reserve
+    // each signature counts in its own bucket and the next one, so every count covers at least the last SPEND_BUCKET_S
     spend: async (max) => {
-      const t = await within(defaultLimits.hit("relay-spend", max, WINDOW_S), LIMIT_CALL_MS);
+      const b = Math.floor(Date.now() / 1000 / SPEND_BUCKET_S);
+      const t = await within(defaultLimits.hit(`relay-spend:${b}`, max, SPEND_ROW_S), LIMIT_CALL_MS);
       if (t === "late") throw new Error("late");
+      if (!t.ok) return t;
+      const next = await within(defaultLimits.hit(`relay-spend:${b + 1}`, 1_000_000, SPEND_ROW_S), LIMIT_CALL_MS);
+      if (next === "late" || !next.ok) throw new Error("the next bucket was not counted");
       return t;
     },
     blockhash: async () => (await connection.getLatestBlockhash("confirmed")).blockhash,

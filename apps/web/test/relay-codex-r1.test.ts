@@ -42,6 +42,15 @@ describe("relay traffic leaves public Pay its capacity", () => {
     expect(await limits.attempt("info:198.51.100.7", INFO_LIMIT.max, 1, WINDOW_S)).toEqual({ ok: true });
   });
 
+  it("the spend count's row lasts its bucket in the real SQL: a refusal with a whole number of seconds, nothing added", async () => {
+    // adversary relay r6: route.ts counts each bucket on a key of its own in one window ending in 2033
+    for (let i = 0; i < 2; i++) expect((await limits.hit("relay-spend:1", 2, 2_000_000_000)).ok).toBe(true);
+    const r = await limits.hit("relay-spend:1", 2, 2_000_000_000);
+    expect(r.ok).toBe(false);
+    if (!r.ok) expect(r.retryAfterSec).toBeGreaterThan(100_000_000);
+    expect((await limits.hit("relay-spend:1", 3, 2_000_000_000)).ok).toBe(true);
+  });
+
   it("an address over its relay limit is refused with how long to wait", async () => {
     for (let i = 0; i < 3; i++) await limits.hit("relayip:203.0.113.9", 3, WINDOW_S);
     const r = await limits.hit("relayip:203.0.113.9", 3, WINDOW_S);
