@@ -65,6 +65,14 @@ export function parseRpc(text: string | null): Rpc | null {
   }
 }
 
+/** fetch's error when no connection was made (refused, or the host's name did not resolve), so nothing was sent. */
+const neverConnected = (e: unknown): boolean => {
+  for (let c: unknown = e, i = 0; c && i < 4; c = (c as { cause?: unknown }).cause, i++) {
+    if (["ECONNREFUSED", "ENOTFOUND", "EAI_AGAIN"].includes(String((c as { code?: unknown }).code))) return true;
+  }
+  return false;
+};
+
 export async function handleRelay(rpc: Rpc, deps: RelayDeps): Promise<Response> {
   const { id, method, params } = rpc;
   const who = await deps.user();
@@ -138,8 +146,8 @@ export async function handleRelay(rpc: Rpc, deps: RelayDeps): Promise<Response> 
     // never sent: the node did not know the blockhash yet, which LazorKit tries again
     if (/blockhash not found/i.test(text)) return refuse(id, 400, "Blockhash not found.");
     // never sent: the node turned the request away (HTTP 429, or an error in its answer: with preflight skipped the node
-    // answers one only before forwarding), or the request's time ran out before the send began
-    if (e instanceof SendTransactionError || /^429\b|out of time for this request/.test(text)) return refuse(id, 429, "The network is busy. Try again in a moment.", undefined, { "Retry-After": "2" });
+    // answers one only before forwarding), the connection never opened, or the request's time ran out before the send began
+    if (e instanceof SendTransactionError || neverConnected(e) || /^429\b|out of time for this request/.test(text)) return refuse(id, 429, "The network is busy. Try again in a moment.", undefined, { "Retry-After": "2" });
     // it may have reached the network: the signature lets the wallet check before sending again
     return refuse(id, 502, "The relayer could not confirm the send.", { signature });
   }
