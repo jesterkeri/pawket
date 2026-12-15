@@ -10,7 +10,7 @@ https://github.com/jesterkeri/pawket
 
 ## Project name and one-line pitch
 
-Pawket: a money companion for people paid in dollars on Solana. Send an invoice anyone can pay, watch each payment split into your pockets on chain, and see what you can spend in your own currency, priced by CoinGecko.
+Pawket: kakeibo, the Japanese art of mindful money, rebuilt on Solana. Every dollar that comes in gets a purpose before you spend it: bills, tax, goals, a buffer, and what's left is yours, shown in your own currency with live CoinGecko rates.
 
 ## What role does the CoinGecko API play?
 
